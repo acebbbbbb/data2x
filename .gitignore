@@ -1,0 +1,41 @@
+target/
+data/
+web/node_modules/
+web/dist/
+*.log
+
+# 离线构建产物（docker/build_linux.sh 生成，别提交）
+docker/linux-out/
+data/_linux_build.log
+data/_linux_build*.log
+data/_h1/
+data/_meta.err
+
+# 本机构建/临时目录（体积大或只在本机有效，不提交）
+target-next/
+.cargo/
+tmp_defs/
+_cov_tmp/
+.tmp_mv/
+logs/
+*.tar.gz
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 含内网主机/明文口令的本机运维脚本、开发审计脚本与交接文档：只在本地保留，禁止入库
+docker/*14059*.py
+docker/remote_recon.py
+docker/ssh_exec.py
+tools/
+docs/HANDOFF_2026-12-05.md
+_apply_docs.py
+
+# 本地环境/密钥与编辑器文件
+.env
+.env.*
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

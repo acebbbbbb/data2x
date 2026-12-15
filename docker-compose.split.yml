@@ -1,0 +1,134 @@
+# 拆分部署：一个镜像、五个服务进程 + 五个容器。
+#
+# 和 docker-compose.yml（单体，一个容器跑全部）的区别：
+#   docker compose -f docker-compose.split.yml up -d
+#
+# 为什么要拆：dbt 构建会起 Python 子进程、对外接口会被外部系统刷、
+# 推送要连外网——它们的故障不该把「看任务、发运行」一起带下去。
+#
+# 关键点：
+#   1. 五容器共享同一个 /data 卷（SQLite 库 + .d2xkey + 运行日志）。SQLite 开了
+#      WAL + busy_timeout=10s，多进程读并行、写串行——本机/单机部署够用；
+#      要多执行器或多机，把库换 Postgres（代码里只有 db.rs 一处直连 SQL，可换）。
+#   2. 只有 control 映射到宿主机端口；其余走 compose 内网。
+#   3. DATA2X_INTERNAL_TOKEN 必须五个容器一致，否则控制面调执行器会被 401。
+#   4. 定时器只长在 control 上（DATA2X_SERVICE=control 的进程里 spawn_scheduler=true），
+#      执行器起定时器会把每个任务触发两遍。
+
+x-common: &common
+  image: data2x:latest
+  restart: unless-stopped
+  volumes:
+    - data2x-data:/data
+  environment: &env
+    TZ: Asia/Shanghai
+    DATA2X_DB: /data/data2x.db
+    DATA2X_WORK: /data/runs
+    DATA2X_DBT_DIR: /data/dbt
+    DATA2X_DBT_BIN: /app/venv/bin/dbt
+    DATA2X_MAX_RUNS: "6"
+    # 生产部署请改成一个随机串，五个容器必须一致
+    DATA2X_INTERNAL_TOKEN: "change-me-in-production"
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "3"
+
+services:
+  control:
+    <<: *common
+    container_name: d2x-control
+    environment:
+      <<: *env
+      DATA2X_SERVICE: control
+      DATA2X_ADDR: 0.0.0.0:8787
+      DATA2X_WEB: /app/web/dist
+      DATA2X_EXECUTOR_URL: http://executor:8791
+      DATA2X_NOTIFY_URL: http://notify:8792
+      # /api/health/deps 要问的下游；control 自己绿不代表系统可用
+      DATA2X_DEPS: executor=http://executor:8791,notify=http://notify:8792,dataapi=http://dataapi:8793,modeling=http://modeling:8794
+    ports:
+      - "8787:8787"
+    depends_on:
+      executor:
+        condition: service_healthy
+      notify:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - bash -c 'exec 3<>/dev/tcp/127.0.0.1/8787 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  executor:
+    <<: *common
+    container_name: d2x-executor
+    environment:
+      <<: *env
+      DATA2X_SERVICE: executor
+      DATA2X_ADDR: 0.0.0.0:8791
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - bash -c 'exec 3<>/dev/tcp/127.0.0.1/8791 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  notify:
+    <<: *common
+    container_name: d2x-notify
+    environment:
+      <<: *env
+      DATA2X_SERVICE: notify
+      DATA2X_ADDR: 0.0.0.0:8792
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - bash -c 'exec 3<>/dev/tcp/127.0.0.1/8792 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  dataapi:
+    <<: *common
+    container_name: d2x-dataapi
+    environment:
+      <<: *env
+      DATA2X_SERVICE: dataapi
+      DATA2X_ADDR: 0.0.0.0:8793
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - bash -c 'exec 3<>/dev/tcp/127.0.0.1/8793 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  modeling:
+    <<: *common
+    container_name: d2x-modeling
+    environment:
+      <<: *env
+      DATA2X_SERVICE: modeling
+      DATA2X_ADDR: 0.0.0.0:8794
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - bash -c 'exec 3<>/dev/tcp/127.0.0.1/8794 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  data2x-data:
+    # 与单体 compose 用同一个卷名，切模式时数据不用搬
+    name: data2x-data

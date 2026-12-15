@@ -1,0 +1,1 @@
+-Xms2g -Xmx6g -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/seatunnel/dump/zeta-server -XX:MaxMetaspaceSize=512m -XX:+UseG1GC

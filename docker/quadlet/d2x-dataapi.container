@@ -1,0 +1,33 @@
+[Unit]
+Description=DATA2X 对外数据接口服务（/open/* + API Key + 限流）
+Documentation=file:///opt/data2x/README.md
+Wants=network-online.target
+After=network-online.target d2x.network
+PartOf=d2x.target
+
+[Container]
+Image=docker.io/library/data2x:0.7.1
+ContainerName=d2x-dataapi
+Network=d2x.network
+Volume=/data/data2x:/data:Z
+Environment=TZ=Asia/Shanghai
+Environment=DATA2X_SERVICE=dataapi
+Environment=DATA2X_ADDR=0.0.0.0:8793
+Environment=DATA2X_DB=/data/data2x.db
+Environment=DATA2X_INTERNAL_TOKEN=change-me-in-production
+# 对外接口要被外部系统访问。默认只发布到回环，前面挂 Caddy/Nginx 做 TLS 与限流；
+# 真要让局域网直接访问，改成 PublishPort=8793:8793（并在 firewalld 放行）。
+PublishPort=127.0.0.1:8793:8793
+HealthCmd=bash -c 'exec 3<>/dev/tcp/127.0.0.1/8793 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=60s
+HealthOnFailure=restart
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

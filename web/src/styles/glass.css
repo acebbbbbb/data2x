@@ -1,0 +1,806 @@
+/* ============================================================
+   Data2X — 液态玻璃设计系统 · 晨雾浅色（方案 D）
+   浅色底 + 高光玻璃 + 冷蓝主色，参照 DBX 的浮层质感
+   ============================================================ */
+
+:root {
+  --bg: #e7ecf7;
+  /* 背景必须“有东西可玻璃化”。之前的底色几乎是单色浅蓝，
+     玻璃在后面找不到对比，模糊和不模糊看起来一样——这就是“没有玻璃感”的根因。
+     换成有彩度的雾面光斑（仍然浅、仍然不抢字），chrome 才真正透出色来。 */
+  --bg-grad:
+    radial-gradient(58% 46% at 4% 0%, rgba(64, 112, 255, 0.78), transparent 62%),
+    radial-gradient(50% 44% at 96% 2%, rgba(40, 186, 255, 0.70), transparent 60%),
+    radial-gradient(60% 52% at 82% 96%, rgba(20, 205, 160, 0.58), transparent 62%),
+    radial-gradient(48% 44% at 18% 90%, rgba(142, 112, 255, 0.58), transparent 61%),
+    radial-gradient(70% 60% at 52% 44%, rgba(255, 255, 255, 0.55), transparent 70%),
+    linear-gradient(158deg, #e4ecfb 0%, #dde7f7 46%, #e2f1ec 100%);
+  --ink: #0f172a;
+  --ink-2: #33405a;
+  --muted: #5a6480;
+
+  /* 描边：白高光边（hairline）负责“玻璃边”，发丝线（edge）负责和背景分开 */
+  --hairline: rgba(255, 255, 255, 0.92);
+  --line: rgba(15, 23, 42, 0.08);
+  --line-strong: rgba(15, 23, 42, 0.14);
+  --line-soft: rgba(15, 23, 42, 0.05);
+
+  /* ── 两个物料层级：chrome（浮在内容上的控件层）和 surface（内容层） ──
+     chrome 必须足够透，才能看见后面的颜色；surface 保持高明度，优先可读性。 */
+  --chrome-hi: rgba(255, 255, 255, 0.52);
+  --chrome-lo: rgba(255, 255, 255, 0.30);
+  --surface: #ffffff;
+  --surface-2: rgba(247, 249, 253, 0.92);
+  --surface-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.84) 100%);
+
+  --hover: rgba(15, 23, 42, 0.045);
+  --sunken: rgba(15, 23, 42, 0.045);
+  --sunken-strong: rgba(15, 23, 42, 0.065);
+
+  --accent: #2f6bff;
+  --accent-2: #12b48a;
+  --accent-soft: rgba(47, 107, 255, 0.12);
+  --ok: #0f9d68;
+  --warn: #b87500;
+  --err: #d03b57;
+
+  /* 浅底上的文字色（比状态色更深一档才看得清） */
+  --ok-ink: #07714c;
+  --err-ink: #a3243a;
+  --warn-ink: #7d5100;
+  --run-ink: #1a4bc4;
+
+  /* 玻璃：模糊半径要够大才“化得开”，饱和度拉高才透出彩色 */
+  --lens: blur(0px);
+  --blur: 34px;
+  --sat: 210%;
+
+  /* 同心圆角：外壳 28 > 内容卡 20 > 内嵌面板 14 > 输入 11 > 控件胶囊 */
+  --r-xl: 28px;
+  --r-lg: 20px;
+  --r-md: 14px;
+  --r-sm: 11px;
+  --r-xs: 8px;
+  --capsule: 999px;
+
+  /* ---- 兼容别名：这些名字在视图里被引用了 60 多次但从未定义（靠 var() fallback 生效） ---- */
+  --r-capsule: var(--capsule);
+  --ink-1: var(--ink);
+  --ink-2: var(--ink);
+  --ink-3: var(--muted);
+  --hair: var(--hairline);
+  --acc: var(--accent);
+  --surface-1: var(--surface);
+  --surface-3: var(--sunken, #eef1f8);
+  --err-bg: rgba(255, 59, 48, .1);
+
+  /* 语义别名：老代码里散落着 --r-panel / --r-card / --r-input / --r-sheet，
+     它们从来没在 :root 里定义过，一直靠 var() 的 fallback 生效 —— 等于假令牌。
+     这里补成真别名，改一处就能全站生效。 */
+  --r-sheet: var(--r-xl);
+  --r-card: var(--r-lg);
+  --r-panel: var(--r-md);
+  --r-input: var(--r-sm);
+  --r-field: var(--r-sm);
+
+  /* ── 字号阶梯（只允许这 7 档）──
+     审计前全站出现 11/11.5/12/12.5/13/13.5/14/15/15.5/16/19/30 共 12 档，
+     半像素档位（11.5/12.5/13.5/15.5）在不同页面互相错位，视觉上就是"不齐"。
+     收敛成 7 档后，任何新代码都只能从这里挑。 */
+  --fs-xs: 11px;    /* 表头、徽标、微标签 */
+  --fs-sm: 12px;    /* 辅助说明、次级信息 */
+  --fs-md: 13px;    /* 正文、表格单元格（默认） */
+  --fs-base: 14px;  /* 卡片标题、强调行 */
+  --fs-lg: 15px;    /* 页面标题、弹层标题 */
+  --fs-xl: 19px;    /* 概览数字 */
+  --fs-2xl: 30px;   /* 大号 KPI */
+
+  /* ── 间距阶梯（4 的倍数）── */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* ── 标准尺寸：内容区间距 / 控件高 / 表格行高 ──
+     以前按钮有的 34px 有的 28px、表格行高从 43.9 到 89.2 全都有，
+     同一功能的控件在不同页面长得不一样。这里把"页面级"和"行内级"各定一档。 */
+  --pad-page: 20px;      /* 内容区左右留白（即标题与卡片的对齐基线） */
+  --gap-page: 16px;      /* 页面内卡片之间的间距 */
+  --ctl-h: 34px;         /* 页面级按钮 / 输入框 */
+  --ctl-h-sm: 28px;      /* 表格行内、工具条里的密集按钮 */
+  --row-h: 48px;         /* 表格数据行基线 */
+  --head-h: 38px;        /* 表头基线 */
+  --line-h: 1.55;
+
+  /* 影子按“功能层级”分三档：chrome 浮起、内容贴地、弹层最高 */
+  --shadow-chrome: 0 30px 70px -38px rgba(16, 32, 64, 0.45), 0 3px 10px rgba(16, 32, 64, 0.06);
+  --shadow-content: 0 18px 40px -32px rgba(16, 32, 64, 0.42), 0 1px 2px rgba(16, 32, 64, 0.04);
+  --shadow-float: 0 50px 110px -50px rgba(12, 24, 52, 0.58), 0 12px 32px -22px rgba(12, 24, 52, 0.32);
+  --edge: 0 0 0 1px rgba(15, 23, 42, 0.055);
+  --inner-hi: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --inner-lo: inset 0 -1px 0 rgba(255, 255, 255, 0.45);
+
+  /* 兼容老变量名 */
+  --shadow-1: var(--shadow-chrome);
+  --shadow-2: var(--shadow-content);
+  --glass-hi: var(--chrome-hi);
+  --glass-lo: var(--chrome-lo);
+  --glass-solid: rgba(255, 255, 255, 0.86);
+
+  --code-bg: #f4f7fc;
+  --code-ink: #26314a;
+  --overlay-bg: rgba(16, 24, 42, 0.34);
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* 唯一的界面字体：中文在前面，拉丁字母与数字也从它出——这就是"一行字只有一个字体"。
+     Noto Sans SC（思源黑体）是 Windows 上最接近苹方观感的系统字体；
+     macOS 上退到 PingFang SC，都没有则退到微软雅黑，始终只有一个家族在画。 */
+  --font-ui: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB",
+             "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  background-image: var(--bg-grad);
+  color: var(--ink);
+  /* 只给一个字体族：以前是 Inter（自带 webfont）画拉丁、系统字体画中文，
+     同一行里两种字形，看着就是"字体不统一"。 */
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.55;
+  font-synthesis-weight: none;
+  font-kerning: normal;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* 背景光晕：浅色下要收敛，否则一片糊。
+   这层以前挂了 blur(30px)，但下面全是径向渐变（本来就没有边缘），模糊只是白烧栅格化。 */
+body::before {
+  content: "";
+  position: fixed;
+  inset: -25%;
+  z-index: -2;
+  background:
+    radial-gradient(36% 38% at 12% 14%, rgba(90, 140, 255, 0.34), transparent 64%),
+    radial-gradient(32% 34% at 86% 10%, rgba(120, 200, 235, 0.30), transparent 64%),
+    radial-gradient(46% 44% at 74% 90%, rgba(60, 214, 176, 0.22), transparent 64%),
+    radial-gradient(30% 30% at 30% 82%, rgba(170, 150, 255, 0.20), transparent 64%);
+  will-change: auto;
+}
+/* 壁纸必须有边缘，玻璃才“有东西可折射/可模糊”——liqui 的文档原话：
+   玻璃放在纯色或平滑渐变上，会变成一块「稍微发灰的方块」。
+   这里放 32px 的细网格（5% 墨色）+ 160px 的主网格，肉眼像纸纹，玻璃一盖上去就能看出被磨平了。 */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(15, 23, 42, 0.055) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(180deg, rgba(15, 23, 42, 0.045) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(90deg, rgba(15, 23, 42, 0.075) 0 1px, transparent 1px 160px),
+    repeating-linear-gradient(180deg, rgba(15, 23, 42, 0.06) 0 1px, transparent 1px 160px);
+}
+@keyframes drift {
+  from { transform: translate3d(-2%, -1%, 0) scale(1.02); }
+  to { transform: translate3d(2%, 2%, 0) scale(1.06); }
+}
+
+/* ── 物料①：chrome 玻璃。只给「浮在内容之上的控件层」用：
+   侧栏、顶栏、弹层、吸底操作栏。内容卡一律不用。
+
+   为什么又回到「元素自身一层 backdrop-filter」：
+   拆成 ::before/::after 两层时，元素的 background/border 画在负 z-index 图层
+   下面（CSS 绘制顺序如此），那圈 1px 白高光边和染色都被上面的图层又模糊了一遍，
+   看起来像玻璃沿口碎了一圈。单层链 + 位移图预装，边就是干净的。
+   代价：Chromium 在 feImage 解码期间会把 url() 链当失效，首帧少一次模糊——
+   所以滤镜在 mount 时就装好（见 web/src/lib/lens.ts），而不是等交互再装。 */
+.glass {
+  position: relative;
+  border-radius: var(--r-lg);
+  /* 镜面反光 + 染色，两条背景叠在一起 */
+  background:
+    radial-gradient(120% 80% at 6% -10%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 58%),
+    linear-gradient(180deg, var(--chrome-hi), var(--chrome-lo));
+  /* --lens 默认是 blur(0px)（合法空操作），JS 换成 url(#…) 后才有折射 */
+  backdrop-filter: var(--lens) blur(var(--blur)) saturate(var(--sat));
+  -webkit-backdrop-filter: var(--lens) blur(var(--blur)) saturate(var(--sat));
+  border: 1px solid var(--hairline);
+  box-shadow:
+    var(--shadow-chrome),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+    0 0 0 1px rgba(15, 23, 42, 0.06);
+  isolation: isolate;
+}
+/* 顶部高光描边：玻璃的“边”是亮的，不是一圈灰线 */
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 42%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+/* ── 物料②：内容面（surface）。不透明、贴地、可读性优先。
+   液态玻璃里「内容是地基」，地基不该是玻璃。 */
+.panel {
+  position: relative;
+  background: var(--surface-tint);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  box-shadow: var(--edge), var(--shadow-content), var(--inner-hi);
+}
+
+/* 布局 */
+.shell {
+  height: 100%;
+  display: grid;
+  /* 关键：行高必须固定成 1fr。只写 height:100% 时 auto 行会被内容撑高，
+     整页比窗口还长，而 body 是 overflow:hidden——多出来的部分直接滚不到，
+     表现为「表一多，右下角的按钮就点不到了」。 */
+  grid-template-columns: 252px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px;
+}
+.main {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  height: 100%;
+}
+.view {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  /* 滚动条是 .view 的，位置在内容列右缘（离窗口 14px）。默认 Windows 滚动条
+     又宽又实，看起来像浏览器自带的、把圆角外壳切掉了；
+     这里收成 10px 悬浮胶囊，并常驻槽位，内容变长时不会左右跳 10px。 */
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(96, 112, 148, .38) transparent;
+  /* 顶栏是浮在内容之上的：内容从它下面滚过去，玻璃才有东西可折射。
+     左右留白必须是同一个数（--pad-page）：之前是 `76px 4px 8px 0`，
+     左 0 右 4，卡片贴着右边框、标题又比卡片多缩进 19px —— 页面看上去"歪"的根源。
+     现在标题栏和内容区共用 --pad-page，标题左边缘 = 卡片左边缘。 */
+  padding: 76px var(--pad-page) var(--pad-page);
+}
+
+.view::-webkit-scrollbar { width: 10px; height: 10px; }
+.view::-webkit-scrollbar-track { background: transparent; }
+.view::-webkit-scrollbar-thumb {
+  background: rgba(96, 112, 148, .34);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+.view::-webkit-scrollbar-thumb:hover { background: rgba(96, 112, 148, .55); background-clip: content-box; }
+
+/* 侧栏 */
+.rail {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 14px 14px;
+  border-radius: var(--r-xl);
+  overflow: hidden;
+}
+.brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 20px; }
+.brand .logo {
+  width: 34px; height: 34px; border-radius: 11px; flex: 0 0 auto;
+  position: relative; isolation: isolate; overflow: hidden;
+  background: linear-gradient(150deg, var(--accent-2) 0%, var(--accent) 78%);
+  box-shadow:
+    0 10px 22px -10px rgba(47, 107, 255, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    inset 0 -6px 12px -8px rgba(8, 20, 60, 0.55);
+  display: grid; place-items: center; color: #fff; font-weight: 800; font-size: var(--fs-lg);
+  letter-spacing: 0.3px;
+}
+/* 左上那道光斑：模拟玻璃面板的镜面高光，静态、不闪 */
+.brand .logo::after {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: radial-gradient(120% 90% at 22% 6%, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.12) 38%, transparent 62%);
+}
+.brand .name { font-weight: 650; letter-spacing: 0.2px; }
+.brand .sub { font-size: var(--fs-xs); color: var(--muted); }
+
+.nav { display: flex; flex-direction: column; gap: 4px; }
+.nav-label { font-size: var(--fs-xs); letter-spacing: 0.14em; color: var(--muted); padding: 14px 10px 6px; text-transform: uppercase; }
+.nav a {
+  display: flex; align-items: center; gap: 11px;
+  padding: 9px 11px; border-radius: var(--r-md);
+  color: var(--ink-2); text-decoration: none; font-size: var(--fs-base);
+  border: 1px solid transparent;
+  transition: background 0.18s var(--ease), color 0.18s, border-color 0.18s, transform 0.18s;
+}
+.nav a:hover { background: rgba(255, 255, 255, 0.52); color: var(--ink); }
+/* 选中项 = 一块浮在侧栏上的玻璃胶囊（层级靠材质，不靠蓝色边框） */
+.nav a.router-link-active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.7));
+  border-color: rgba(255, 255, 255, 0.92);
+  color: var(--ink); font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -1px 0 rgba(255, 255, 255, 0.45),
+    0 10px 24px -18px rgba(16, 32, 64, 0.55),
+    0 1px 2px rgba(16, 32, 64, 0.06);
+}
+.nav a.router-link-active .ico { color: var(--accent); }
+.nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.nav .ico { width: 19px; height: 19px; flex: 0 0 auto; color: var(--ink-2); opacity: 0.92; transition: color 0.18s; }
+.nav a:hover .ico,
+.nav a.router-link-active .ico { opacity: 1; }
+.rail-foot { margin-top: auto; padding: 10px 8px 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--muted); display: flex; align-items: center; gap: 8px; }
+
+/* 顶栏：绝对定位盖在内容之上（不是排在内容前面），滚动时内容从它底下穿过 */
+.topbar {
+  /* 没有折射，靠磨砂自己撑；12px 是“能看出后面在动、但看不清内容”的档 */
+  --blur: 12px;
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  z-index: 20;
+  /* 高度必须 ≥ .view 的 padding-top（76px）：两者不一致时，滚动中会有一条
+     14px 的缝让内容露出并被切成半行（2026-12-02 真机截图发现的）。
+     多出来的 14px 用 padding-top 吃掉，标题的垂直位置不变。 */
+  height: 76px;
+  padding-top: 14px;
+  box-sizing: border-box;
+  display: flex; align-items: center; gap: 14px;
+  /* 与 .view 的左右留白保持一致，否则玻璃栏里的标题会比下面的卡片多缩进 */
+  padding: 0 calc(var(--pad-page) - 1px);
+  border-radius: var(--r-lg);
+}
+.topbar h1 { font-size: var(--fs-lg); font-weight: 620; margin: 0; letter-spacing: 0.2px; }
+.topbar .crumb { color: var(--muted); font-size: var(--fs-sm); }
+.spacer { flex: 1; }
+
+/* 按钮：Regular Glass 控件
+   —— 胶囊形（液态玻璃里控件的曲率更圆）、顶部高光边、底部暗边、安静投影；
+   不用「灰 1px 描边 + 白底」的老式玻璃拟物配方，那种没有厚度。 */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: var(--ctl-h); padding: 0 15px;
+  border-radius: var(--capsule);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.62));
+  color: var(--ink);
+  font-size: var(--fs-md); font-weight: 540; font-family: inherit;
+  cursor: pointer; white-space: nowrap;
+  transition: transform 0.16s var(--ease), background 0.18s, border-color 0.18s, box-shadow 0.18s;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(17, 24, 39, 0.05),
+    0 1px 1.5px rgba(17, 24, 39, 0.06),
+    0 8px 20px -16px rgba(16, 32, 64, 0.6);
+}
+.btn:hover {
+  background: linear-gradient(180deg, #fff, rgba(255, 255, 255, 0.8));
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -1px 0 rgba(17, 24, 39, 0.05),
+    0 2px 3px rgba(17, 24, 39, 0.06),
+    0 12px 24px -18px rgba(16, 32, 64, 0.65);
+}
+/* 按下时不是位移，而是光被压掉：高光收进去、内阴影变深 */
+.btn:active {
+  transform: translateY(0) scale(0.985);
+  box-shadow:
+    inset 0 2px 5px rgba(17, 24, 39, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 1px 1px rgba(17, 24, 39, 0.05);
+}
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn:disabled {
+  opacity: 0.42; cursor: not-allowed; transform: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+/* 主按钮：有色玻璃（Prominent Glass）——还是玻璃，只是染了强调色 */
+.btn-primary {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: linear-gradient(180deg, rgba(104, 156, 255, 0.97), rgba(47, 107, 255, 0.95));
+  color: #fff; font-weight: 620;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -1px 0 rgba(10, 28, 90, 0.35),
+    0 1px 2px rgba(20, 50, 140, 0.18),
+    0 12px 26px -16px rgba(47, 107, 255, 0.95);
+}
+.btn-primary:hover {
+  background: linear-gradient(180deg, rgba(122, 170, 255, 0.99), rgba(60, 118, 255, 0.97));
+}
+.btn-primary:active {
+  box-shadow:
+    inset 0 2px 6px rgba(8, 24, 80, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 1px 1px rgba(20, 50, 140, 0.15);
+}
+.btn-danger {
+  color: var(--err-ink);
+  border-color: rgba(255, 255, 255, 0.82);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(208, 59, 87, 0.14));
+}
+.btn-danger:hover { background: linear-gradient(180deg, #fff, rgba(208, 59, 87, 0.22)); }
+.btn-ghost {
+  background: transparent; border-color: transparent; color: var(--ink-2); box-shadow: none;
+}
+.btn-ghost:hover { background: rgba(17, 24, 39, 0.055); color: var(--ink); box-shadow: none; }
+.btn-ghost:active { box-shadow: inset 0 1px 3px rgba(17, 24, 39, 0.1); }
+.btn-sm { height: var(--ctl-h-sm); padding: 0 11px; font-size: var(--fs-sm); border-radius: var(--capsule); }
+.btn-sm:active { transform: scale(0.97); }
+.btn-icon { width: var(--ctl-h); padding: 0; }
+
+/* 输入：跟按钮同一套材质——白高光边 + 极细的外部发丝线，不再用灰色硬描边 */
+.input, .select, .textarea {
+  width: 100%; font-family: inherit; font-size: var(--fs-md); color: var(--ink);
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: var(--r-sm);
+  padding: 8px 11px; height: var(--ctl-h);
+  outline: none;
+  transition: border-color 0.18s, box-shadow 0.18s, background 0.18s;
+  box-shadow:
+    0 0 0 1px rgba(17, 24, 39, 0.06),
+    inset 0 1px 2px rgba(30, 50, 90, 0.06),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.7);
+}
+.textarea { height: auto; min-height: 76px; resize: vertical; line-height: 1.5; font-family: inherit; font-size: var(--fs-md); }
+.input:focus, .select:focus, .textarea:focus {
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 0 0 1px rgba(47, 107, 255, 0.5),
+    0 0 0 4px rgba(47, 107, 255, 0.14),
+    inset 0 1px 2px rgba(30, 50, 90, 0.04);
+  background: #fff;
+}
+.input::placeholder { color: #9aa3b8; }
+label.field { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
+label.field > span { letter-spacing: 0.02em; }
+/* 校验未通过：标红 + 一圈淡红晕。只弹 alert 的话，用户根本不知道去哪补 */
+.input.bad, .select.bad, .textarea.bad {
+  border-color: rgba(208, 59, 87, 0.55);
+  box-shadow:
+    0 0 0 1px rgba(208, 59, 87, 0.4),
+    0 0 0 4px rgba(208, 59, 87, 0.12);
+  background: #fff;
+}
+.field-err {
+  margin-top: 8px; font-size: var(--fs-sm); color: var(--err-ink);
+  display: flex; align-items: center; gap: 6px;
+}
+.field-err::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--err-ink); flex: none;
+}
+
+/* 卡片 */
+/* 内容卡片：surface 材质（不透明、贴地），不再用 .glass */
+.card {
+  padding: 18px;
+  border-radius: var(--r-lg);
+  position: relative;
+  /* 内容面：透色但不做 backdrop-filter。
+     实测（tools/scroll_perf.py）在软件渲染下，卡片磨砂把滚动 p95 从 45ms 抬到 94ms；
+     而背景是平滑渐变时，模糊在这层几乎看不出来——花钱买不到效果，所以不做。 */
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.74));
+  border: 1px solid var(--hairline);
+  box-shadow:
+    var(--shadow-content),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35),
+    0 0 0 1px rgba(15, 23, 42, 0.045);
+}
+.card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.card-title { font-size: var(--fs-base); font-weight: 620; letter-spacing: 0.2px; }
+.card-sub { font-size: var(--fs-sm); color: var(--muted); }
+
+.grid { display: grid; gap: 14px; }
+.grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1180px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* 统计块：内容和同一种材质，只是数字更大 */
+.stat {
+  padding: 18px 18px 16px;
+  border-radius: var(--r-lg);
+  position: relative; overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.84), rgba(255, 255, 255, 0.72));
+  border: 1px solid var(--hairline);
+  box-shadow:
+    var(--shadow-content),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 0 0 1px rgba(15, 23, 42, 0.045);
+}
+.stat .k { font-size: var(--fs-sm); color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+.stat .v { font-size: var(--fs-2xl); font-weight: 640; letter-spacing: -0.02em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.stat .d { font-size: var(--fs-sm); color: var(--muted); margin-top: 4px; }
+.stat .glow { position: absolute; right: -30px; top: -40px; width: 130px; height: 130px; border-radius: 50%; filter: blur(30px); opacity: 0.32; }
+
+/* 状态胶囊：胶囊形 + 细高光边，圆点带一圈柔光环 */
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 22px; padding: 0 10px; border-radius: var(--capsule);
+  font-size: var(--fs-xs); font-weight: 560; letter-spacing: 0.02em;
+  border: 1px solid transparent; white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.pill .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 16%, transparent);
+}
+.pill.ok { color: var(--ok-ink); background: rgba(15, 157, 104, 0.10); border-color: rgba(15, 157, 104, 0.24); }
+.pill.err { color: var(--err-ink); background: rgba(208, 59, 87, 0.10); border-color: rgba(208, 59, 87, 0.24); }
+.pill.run { color: var(--run-ink); background: rgba(47, 107, 255, 0.10); border-color: rgba(47, 107, 255, 0.26); }
+.pill.warn { color: var(--warn-ink); background: rgba(184, 117, 0, 0.10); border-color: rgba(184, 117, 0, 0.22); }
+.pill.idle { color: var(--muted); background: rgba(15, 23, 42, 0.05); border-color: var(--line); }
+.pill.run .dot { animation: pulse 1.4s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+/* 表格：数据面要“锐”，表头是凹进去的一条，行分隔用发丝线 */
+/* 表单控件不会继承 body 的字号：Chrome 的 UA 样式给 input/select/textarea 13.333px，
+   没写 class 的原生输入框就会在全站 13px 的正文里冒出一个 13.3px 的异类。
+   统一按正文字号走，字体也继承（否则中文会掉到 Arial）。 */
+/* button 也要写进去：Chrome 的 UA 样式给 <button> 设的是 Arial 13.33px，
+   只写 input/select/textarea 的话，按钮里的大括号、英文会单独用 Arial 画。 */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea,
+button {
+  font-family: inherit;
+  font-size: var(--fs-md);
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--fs-md); }
+.tbl th {
+  text-align: left; font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--muted); font-weight: 560; padding: 0 14px; height: var(--head-h);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 1;
+  white-space: nowrap;
+}
+/* 数字列统一右对齐 + 等宽数字：以前有的表右对齐、有的左对齐，扫列时对不上 */
+.tbl th.num, .tbl td.num { text-align: right; }
+.tbl th.center, .tbl td.center { text-align: center; }
+.tbl th:first-child { border-top-left-radius: var(--r-md); }
+.tbl th:last-child { border-top-right-radius: var(--r-md); }
+.tbl td { height: var(--row-h); padding: 0 14px; line-height: 1.45; vertical-align: middle; border-bottom: 1px solid var(--line-soft); }
+.tbl tbody tr { transition: background 0.15s var(--ease); }
+.tbl tbody tr:hover { background: rgba(47, 107, 255, 0.045); }
+.tbl tbody tr:last-child td { border-bottom: none; }
+
+/* ---------- 分段控件（2026-12-01 收敛：以前 4 个视图各写一套，字号/内边距/底色三套） ---------- */
+.segmented {
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+  border-radius: var(--capsule);
+  background: rgba(15, 23, 42, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.07), inset 0 -1px 0 rgba(255, 255, 255, 0.6);
+}
+.seg {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 13px;
+  border: 0; border-radius: var(--capsule); background: transparent;
+  color: var(--muted); font-family: inherit; font-size: var(--fs-md); line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s var(--ease), background-color 0.18s, box-shadow 0.18s;
+}
+.seg:hover { color: var(--ink); }
+.seg:active { transform: scale(0.985); box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.14); }
+.seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg.on {
+  color: var(--ink); font-weight: 620;
+  background: linear-gradient(180deg, #fff, rgba(255, 255, 255, 0.84));
+  box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(15, 23, 42, 0.05), 0 2px 6px -3px rgba(15, 23, 42, 0.32);
+}
+.seg-n { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.seg.on .seg-n { color: var(--accent); }
+
+.num { font-variant-numeric: tabular-nums; font-family: inherit; font-size: var(--fs-md); }
+
+/* 空状态 */
+.empty { display: grid; place-items: center; gap: 10px; padding: 54px 20px; color: var(--muted); text-align: center; }
+.empty .big { font-size: var(--fs-lg); color: var(--ink-2); }
+
+/* 弹层：遮罩压暗（不做全屏模糊，那是之前 1 秒卡顿的元凶） */
+.overlay {
+  position: fixed; inset: 0; z-index: 50;
+  background: var(--overlay-bg);
+  backdrop-filter: none;
+  display: grid;
+  /* safe center：容器比弹层矮时退化成顶部对齐，而不是上下一起溢出把标题顶出可视区 */
+  align-items: safe center;
+  justify-items: center;
+  overscroll-behavior: contain;
+  /* 顶栏是浮层、不占布局，弹层如果不留出这段距离就会“顶住”顶栏。
+     顶栏底边在 90px（shell 14 + 顶栏 76），再留 8px 呼吸位 → 98px。 */
+  padding: 98px 24px 24px;
+  animation: fade 0.18s var(--ease);
+}
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+/* 弹层是 chrome：玻璃材质 + 最高一档浮起影子。
+   模糊只作用在 sheet 自己这块（不是全屏），成本可接受，实测见 README。 */
+.sheet {
+  position: relative;
+  width: min(680px, calc(100vw - 40px));
+  max-height: calc(100vh - 122px);
+  overflow: hidden;
+  padding: 22px;
+  border-radius: var(--r-xl);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.76));
+  /* 弹层不做折射：面积大、又在动画里，位移图会按整块重画，代价换不来可视收益 */
+  backdrop-filter: blur(12px) saturate(190%);
+  -webkit-backdrop-filter: blur(12px) saturate(190%);
+  border: 1px solid var(--hairline);
+  box-shadow:
+    var(--shadow-float),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.32);
+  isolation: isolate;
+  animation: rise 0.24s var(--ease);
+}
+.sheet::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 40%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  pointer-events: none;
+}
+.sheet-body { position: relative; max-height: calc(100vh - 172px); overflow: auto; }
+/* 有内容区的弹层改成 flex 列：内容区吃掉「弹层最大高 − 标题行 − padding」的剩余空间。
+   之前用 calc(100vh - 172px) 硬算，忽略了标题行换行和 padding，行一多底部就被裁掉
+   （实测：41 行时弹层 818 / 可见 786，整整吃掉 32px）。 */
+.sheet:has(> .sheet-body) { display: flex; flex-direction: column; }
+.sheet > .sheet-body { flex: 1 1 auto; min-height: 0; }
+.sheet-head { position: relative; }
+.sheet.wide { width: min(980px, calc(100vw - 40px)); }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
+.sheet-head { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+.sheet-head h2 { font-size: var(--fs-lg); margin: 0; font-weight: 640; line-height: 1.35; }
+/* 弹层底部操作区：全站统一右对齐。之前只有 Notify.vue 在 <style scoped> 里写了这一条，
+   其它手写弹层各自用行内样式拼，于是「取消/保存」有时在左、有时在右。 */
+.sheet-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.sheet-body { padding-bottom: 4px; }
+/* 勾选框统一成设计系统的样子：浏览器原生蓝块和全站配色不搭（2026-12-02 弹框整改） */
+input[type='checkbox'] { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+.sheet-head .sub { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--ink-2); }
+
+/* 布局工具 */
+.row { display: flex; align-items: center; gap: 10px; }
+.col { display: flex; flex-direction: column; gap: 12px; }
+.wrap { flex-wrap: wrap; }
+.muted { color: var(--muted); }
+.small { font-size: var(--fs-sm); }
+.mono { font-family: var(--mono); }
+.grow { flex: 1; }
+.tag {
+  font-size: var(--fs-xs); padding: 2px 9px; border-radius: var(--capsule);
+  background: rgba(255, 255, 255, 0.7); border: 1px solid var(--hairline);
+  box-shadow: var(--edge), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  color: var(--ink-2);
+}
+.hr { height: 1px; background: var(--line); margin: 6px 0; }
+
+/* 代码块：数据面，不透明 */
+pre.code {
+  margin: 0; padding: 14px 16px; border-radius: var(--r-md);
+  background: var(--code-bg); border: 1px solid var(--line);
+  font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.6; color: var(--code-ink);
+  overflow: auto; max-height: 340px; white-space: pre;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+/* 滚动条 */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(17, 24, 39, 0.16); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: rgba(17, 24, 39, 0.26); background-clip: content-box; }
+
+/* 进入动画 */
+.fade-up { animation: fadeUp 0.3s var(--ease) backwards; }
+/* 注意 fill-mode 必须是 backwards：用 both/forwards 时动画结束后 transform 仍按动画值
+   计算（computed 为 matrix(1,0,0,1,0,0)），这一层就成了 position:fixed 的包含块，
+   弹层的 inset:0 会退化成「页面内容框」，高度不足时居中溢出、顶到顶栏上。 */
+
+/* 键盘焦点：全站统一。玻璃控件没有焦点环在浅色底上几乎看不出来，
+   HIG 要求所有可交互元素都有可见焦点。 */
+:where(a, button, [tabindex], summary, [role="button"]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--capsule);
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* 无障碍：降低透明度 / 高对比 / 减少动效。
+   Liquid Glass 的观感依赖模糊和高光，但这些设置下必须让位给可读性。 */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass, .sheet {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: #fdfdff !important;
+  }
+  /* 降级时两层玻璃图层必须一起关掉，否则 ::before 还在糊背景 */
+  .glass::before, .glass::after, .sheet::before, .sheet::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    display: none !important;
+  }
+  .nav a.router-link-active { background: #f2f5fc; }
+  .nav a:hover { background: rgba(15, 23, 42, 0.06); }
+  .brand .logo::after { display: none; }
+  .card, .stat { background: #fdfdff; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* `?flat=1` 手动降级：关掉所有 backdrop-filter，玻璃变实色。
+   用途是排查——如果某个环境下浏览器窗口卡顿/最小化没反应，
+   先开这个开关跑一遍，能立刻分清是「玻璃的锅」还是环境本身的问题。
+   和 prefers-reduced-transparency 走同一套降级规则，不另写一份。 */
+html.flat .glass, html.flat .sheet,
+html.flat .glass::before, html.flat .glass::after,
+html.flat .sheet::before, html.flat .sheet::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.flat .glass, html.flat .sheet { background: #fdfdff !important; }
+html.flat .glass::before, html.flat .glass::after,
+html.flat .sheet::before, html.flat .sheet::after { display: none !important; }
+
+/* 「高像素负载」自动降级（html.lite）。
+   4K 屏 + 175% 缩放 = 7168×3780 设备像素，同样一页要画的像素是 1440p 的 6.8 倍；
+   玻璃的 backdrop-filter 每帧都要把背后那块重新采样一遍，在这个量级上会把
+   合成器拖到几百毫秒一帧——表现出来就是「整个窗口点不动、最小化没反应」。
+   tools/perf_hover.py 实测（headless，软光栅，数字偏大但趋势明确）：
+     1440×900@1   悬停最差帧 50 ms
+     4096×2160@1  悬停最差帧 150 ms
+     4096×2160@1.75 悬停最差帧 467~683 ms
+   所以按「设备像素宽度 ≥ 5000」自动切到实色 + 停掉无限动画，观感只损失模糊。
+   手动开关：`?lite=1` 强制开、`?lite=0` 强制关。 */
+html.lite .glass, html.lite .sheet,
+html.lite .glass::before, html.lite .glass::after,
+html.lite .sheet::before, html.lite .sheet::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.lite .glass, html.lite .sheet { background: #fdfdff !important; }
+html.lite .glass::before, html.lite .glass::after,
+html.lite .sheet::before, html.lite .sheet::after { display: none !important; }
+/* 无限动画在 4K 上等于每帧都重绘，运行中的小圆点最典型 */
+html.lite .pill.run .dot { animation: none !important; }
+html.lite .card, html.lite .stat { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important; }
+
+@keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

@@ -1,0 +1,9 @@
+[Unit]
+Description=DATA2X 拆分部署（五个服务一组）
+Documentation=file:///opt/data2x/README.md
+# 依赖触发：起 d2x.target 等于起全部五个服务；停它也一起停。
+Wants=d2x-control.service d2x-executor.service d2x-notify.service d2x-dataapi.service d2x-modeling.service
+After=network-online.target d2x-control.service d2x-executor.service d2x-notify.service d2x-dataapi.service d2x-modeling.service
+
+[Install]
+WantedBy=multi-user.target

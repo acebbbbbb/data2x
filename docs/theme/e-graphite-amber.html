@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Data2X · 配色方案 E · 石墨琥珀</title>
+<style>
+  :root {
+    --accent: #ffb24d;
+    --accent-2: #7fd4ff;
+    --accent-grad: linear-gradient(135deg, #ffb24d, #ff7a59);
+    --bg-0: #0d0d0f;
+    --bg-1: #141417;
+    --glass: rgba(255, 255, 255, 0.055);
+    --glass-2: rgba(255, 255, 255, 0.028);
+    --line: rgba(255, 255, 255, 0.1);
+    --line-2: rgba(255, 255, 255, 0.19);
+    --text: #f7f4ef;
+    --dim: rgba(247, 244, 239, 0.52);
+    --ok: #68e0a8;
+    --warn: #ffc46b;
+    --err: #ff8a78;
+    --blob-1: radial-gradient(circle, rgba(255, 170, 70, 0.34), transparent 65%);
+    --blob-2: radial-gradient(circle, rgba(120, 200, 255, 0.24), transparent 65%);
+    --blob-3: radial-gradient(circle, rgba(255, 120, 90, 0.26), transparent 65%);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; overflow: hidden; color: var(--text);
+    font: 14px/1.5 "Inter", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--bg-0);
+  }
+  .aurora { position: fixed; inset: -20%; filter: blur(60px); z-index: 0; }
+  .aurora i { position: absolute; border-radius: 50%; display: block; }
+  .aurora i:nth-child(1) { width: 760px; height: 760px; left: -6%; top: -14%; background: var(--blob-1); }
+  .aurora i:nth-child(2) { width: 680px; height: 680px; right: -8%; top: 6%; background: var(--blob-2); }
+  .aurora i:nth-child(3) { width: 900px; height: 900px; left: 26%; bottom: -34%; background: var(--blob-3); }
+  .shell { position: relative; z-index: 1; display: grid; grid-template-columns: 226px minmax(0, 1fr); height: 100vh; }
+  .side {
+    margin: 14px 0 14px 14px; padding: 18px 14px; border-radius: 24px;
+    background: var(--glass); border: 1px solid var(--line);
+    backdrop-filter: blur(26px) saturate(180%);
+    box-shadow: 0 22px 60px -30px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; padding: 0 6px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 12px; background: var(--accent-grad);
+    box-shadow: 0 10px 26px -10px var(--accent);
+  }
+  .brand b { font-size: 15.5px; letter-spacing: 0.3px; }
+  .brand span { display: block; font-size: 10.5px; color: var(--dim); letter-spacing: 1.6px; }
+  .nav a {
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin-bottom: 4px;
+    border-radius: 13px; color: var(--dim); text-decoration: none; font-size: 13.5px;
+  }
+  .nav a.on {
+    color: var(--text); background: linear-gradient(100deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.03));
+    border: 1px solid var(--line-2);
+  }
+  .nav i { width: 15px; height: 15px; border-radius: 5px; background: var(--accent); opacity: 0.85; }
+  .nav a.on i { background: var(--accent-grad); }
+  .main { padding: 20px 26px 26px 22px; overflow: hidden; }
+  .head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
+  h1 { font-size: 25px; margin: 0; letter-spacing: -0.3px; }
+  .sub { color: var(--dim); font-size: 12.5px; }
+  .grow { flex: 1; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px;
+    background: var(--glass); border: 1px solid var(--line); font-size: 12px; color: var(--dim);
+    backdrop-filter: blur(14px);
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 12px var(--ok); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }
+  .card {
+    padding: 16px 18px; border-radius: 22px; background: var(--glass); border: 1px solid var(--line);
+    backdrop-filter: blur(26px) saturate(180%);
+    box-shadow: 0 26px 70px -40px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+  .kpi-label { font-size: 11.5px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--dim); }
+  .kpi-val { font-size: 32px; font-weight: 620; letter-spacing: -0.6px; margin-top: 8px; }
+  .kpi-val small { font-size: 12px; font-weight: 500; color: var(--dim); margin-left: 6px; letter-spacing: 0; }
+  .kpi-bar { height: 4px; border-radius: 4px; margin-top: 14px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
+  .kpi-bar b { display: block; height: 100%; border-radius: 4px; background: var(--accent-grad); }
+  .row2 { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 14px; }
+  .card-head { display: flex; align-items: baseline; margin-bottom: 12px; }
+  .card-head h2 { font-size: 14.5px; margin: 0; font-weight: 600; }
+  .card-head span { font-size: 11.5px; color: var(--dim); margin-left: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+  th { text-align: left; font-weight: 500; font-size: 11px; letter-spacing: 0.9px; text-transform: uppercase; color: var(--dim); padding: 0 8px 9px; }
+  td { padding: 9px 8px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+  .tag { padding: 2px 9px; border-radius: 8px; font-size: 11px; border: 1px solid var(--line-2); background: rgba(255, 255, 255, 0.05); }
+  .tag.ok { color: var(--ok); border-color: rgba(79, 227, 168, 0.35); background: rgba(79, 227, 168, 0.1); }
+  .tag.run { color: var(--accent); border-color: rgba(110, 168, 255, 0.35); background: rgba(110, 168, 255, 0.1); }
+  .tag.err { color: var(--err); border-color: rgba(255, 130, 150, 0.35); background: rgba(255, 130, 150, 0.1); }
+  .mono { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-size: 12px; }
+  .bignum { font-size: 12.5px; }
+  .chart { position: relative; height: 168px; margin-top: 8px; border-radius: 16px; background: var(--glass-2); border: 1px solid rgba(255, 255, 255, 0.06); overflow: hidden; }
+  .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--dim); margin-top: 10px; }
+  .legend b { display: inline-block; width: 8px; height: 8px; border-radius: 3px; margin-right: 6px; }
+  .foot { position: absolute; right: 26px; bottom: 14px; font-size: 11px; color: var(--dim); letter-spacing: 0.6px; }
+</style>
+</head>
+<body>
+<div class="aurora"><i></i><i></i><i></i></div>
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><div class="logo"></div><div><b>Data2X</b><span>DATA SYNC</span></div></div>
+    <nav class="nav">
+      <a class="on"><i></i>概览</a>
+      <a><i></i>连接管理</a>
+      <a><i></i>同步任务</a>
+      <a><i></i>运行记录</a>
+    </nav>
+  </aside>
+  <main class="main">
+    <div class="head">
+      <div>
+        <h1>概览</h1>
+        <div class="sub">HANA / MySQL → Doris，一次配置，按时间表重复执行</div>
+      </div>
+      <div class="grow"></div>
+      <span class="pill"><span class="dot"></span>SeaTunnel 已连接</span>
+      <span class="pill">并发上限 3</span>
+    </div>
+
+    <div class="kpis">
+      <div class="card"><div class="kpi-label">连接</div><div class="kpi-val">3<small>个</small></div><div class="kpi-bar"><b style="width:100%"></b></div></div>
+      <div class="card"><div class="kpi-label">任务</div><div class="kpi-val">6<small>个 · 4 个已启用</small></div><div class="kpi-bar"><b style="width:66%"></b></div></div>
+      <div class="card"><div class="kpi-label">今日运行</div><div class="kpi-val">128<small>次</small></div><div class="kpi-bar"><b style="width:82%"></b></div></div>
+      <div class="card"><div class="kpi-label">今日写入</div><div class="kpi-val">482<small>万行</small></div><div class="kpi-bar"><b style="width:54%"></b></div></div>
+    </div>
+
+    <div class="row2">
+      <div class="card">
+        <div class="card-head"><h2>最近运行</h2><span>最近 5 条</span></div>
+        <table>
+          <thead><tr><th>#</th><th>任务</th><th>状态</th><th>表</th><th>写入行数</th><th>耗时</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">128</td><td>HANA 主数据同步</td><td><span class="tag ok">成功</span></td><td>12 / 12</td><td class="bignum">1,284,930</td><td class="mono">04:12</td></tr>
+            <tr><td class="mono">127</td><td>采购增量（10 分钟）</td><td><span class="tag ok">成功</span></td><td>5 / 5</td><td class="bignum">28,401</td><td class="mono">00:38</td></tr>
+            <tr><td class="mono">126</td><td>MySQL 订单同步</td><td><span class="tag run">运行中</span></td><td>3 / 8</td><td class="bignum">—</td><td class="mono">01:07</td></tr>
+            <tr><td class="mono">125</td><td>物料主数据</td><td><span class="tag err">失败</span></td><td>6 / 7</td><td class="bignum">640,220</td><td class="mono">02:55</td></tr>
+            <tr><td class="mono">124</td><td>HANA 主数据同步</td><td><span class="tag ok">成功</span></td><td>12 / 12</td><td class="bignum">1,284,930</td><td class="mono">04:09</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>近 7 天写入</h2><span>万行</span></div>
+        <div class="chart">
+          <svg viewBox="0 0 320 168" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="var(--accent)" stop-opacity="0.55"/>
+                <stop offset="1" stop-color="var(--accent)" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <path d="M0,120 C40,112 56,86 84,82 C116,77 128,104 160,96 C196,87 208,52 240,46 C272,40 296,58 320,50 L320,168 L0,168 Z" fill="url(#g1)"/>
+            <path d="M0,120 C40,112 56,86 84,82 C116,77 128,104 160,96 C196,87 208,52 240,46 C272,40 296,58 320,50" fill="none" stroke="var(--accent)" stroke-width="2.2"/>
+            <path d="M0,140 C40,138 60,128 88,130 C120,132 132,118 164,120 C196,122 210,100 242,102 C274,104 298,96 320,98" fill="none" stroke="var(--accent-2)" stroke-width="1.8" stroke-dasharray="4 4" opacity="0.85"/>
+          </svg>
+        </div>
+        <div class="legend"><span><b style="background:var(--accent)"></b>写入行数</span><span><b style="background:var(--accent-2)"></b>任务次数</span></div>
+      </div>
+    </div>
+    <div class="foot">配色方案 E · 石墨琥珀</div>
+  </main>
+</div>
+</body>
+</html>

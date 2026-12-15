@@ -1,0 +1,472 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { api, type CatalogItem } from '../api'
+import AppIcon from '../components/AppIcon.vue'
+
+// ---------------------------------------------------------------------------
+// v0.9.0 资产目录
+// 左：conn → schema 树（/api/catalog/tree）
+// 右：表列表（/api/catalog?q=&layer=），点行开右侧详情抽屉（GET/PUT /api/catalog/{conn}/{schema}/{tbl}）
+// 注意：/api/catalog 目前只支持 q / layer 两个过滤参数，conn/schema 的点击在本地过滤，
+//      不额外发请求（否则每点一次树就重拉 200 行，纯浪费）。
+// ---------------------------------------------------------------------------
+
+interface SchemaNode { schema: string; tables?: number }
+interface ConnNode { conn_id: string; name: string; schemas: SchemaNode[] }
+
+const loading = ref(true)
+const loadErr = ref('')
+const refreshing = ref(false)
+const refreshMsg = ref('')
+
+const tree = ref<ConnNode[]>([])
+const openConns = ref<Record<string, boolean>>({})
+const picked = ref<{ conn_id?: string; schema?: string }>({})
+
+const q = ref('')
+const layer = ref('')
+const items = ref<CatalogItem[]>([])
+const total = ref(0)
+const listErr = ref('')
+const listLoading = ref(false)
+let qTimer: number | undefined
+watch(q, () => {
+  clearTimeout(qTimer)
+  qTimer = window.setTimeout(() => { void loadList() }, 280)
+})
+watch(layer, () => { void loadList() })
+
+const shown = computed(() => {
+  const c = picked.value
+  return items.value.filter(
+    (t) => (!c.conn_id || String(t.conn_id) === c.conn_id) && (!c.schema || t.schema === c.schema),
+  )
+})
+const pickedLabel = computed(() => {
+  const c = picked.value
+  if (!c.conn_id) return '全部表'
+  return c.schema ? `${c.conn_id} / ${c.schema}` : c.conn_id
+})
+
+/** 归一化树接口：兼容 [{conn_id,schemas}] / {items:[…]} / {connections:[…]} 三种形态 */
+function normalizeTree(raw: any): ConnNode[] {
+  const arr: any[] = Array.isArray(raw) ? raw : (raw?.items ?? raw?.connections ?? raw?.children ?? [])
+  return (arr || []).map((c: any) => {
+    const connId = String(c.conn_id ?? c.conn ?? c.id ?? c.name ?? '')
+    const schemasRaw: any[] = c.schemas ?? c.children ?? []
+    return {
+      conn_id: connId,
+      name: String(c.name ?? c.label ?? connId),
+      schemas: (schemasRaw || []).map((s: any) => ({
+        schema: String(s.schema ?? s.name ?? ''),
+        tables: s.tables ?? s.table_count ?? s.count,
+      })),
+    }
+  })
+}
+
+async function loadTree() {
+  try {
+    tree.value = normalizeTree(await api.catalog.tree())
+    // 默认展开第一个连接
+    const first = tree.value[0]
+    if (first && openConns.value[first.conn_id] === undefined) openConns.value[first.conn_id] = true
+  } catch (e: any) {
+    loadErr.value = errText(e)
+  }
+}
+
+async function loadList() {
+  listLoading.value = true
+  listErr.value = ''
+  try {
+    const r = await api.catalog.list(q.value.trim(), layer.value, 200)
+    items.value = r.items || []
+    total.value = r.total ?? items.value.length
+  } catch (e: any) {
+    listErr.value = errText(e)
+    items.value = []
+    total.value = 0
+  } finally {
+    listLoading.value = false
+  }
+}
+
+function errText(e: any): string {
+  const msg = String(e?.message || e)
+  if (msg.includes('404') || msg.includes('not found')) return '接口还不存在（404）：后端 v0.9.0 的 /api/catalog 还没实现。'
+  if (msg.includes('401')) return '登录已过期，请重新登录。'
+  return msg
+}
+
+async function refreshAll() {
+  refreshing.value = true
+  refreshMsg.value = ''
+  try {
+    const r = await api.catalog.refresh()
+    refreshMsg.value = `已刷新：扫描 ${(r as any)?.scanned ?? '—'} 张表，新增 ${(r as any)?.added ?? '—'}，更新 ${(r as any)?.updated ?? '—'}`
+    await Promise.all([loadTree(), loadList()])
+  } catch (e: any) {
+    refreshMsg.value = errText(e)
+  } finally {
+    refreshing.value = false
+  }
+}
+
+function pickConn(c: ConnNode) {
+  const on = !openConns.value[c.conn_id]
+  openConns.value[c.conn_id] = on
+  picked.value = { conn_id: c.conn_id }
+}
+function pickSchema(c: ConnNode, s: SchemaNode) {
+  picked.value = { conn_id: c.conn_id, schema: s.schema }
+}
+function clearPick() { picked.value = {} }
+
+// ------------------------------- 详情抽屉 ---------------------------------
+interface RelRef { id?: number | string; name?: string; tbl?: string; label?: string }
+const drawer = ref(false)
+const detail = ref<any>(null)
+const detailErr = ref('')
+const detailBusy = ref(false)
+const edit = ref({ layer: '', owner: '', sensitivity: '', description: '', tags: '' })
+
+const layerOptions = ['ODS', 'DWD', 'DWS', 'ADS', 'MART', 'OTHER']
+const sensitivityOptions = ['public', 'internal', 'sensitive', 'confidential']
+
+function relList(v: any): RelRef[] {
+  if (!Array.isArray(v)) return []
+  return v.map((x: any) => (typeof x === 'string' ? { name: x } : x))
+}
+const relJobs = computed(() => relList(detail.value?.related_jobs ?? detail.value?.jobs))
+const relMetrics = computed(() => relList(detail.value?.related_metrics ?? detail.value?.metrics))
+const relQuality = computed(() => relList(detail.value?.quality ?? detail.value?.related_quality))
+
+function itemKey(t: CatalogItem) { return `${t.conn_id}/${t.schema}/${t.tbl}` }
+
+async function openDetail(t: CatalogItem) {
+  drawer.value = true
+  detail.value = null
+  detailErr.value = ''
+  try {
+    const d = await api.catalog.get(t.conn_id, t.schema, t.tbl)
+    detail.value = d
+    edit.value = {
+      layer: String(d?.layer ?? t.layer ?? ''),
+      owner: String(d?.owner ?? t.owner ?? ''),
+      sensitivity: String(d?.sensitivity ?? t.sensitivity ?? ''),
+      description: String(d?.description ?? t.description ?? ''),
+      tags: Array.isArray(d?.tags ?? t.tags) ? (d?.tags ?? t.tags).join(', ') : String(d?.tags ?? t.tags ?? ''),
+    }
+  } catch (e: any) {
+    // 详情接口没上时，至少让抽屉显示列表里的已有字段，不要白屏
+    detailErr.value = errText(e)
+    detail.value = { ...t }
+    edit.value = { layer: t.layer || '', owner: t.owner || '', sensitivity: t.sensitivity || '', description: t.description || '', tags: (t.tags || []).join(', ') }
+  }
+}
+function closeDetail() { drawer.value = false }
+
+async function saveDetail() {
+  if (!detail.value) return
+  detailBusy.value = true
+  detailErr.value = ''
+  const tags = edit.value.tags.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+  const patch = {
+    layer: edit.value.layer.trim(),
+    owner: edit.value.owner.trim(),
+    sensitivity: edit.value.sensitivity.trim(),
+    description: edit.value.description.trim(),
+    tags,
+  }
+  try {
+    await api.catalog.put(detail.value.conn_id, detail.value.schema, detail.value.tbl, patch)
+    Object.assign(detail.value, patch)
+    const i = items.value.findIndex((x) => itemKey(x) === itemKey(detail.value))
+    if (i >= 0) items.value[i] = { ...items.value[i], ...patch }
+    drawer.value = false
+  } catch (e: any) {
+    detailErr.value = errText(e)
+  } finally {
+    detailBusy.value = false
+  }
+}
+
+// -------------------------------- 小工具 ----------------------------------
+function fmtTs(v: any): string {
+  if (v === undefined || v === null || v === '') return '—'
+  const n = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v))
+  if (!Number.isFinite(n)) return String(v)
+  const d = new Date(n)
+  const p = (x: number) => String(x).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+function tagsOf(t: CatalogItem): string[] {
+  const v: any = t.tags
+  if (Array.isArray(v)) return v.map(String)
+  if (typeof v === 'string' && v.trim()) return v.split(',').map((s) => s.trim())
+  return []
+}
+function sensCls(v?: string): string {
+  const s = String(v || '').toLowerCase()
+  if (!s) return 'idle'
+  if (['confidential', 'secret', '机密', '高'].includes(s)) return 'err'
+  if (['sensitive', '敏感', '中'].includes(s)) return 'warn'
+  return 'ok'
+}
+function layerCls(v?: string): string {
+  switch (String(v || '').toUpperCase()) {
+    case 'ODS': return 'k-ods'
+    case 'DWD': return 'k-dwd'
+    case 'DWS': return 'k-dws'
+    case 'ADS': return 'k-ads'
+    default: return 'k-other'
+  }
+}
+
+onMounted(async () => {
+  loading.value = true
+  await Promise.all([loadTree(), loadList()])
+  loading.value = false
+})
+</script>
+
+<template>
+  <div class="view">
+    <div class="row wrap" style="gap: 10px; margin-bottom: 12px">
+      <div class="grow">
+        <h1 style="margin: 0">资产目录</h1>
+        <div class="small muted" style="margin-top: 4px">
+          按连接 / schema 浏览全库表元数据；点表可维护图层、负责人、敏感度和标签，并查看关联任务、指标与质量结果。
+        </div>
+      </div>
+      <button class="btn btn-primary" :disabled="refreshing" @click="refreshAll">
+        {{ refreshing ? '刷新中…' : '刷新目录' }}
+      </button>
+    </div>
+
+    <div v-if="refreshMsg" class="banner small">{{ refreshMsg }}</div>
+    <div v-if="loadErr || listErr" class="banner err small">{{ loadErr || listErr }}</div>
+
+    <div class="split">
+      <!-- 左：连接 → schema 树 -->
+      <aside class="card tree">
+        <div class="tree-head">
+          <span class="tree-title">数据源</span>
+          <button class="btn btn-sm btn-ghost" @click="clearPick">全部</button>
+        </div>
+        <div v-if="loading" class="empty small">正在读取目录树…</div>
+        <div v-else-if="!tree.length" class="empty small">目录为空。先点右上角「刷新目录」扫描一次。</div>
+        <div v-else class="tree-body">
+          <div v-for="c in tree" :key="c.conn_id" class="conn">
+            <button class="conn-row" :class="{ on: picked.conn_id === c.conn_id && !picked.schema }" @click="pickConn(c)">
+              <AppIcon name="connections" :size="15" />
+              <span class="grow ellip">{{ c.name }}</span>
+              <span class="cnt">{{ c.schemas.length }}</span>
+            </button>
+            <div v-if="openConns[c.conn_id]" class="schemas">
+              <button v-for="s in c.schemas" :key="s.schema" class="schema-row"
+                :class="{ on: picked.conn_id === c.conn_id && picked.schema === s.schema }" @click="pickSchema(c, s)">
+                <span class="grow ellip mono">{{ s.schema }}</span>
+                <span v-if="s.tables !== undefined" class="cnt">{{ s.tables }}</span>
+              </button>
+              <div v-if="!c.schemas.length" class="small muted" style="padding: 4px 10px">没有 schema</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 右：表列表 -->
+      <section class="card list">
+        <div class="list-head">
+          <label class="srch">
+            <span class="ico">⌕</span>
+            <input v-model="q" class="input" placeholder="搜索表名 / 描述…" aria-label="搜索表" />
+          </label>
+          <select v-model="layer" class="select" style="width: 132px" aria-label="按图层过滤">
+            <option value="">全部图层</option>
+            <option v-for="l in layerOptions" :key="l" :value="l">{{ l }}</option>
+          </select>
+          <span class="small muted">{{ pickedLabel }} · {{ shown.length }} / {{ total }}</span>
+        </div>
+
+        <div v-if="listLoading" class="empty small">加载中…</div>
+        <div v-else class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>表</th>
+                <th>图层</th>
+                <th>负责人</th>
+                <th>敏感度</th>
+                <th>标签</th>
+                <th>更新时间</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="t in shown" :key="itemKey(t)" class="pickrow" tabindex="0"
+                @click="openDetail(t)" @keydown.enter="openDetail(t)">
+                <td>
+                  <div class="tname mono">{{ t.tbl }}</div>
+                  <div class="small muted ellip">{{ t.conn_id }} · {{ t.schema }}</div>
+                </td>
+                <td><span class="tag" :class="layerCls(t.layer)">{{ t.layer || '—' }}</span></td>
+                <td class="small">{{ t.owner || '—' }}</td>
+                <td><span class="pill" :class="sensCls(t.sensitivity)"><span class="dot" />{{ t.sensitivity || '未标注' }}</span></td>
+                <td class="small">
+                  <span v-for="tg in tagsOf(t).slice(0, 3)" :key="tg" class="tag mini-tag">{{ tg }}</span>
+                  <span v-if="!tagsOf(t).length" class="muted">—</span>
+                </td>
+                <td class="small muted">{{ fmtTs(t.updated_at) }}</td>
+              </tr>
+              <tr v-if="!shown.length">
+                <td colspan="6" class="empty">
+                  {{ q || picked.conn_id ? '没有匹配的表。' : '还没有任何表元数据。点右上角「刷新目录」扫描。' }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- 详情抽屉：chrome 玻璃 + 内部 surface 表单，禁止玻璃套玻璃 -->
+    <div v-if="drawer" class="overlay" v-sheet @click.self="closeDetail">
+      <aside class="sheet drawer">
+        <div class="sheet-head">
+          <div>
+            <h2 class="mono" style="font-size: var(--fs-lg)">{{ detail?.tbl || '表详情' }}</h2>
+            <p class="sub mono">{{ detail?.conn_id }} · {{ detail?.schema }}</p>
+          </div>
+        </div>
+        <div class="sheet-body">
+          <div v-if="detailErr" class="banner err small">{{ detailErr }}（展示的是列表已有字段，可能不是最新）</div>
+
+          <div class="panel sec">
+            <div class="sec-title">元数据</div>
+            <div class="grid2">
+              <label class="field"><span>图层</span>
+                <select v-model="edit.layer" class="select">
+                  <option value="">未标注</option>
+                  <option v-for="l in layerOptions" :key="l" :value="l">{{ l }}</option>
+                </select>
+              </label>
+              <label class="field"><span>负责人</span>
+                <input v-model="edit.owner" class="input" placeholder="例如 data-eng" />
+              </label>
+              <label class="field"><span>敏感度</span>
+                <input v-model="edit.sensitivity" class="input" list="sens-list" placeholder="public / internal / sensitive / confidential" />
+                <datalist id="sens-list">
+                  <option v-for="s in sensitivityOptions" :key="s" :value="s" />
+                </datalist>
+              </label>
+              <label class="field"><span>标签（逗号分隔）</span>
+                <input v-model="edit.tags" class="input" placeholder="核心, 财务, 日更" />
+              </label>
+            </div>
+            <label class="field" style="margin-top: 10px"><span>描述</span>
+              <textarea v-model="edit.description" class="textarea" rows="3" placeholder="这张表是什么、口径、更新节奏…" />
+            </label>
+          </div>
+
+          <div class="panel sec">
+            <div class="sec-title">关联任务</div>
+            <div v-if="relJobs.length" class="chips">
+              <span v-for="j in relJobs" :key="String(j.id ?? j.name)" class="tag">{{ j.name || j.label || ('#' + j.id) }}</span>
+            </div>
+            <div v-else class="small muted">没有任务数据流经这张表。</div>
+          </div>
+
+          <div class="panel sec">
+            <div class="sec-title">关联指标</div>
+            <div v-if="relMetrics.length" class="chips">
+              <span v-for="m in relMetrics" :key="String(m.id ?? m.name)" class="tag">{{ m.name || m.label || ('#' + m.id) }}</span>
+            </div>
+            <div v-else class="small muted">没有指标建在这张表上。</div>
+          </div>
+
+          <div class="panel sec">
+            <div class="sec-title">质量结果</div>
+            <div v-if="relQuality.length" class="chips">
+              <span v-for="qq in relQuality" :key="String(qq.id ?? qq.name)" class="tag">{{ qq.name || qq.label || ('#' + qq.id) }}</span>
+            </div>
+            <div v-else class="small muted">没有质量检查绑定这张表。</div>
+          </div>
+        </div>
+        <div class="sheet-foot">
+          <button class="btn" @click="closeDetail">取消</button>
+          <button class="btn btn-primary" :disabled="detailBusy" @click="saveDetail">{{ detailBusy ? '保存中…' : '保存元数据' }}</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.banner {
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  background: rgba(47, 107, 255, .07);
+  border: 1px solid rgba(47, 107, 255, .16);
+  color: var(--ink-2);
+  margin-bottom: 10px;
+}
+.banner.err { background: rgba(192, 54, 44, .07); border-color: rgba(192, 54, 44, .22); color: var(--err-ink, #c0362c); }
+
+.split { display: grid; grid-template-columns: 286px minmax(0, 1fr); gap: 14px; align-items: start; }
+.tree { padding: 10px; position: sticky; top: 12px; max-height: calc(100vh - 150px); display: flex; flex-direction: column; }
+.tree-head { display: flex; align-items: center; padding: 2px 4px 8px; }
+.tree-title { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); letter-spacing: .02em; }
+.tree-body { overflow: auto; padding-right: 2px; }
+.conn { margin-bottom: 2px; }
+.conn-row, .schema-row {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 8px 10px; border: 0; background: transparent; cursor: pointer;
+  border-radius: var(--r-sm); text-align: left; color: var(--ink); font-size: var(--fs-md);
+}
+.conn-row:hover, .schema-row:hover { background: var(--hover, rgba(15, 23, 42, .05)); }
+.conn-row.on, .schema-row.on { background: rgba(47, 107, 255, .1); color: var(--accent); }
+.conn-row:active, .schema-row:active { transform: scale(.985); box-shadow: inset 0 1px 2px rgba(15, 23, 42, .12); }
+.conn-row:focus-visible, .schema-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.conn-row { font-weight: 560; }
+.schemas { margin-left: 10px; padding-left: 8px; border-left: 1px solid var(--line, rgba(15, 23, 42, .1)); }
+.schema-row { font-size: var(--fs-sm); padding: 6px 9px; }
+.cnt { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.list { padding: 0; overflow: hidden; }
+.list-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--hairline); flex-wrap: wrap; }
+.srch { position: relative; flex: 1; min-width: 180px; }
+.srch .ico { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 15px; }
+.srch .input { padding-left: 30px; }
+.tbl-wrap { overflow: auto; max-height: calc(100vh - 230px); }
+.pickrow { cursor: pointer; }
+.pickrow:hover td { background: var(--hover, rgba(15, 23, 42, .03)); }
+.pickrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tname { font-weight: 540; font-size: var(--fs-md); }
+.mini-tag { font-size: var(--fs-xs); margin-right: 4px; }
+.tag.k-ods { color: #0f9d68; background: rgba(15, 157, 104, .1); border-color: rgba(15, 157, 104, .25); }
+.tag.k-dwd { color: #2f6bff; background: rgba(47, 107, 255, .1); border-color: rgba(47, 107, 255, .25); }
+.tag.k-dws { color: #7a63ff; background: rgba(122, 99, 255, .1); border-color: rgba(122, 99, 255, .25); }
+.tag.k-ads { color: #b45309; background: rgba(180, 83, 9, .1); border-color: rgba(180, 83, 9, .25); }
+.tag.k-other { color: var(--ink-2); background: var(--surface-3, rgba(15, 23, 42, .06)); border-color: var(--line); }
+
+.drawer { position: fixed; right: 14px; top: 14px; bottom: 14px; width: min(560px, calc(100vw - 28px)); max-height: none; display: flex; flex-direction: column; animation: none; }
+.sec { margin-bottom: 12px; padding: 12px; }
+.sec-title { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); margin-bottom: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sub { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+@media (max-width: 980px) {
+  .split { grid-template-columns: 1fr; }
+  .tree { position: static; max-height: 260px; }
+  .tbl-wrap { max-height: none; }
+}
+@media (max-width: 620px) {
+  .grid2 { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+</style>

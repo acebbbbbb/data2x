@@ -1,0 +1,76 @@
+//! 控制面 → 执行器的调用转发。
+//!
+//! 拆分后「启动一次同步」有两种落法：
+//! - 没配 `DATA2X_EXECUTOR_URL`：本进程直接跑（单体，或本地调试）。
+//! - 配了：POST 给执行器的内部端点，控制面只拿到 run_id 就返回。
+//!
+//! 这样同一份控制面代码在两种部署下都成立，不用维护两套分支逻辑；
+//! 也便于灰度——先起一个执行器接管新运行，控制面随时能切回本地。
+
+use crate::state::AppState;
+use serde_json::Value;
+
+/// 启动一次同步，返回 run_id。
+pub async fn start_sync(
+    state: &AppState,
+    job_id: i64,
+    trigger: &str,
+    tables: Option<Vec<i64>>,
+    params: Option<crate::engine::params::Params>,
+) -> anyhow::Result<i64> {
+    let Some(base) = state.cfg.executor_url.clone() else {
+        return crate::engine::runner::start_with(state.clone(), job_id, trigger, tables, params)
+            .await;
+    };
+
+    let params_json: Option<Value> = params
+        .as_ref()
+        .and_then(|p| serde_json::from_str(&crate::engine::params::to_json(p)).ok());
+    let body = serde_json::json!({
+        "job_id": job_id,
+        "trigger": trigger,
+        "tables": tables,
+        "params": params_json,
+    });
+    let v = post(state, &base, "/internal/sync/start", body).await?;
+    v.get("run_id")
+        .and_then(|x| x.as_i64())
+        .ok_or_else(|| anyhow::anyhow!("执行器没有返回 run_id：{v}"))
+}
+
+/// 启动一个总任务的全部子任务（串行）。返回子任务数。
+pub async fn start_group(state: &AppState, parent_id: i64, trigger: &str) -> anyhow::Result<usize> {
+    let Some(base) = state.cfg.executor_url.clone() else {
+        return crate::engine::runner::start_group(state.clone(), parent_id, trigger).await;
+    };
+    let body = serde_json::json!({"parent_id": parent_id, "trigger": trigger});
+    let v = post(state, &base, "/internal/sync/group", body).await?;
+    Ok(v.get("children").and_then(|x| x.as_u64()).unwrap_or(0) as usize)
+}
+
+async fn post(state: &AppState, base: &str, path: &str, body: Value) -> anyhow::Result<Value> {
+    let url = format!("{}{}", base.trim_end_matches('/'), path);
+    let resp = reqwest::Client::builder()
+        // 启动是「登记一次运行」，正常是毫秒级；给 30 秒是防执行器在换库/GC。
+        .timeout(std::time::Duration::from_secs(30))
+        .build()?
+        .post(&url)
+        .header("x-d2x-token", &state.cfg.internal_token)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| anyhow::anyhow!("连不上执行器 {url}：{e}"))?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        // 执行器把拒绝原因放在 `{"error": "…"}` 里（排队中/并发上限/正在运行）。
+        // 原样抛出去，控制面的 400 文案才和单体模式一致。
+        let msg = serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(String::from))
+            .unwrap_or_else(|| format!("{status}: {text}"));
+        anyhow::bail!("{msg}");
+    }
+    serde_json::from_str::<Value>(&text)
+        .map_err(|e| anyhow::anyhow!("执行器返回的不是 JSON：{e}（原文 {text}）"))
+}

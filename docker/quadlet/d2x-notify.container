@@ -1,0 +1,30 @@
+[Unit]
+Description=DATA2X 通知服务（企业微信/邮件/Webhook）
+Documentation=file:///opt/data2x/README.md
+Wants=network-online.target
+After=network-online.target d2x.network
+PartOf=d2x.target
+
+[Container]
+Image=docker.io/library/data2x:0.7.1
+ContainerName=d2x-notify
+Network=d2x.network
+Volume=/data/data2x:/data:Z
+Environment=TZ=Asia/Shanghai
+Environment=DATA2X_SERVICE=notify
+Environment=DATA2X_ADDR=0.0.0.0:8792
+Environment=DATA2X_DB=/data/data2x.db
+Environment=DATA2X_INTERNAL_TOKEN=change-me-in-production
+HealthCmd=bash -c 'exec 3<>/dev/tcp/127.0.0.1/8792 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=60s
+HealthOnFailure=restart
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

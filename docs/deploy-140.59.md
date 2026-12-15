@@ -1,0 +1,137 @@
+# 部署到 192.168.140.59（Rocky Linux 9 + podman）
+
+> 2026-12-03 首次部署验证通过：容器 healthy、4 条连接（HANA/Doris）实测连通、页面 200。
+
+## 目标机现状
+
+| 项 | 值 |
+| --- | --- |
+| 系统 | Rocky Linux 9.7，x86_64，4 核 / 15 GB，SELinux **Enforcing** |
+| 根盘 | 240 GB（`/`） |
+| 数据盘 | **`/data` 独立挂载 240 GB** —— 容器卷落 `/data/data2x` |
+| 容器运行时 | 自带 **podman 5.6**，**没有 docker**；`download.docker.com` 不通，别试图装 docker-ce |
+| 网络 | 可达 192.168.180.6:30015（H4P）、192.168.180.5:30015（H4D）、192.168.140.57:9030/8030（Doris） |
+| 访问 | http://192.168.140.59:8787 |
+
+## 日常发布：一条命令
+
+```powershell
+cd "E:\SW Upload\DATA2X Project\data2x"
+python docker\release_14059.py                    # 前端 + 镜像 + 传输 + 重启
+python docker\release_14059.py --skip-frontend    # 只改后端
+python docker\release_14059.py --no-deploy        # 只打镜像包
+```
+
+内部四步（每一步都单独可跑）：
+
+1. `npm run build` → `web/dist`（镜像里的静态文件来自宿主，容器里没有 Node）
+2. `docker buildx build --load -t data2x:<tag> .`（cargo-chef + BuildKit cache mount，改源码只编变化的 crate）
+3. `docker save -o data2x-<tag>.tar` → OCI 格式，约 175 MB（blob 已是压缩的，不要再 gzip）
+4. `python docker\deploy_14059.py --archive ... --tag ...`：SFTP 上传 175 MB（约 13 秒，12–16 MB/s）→ `podman load` → 写 quadlet → 重启
+
+## 远端怎么跑
+
+单元文件 `/etc/containers/systemd/data2x.container`（podman quadlet，systemd 直管，不需要 compose）：
+
+```ini
+[Container]
+Image=docker.io/library/data2x:<tag>
+ContainerName=data2x
+PublishPort=8787:8787
+Volume=/data/data2x:/data:Z
+Environment=TZ=Asia/Shanghai
+Environment=DATA2X_ADDR=0.0.0.0:8787
+Environment=DATA2X_MAX_RUNS=3
+[Install]
+WantedBy=multi-user.target
+```
+
+- 改完 `.container` 必须 `systemctl daemon-reload`，然后 `systemctl restart data2x`
+- quadlet 生成的单元是 `generated`，**不能** `systemctl enable`；开机自启靠 `[Install] WantedBy`（`/run/systemd/generator/multi-user.target.wants/data2x.service` 已生成，重启后会自动拉起）
+- 4 核机器 `DATA2X_MAX_RUNS=3`（compose 里原来写 6，是按 16 核开发机）
+
+## 踩过的坑（都已在脚本里处理）
+
+1. **SELinux**：Rocky 默认 Enforcing，bind mount 不加 `:Z` 会 `mkdir: /data/runs: Permission denied`，容器秒退。卷必须写 `/data/data2x:/data:Z`。
+2. **远端没有 docker**：镜像用 `podman load` 吃 docker save 出来的 OCI tar，镜像名会变成 `docker.io/library/data2x:<tag>`（不是 `localhost/...`），quadlet 里要写全名。
+3. **防火墙**：firewalld 默认开，已 `firewall-cmd --permanent --add-port=8787/tcp`。
+4. **镜像包别 gzip**：OCI tar 里的 blob 已经压缩，gzip 基本压不动还多花时间。C 盘只剩 ~9 GB，release 脚本只保留最近 3 个包。
+
+## 数据
+
+- 全部状态在 `/data/data2x`：`data2x.db` + **`.d2xkey`**（丢了所有连接密码解不开，必须一起备份）+ `runs/` + `dbt/` + 两条例行任务日志。
+- 首次部署已经把开发机 `data/data2x.db` + `.d2xkey` 灌进去（4 连接 / 123 任务 / 历史运行记录都在）。
+- 想重新从某份备份灌：停容器 → 覆盖 `/data/data2x/data2x.db` 和 `.d2xkey` → 起容器。
+
+## 切流注意
+
+Windows 上原来那套（`data2x.exe` + 两个计划任务）**别再同时跑**：容器里 cron 每天 04:00 对账、每 10 分钟刷快照，两边都跑会重复写 Doris / 抢同一批任务。
+
+2026-12-03 已处理：Windows 端 `Data2X-FillAcDoca` / `Data2X-FinishAcDoca` / `Data2X-RefreshSnaps` / `Data2X-Server` / `Data2X-VerifySync` 计划任务全部 Disabled；本机 Docker Desktop 里那个 `data2x` 容器已 stop 并把 restart policy 改成 `no`（不会随 Docker Desktop 自启；要回滚 `docker start data2x` 即可）。
+
+## 备份与恢复
+
+每晚 **02:30** 由 systemd timer 自动备份（赶在 04:00 对账任务之前），落在 **/data/backup**，保留最近 **14 份**。
+
+- 脚本：`/usr/local/bin/data2x_backup.py`（仓库里是 `docker/backup_script.py`，用 `python docker/setup_backup_14059.py` 安装/更新）
+- 单元：`/etc/systemd/system/data2x-backup.service` + `.timer`
+- 做法：SQLite **在线备份 API**（只读连接，不锁写、不用停容器）→ 生成自包含的 `data2x.db`（不带 WAL 副文件）→ 连同 **`.d2xkey`**、`dbt/` 工程、`MANIFEST.txt`（时间、逐表行数、integrity）打成 `data2x-<时间戳>.tar.gz`
+- 每次写完都**自己解包验一遍**：`PRAGMA integrity_check` 必须 ok，且每张表行数要和实时库一致，不一致返回非 0（systemd 里显示 failed）
+
+实测 2026-12-03 15:06：0.8 MB / 0.3 秒 / 14 张表 / integrity ok；恢复演练解包后逐表比对 0 处不一致。
+
+```bash
+systemctl start data2x-backup.service        # 手动备一次
+python3 /usr/local/bin/data2x_backup.py --list   # 备份清单
+systemctl list-timers data2x-backup.timer    # 下次触发时间
+python docker\verify_backup_14059.py         # 恢复演练（本机执行）
+```
+
+真实恢复：停容器 → 解包 → 用备份里的 `data2x.db` 和 `.d2xkey` 覆盖 `/data/data2x/`（属主 root，`.d2xkey` 权限 600）→ 起容器 → 打开页面确认连接可用。
+
+### 异地副本（Windows 本机）
+
+服务器那份和数据库在同一块 `/data` 盘上，盘挂了就一起没，所以每天再往开发机拉一份：**`E:\DATA2X_BACKUP`**。
+
+- 计划任务 **`Data2X-PullBackup`**（SYSTEM，每天 **03:00**，`StartWhenAvailable` 关机错过会在开机后补跑），日志 `E:\DATA2X_BACKUP\pull.log`
+- 本机保留 **30 份**（服务器 14 份，本机多留一层）
+- 只在本地没有时才下载；**每个包落地前先解包验一遍**（`PRAGMA integrity_check` + `MANIFEST.txt` + `.d2xkey`），验不过改名 `.bad` 保留证据、不参与计数
+- 脚本 `docker/pull_backup_14059.py`（`--list` 看清单、`--verify-all` 重验全部、`--install-task` 重装计划任务）
+
+```powershell
+python docker\pull_backup_14059.py              # 立刻拉一次
+python docker\pull_backup_14059.py --list       # 本机有哪些
+python docker\pull_backup_14059.py --verify-all # 全部重新验一遍
+```
+
+实测 2026-12-03 15:16：服务器新出一条备份 → 12 秒后本机拉到 → 解包 integrity ok / 14 张表 / key 32B。
+
+> 注意：备份包里含 `.d2xkey`，等于所有数据库连接密码的钥匙。`E:\DATA2X_BACKUP` 别放在共享盘 / 别给无关账号读权限。
+
+## 例行任务告警（cron_notify.py，2026-12-03 新增）
+
+平台自带的「任务失败推送」只看 `run` 表，而两条独立 cron（04:00 对账、每 10 分钟刷快照）不经过 run 表——它们挂了群里是安静的。`tools/cron_notify.py` 补的就是这一段：包着命令跑，退出码非 0 就往企业微信推。
+
+```bash
+# crontab 里的实际写法（-- 之后才是真正要跑的命令）
+/app/venv/bin/python /app/tools/cron_notify.py --job verify --name 对账 \
+    --log /data/verify-$(date +\%Y\%m\%d).log \
+    -- /app/venv/bin/python /app/tools/verify_sync.py --jobs 97,98,99,113,114 --sync --max-table-rows 20000000
+```
+
+行为：
+
+- **成功**：不推（从失败中恢复时推一条「例程恢复」，带上次连续失败次数）
+- **失败**：首次立刻推；持续失败**每 6 小时最多一条**（刷快照每 10 分钟一次，不节流一天能刷 144 条）
+- 消息带退出码、耗时、完整命令行、日志路径 + 末尾 12 行输出
+- 推送目标从 `notify_channel` 表读（`enabled=1 AND kind='wecom'`），发完往 `notify_log` 写一行 `event=cron`，平台「推送设置 → 日志」能看到
+- 状态文件 `/data/.cron_notify.json`（每个 job 的连续失败次数、上次推送时间）
+
+手动验证（在容器里跑，会给群里发两条：失败 + 恢复）：
+
+```bash
+podman exec data2x bash /data/selftest_cron_notify.sh
+```
+
+改脚本后的发布方式：改仓库 `tools/cron_notify.py` / `docker/crontab` → `python docker\release_14059.py --skip-frontend --tag <新tag>`。这两个文件是**打进镜像**的，`podman cp` 进容器没用——quadlet 重启会用镜像重建容器、丢掉可写层（2026-12-03 实测踩到）。
+
