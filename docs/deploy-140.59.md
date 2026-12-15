@@ -206,3 +206,33 @@ podman exec data2x sqlite3 /data/data2x/data2x.db \
 # 查看审计（需要 admin Cookie；未登录 401、非 admin 403）
 curl -s -o /dev/null -w '%{http_code}\n' "http://<host>:8787/api/keys/audit"
 ```
+
+## 第三轮复审上线检查：Data API 缓存身份与失效（2026-12-15 第三轮）
+
+第三轮复审只改了 Data API 的缓存与只读校验顺序（见报告 §10），**无数据库/环境变量迁移**；上线后请按下面核对。核心行为变化：
+
+- 缓存 key 从 `id|k=v;...` 改为 `v2:` + 结构化 JSON 的 SHA-256：覆盖接口 `id`/`name`/`updated_at`/SQL/参数 schema/`method`/`max_rows`/`timeout_secs`/`cache_secs`、显式 `conn_id`、实际解析出的只读连接 id、整行连接配置摘要（含 `data_readonly` 与只读凭据密文）、`SHOW GRANTS` 摘要以及 `BTreeMap` 形式的完整参数。参数里的 `= ; ,`、多值边界、空值/未传、键顺序都不会再碰撞或误命中。
+- **每次 `/open` 请求（包括缓存命中）**都先重新解析当前只读连接、校验 `data_readonly`/只读凭据，并以只读账号执行 `SHOW GRANTS`（白名单同前）。关闭只读、清空凭据、权限被 `REVOKE`/变更授权文本、或源库不可达时一律 fail-closed（400/504/500），**不会回退到旧缓存**；缓存命中现在会多一次 `SHOW GRANTS` 往返（每请求一次，超时计入同一 `timeout_secs` 预算）。
+- 修改接口 SQL/定义（`updated_at` 变）/参数 schema/行数上限/超时/接口名，改连接 id 或连接配置（host/端口/库/账号/只读凭据/`data_readonly`），或在数据库侧 `GRANT`/`REVOKE` 导致 `SHOW GRANTS` 行变化，都会使旧 key 失配、重新计算，旧条目不会再被返回。
+- 仍保留的边界：TTL 内**源表数据本身**变化按 `cache_secs` 刷新（需要即时数据请把 `cache_secs` 设为 0 或缩短 TTL）；缓存仍是**进程内内存**、不跨实例共享；旧缓存条目不会主动清理（4096 上限 + 过期惰性淘汰），只是不再被读取。
+
+发布后自检（`<host>` / `<admin cookie>` / `<key>` 换成实际值；先准备一个 `cache_secs>0`、已启用只读凭据的 Data API 接口并成功调用一次填充缓存）：
+
+```bash
+# 1) 调一次旧定义，确认返回旧 SQL 的结果（填充缓存）
+curl -s -H "Authorization: Bearer <key>" "http://<host>:8787/open/<接口名>?<参数>"
+# 2) 管理面改该接口 SQL（例如加一列/换 WHERE），保存后立刻用同一 URL 再调：
+#    应返回新 SQL 的结果，不能等 TTL 才变
+# 3) 把该接口 conn_id 改成另一条 Doris 连接，或改连接配置/只读凭据/主机，保存后立刻再调：
+#    应走新连接，不能返回旧连接的数据
+# 4) 在连接管理取消「启用 Data API 只读访问」并保存，立刻再调同一 URL（旧缓存仍在内存）：
+#    必须返回 400，响应中不能出现旧结果；重新启用并补回只读凭据后再调才恢复正常
+# 5) 在 Doris/MySQL 侧 REVOKE 该只读账号的 SELECT（或改为有写权限）后立刻再调：
+#    应被 SHOW GRANTS 校验拒绝（fail-closed），不能返回旧缓存；恢复只读授权后应重新计算
+# 6) 停掉/断网源库后立刻调一个此前命中的缓存接口：
+#    应失败（不会返回旧缓存）；恢复源库后再调应正常
+```
+
+401/403 管理面与 `/open/openapi.json` 的 `_catalog` 检查同前。若第 4/5/6 步仍看到旧数据，先确认请求打到了新代码实例（`podman ps` 镜像 tag/滚动重启）并查看后端日志中的 `SHOW GRANTS`/只读校验错误；不要用「清缓存」规避，缓存身份与每次校验本身就是验收点。
+
+回滚提示：第三轮无 schema 变更，可随镜像回退；回退后恢复旧版「仅按 API id + 参数缓存、命中不校验只读」的行为，旧缓存串用/关只读仍命中的风险会回来，仅作紧急止损。

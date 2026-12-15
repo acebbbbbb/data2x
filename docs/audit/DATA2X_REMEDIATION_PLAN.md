@@ -212,3 +212,31 @@ cd web && npm run build                  # 前端有改动时；同时记录 pac
 `api/metrics.rs`、`api/dataapi.rs`、`api/connections.rs`、`db.rs`、`auth.rs`、`boot.rs`、`api/jobs.rs`、`api/policy.rs`、`docker-compose.yml`、`docker-compose.split.yml`、`docker/quadlet/d2x-control.container`、`docker-compose.dev.yml`（新）、`docker-compose.split.dev.yml`（新）、`web/src/api.ts`、`web/src/views/Connections.vue`、`web/src/views/DataApi.vue`、`README.md`、`docs/security-rbac.md`、`docs/security-auth-hardening.md`、`docs/deploy-140.59.md`、`docs/audit/DATA2X_REMEDIATION_PLAN.md`、`docs/audit/DATA2X_REMEDIATION_REPORT.md`。
 
 **边界重申**：未连接任何真实生产环境/真实 MySQL/Doris；`SHOW GRANTS` 解析仅以单元测试文本 fixture 验证；真实账号权限仍须按 `docs/deploy-140.59.md` 配置并核对。详见报告 §7。
+
+---
+
+## 10. 第三轮复审整改记录（2026-12-15 晚，用户复审后追加）
+
+> 用户第三轮复审确认第二轮 6 项代码层面通过，新增 **1 项 P1：Data API 缓存数据串用与旧权限残留**，要求「继续修改再推送到 GitHub」，并建议下一轮不要继续扩大范围、集中修缓存身份/失效/权限撤销一致性。范围与证据以 `DATA2X_REMEDIATION_REPORT.md` §10 为准；下列为计划层面的记录与勾选。
+
+### 10.1 方案与落点
+
+1. **缓存身份结构化**：`cache_key` 不再手工拼接 `id|k=v;...`，改为 `v2:` + `SHA-256`（结构化 JSON）：接口 `id`/`name`/`updated_at`/SQL/参数 schema/`method`/`max_rows`/`timeout_secs`/`cache_secs`；显式 `conn_id`、实际解析出的只读连接 id、整行 `conn` 配置摘要（含 `data_readonly` 与只读凭据密文）；当前 `SHOW GRANTS` 行的规范化摘要；`BTreeMap<String, Vec<String>>` 形式的完整参数。参数中的 `= ; ,`、多值边界、空值/未传、键顺序差异均不再导致碰撞或误命中。
+2. **权限变化失效（fail-closed）**：`resolve_conn_for` 每次返回 `ResolvedConn{id,cfg,fingerprint}`；`verified_conn_for` 在缓存查询前先解析当前连接并执行 `SHOW GRANTS` 白名单校验，成功返回 grants 摘要。`invoke` 用两个摘要参与 key；关闭 `data_readonly`/清空凭据 → 400，`SHOW GRANTS` 失败/库不可达 → 按原错误返回，均不会回退到旧缓存；外部 `GRANT`/`REVOKE` 改变摘要 → key 失配重新计算。执行链拆为 `run_api_with_conn`/`run_sql_with_conn`，避免命中/未命中重复校验；`test_run`/`try_run` 继续走同一校验。
+3. **边界**：TTL 内**源数据本身**变化仍按 `cache_secs` 刷新（需即时改 `cache_secs=0` 或缩短 TTL）；缓存仍是进程内内存、不跨实例共享；淘汰仍是 4096 上限/过期惰性清理；`SHOW GRANTS` 仍为文本白名单解析，未连真实 MySQL/Doris 验证。未改 DB schema、未改路由/角色矩阵（仍 178 条、Admin 141）。
+4. **测试**：`api::dataapi` 新增 4 条缓存回归（原 18 → 22）：分隔符/多值边界/空值/插入顺序碰撞；SQL、`updated_at`、参数 schema、`max_rows`、grants 摘要变化后旧 key 不命中；连接 id、连接配置指纹、显式 `conn_id` 变化后不命中；关闭 `data_readonly` 后旧缓存条目仍在内存但 HTTP 仍 400 且不含旧结果哨兵。
+
+### 10.2 第三轮完成定义核对
+
+- [x] P1 缓存身份结构化（定义 + 连接配置 + 权限摘要 + 结构化参数；`v2:` SHA-256）
+- [x] 修改 SQL/定义/连接/只读状态/凭据/外部授权后不返回旧缓存；关闭只读后旧条目仍在内存也拒绝
+- [x] 4 类缓存回归测试；`api::dataapi::tests` 22 passed / 0 failed（定向实测）
+- [x] 全量 `cargo test --workspace --locked`（lib **265** + `sec01_startup` **4** = **269 passed / 0 failed**）、`fmt --check`、`check`、`clippy -D warnings`、`web npm run build`（vite 95 modules）、`git diff --check` 全部 exit 0（`data/_testtmp/r3/round3_gate.log`；见报告 §1 第三轮实测）
+- [x] 文档同步：README（缓存/只读/三个缓存坑）、本计划、整改报告 §10、`docs/deploy-140.59.md` 第三轮上线检查
+- [x] 逻辑关系网 `verify --task-id task-003a98` 已验证通过（exit 0，7.19s，已记入 `.logic-map/changelog.md`）；提交并推送 GitHub `main`（用户明确要求；SHA 见交付消息）
+
+### 10.3 变更文件（第三轮，相对第二轮提交 c625747）
+
+`crates/data2x-server/src/api/dataapi.rs`、`README.md`、`docs/audit/DATA2X_REMEDIATION_REPORT.md`、`docs/audit/DATA2X_REMEDIATION_PLAN.md`、`docs/deploy-140.59.md`（另含本轮生成的测试/构建日志在 `data/_testtmp/r3/`，被 `.gitignore` 忽略、未提交）。
+
+**边界重申**：未连接任何真实生产环境/真实 MySQL/Doris；真实 `SHOW GRANTS` 输出与权限语义仍须按 `docs/deploy-140.59.md` 在预发验证；TTL 内数据变化不属于授权失效，需即时数据请关闭缓存。详见报告 §7、§10。

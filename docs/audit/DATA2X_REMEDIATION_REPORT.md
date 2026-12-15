@@ -7,7 +7,7 @@
 | 整改日期 | 2026-12-15（Asia/Shanghai） |
 | 工程 | `data2x`：Rust workspace（`data2x-server` v0.12.9，套件 1.100.0 工具链：`rustc 1.100.0` / `cargo 1.100.0`）+ `web/` Vue 3（Node `v26.12.1`） |
 | 阶段 A 计划 | [`docs/audit/DATA2X_REMEDIATION_PLAN.md`](DATA2X_REMEDIATION_PLAN.md)（先落盘，再按用户「按照文件改，改好测试后没有问题后同步到Github」继续实施） |
-| 结论 | 首轮 SEC-01～SEC-06、DATA-01、DATA-02 **8 项** + 第二轮复审提出的 **6 项**（指标连接级脱敏、Data API 只读边界、初始管理员强口令、API Key 生命周期审计、Cookie Secure 生产默认、任务分组全量校验）全部修复；第二轮全量测试、clippy、fmt、前端构建通过；**未连接/未改动任何生产环境**。残余风险与未执行验证见第 7 节，不能把本报告理解为「系统已绝对安全」 |
+| 结论 | 首轮 SEC-01～SEC-06、DATA-01、DATA-02 **8 项** + 第二轮复审提出的 **6 项**（指标连接级脱敏、Data API 只读边界、初始管理员强口令、API Key 生命周期审计、Cookie Secure 生产默认、任务分组全量校验）+ 第三轮复审提出的 **1 项 P1**（Data API 缓存数据串用与旧权限残留）全部修复；第三轮全量测试、clippy、fmt、前端构建通过；**未连接/未改动任何生产环境**。残余风险与未执行验证见第 7 节，不能把本报告理解为「系统已绝对安全」 |
 
 > 本报告与整改代码位于同一个提交。`2fdb88f1b73f` 是整改前的基线，也是实际审计和修改的起点；整改提交的 SHA 见推送后的 `git log -1` / 交付消息。
 
@@ -15,7 +15,22 @@
 
 ## 1. 验证总览（实测）
 
-### 第二轮复审 + 内部复审 BLOCKER 收口后最终实测（2026-12-15 20:46；当前交付状态）
+### 第三轮复审 P1 缓存修复后最终实测（2026-12-15 22:05–22:16；当前交付状态）
+
+工作目录：`data2x/`。环境同下（Windows 上 `TMP`/`TEMP`/`TMPDIR` 指向 `data/_testtmp`，`CARGO_NET_OFFLINE=true`）。日志位于 `data/_testtmp/r3/round3_gate.log`（被 `.gitignore` 忽略、未提交）。
+
+| 检查 | 结果 | 证据（`round3_gate.log`） |
+|---|---|---|
+| `cargo fmt --all -- --check` | **exit 0**（5.0s；运行前 `cargo fmt --all` exit 0） | `round3_gate.log` |
+| `cargo check --workspace --locked` | **exit 0**（44.3s） | `round3_gate.log` |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | **exit 0**（38.8s） | `round3_gate.log` |
+| `cargo test --workspace --locked` | **exit 0**（549.0s 墙钟）；lib **265 passed / 0 failed / 0 ignored**（311.30s）；6 个 bin 0 tests；`tests/sec01_startup.rs` **4 passed / 0 failed / 0 ignored**（1.75s）；Doc-tests 0。合计 **269 passed / 0 failed** | `round3_gate.log` |
+| `npm run build`（`web/`） | **exit 0**（28.1s；vite v6.4.5，95 modules，built in 19.01s） | `round3_gate.log` |
+| `git diff --check` | **exit 0**（提交前用 Git 全路径复跑） | 见交付消息 |
+
+第三轮变更后的领域用例数（均在全量运行中通过）：`api::dataapi` **22**（原 18，新增 4 条缓存回归：分隔符/多值边界碰撞、接口定义或 `SHOW GRANTS` 摘要变化、连接 id/配置变化、关闭 `data_readonly` 后旧缓存拒绝）；其余同第二轮：`api::metrics` 8、`api::policy` 5（178 条矩阵，Admin 141）、`auth::tests` 35、`boot` 1、`api::jobs` 12。定向先行实测：`cargo test -p data2x-server --lib api::dataapi::tests` → 22 passed / 0 failed（243 filtered out）。
+
+### 第二轮复审 + 内部复审 BLOCKER 收口后实测（历史，2026-12-15 20:46；已被第三轮取代）
 
 | 检查 | 结果 | 证据（`data/_testtmp/`） |
 |---|---|---|
@@ -243,6 +258,8 @@
 
 > 第二轮后策略表为 **178 条**：Public 16 / SelfOnly 4 / Editor 14 / Member 3 / Admin 141；`.route(` 调用 134 处（`api::policy` 对账测试校验）。新增的 `GET /api/keys/audit` 归入 Admin。`api::metrics` 的 `GET /api/metrics`、`POST /api/metrics/{id}/query`、`GET /api/metrics/{id}/sql` 仍为 Member，但 handler 内按「该指标所属 Doris 连接」的 `conn_id` 做表级/列级授权（不再是全局 `conn_id=0`）。
 
+> 第三轮（Data API 缓存）不改路由或角色：仍 **178 条**（`.route(` 134，Admin 141）；`api::dataapi` 测试由 18 增至 **22**（新增 4 条缓存回归，见 §10）。第三轮语义变更集中在 `/open` 的缓存命中前校验与缓存 key，不涉及管理面权限。
+
 ---
 
 ## 4. 数据库/配置迁移影响
@@ -257,6 +274,7 @@
 3. **Spool**：升级后旧格式目录全部按 stale 丢弃重灌；不需要手工迁移，但需磁盘空间与重灌时间；不要手动伪造 `.sig`（必须 v2:sha256 64hex）。
 4. **任务数据**：旧脏任务在更新时可能被新校验拒绝；合法数据不受影响。
 5. **配置文档**：README 配置表、`docs/security-rbac.md`、`docs/security-auth-hardening.md`、`docs/deploy-140.59.md`、`docs/mcp.md`、`docs/native-engine.md`、`docs/spool-recovery.md`、`docker/quadlet/README.md` 已同步。
+6. **Data API 缓存（第三轮，无 schema/迁移）**：缓存仍为进程内内存，无需清库或迁移。行为变化：每次 `/open` **包括缓存命中**都先重新解析当前只读连接（`data_readonly`、只读凭据）并执行 `SHOW GRANTS`，再用「接口定义 + 连接配置摘要 + 权限摘要 + 结构化参数」生成 `v2:` key；关闭只读、清空凭据、源库不可达或校验失败一律 fail-closed，旧条目不再被读取。多一次源库往返的延迟、TTL 内源数据变化仍按 `cache_secs` 刷新等边界见第 7 节与 §10。
 
 ---
 
@@ -273,6 +291,7 @@
 - **DATA-02**：`api/jobs.rs`（+1167/−45：`ident_ok:212`、`validate_tables:241`、`save_tables`、`create:524`、`update:561`、`remove:596`、`begin` 事务在 :533/:571/:600/:682/:737；tests:1327+）。
 - **其他**：`.gitattributes`（新，仅为 `api/perms.rs` 既有 CRLF 行尾设置 `whitespace=cr-at-eol`，避免整文件换行改写）；`docs/audit/DATA2X_REMEDIATION_PLAN.md`、本报告。
 - **第二轮复审 6 项 + 内部复审 BLOCKER 收口（2026-12-15 晚）**：`api/metrics.rs`（`doris_conn_id`、`masks_for_metric`、`ensure_table_read` 连接级化）；`api/dataapi.rs`（`conn_for` 只读凭据拦截、`verify_readonly_account`/`parse_readonly_grants`/`split_grant_privileges` SHOW GRANTS 白名单校验、`api_key_audit` 的 Transaction 写入与 `old_meta`/`new_meta`、`key_audit` handler、18 条测试）、`api/connections.rs`（`data_readonly`+`data_ro_username`/`data_ro_password` 加密存储与不回显、`has_data_ro_password`）、`db.rs`（`conn.data_readonly`/`data_ro_username`/`data_ro_password`、`api_key_audit` 表含 `old_meta`/`new_meta`、审计写入）、`auth.rs`（`validate_initial_admin_password`、`ensure_admin_with_password`、trim、`ON CONFLICT DO NOTHING` 并发幂等、35 条 tests）、`boot.rs`（`insecure_cookie_warning` 仅 `all`/`control`）、`api/jobs.rs`（`assign_children` 全量校验）、`api/policy.rs`（178 条）、`docker-compose.yml`/`docker-compose.split.yml`/`docker/quadlet/d2x-control.container`/`docker-compose.dev.yml`/`docker-compose.split.dev.yml`、`web/src/views/Connections.vue`/`web/src/views/DataApi.vue`/`web/src/api.ts`、README 与 docs 同步。
+- **第三轮复审 P1（Data API 缓存，2026-12-15 22:00 后）**：`crates/data2x-server/src/api/dataapi.rs`：新增 `ResolvedConn`/`conn_identity_digest`/`resolve_conn_for`（替换 `conn_for`，`#[cfg(test)]` 包装保留）、`VerifiedConn`/`verified_conn_for`、`verify_readonly_account` 返回 `SHOW GRANTS` 摘要、拆分 `run_api_with_conn`/`run_sql_with_conn`、`cache_key` 改为 `v2:` + 结构化 JSON SHA-256、`invoke` 命中缓存前强制 `verified_conn_for` 并用同一 key 读/写缓存；新增 4 条缓存测试（`:api::dataapi::tests` 22 条）。文档：`README.md`（缓存配置表、只读边界、Key 审计、三个缓存坑）、`docs/deploy-140.59.md`（第三轮上线检查）、本报告 §10、整改计划 §10。无 DB、环境变量、前端或路由改动。
 
 ---
 
@@ -320,6 +339,7 @@
 - **Cookie Secure**：裸二进制默认仍为 off；生产默认 on 依赖仓库提供的 compose/quadlet，若自行编写启动脚本务必显式设置；启动 WARN 不能阻止错误部署；本地开发必须用 dev compose，不能在生产叠加 `data2x.dev` 文件。
 - **任务分组收紧**：`assign_children` 的全量校验会让历史上含非法/不存在/重复子 ID 的分组更新失败（400），需先清理脏分组；`create_group`/`set_children` 不再静默丢弃 `<=0` ID。
 - 第二轮未做真实生产只读账号越权测试（含真实 `SHOW GRANTS` 输出/权限语义）、多 Doris 连接场景与浏览器 E2E；所有验证仍是本机 SQLite + 单元/集成测试。
+- **Data API 缓存（第三轮 P1 修复后的边界，必读）**：缓存 key 已覆盖接口定义（`id`/`name`/`updated_at`/SQL/参数 schema/`method`/`max_rows`/`timeout_secs`/`cache_secs`）、连接配置（显式 `conn_id`、解析出的只读连接 id、整行 `conn` 摘要含 `data_readonly` 与只读凭据密文）、`SHOW GRANTS` 规范化摘要和结构化完整参数；**每次请求（含缓存命中）都重新解析只读连接并执行 `SHOW GRANTS`**，关闭只读/清空凭据/不可达/校验失败一律 fail-closed。仍保留：① TTL 内**源表数据本身**变化按 `cache_secs` 刷新，不属于授权失效，需要即时数据请设 `cache_secs=0` 或缩短 TTL；② 缓存是进程内内存，不跨实例共享，每个实例各自校验；③ 淘汰仍是 4096 上限 + 过期惰性清理，旧条目只是不再被读取；④ `SHOW GRANTS` 仍是文本白名单解析，未连真实 MySQL/Doris 验证实际输出与权限语义（真实 `REVOKE`/角色/列级授权文本需预发核对）；⑤ 命中缓存会多一次源库 `SHOW GRANTS` 往返（计入同一 `timeout_secs`），源库故障时原本可命中缓存的请求也会失败（预期 fail-closed，需监控/告警）；⑥ 权限撤销以数据库 `SHOW GRANTS` 可见变化为准，若数据库权限通过应用不可见途径（如代理改写账号、会话级临时授权）变化则无法感知，仍以最小权限只读账号与数据库侧控制为准。
 
 **上线/回滚建议**：先在预发备份 → 配置 `DATA2X_INTERNAL_TOKEN`（全服务一致）、`DATA2X_COOKIE_SECURE=on`（HTTPS 入口）、`DATA2X_AUTH=on`；迁移旧连接为 HTTPS（或明确接受 http 风险）；清理/轮换旧 API Key 与过期 spool；用只读 DB 账号运行数据 API；重点验证登录（含 5 次错误锁定与管理员随机口令）、editor/viewer 越权 403、`/open/openapi.json` 无 Key 401、Doris HTTPS 导入、任务更新/断点重灌。回滚代码可保留新列（旧程序兼容），但会退回旧安全行为（明文 Doris、无策略限制等），仅应作为紧急止损并同步评估风险。
 
@@ -330,27 +350,30 @@
 | 完成定义 | 状态 | 证据 |
 |---|---|---|
 | SEC-01 无固定默认令牌，缺失/弱配置 fail-closed | 完成 | `internal_auth` 10、`api::internal` 3、`sec01_startup` 4；compose/quadlet/dev.ps1/README |
-| SEC-02 全路由经核实授权；普通用户无管理能力；不能创建/扩大 MCP 写 Key | 完成 | `policy` 5（178 条对账，Admin 141）、`api::auth` 10、`authz` 4、`metrics` 8、`dataapi` 18、`mcp` 7；`docs/security-rbac.md` |
-| SEC-03 SQL 测试/预览不能绕过表级授权，fail-closed | 完成 | `dataapi` 18（含首轮 14 条安全用例；第二轮 Data API 专属只读凭据 + `SHOW GRANTS` 白名单）；`test_run`/`try_run` 前置 require_admin；`sql_readonly` 仅辅助边界 |
+| SEC-02 全路由经核实授权；普通用户无管理能力；不能创建/扩大 MCP 写 Key | 完成 | `policy` 5（178 条对账，Admin 141）、`api::auth` 10、`authz` 4、`metrics` 8、`dataapi` 22、`mcp` 7；`docs/security-rbac.md` |
+| SEC-03 SQL 测试/预览不能绕过表级授权，fail-closed | 完成 | `dataapi` 22（含首轮 14 条安全用例；第二轮 Data API 专属只读凭据 + `SHOW GRANTS` 白名单；第三轮缓存身份/失效 4 条）；`test_run`/`try_run` 前置 require_admin；`sql_readonly` 仅辅助边界 |
 | DATA-01 源/目标连接身份变化使旧 Spool 失效 | 完成 | `spool` 10、`native` 14；`docs/spool-recovery.md`/`native-engine.md` |
 | DATA-02 任务主记录与表清单事务原子 | 完成 | `jobs` 12（含故障注入回滚） |
 | SEC-04 Doris HTTPS 证书校验 + 重定向不泄露凭据 | 完成 | `doris` 17；fixtures；前端字段；迁移列 |
-| SEC-05 OpenAPI 公开策略明确且有测试 | 完成 | `dataapi` 18 含 `open_catalog_and_openapi_require_catalog_scope`；`docs/mcp.md`/`deploy-140.59.md` |
+| SEC-05 OpenAPI 公开策略明确且有测试 | 完成 | `dataapi` 22 含 `open_catalog_and_openapi_require_catalog_scope`；`docs/mcp.md`/`deploy-140.59.md` |
 | SEC-06 登录限流、密码策略、Cookie 加固完成/边界写明 | 完成 | `api::auth` 10、`auth` 35、`boot` 1；`docs/security-auth-hardening.md`；边界见第 7 节 |
 | 第二轮①：指标查询/列表/SQL 按连接级授权与列脱敏 | 完成 | `metrics` 8；`docs/security-rbac.md`、README 指标章节 |
-| 第二轮②：Data API 专属只读凭据 + 执行前 `SHOW GRANTS` 校验（只有只读权限才执行） | 完成 | `dataapi` 18 含只读凭据拒绝/放行 + SHOW GRANTS parser 正反例；`conn.data_ro_*` 与前端；`deploy-140.59.md`；未真库验证见第 7 节 |
+| 第二轮②：Data API 专属只读凭据 + 执行前 `SHOW GRANTS` 校验（只有只读权限才执行） | 完成 | `dataapi` 22 含只读凭据拒绝/放行 + SHOW GRANTS parser 正反例 + 第三轮缓存；`conn.data_ro_*` 与前端；`deploy-140.59.md`；未真库验证见第 7 节 |
 | 第二轮③：初始管理员弱口令拒绝启动且不落库（含 trim、并发幂等） | 完成 | `auth` 35；`boot` 启动链；README/安全文档 |
-| 第二轮④：API Key 创建/更新/启停/删除生命周期审计（含完整元数据快照） | 完成 | `api_key_audit` 表（含 `old_meta`/`new_meta`）+ `GET /api/keys/audit`（Admin）+ `dataapi` 18 中审计用例；policy 178 条 |
+| 第二轮④：API Key 创建/更新/启停/删除生命周期审计（含完整元数据快照） | 完成 | `api_key_audit` 表（含 `old_meta`/`new_meta`）+ `GET /api/keys/audit`（Admin）+ `dataapi` 22 中审计用例；policy 178 条 |
 | 第二轮⑤：生产 Cookie Secure 默认 on + 仅 `all`/`control` 启动告警 + 本地 dev 覆盖 | 完成 | compose/quadlet；`boot` 1；README/部署文档 |
 | 第二轮⑥：任务分组 `assign_children` 全量 ID 校验 | 完成 | `jobs` 12 含新增用例；README DATA-02 |
+| 第三轮 P1：Data API 缓存身份结构化、定义/连接/权限变化不串用、关闭只读不命中旧缓存 | 完成 | `dataapi` 22（新增 4 条缓存回归：分隔符碰撞、定义/grants 变化、连接变化、关闭只读后旧缓存拒绝）；README/报告 §10；未真库验证见第 7 节 |
 | 相关测试通过；未执行项如实记录；无无关重构；报告与部署/migration 文档完成 | 完成（未执行真实环境验证已列第 7 节） | 第 1 节全量结果 + 第 7 节 |
-| `cargo fmt --check`、`cargo check --workspace --locked`、`cargo test --workspace --locked`（261+4=265 passed）、`cargo clippy ... -D warnings`、`npm run build`、`git diff --check` | **全部通过**（实测 exit 0；见第 1 节最终表） | `round2_final2_*.log` 与提交前 diff 复跑 |
+| `cargo fmt --check`、`cargo check --workspace --locked`、`cargo test --workspace --locked`（265+4=269 passed）、`cargo clippy ... -D warnings`、`npm run build`、`git diff --check` | **全部通过**（实测 exit 0；见第 1 节第三轮最终表） | `round3_gate.log` 与提交前 diff 复跑 |
 
 ---
 
 ## 9. 第二轮复审整改（6 项，2026-12-15 晚）
 
 第二轮由用户复审首轮交付后提出 6 项 P1/P2 问题；全部在本轮修复并补测；提交前内部复审判定第 2 项为 BLOCKER，随后完成专属只读凭据与 `SHOW GRANTS` 校验收口。最终全量结果见第 1 节「第二轮复审 + 内部复审 BLOCKER 收口后最终实测」：lib **261** + `sec01_startup` **4** = **265 passed / 0 failed**，`cargo check`/`clippy -D warnings`/`fmt --check`/`npm run build` 全部 exit 0。
+
+> 计数说明：§9 各条内的测试数为**第二轮当时快照**（`dataapi` 18、lib 261）；第三轮新增 4 条缓存测试后当前为 `dataapi` 22、lib 265（见 §1 与 §10）。
 
 ### 1) P1 指标查询的脱敏/表级授权未按真实连接生效
 
@@ -408,5 +431,48 @@
 - Cookie 告警：仅 `all`/`control` 角色告警（第 5 项）；boot 测试覆盖。
 - 前端：`Connections.vue` 增加只读账号/口令输入与「缺只读凭据」标记；`api.ts` 类型同步；`npm run build` 通过。
 - 最终全量结果：lib **261 passed** + `sec01_startup` **4 passed** = **265 passed / 0 failed**；check/clippy/fmt/web build 全部 exit 0（第 1 节）。
+
+---
+
+## 10. 第三轮复审整改：Data API 缓存身份与失效（P1，2026-12-15 晚）
+
+第三轮用户复审确认：第二轮 6 项及内部复审 BLOCKER 收口在代码层面通过；新增 **1 项 P1：Data API 缓存数据串用与旧权限残留**，要求「继续修改再推送到 GitHub」，并建议本轮不扩大范围，集中修缓存身份/失效/权限撤销一致性。本轮据此只改 Data API 缓存与只读校验顺序（`crates/data2x-server/src/api/dataapi.rs`），未改 DB schema、环境变量、前端、路由或角色矩阵；仍为 178 条策略（Admin 141）。
+
+### 10.1 根因（两处叠加）
+
+1. **缓存身份可碰撞**：旧 `cache_key(d, p)` 用 `format!("{}|", d.id)` 再逐参数 `k=v`、多值 `join(",")`、参数间 `;` 拼接，无长度/类型/转义边界。参数值里合法的 `= ; ,` 可让不同参数组得到同一 key（如 `{a:"1;b=2", b:"3"}` 与 `{a:"1", b:"2;b=3"}` 都得到 `id|a=1;b=2;b=3;`）；空值、单值/多值边界也可构造歧义。缓存 `cache_secs` 上限 3600。
+2. **key 不含定义/连接/权限，且命中缓存前不校验只读状态**：旧 `invoke` 在 `collect_params` 后直接查缓存，命中即返回，`run_api → run_sql → conn_for → verify_readonly_account → SHOW GRANTS` 只在 miss 时走。于是改 SQL、参数 schema、行数/超时、换连接/改连接配置、关闭 `data_readonly`、清空或轮换只读凭据、数据库侧 `GRANT`/`REVOKE` 之后，旧缓存仍可返回旧数据或越过只读边界。
+
+### 10.2 修复（`api/dataapi.rs`）
+
+- **结构化缓存身份（`v2:` + SHA-256）**：`cache_key(d, p, conn_id, conn_fingerprint, grants_fingerprint)` 对结构化 JSON 取摘要，包含：缓存版本 `v`；接口 `id`/`name`/`updated_at`/`sql`/`params` schema/`method`/`max_rows`/`timeout_secs`/`cache_secs`；接口配置的 `conn_id`；实际解析出的只读连接 `resolved_conn_id` 与整行 `conn` 配置摘要（`conn_identity_digest` 覆盖 id/name/kind/host/port/database/username/password/options/remark/doris_scheme/doris_tls_verify/doris_be_hosts/doris_ca_pem/`data_readonly`/`data_ro_username`/`data_ro_password`/created_at/updated_at）；当前 `SHOW GRANTS` 行摘要 `grants_fingerprint`；`BTreeMap<String, Vec<String>>` 形式的完整结构化参数。参数顺序无关、类型与边界无歧义，分隔符字符不再有特殊含义。
+- **连接解析与权限摘要**：`conn_for` 改为 `resolve_conn_for` → `ResolvedConn{ id, cfg, fingerprint }`（显式 `conn_id` 校验、默认连接选取、`data_readonly` 与只读凭据完整性拒绝、只用只读凭据等既有逻辑不变）；`verify_readonly_account` 成功时返回规范化的 `SHOW GRANTS` 行 JSON 的 SHA-256；新增 `verified_conn_for(st, d) -> VerifiedConn{ conn, grants_fingerprint }`。
+- **命中缓存前强制校验**：`invoke` 在 `collect_params` 之后先 `verified_conn_for`（错误按与 `run_api` 相同的口径写审计并返回），再算 cache key；`cache_secs>0` 命中才返回旧值。因此 **每次 `/open`（包括缓存命中）**都重新解析当前只读连接并做 `SHOW GRANTS` 白名单校验：关闭 `data_readonly`/清空凭据 → **400**；`SHOW GRANTS` 失败、解析异常或源库不可达/超时 → 按原错误 fail-closed，**不回退旧缓存**。外部 `GRANT`/`REVOKE` 一旦改变 `SHOW GRANTS` 输出 → `grants_fingerprint` 变 → 旧 key 失配，重新计算并重新校验；权限变差（如被加写权限或角色）会被白名单直接拒绝。
+- **执行链拆分避免双次校验**：`run_api`/`run_sql` 先 `verified_conn_for` 再调 `run_api_with_conn`/`run_sql_with_conn`；`invoke` 命中路径只校验一次、miss 路径复用同一 `VerifiedConn` 与 key 写回缓存。`try_run`/`test_run` 仍走 `run_api`/`run_sql` 的完整校验。
+- **未改行为**：缓存仍是进程内内存、每实例独立；4096 条上限、过期惰性清理、`cache_secs` 上限 3600 与 TTL 语义不变；TTL 内**源表数据本身**变化仍按 TTL 刷新（不是授权失效）；`sql_readonly`/`max_rows`/`timeout_secs` 限制照旧，白名单解析照旧。无迁移、无新 env、无前端改动。
+
+### 10.3 第三轮回归测试（`api::dataapi::tests`，新增 4 条 → 共 22 条）
+
+| 测试 | 覆盖 |
+|---|---|
+| `cache_key_is_structured_and_delimiters_cannot_collide` | `{a:"1;b=2",b:"3"}` vs `{a:"1",b:"2;b=3"}` 不同 key；`"x,y"` vs `["x","y"]` 不同；空值 vs 未传不同；参数插入顺序不同但内容相同 → key 相同；格式为 `v2:` + 64 位 hex |
+| `cache_identity_changes_when_api_definition_or_grants_change` | 写旧哨兵到旧 key 后，依次改 SQL、`updated_at`、参数 schema、`max_rows`、`SHOW GRANTS` 摘要：新 key 与旧 key 不同且 `cache_get(new_key)==None`（不会返回旧哨兵） |
+| `cache_identity_changes_when_connection_changes` | 连接 id 变化、连接整行配置指纹变化、显式 `conn_id` 变化：新 key 与旧 key 不同且不命中旧哨兵 |
+| `disabling_readonly_rejects_even_when_cached_entry_exists` | 启用只读并可解析时写入合法缓存（哨兵 `CACHED-LEAK`）；随后关闭 `data_readonly=0`，同一 API Key 请求 `/open/cache_probe` → **400**、响应不含 `CACHED-LEAK`、错误明确为未标记 Data API 只读连接、旧缓存条目仍在内存但未被读取 |
+
+**定向实测**：`cargo test -p data2x-server --lib api::dataapi::tests` → **22 passed / 0 failed / 0 ignored**（243 filtered out）；`cargo clippy -p data2x-server --all-targets -- -D warnings` 0 告警。**全量实测**见第 1 节第三轮最终表（`round3_gate.log`）。
+
+### 10.4 第三轮残余边界（与第 7 节一起阅读）
+
+- **TTL 内源数据变化不是授权变化**：缓存身份失效的是定义/连接/权限维度；同一 key/TTL 内源表数据行变化仍返回缓存快照。需要即时数据请设 `cache_secs=0`（或缩短 TTL）；这是既有缓存语义，未改为主动失效。
+- **`SHOW GRANTS` 仍是文本白名单解析**：未连真实 MySQL/Doris 验证实际输出格式、角色授权、列级/库级授权文本、`REVOKE` 后输出形态；真实库若出现白名单外的只读权限名会被 fail-closed 拒绝，需按真实输出补白名单并补测试。权限撤销以 `SHOW GRANTS` 可见变化为准；代理改写账号或会话级临时授权等应用不可见变化无法感知，仍须最小权限只读账号 + 数据库侧控制。
+- **缓存仍是进程内、每实例独立**：多副本/滚动发布时新旧实例不共享缓存；每个实例每次请求都独立解析只读连接并执行 `SHOW GRANTS`，无共享失效广播。
+- **性能与可用性**：命中缓存现在也会多一次源库 `SHOW GRANTS` 往返（走同一 `timeout_secs` 预算）；源库不可达/超时会使原本可命中缓存的请求失败（预期 fail-closed，需要监控与容量评估）；`SHOW GRANTS` 失败不会自动降级。
+- **旧条目**：不做主动清理/删除，仅上限 4096 + 过期惰性淘汰；旧 key（非 `v2:`）条目不会再被任何新请求读取，重启后清空。回滚到旧版程序会恢复旧缓存语义与风险（见部署文档）。
+- 未做真实生产只读账号/缓存串用复现测试、多 Doris 连接 E2E、浏览器 E2E；验证仍为本机 SQLite + 单元/集成测试（含一个 HTTP 层的关闭只读缓存拒绝用例）。
+
+### 10.5 第三轮变更文件（相对第二轮提交 `c625747`）
+
+`crates/data2x-server/src/api/dataapi.rs`、`README.md`、`docs/audit/DATA2X_REMEDIATION_REPORT.md`、`docs/audit/DATA2X_REMEDIATION_PLAN.md`、`docs/deploy-140.59.md`。另：测试/门禁日志在 `data/_testtmp/r3/`（被 `.gitignore` 忽略，不提交）。
 
 *报告结束。*

@@ -209,7 +209,7 @@ curl -H "Authorization: Bearer d2x_xxxxxxxx" \
 |---|---|---|
 | `max_rows` | 1000 | 上限 10000；超了返回 `truncated: true` |
 | `timeout_secs` | 20 | 上限 60。冷查询实测 7–9 秒（见下），10 秒会误杀 |
-| `cache_secs` | 0 | 开了就按「接口 + 参数」缓存，适合给看板轮询 |
+| `cache_secs` | 0 | 开了就按「接口定义 + 连接配置 + `SHOW GRANTS` 摘要 + 结构化参数」缓存，适合给看板轮询；定义/连接/权限变化后旧条目自动失配 |
 | `per_minute`（密钥级） | 60 | 内存滑窗，进程重启清零（配额本来就是软的） |
 
 ### 鉴权与安全边界（2026-12-15 安全整改）
@@ -231,18 +231,33 @@ curl -H "Authorization: Bearer d2x_xxxxxxxx" \
   **独立只读用户名/口令**（`data_ro_username` / `data_ro_password`，口令加密存储、接口不回显，
   只回 `has_data_ro_password`）。Data API 的 `/open`、试跑、`try_run` 与 `test_run` 只使用这组只读凭据；
   同步/任务仍用主账号，互不影响。未启用、或启用但未配置只读账号/口令 → **400**（旧连接 fail-closed）。
-  每次执行 SQL 前先以该只读账号执行 `SHOW GRANTS`：只允许 `SELECT`/`SELECT_PRIV`、`SHOW VIEW`、
-  `SHOW DATABASES`、`USAGE`/`USAGE_PRIV`；出现任何写/管理权限、`WITH GRANT OPTION`、角色授权、
-  无法解析或查询失败一律拒绝（不会执行用户 SQL）。`sql_readonly`（`select`/`with` 开头、无分号）与
+  **每次请求（包括缓存命中的请求）**进入缓存前都先重新解析只读连接，并以该只读账号执行 `SHOW GRANTS`：
+  只允许 `SELECT`/`SELECT_PRIV`、`SHOW VIEW`、`SHOW DATABASES`、`USAGE`/`USAGE_PRIV`；出现任何写/管理权限、
+  `WITH GRANT OPTION`、角色授权、无法解析、查询失败或源库不可达一律拒绝（不会执行用户 SQL，也不会回退到旧缓存）。
+  `sql_readonly`（`select`/`with` 开头、无分号）与
   `max_rows`（默认 1000、上限 10000，多取 1 行判断 `truncated`）、`timeout_secs`（默认 20、上限 60，
   超时 **504**）继续保留。这仍是**应用层声明 + 数据库权限校验**，不是 SQL AST 沙箱：上线前仍须在
   数据库侧创建只授予只读权限的账号，并用真实 MySQL/Doris 验证 `SHOW GRANTS` 输出格式。
+- **Data API 缓存身份与失效（2026-12-15 第三轮复审 P1）**：缓存 key（`v2:` + SHA-256）不是手工拼接字符串，
+  而是对结构化 JSON 取摘要：接口 `id`/`name`/`updated_at`/SQL/参数 schema/`method`/`max_rows`/`timeout_secs`/`cache_secs`，
+  接口配置的 `conn_id`、实际解析出的只读连接序号与整行 `conn` 配置摘要（含 `data_readonly` 与只读凭据密文），
+  当前 `SHOW GRANTS` 摘要，以及 `BTreeMap<String, Vec<String>>` 形式的完整参数。效果：
+  ①参数含 `= ; ,` 等分隔符或多值边界不会碰撞；②改 SQL/参数定义/行数超时/接口名会换 key；
+  ③换连接、改连接配置、轮换只读凭据会换 key；④外部 GRANT/REVOKE 会改变 `SHOW GRANTS` 摘要而换 key；
+  ⑤每次 `/open`（含缓存命中）都先校验当前连接 `data_readonly`、只读凭据完整性与 `SHOW GRANTS`，
+  关闭只读、清空凭据、数据库不可达或权限校验失败一律 fail-closed，不返回旧缓存（显式 `conn_id` 指向被关闭/
+  缺凭据的连接 → 400；`conn_id=0` 时按前述规则重新选可用的只读连接，key 随连接变化，不会命中旧连接数据）。
+  残余边界：TTL 内**数据本身**的变化（不是授权）仍按 TTL 刷新，需要即时看到源表变化请用 `cache_secs=0` 或缩短 TTL；
+  缓存为进程内内存（不跨实例共享），每个实例的每次请求都独立重新校验只读连接与 `SHOW GRANTS`。
 - **API Key 生命周期审计**：创建、修改 scope/配额/限速/有效期/名称、启用/停用、删除都会在**同一 SQLite 事务**
   内写 `api_key_audit`（失败随事务回滚）；记录操作者、key 不可变 id、名称快照、前后 `scope`/`enabled`
   与完整可变元数据 JSON（`per_minute`/`qps`/`quota_per_day`/`expires_at`），不记录明文/前缀/哈希。
   `GET /api/keys/audit` 仅管理员；`key_id` 非整数严格返回 400。
-- **回归**：`cargo test -p data2x-server --lib api::dataapi::tests`；本轮补齐只读凭据轮转/清空、默认连接回退、
-  SHOW GRANTS 白名单/黑名单解析（含 MySQL 列级授权与 Doris `*_PRIV`）、Key 审计载荷与 `key_id` 校验等。
+- **回归**：`cargo test -p data2x-server --lib api::dataapi::tests`；第二轮补齐只读凭据轮转/清空、默认连接回退、
+  SHOW GRANTS 白名单/黑名单解析（含 MySQL 列级授权与 Doris `*_PRIV`）、Key 审计载荷与 `key_id` 校验等；
+  第三轮新增 4 条缓存回归：分隔符碰撞（含多值边界/插入顺序/空值）、SQL/`updated_at`/参数 schema/行数上限或
+  `SHOW GRANTS` 摘要变化后旧 key 失配、连接 id/连接配置变化后旧 key 失配、关闭 `data_readonly` 后即使旧缓存
+  条目仍在内存也返回 400 且响应不含旧结果哨兵。
 
 ### 实测（2026-11-16，Doris 4.0.8 单 BE）
 
@@ -271,7 +286,7 @@ curl -s -b cookies.txt -X POST localhost:8787/api/dataapis/test -H 'Content-Type
 curl -s -H "Authorization: Bearer d2x_xxx" "localhost:8787/open/billing_by_area?AREA=-1536000.00000000"
 ```
 
-### 两个缓存相关的坑（都是 2026-11-16 现场踩出来的）
+### 缓存相关的三个坑（前两个是 2026-11-16 现场踩出来的，第三个是 2026-12-15 第三轮复审发现的）
 
 1. **`static` 不能声明在两个函数体里**。第一版 `cache_get` 和 `cache_put` 各写了一个同名
    `static CACHE`，函数级静态是两块不同的内存，于是写进去的永远读不出来——接口每次都在
@@ -280,6 +295,14 @@ curl -s -H "Authorization: Bearer d2x_xxx" "localhost:8787/open/billing_by_area?
    这一条现在有单测守着（`cache_respects_its_own_ttl`）。
 2. **TTL 必须是每条记录自己的**。`cache_get` 原来硬编码 `elapsed() < 3600`，等于把
    `cache_secs=30` 的接口缓存一小时。现在条目里存 `(写入时刻, ttl, 值)`，读的时候比自己的 ttl。
+3. **缓存身份不能用字符串拼接**。第一版 key 是 `id|k=v;...`：参数值里合法的 `;` `=` `,` 能让两组不同参数
+   得到同一个 key（如 `{a:"1;b=2", b:"3"}` 与 `{a:"1", b:"2;b=3"}` 都拼成 `api_id|a=1;b=2;b=3;`），
+   而且 key 不含 SQL 定义、连接、只读状态或权限，改定义/换连接/关只读/外部 REVOKE 后旧条目仍可能命中。
+   现在 key 是结构化 JSON 的 SHA-256（接口定义 + 连接整行配置摘要 + `SHOW GRANTS` 摘要 + 结构化完整参数），
+   并且每次请求（含缓存命中）都先重新解析只读连接、校验 `data_readonly` 与 `SHOW GRANTS`；
+   关闭只读、清空凭据或源库不可达一律 fail-closed。由 `cache_key_is_structured_and_delimiters_cannot_collide`、
+   `cache_identity_changes_when_api_definition_or_grants_change`、`cache_identity_changes_when_connection_changes`、
+   `disabling_readonly_rejects_even_when_cached_entry_exists` 四条测试守着。
 
 ### 新建接口不用手写配置（2026-11-20 改版）
 

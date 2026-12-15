@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -1377,7 +1377,43 @@ fn wrap_sql(sql: &str, max_rows: i64) -> String {
     format!("SELECT * FROM (\n{}\n) _d2x_api LIMIT {}", s, max_rows + 1)
 }
 
-async fn conn_for(st: &AppState, d: &ApiDef) -> ApiResult<ConnCfg> {
+/// 解析后的只读连接：`cfg` 用于真正连源库，`fingerprint` 是整行 conn 配置的摘要，
+/// 参与 Data API 缓存身份（连接改 host/只读账号/只读开关/证书等都会换 key）。
+#[derive(Debug, Clone)]
+struct ResolvedConn {
+    id: i64,
+    cfg: ConnCfg,
+    fingerprint: String,
+}
+
+/// 对 `conn` 整行做规范化 JSON 摘要。只用于缓存身份，不参与鉴权决策；
+/// 密码字段只参与摘要（密文），不会出现在缓存 key 或响应里。
+fn conn_identity_digest(row: &sqlx::sqlite::SqliteRow) -> String {
+    let identity = json!({
+        "id": row.try_get::<i64, _>("id").ok(),
+        "name": row.try_get::<String, _>("name").ok(),
+        "kind": row.try_get::<String, _>("kind").ok(),
+        "host": row.try_get::<String, _>("host").ok(),
+        "port": row.try_get::<Option<i64>, _>("port").ok(),
+        "database": row.try_get::<Option<String>, _>("database").ok(),
+        "username": row.try_get::<String, _>("username").ok(),
+        "password": row.try_get::<String, _>("password").ok(),
+        "options": row.try_get::<Option<String>, _>("options").ok(),
+        "remark": row.try_get::<Option<String>, _>("remark").ok(),
+        "doris_scheme": row.try_get::<Option<String>, _>("doris_scheme").ok(),
+        "doris_tls_verify": row.try_get::<Option<i64>, _>("doris_tls_verify").ok(),
+        "doris_be_hosts": row.try_get::<Option<String>, _>("doris_be_hosts").ok(),
+        "doris_ca_pem": row.try_get::<Option<String>, _>("doris_ca_pem").ok(),
+        "data_readonly": row.try_get::<Option<i64>, _>("data_readonly").ok(),
+        "data_ro_username": row.try_get::<Option<String>, _>("data_ro_username").ok(),
+        "data_ro_password": row.try_get::<Option<String>, _>("data_ro_password").ok(),
+        "created_at": row.try_get::<Option<String>, _>("created_at").ok(),
+        "updated_at": row.try_get::<Option<String>, _>("updated_at").ok(),
+    });
+    sha_hex(&serde_json::to_string(&identity).unwrap_or_default())
+}
+
+async fn resolve_conn_for(st: &AppState, d: &ApiDef) -> ApiResult<ResolvedConn> {
     // DATA-02：Data API 的只读边界必须是「独立凭据 + 数据库权限」，不能靠同一连接行
     // 的自证布尔值或 SQL 语法黑名单。管理员为连接填写专属只读账号
     // （data_ro_username / data_ro_password，后者加密存储）并勾选 data_readonly；
@@ -1432,7 +1468,7 @@ async fn conn_for(st: &AppState, d: &ApiDef) -> ApiResult<ConnCfg> {
             "连接 #{id} 未标记为「Data API 只读连接」，已拒绝。请为 Data API 配置使用只读数据库账号的连接，并在连接管理里勾选「Data API 只读连接」并填写专属只读账号；写库请走同步任务。"
         )));
     }
-    let row = sqlx::query("SELECT data_ro_username, data_ro_password FROM conn WHERE id = ?")
+    let row = sqlx::query("SELECT * FROM conn WHERE id = ?")
         .bind(id)
         .fetch_one(&st.db)
         .await
@@ -1448,10 +1484,21 @@ async fn conn_for(st: &AppState, d: &ApiDef) -> ApiResult<ConnCfg> {
             "连接 #{id} 已标记为「Data API 只读连接」，但没有配置专属只读账号（只读用户名/只读密码）。请在连接管理里填写只读数据库账号；Data API 不会复用同步任务的主账号。"
         )));
     }
+    let fingerprint = conn_identity_digest(&row);
     let mut cfg = crate::api::connections::load_cfg(&st.db, id).await?;
     cfg.username = ro_username.trim().to_string();
     cfg.password = crate::crypto::decrypt(&ro_password);
-    Ok(cfg)
+    Ok(ResolvedConn {
+        id,
+        cfg,
+        fingerprint,
+    })
+}
+
+/// 兼容既有调用/测试：只要解析后的连接配置。
+#[cfg(test)]
+async fn conn_for(st: &AppState, d: &ApiDef) -> ApiResult<ConnCfg> {
+    Ok(resolve_conn_for(st, d).await?.cfg)
 }
 
 /// 允许出现在只读账号 `SHOW GRANTS` 里的权限（其余一律拒绝，fail-closed）。
@@ -1539,9 +1586,10 @@ fn parse_readonly_grants(rows: &[Vec<String>]) -> Result<(), String> {
     Ok(())
 }
 
-/// DATA-02：执行 Data API 查询前，用只读账号自身执行 `SHOW GRANTS` 并核对权限。
-/// MySQL / Doris 都支持当前用户执行 `SHOW GRANTS`；失败或出现任何写/管理权限即拒绝。
-async fn verify_readonly_account(cfg: &ConnCfg) -> Result<(), String> {
+/// DATA-02：执行 Data API 查询前（包括缓存命中前），用只读账号自身执行 `SHOW GRANTS`
+/// 并核对权限。MySQL / Doris 都支持当前用户执行 `SHOW GRANTS`；失败或出现任何写/管理权限即拒绝。
+/// 成功时返回规范化授权结果的摘要，供缓存身份使用：外部 GRANT/REVOKE 会改变该摘要。
+async fn verify_readonly_account(cfg: &ConnCfg) -> Result<String, String> {
     let (_cols, rows) = crate::meta::mysql::query_once(cfg, "SHOW GRANTS")
         .await
         .map_err(|e| {
@@ -1551,7 +1599,30 @@ async fn verify_readonly_account(cfg: &ConnCfg) -> Result<(), String> {
             )
         })?;
     parse_readonly_grants(&rows)
-        .map_err(|e| format!("Data API 只读账号 {} 权限校验失败：{e}", cfg.username))
+        .map_err(|e| format!("Data API 只读账号 {} 权限校验失败：{e}", cfg.username))?;
+    Ok(sha_hex(&serde_json::to_string(&rows).unwrap_or_default()))
+}
+
+/// 解析只读连接 + 实际执行 `SHOW GRANTS` 并核对权限，返回带摘要的连接上下文。
+/// 第三轮复审 P1：Data API 的每次请求（包括缓存命中的请求）都必须先经过这里：
+/// - 关闭 `data_readonly` / 清空只读凭据 → `resolve_conn_for` 直接 400，旧缓存不会被使用；
+/// - 外部 GRANT/REVOKE 改变权限行 → `grants_fingerprint` 变化，旧缓存 key 失配；
+/// - 数据库不可达 / SHOW GRANTS 失败 → fail-closed，不返回旧缓存。
+#[derive(Debug, Clone)]
+struct VerifiedConn {
+    conn: ResolvedConn,
+    grants_fingerprint: String,
+}
+
+async fn verified_conn_for(st: &AppState, d: &ApiDef) -> ApiResult<VerifiedConn> {
+    let conn = resolve_conn_for(st, d).await?;
+    let grants_fingerprint = verify_readonly_account(&conn.cfg)
+        .await
+        .map_err(ApiError::bad_request)?;
+    Ok(VerifiedConn {
+        conn,
+        grants_fingerprint,
+    })
 }
 
 /// 把 `:name` 换成带引号的字面量。数据接口的 SQL 来自界面，没有走引擎那套
@@ -1626,6 +1697,15 @@ async fn run_api(
     d: &ApiDef,
     p: &Params,
 ) -> ApiResult<(Vec<String>, Vec<Vec<String>>, bool)> {
+    let vc = verified_conn_for(st, d).await?;
+    run_api_with_conn(d, p, &vc.conn.cfg).await
+}
+
+async fn run_api_with_conn(
+    d: &ApiDef,
+    p: &Params,
+    cfg: &ConnCfg,
+) -> ApiResult<(Vec<String>, Vec<Vec<String>>, bool)> {
     let owned: Vec<String> = scanned_params(&d.sql);
     if owned.is_empty() {
         // SQL 里没有 :占位符：声明的参数就是「结果集里的列过滤」，
@@ -1635,11 +1715,11 @@ async fn run_api(
             let Some(v) = v.first() else { continue };
             sql = filter_wrap(&sql, k, v);
         }
-        return run_sql(st, d, &sql).await;
+        return run_sql_with_conn(d, &sql, cfg).await;
     }
     let sql = params::render_at(&d.sql, p, chrono::Local::now())
         .map_err(|e| ApiError::bad_request(format!("参数渲染失败：{e:#}")))?;
-    run_sql(st, d, &sql).await
+    run_sql_with_conn(d, &sql, cfg).await
 }
 
 /// SQL 里出现在引号外的 `:name`（含内置时间占位符）
@@ -1653,18 +1733,23 @@ async fn run_sql(
     d: &ApiDef,
     sql: &str,
 ) -> ApiResult<(Vec<String>, Vec<Vec<String>>, bool)> {
-    // 对外入口（admin 试跑 / `/open` 已过 API Key 鉴权 / 缓存命中之外）才会走到这里：
-    // `conn_for` 在此处才建立源库连接；`wrap_sql` 把 `LIMIT max_rows+1` 下推，
-    // `timeout` 覆盖连接 + 查询，超时映射为 504、连接/查询错误映射为 4xx/5xx。
-    // 超时后源端可能仍在执行；真正的只读保障是独立只读账号 + SHOW GRANTS 校验
-    // （SEC-03 / DATA-02 边界）。
+    // admin 试跑 / `try_run` / `test_run` 与 `/open` 的缓存未命中路径：先解析只读连接并做
+    // SHOW GRANTS 校验，再执行。`/open` 已通过 API Key 鉴权；只读保障仍是独立只读账号
+    // + SHOW GRANTS（SEC-03 / DATA-02 边界）。
+    let vc = verified_conn_for(st, d).await?;
+    run_sql_with_conn(d, sql, &vc.conn.cfg).await
+}
+
+async fn run_sql_with_conn(
+    d: &ApiDef,
+    sql: &str,
+    cfg: &ConnCfg,
+) -> ApiResult<(Vec<String>, Vec<Vec<String>>, bool)> {
+    // `wrap_sql` 把 `LIMIT max_rows+1` 下推，`timeout` 覆盖连接 + 查询，
+    // 超时映射为 504、连接/查询错误映射为 4xx/5xx。超时后源端可能仍在执行。
     let wrapped = wrap_sql(sql, d.max_rows);
-    let cfg = conn_for(st, d).await?;
     let fut = async {
-        verify_readonly_account(&cfg)
-            .await
-            .map_err(ApiError::bad_request)?;
-        crate::meta::mysql::query_once(&cfg, &wrapped)
+        crate::meta::mysql::query_once(cfg, &wrapped)
             .await
             .map_err(|e| ApiError::internal(format!("查询失败：{e:#}")))
     };
@@ -1686,13 +1771,17 @@ async fn run_sql(
     Ok((cols, rows, truncated))
 }
 
-/// 缓存：key = 接口 id + 排序后的参数，避免同一次查询被面板刷屏反复打 Doris。
+/// 缓存：避免同一次查询被面板刷屏反复打 Doris。
 /// 结果缓存：写入时刻 + 这条记录自己的 TTL（不能用全局常量，否则 cache_secs=30 也会被
 /// 当成 1 小时，看板会看到过期数据）。
 ///
 /// 2026-11-16 的坑：CACHE 原来声明在 `cache_get` 和 `cache_put` **各自函数体里**
 /// （两个函数各有一个同名 static，是两块不同的内存），于是写进去的东西永远读不出来，
 /// 接口每次都在源端重算。必须是模块级静态，且只有一个。
+///
+/// 2026-12-15 第三轮复审 P1：缓存 key 必须包含（见 `cache_key`）
+/// 接口定义版本/SQL/参数 schema/行数超时、连接 id 与整行配置摘要、当前 SHOW GRANTS 摘要，
+/// 以及**结构化**后的完整参数——绝不能再手工拼 `k=v;`（分隔符碰撞会跨请求串数据）。
 type CacheMap = HashMap<String, (Instant, Duration, Value)>;
 
 fn cache() -> &'static Mutex<CacheMap> {
@@ -1719,17 +1808,39 @@ fn cache_put(k: String, ttl: Duration, v: Value) {
     g.insert(k, (Instant::now(), ttl, v));
 }
 
-fn cache_key(d: &ApiDef, p: &Params) -> String {
-    let mut keys: Vec<&String> = p.keys().collect();
-    keys.sort();
-    let mut s = format!("{}|", d.id);
-    for k in keys {
-        s.push_str(k);
-        s.push('=');
-        s.push_str(&p[k].join(","));
-        s.push(';');
-    }
-    s
+/// Data API 缓存身份（v2，SHA-256 十六进制）：
+/// - 接口：id、updated_at、SQL、参数 schema、method、max_rows、timeout_secs；
+/// - 连接：接口配置的 conn_id、实际解析出的连接 id、整行 conn 配置摘要（含只读开关/凭据密文）；
+/// - 权限：当前只读账号 SHOW GRANTS 行的摘要（外部 GRANT/REVOKE 会换 key）；
+/// - 参数：`BTreeMap<String, Vec<String>>` 经 serde_json 结构化序列化，键顺序稳定，
+///   任意字符（= ; , 引号、换行、Unicode）都不会造成两组不同参数同 key。
+fn cache_key(
+    d: &ApiDef,
+    p: &Params,
+    conn_id: i64,
+    conn_fingerprint: &str,
+    grants_fingerprint: &str,
+) -> String {
+    let ordered: BTreeMap<&str, &Vec<String>> = p.iter().map(|(k, v)| (k.as_str(), v)).collect();
+    let identity = json!({
+        "v": 2,
+        "api_id": d.id,
+        "api_name": d.name,
+        "api_updated_at": d.updated_at,
+        "sql": d.sql,
+        "params_schema": d.params,
+        "method": d.method,
+        "max_rows": d.max_rows,
+        "timeout_secs": d.timeout_secs,
+        "cache_secs": d.cache_secs,
+        "conn_id": d.conn_id,
+        "resolved_conn_id": conn_id,
+        "conn_fingerprint": conn_fingerprint,
+        "grants_fingerprint": grants_fingerprint,
+        "params": ordered,
+    });
+    let canonical = serde_json::to_string(&identity).unwrap_or_default();
+    format!("v2:{}", sha_hex(&canonical))
 }
 
 fn client_ip(headers: &HeaderMap) -> String {
@@ -1895,7 +2006,37 @@ async fn invoke(
         }
     };
 
-    let ck = cache_key(&d, &p);
+    // 第三轮复审 P1：缓存命中前也必须重新解析只读连接并核对 SHOW GRANTS。
+    // 关闭 data_readonly、清空/轮换只读凭据、DB 权限变化或源库不可达时，绝不返回旧缓存；
+    // 这里的失败审计口径与 run_api 失败一致。
+    let vc = match verified_conn_for(&st, &d).await {
+        Ok(v) => v,
+        Err(e) => {
+            audit(
+                &st,
+                Hit {
+                    api: &name,
+                    key: &caller.name,
+                    ip: &ip,
+                },
+                e.status.as_u16() as i64,
+                t0,
+                0,
+                Some(&e.message),
+            )
+            .await;
+            return Err(e);
+        }
+    };
+
+    // 缓存身份 = 接口定义 + 连接配置摘要 + SHOW GRANTS 摘要 + 结构化完整参数。
+    let ck = cache_key(
+        &d,
+        &p,
+        vc.conn.id,
+        &vc.conn.fingerprint,
+        &vc.grants_fingerprint,
+    );
     if d.cache_secs > 0 {
         if let Some(mut v) = cache_get(&ck) {
             // 命中缓存时这个请求本身只花了几毫秒，把 ms 改成「本次请求耗时」，
@@ -1923,7 +2064,7 @@ async fn invoke(
         }
     }
 
-    match run_api(&st, &d, &p).await {
+    match run_api_with_conn(&d, &p, &vc.conn.cfg).await {
         Ok((cols, rows, truncated)) => {
             let body = json!({
                 "ok": true,
@@ -2241,6 +2382,224 @@ mod tests {
             cache_get("t_unit_long").is_some(),
             "长 TTL 不该被短条目影响"
         );
+    }
+
+    /// 构造缓存身份单测用的接口定义（不落库，也不连源库）。
+    fn cache_test_api() -> ApiDef {
+        ApiDef {
+            id: 7001,
+            name: "cache_probe".into(),
+            title: "缓存探针".into(),
+            sql: "select 1 as x".into(),
+            params: json!([]),
+            method: "GET".into(),
+            columns: json!([]),
+            conn_id: 0,
+            max_rows: 100,
+            timeout_secs: 20,
+            cache_secs: 3600,
+            enabled: true,
+            created_at: "2026-12-15T00:00:00.000+08:00".into(),
+            updated_at: "2026-12-15T00:00:00.000+08:00".into(),
+        }
+    }
+
+    /// 第三轮复审 P1：缓存 key 必须是结构化身份，不能因 `= ; ,` 等分隔符造成参数碰撞。
+    #[test]
+    fn cache_key_is_structured_and_delimiters_cannot_collide() {
+        let d = cache_test_api();
+        let mut a: Params = Params::new();
+        a.insert("a".into(), vec!["1;b=2".into()]);
+        a.insert("b".into(), vec!["3".into()]);
+        let mut b: Params = Params::new();
+        b.insert("a".into(), vec!["1".into()]);
+        b.insert("b".into(), vec!["2;b=3".into()]);
+        let ka = cache_key(&d, &a, 1, "unit-conn", "unit-grants");
+        let kb = cache_key(&d, &b, 1, "unit-conn", "unit-grants");
+        assert!(ka.starts_with("v2:") && ka.len() == 67, "{ka}");
+        assert_ne!(
+            ka, kb,
+            "复审示例 {{a:\"1;b=2\", b:\"3\"}} 与 {{a:\"1\", b:\"2;b=3\"}} 不得同 key"
+        );
+        // 多值边界：`x,y` 作为一个值，与两个值 `x` / `y` 不是同一组参数。
+        let mut one_value: Params = Params::new();
+        one_value.insert("a".into(), vec!["x,y".into()]);
+        let mut two_values: Params = Params::new();
+        two_values.insert("a".into(), vec!["x".into(), "y".into()]);
+        assert_ne!(
+            cache_key(&d, &one_value, 1, "unit-conn", "unit-grants"),
+            cache_key(&d, &two_values, 1, "unit-conn", "unit-grants")
+        );
+        // 空字符串参数也参与身份，不能与「没传该参数」混为一谈。
+        let mut empty_value: Params = Params::new();
+        empty_value.insert("a".into(), vec![String::new()]);
+        assert_ne!(
+            cache_key(&d, &empty_value, 1, "unit-conn", "unit-grants"),
+            cache_key(&d, &Params::new(), 1, "unit-conn", "unit-grants")
+        );
+        // 内容相同、插入顺序不同的参数表必须得到相同 key（BTreeMap 规范序）。
+        let mut reordered: Params = Params::new();
+        reordered.insert("b".into(), vec!["3".into()]);
+        reordered.insert("a".into(), vec!["1;b=2".into()]);
+        assert_eq!(ka, cache_key(&d, &reordered, 1, "unit-conn", "unit-grants"));
+    }
+
+    /// 第三轮复审 P1：SQL / updated_at / 参数 schema / max_rows 或 SHOW GRANTS 变化后，
+    /// 旧缓存 key 不再命中（旧条目仍在内存，但不会被读出来）。
+    #[test]
+    fn cache_identity_changes_when_api_definition_or_grants_change() {
+        let d = cache_test_api();
+        let p: Params = Params::new();
+        let base = cache_key(&d, &p, 1, "unit-conn", "unit-grants-a");
+        cache_put(
+            base.clone(),
+            Duration::from_secs(60),
+            json!({"sentinel": "old-api-def"}),
+        );
+        assert!(cache_get(&base).is_some());
+
+        // 只改 SQL（即使 updated_at 没变，例如手工改库）也必须换 key。
+        let mut sql_changed = d.clone();
+        sql_changed.sql = "select 2 as x, 'secret' as s".into();
+        let k_sql = cache_key(&sql_changed, &p, 1, "unit-conn", "unit-grants-a");
+        assert_ne!(base, k_sql);
+        assert!(cache_get(&k_sql).is_none(), "改 SQL 后不得命中旧缓存");
+
+        // 定义更新（updated_at 变化）换 key。
+        let mut touched = d.clone();
+        touched.updated_at = "2026-12-15T00:00:01.000+08:00".into();
+        let k_updated = cache_key(&touched, &p, 1, "unit-conn", "unit-grants-a");
+        assert_ne!(base, k_updated);
+        assert!(cache_get(&k_updated).is_none());
+
+        // 参数 schema 与行数上限变化也换 key。
+        let mut schema_changed = d.clone();
+        schema_changed.params = json!([{"name": "a", "required": true}]);
+        assert_ne!(
+            base,
+            cache_key(&schema_changed, &p, 1, "unit-conn", "unit-grants-a")
+        );
+        let mut rows_changed = d.clone();
+        rows_changed.max_rows = 101;
+        assert_ne!(
+            base,
+            cache_key(&rows_changed, &p, 1, "unit-conn", "unit-grants-a")
+        );
+
+        // 外部 GRANT / REVOKE 改变 SHOW GRANTS 摘要 → 旧缓存不得命中。
+        let k_grants = cache_key(&d, &p, 1, "unit-conn", "unit-grants-b");
+        assert_ne!(base, k_grants);
+        assert!(cache_get(&k_grants).is_none(), "权限变化后不得返回旧缓存");
+        assert!(cache_get(&base).is_some(), "只是换 key，旧条目本身未被读取");
+    }
+
+    /// 第三轮复审 P1：连接 id / 连接配置摘要变化后旧缓存不得命中；
+    /// 显式 conn_id 与默认解析出的连接 id 都参与身份。
+    #[test]
+    fn cache_identity_changes_when_connection_changes() {
+        let d = cache_test_api();
+        let p: Params = Params::new();
+        let base = cache_key(&d, &p, 1, "unit-conn-a", "unit-grants");
+        cache_put(
+            base.clone(),
+            Duration::from_secs(60),
+            json!({"sentinel": "old-conn"}),
+        );
+        // 解析出的连接 id 变了（例如默认只读连接从 #1 换成 #2）。
+        let other_conn_id = cache_key(&d, &p, 2, "unit-conn-a", "unit-grants");
+        assert_ne!(base, other_conn_id);
+        assert!(cache_get(&other_conn_id).is_none());
+        // 同一 id 但连接整行配置变了（host / 只读账号 / 凭据 / 只读开关 / 证书等）。
+        let changed_cfg = cache_key(&d, &p, 1, "unit-conn-b", "unit-grants");
+        assert_ne!(base, changed_cfg);
+        assert!(cache_get(&changed_cfg).is_none());
+        // 接口显式指向的连接 id 改变（即使实际解析到的仍是同一个连接）。
+        let mut explicit = d.clone();
+        explicit.conn_id = 42;
+        assert_ne!(
+            base,
+            cache_key(&explicit, &p, 1, "unit-conn-a", "unit-grants")
+        );
+        assert!(cache_get(&base).is_some());
+    }
+
+    /// 第三轮复审 P1 的 HTTP 级回归：旧缓存条目存在时关闭 `data_readonly`，
+    /// `/open/{name}` 必须在读缓存之前就拒绝（400），响应里不能出现旧结果哨兵。
+    #[tokio::test]
+    async fn disabling_readonly_rejects_even_when_cached_entry_exists() {
+        let env = TestEnv::new(true).await;
+        let _ = crate::crypto::init(env.db_path.to_str().unwrap());
+        let st = &env.st;
+        let ts = now_iso();
+        let ro_enc = crate::crypto::encrypt("ro-secret").unwrap();
+        let conn_id = sqlx::query(
+            "INSERT INTO conn (name, kind, host, port, username, password, created_at, updated_at, \
+             data_readonly, data_ro_username, data_ro_password) \
+             VALUES ('ro-cache-doris','doris','127.0.0.1',9030,'u','p',?,?,1,'ro_reader',?)",
+        )
+        .bind(&ts)
+        .bind(&ts)
+        .bind(&ro_enc)
+        .execute(&st.db)
+        .await
+        .unwrap()
+        .last_insert_rowid();
+        let api_id = sqlx::query(
+            "INSERT INTO data_api (name, title, sql, params, method, columns, conn_id, max_rows, \
+             timeout_secs, cache_secs, enabled, created_at, updated_at) \
+             VALUES ('cache_probe','缓存探针','select 1 as x','[]','GET','[]',?,100,20,3600,1,?,?)",
+        )
+        .bind(conn_id)
+        .bind(&ts)
+        .bind(&ts)
+        .execute(&st.db)
+        .await
+        .unwrap()
+        .last_insert_rowid();
+        let d = load_api(st, api_id).await.unwrap();
+        let p: Params = Params::new();
+        // 先解析（不连源库），按当前真实连接指纹构造旧缓存 key 并写入哨兵结果。
+        let before = resolve_conn_for(st, &d).await.unwrap();
+        let old_key = cache_key(&d, &p, before.id, &before.fingerprint, "unit-grants");
+        cache_put(
+            old_key.clone(),
+            Duration::from_secs(3600),
+            json!({"ok": true, "cached": false, "rows": 1, "data": [["CACHED-LEAK"]]}),
+        );
+        assert!(cache_get(&old_key).is_some(), "旧缓存哨兵应已写入");
+
+        // 管理员关闭只读开关；旧条目仍在内存且未过期。
+        sqlx::query("UPDATE conn SET data_readonly = 0 WHERE id = ?")
+            .bind(conn_id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let (_kid, key) = insert_api_key(st, "cache-key", "cache_probe").await;
+        let auth_header = format!("Bearer {key}");
+        let (status, resp) = http(
+            st,
+            "GET",
+            "/open/cache_probe",
+            &[("authorization", auth_header.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "关闭只读后必须拒绝，实际 {status} body={resp}"
+        );
+        assert!(
+            !resp.contains("CACHED-LEAK"),
+            "关闭只读后绝不能返回旧缓存：{resp}"
+        );
+        assert!(
+            resp.contains("未标记为「Data API 只读连接」"),
+            "应给出可诊断的只读拒绝原因：{resp}"
+        );
+        // 旧条目并没有被删/读，而是因为缓存身份里含只读状态与指纹，新请求根本不会命中它。
+        assert!(cache_get(&old_key).is_some());
+        env.cleanup();
     }
 
     // ———————————————————— 以下为路由级权限/边界回归（SEC-02 2.3 / SEC-03 / SEC-05） ————————————————————
