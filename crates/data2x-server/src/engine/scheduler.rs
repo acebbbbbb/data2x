@@ -86,7 +86,14 @@ async fn start_job(state: &AppState, id: i64, name: &str) -> Result<(), Skip> {
     match busy(state, id).await {
         Ok(Some(why)) => return Err(Skip::Busy(why)),
         Ok(None) => {}
-        Err(e) => tracing::warn!("任务 {name} 检查并发状态失败，照常触发: {e:#}"),
+        // P1-07 fail-closed：并发/资源锁状态查询失败时绝不「照常触发」——
+        // runner 也会再查一次并拒绝启动；这里提前挡住，避免白白 create 一个跳过的 run。
+        Err(e) => {
+            tracing::warn!("任务 {name} 检查并发/资源锁状态失败，本次不触发（fail-closed）: {e:#}");
+            return Err(Skip::Queue(format!(
+                "并发/资源锁状态查询失败，本次跳过（不启动）：{e:#}"
+            )));
+        }
     }
     // 任务依赖：上游在窗口内没成功过就不触发。上游慢是常态，不是故障。
     if let Some(why) = crate::engine::dag::blocked(state, id).await {
@@ -633,25 +640,105 @@ async fn busy(state: &AppState, job_id: i64) -> anyhow::Result<Option<String>> {
     if n > 0 {
         return Ok(Some("同一总任务下的其它子任务正在跑".to_string()));
     }
-    // 资源闸门：跨任务也可能撞上（比如两个任务同步同一个 HANA 连接）。
-    // 查一次库拿这个任务的资源键，有主就直接跳过，别等到 runner 里再失败。
-    if let Ok(keys) = crate::engine::resource::keys_of(&state.db, job_id).await {
-        for k in &keys {
-            if let Some((who, since)) = state.gate.holder(k) {
-                return Ok(Some(format!(
-                    "{} 正被 run #{who}（{} 起）占用",
-                    crate::engine::resource::describe(std::slice::from_ref(k)),
-                    since.format("%H:%M:%S")
-                )));
-            }
+    // 资源闸门（P1-07）：跨任务、跨进程都可能撞上同一个真实源/目标。
+    // 与旧实现不同：keys_of / 租约查询出错时**向上返回 Err（fail-closed）**，
+    // 不再 `if let Ok` 吞掉；调用方 start_job 会把它当 Queue 跳过本次。
+    let keys = crate::engine::resource::keys_of(&state.db, job_id).await?;
+    let now_ms = crate::engine::lease::now_ms();
+    for k in &keys {
+        if let Some((who, since)) = state.gate.holder(k) {
+            return Ok(Some(format!(
+                "{} 正被 run #{who}（{} 起）占用",
+                crate::engine::resource::describe(std::slice::from_ref(k)),
+                since.format("%H:%M:%S")
+            )));
+        }
+        if let Some(h) = crate::engine::lease::active_holder(&state.db, k, now_ms).await? {
+            return Ok(Some(format!(
+                "{} 正被 run #{}（实例 {}）租约占用",
+                crate::engine::resource::describe(std::slice::from_ref(k)),
+                h.run_id,
+                h.owner
+            )));
         }
     }
     Ok(None)
 }
 
+/// P1-02 cron 门禁判定（纯函数，便于单测）。返回 `(是否真正启用, 原因, 归一化模式)`。
+///
+/// - 只有控制面 `all` / `control` 可以拥有调度循环；`executor`/`dataapi`/`notify`/`modeling`
+///   即使把 `DATA2X_ENABLE_CRON` 设成 `on` 也拒绝（并记录 disabled）。
+/// - `DATA2X_ENABLE_CRON=off` 在任何角色都关闭；`auto`（默认）仅控制面启用。
+/// - `spawn_scheduler=false`（由 bin 传入）优先级最高：即使 env=on 也不启动。
+pub fn cron_decision(
+    role: &str,
+    spawn_scheduler: bool,
+    requested: Option<&str>,
+) -> (bool, String, String) {
+    let role_norm = role.trim().to_ascii_lowercase();
+    let role_ok = matches!(role_norm.as_str(), "all" | "control");
+    let raw = requested.unwrap_or("auto").trim().to_ascii_lowercase();
+    let mode = match raw.as_str() {
+        "on" | "true" | "1" | "yes" => "on",
+        "off" | "false" | "0" | "no" => "off",
+        "auto" | "" => "auto",
+        _ => "auto",
+    };
+    if !spawn_scheduler {
+        return (
+            false,
+            format!("cron disabled：service={role_norm} 该角色/进程不承载调度器"),
+            mode.to_string(),
+        );
+    }
+    if !role_ok {
+        return (
+            false,
+            format!("cron disabled：service={role_norm} 只有 all/control 可承载调度（请求模式 {mode}，已拒绝）"),
+            mode.to_string(),
+        );
+    }
+    if mode == "off" {
+        return (
+            false,
+            format!("cron disabled：service={role_norm} 显式 DATA2X_ENABLE_CRON=off"),
+            mode.to_string(),
+        );
+    }
+    (
+        true,
+        format!("cron 启动：service={role_norm} mode={mode}（单例：仅控制面运行调度循环）"),
+        mode.to_string(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cron_only_runs_on_control_roles_and_respects_off() {
+        assert!(cron_decision("all", true, None).0);
+        assert!(cron_decision("control", true, Some("auto")).0);
+        assert!(cron_decision("control", true, Some("on")).0);
+        assert!(!cron_decision("control", true, Some("off")).0);
+        assert!(!cron_decision("executor", true, Some("on")).0);
+        assert!(!cron_decision("dataapi", true, None).0);
+        assert!(!cron_decision("notify", true, Some("on")).0);
+        assert!(!cron_decision("modeling", true, Some("on")).0);
+        assert!(!cron_decision("control", false, Some("on")).0);
+        assert!(!cron_decision("all", false, None).0);
+        assert!(cron_decision(" All ", true, Some("")).0);
+        assert!(!cron_decision("all", true, Some("off")).0);
+        assert!(cron_decision("all", true, Some("bogus")).0);
+        assert!(cron_decision("executor", true, Some("on"))
+            .1
+            .contains("cron disabled"));
+        assert!(cron_decision("all", true, Some("auto"))
+            .1
+            .contains("cron 启动"));
+    }
 
     #[test]
     fn sla_minutes_use_local_rfc3339() {

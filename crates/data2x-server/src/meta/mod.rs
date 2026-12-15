@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod hana;
 pub mod mysql;
+pub mod tls;
 
 /// SAP 数据所在的 Doris 库名（2026-12-11 由 `warehouses` 改名而来）。
 ///
@@ -74,6 +75,10 @@ pub struct TestResult {
     pub server: String,
     pub elapsed_ms: u128,
     pub message: String,
+    /// P2-06：本次连接实际生效的 TLS 状态（模式、是否校验证书/主机名、是否降级）。
+    /// 配置解析失败（如无效 CA）时无连接可谈，为 `None`，原因在 `message` 里。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls: Option<tls::TlsInfo>,
 }
 
 pub fn esc(s: &str) -> String {
@@ -111,8 +116,20 @@ pub enum Kind {
     Doris,
 }
 
+/// 该类连接对应哪套 TLS 配置（HANA 独立一套；MySQL 与 Doris 的 MySQL 协议端口共用 `DATA2X_MYSQL_TLS_*`）。
+pub fn tls_kind_of(cfg: &ConnCfg) -> tls::TlsKind {
+    match kind_of(&cfg.kind) {
+        Kind::Hana => tls::TlsKind::Hana,
+        _ => tls::TlsKind::Mysql,
+    }
+}
+
 pub async fn test(cfg: &ConnCfg) -> anyhow::Result<TestResult> {
     let t0 = std::time::Instant::now();
+    // P2-06：先解析 TLS 配置（默认 verify-full）；无效 CA / 非法模式 / 未显式允许的明文
+    // 都在建连之前 fail-closed，不会退化成不校验或明文。
+    let tls = tls::resolve(tls_kind_of(cfg), &cfg.host, cfg.options.as_deref())?;
+    let info = tls.info();
     // 注意：空密码是合法的（Doris/MySQL root 常常没密码），不做前置拦截，
     // 只在真正失败时由调用方补充提示。
     let server = match kind_of(&cfg.kind) {
@@ -129,7 +146,8 @@ pub async fn test(cfg: &ConnCfg) -> anyhow::Result<TestResult> {
         ok: true,
         server,
         elapsed_ms: t0.elapsed().as_millis(),
-        message: "连接成功".into(),
+        message: format!("连接成功（{}）", info.summary()),
+        tls: Some(info),
     })
 }
 

@@ -7,6 +7,8 @@ use anyhow::{anyhow, bail};
 use serde_json::json;
 use sqlx::Row;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 struct Item {
@@ -175,15 +177,28 @@ pub async fn start_with(
         }
     };
 
-    // 资源互斥：同一个 (源库, 目标库) 同一时刻只允许一个同步。
+    // 资源互斥（P1-07）：同一个真实源端实例 + 目标 Doris 库同一时刻只允许一个同步。
+    // 不互斥的代价是实测过的：两张大表同时灌，单张速率掉到 5–9 千行/秒，三张掉到
+    // 0.2–1 千，两张 1.19 亿行的大表还会把 Doris BE 打到 MEM_LIMIT_EXCEEDED。
     //
-    // 不互斥的代价是实测过的：两张大表同时灌，单张速率从 2–3 万行/秒掉到 5–9 千，
-    // 三张掉到 0.2–1 千；两张 1.19 亿行的表同时重建还会让 Doris BE 直接
-    // MEM_LIMIT_EXCEEDED。抢不到就直接跳过（下一轮定时还会来，变更队列的水位
-    // 也只在成功后推进，不会漏数据），并把原因写进运行事件，界面上能看到。
-    let keys = crate::engine::resource::keys_of(&state.db, job_id)
-        .await
-        .unwrap_or_default();
+    // 与旧实现的区别：资源键不再用本地连接 id，而是真实 endpoint+database；
+    // `keys_of` 计算失败时**fail-closed**停止本次运行（绝不 `unwrap_or_default()` 当无锁），
+    // 跨进程互斥由 SQLite resource_lease 租约负责（本进程 gate 只是快速展示/同进程占位）。
+    let keys = match crate::engine::resource::keys_of(&state.db, job_id).await {
+        Ok(k) if !k.is_empty() => k,
+        Ok(_) => {
+            state.running.lock().await.remove(&job_id);
+            bail!("资源锁计算失败：任务没有可锁定资源，本次运行已取消（不启动）");
+        }
+        Err(e) => {
+            state.running.lock().await.remove(&job_id);
+            bail!("资源锁计算失败，本次运行已取消（不启动）：{e:#}");
+        }
+    };
+    let owner = crate::engine::lease::instance_id();
+    let lease_ms = crate::engine::lease::run_lease_ms();
+    let hb_ms = crate::engine::lease::heartbeat_ms();
+    let lease_now = crate::engine::lease::now_ms();
     for k in &keys {
         if let Some((who, since)) = state.gate.holder(k) {
             state.running.lock().await.remove(&job_id);
@@ -193,9 +208,35 @@ pub async fn start_with(
                 since.format("%H:%M:%S")
             );
         }
+        // 跨进程：另一个 executor 可能已经持有未过期租约。这里先给出可读的「排队中」，
+        // 真正的原子抢占在 create_run 之后的事务里。
+        match crate::engine::lease::active_holder(&state.db, k, lease_now).await {
+            Ok(Some(h)) => {
+                state.running.lock().await.remove(&job_id);
+                bail!(
+                    "排队中：{} 正被 run #{}（实例 {}）租约占用，本次跳过",
+                    crate::engine::resource::describe(std::slice::from_ref(k)),
+                    h.run_id,
+                    h.owner
+                );
+            }
+            Ok(None) => {}
+            Err(e) => {
+                state.running.lock().await.remove(&job_id);
+                bail!("资源锁状态查询失败，本次运行已取消（不启动）：{e:#}");
+            }
+        }
     }
-    let mut held: Vec<(i64, String)> = Vec::new();
-    let run_id = create_run(&state, job_id, trigger, tables.as_deref(), params.as_ref()).await;
+    let run_id = create_run(
+        &state,
+        job_id,
+        trigger,
+        tables.as_deref(),
+        params.as_ref(),
+        &owner,
+        lease_ms,
+    )
+    .await;
     let run_id = match run_id {
         Ok(id) => id,
         Err(e) => {
@@ -203,9 +244,30 @@ pub async fn start_with(
             return Err(e);
         }
     };
-    // 锁在 create_run 之后才真正占：并发进来两个同资源的任务时，
-    // 先拿到 run_id 的那个赢，另一个在上面那轮检查里已经被挡掉；
-    // 这里再抢一次兜住「检查完到建 run 之间」的窗口。
+    // 原子抢占跨进程资源租约：先回收过期租约，再检查；任何 key 被别的 run 占用就整个跳过。
+    match crate::engine::lease::acquire_resources(&state.db, &keys, run_id, &owner, lease_ms).await
+    {
+        Ok(crate::engine::lease::AcquireOutcome::Acquired) => {}
+        Ok(crate::engine::lease::AcquireOutcome::Busy { key, holder }) => {
+            state.running.lock().await.remove(&job_id);
+            let msg = format!(
+                "排队中：{} 正被 run #{}（实例 {}）占用，本次跳过",
+                key, holder.run_id, holder.owner
+            );
+            let _ = crate::engine::lease::mark_run_skipped(&state.db, run_id, &msg).await;
+            let _ = crate::engine::lease::release_run(&state.db, run_id, &owner).await;
+            bail!(msg);
+        }
+        Err(e) => {
+            state.running.lock().await.remove(&job_id);
+            let msg = format!("获取资源租约失败，本次运行已取消（不启动）：{e:#}");
+            let _ = finalize(&state, run_id, Some(&msg), &owner).await;
+            let _ = crate::engine::lease::release_run(&state.db, run_id, &owner).await;
+            bail!(msg);
+        }
+    }
+    // 同进程 gate 占位（失败时释放 DB 租约并跳过；DB 事务已经保证不会有两个同资源 run）。
+    let mut held: Vec<crate::engine::resource::ResKey> = Vec::new();
     for k in &keys {
         if state.gate.try_acquire(k.clone(), run_id) {
             held.push(k.clone());
@@ -214,13 +276,10 @@ pub async fn start_with(
                 state.gate.release(h);
             }
             state.running.lock().await.remove(&job_id);
-            let _ = finalize(
-                &state,
-                run_id,
-                Some("另一个同资源的同步刚抢到闸门，本次跳过"),
-            )
-            .await;
-            bail!("另一个同资源的同步刚抢到闸门，本次跳过");
+            let msg = "排队中：另一个同资源的同步刚抢到闸门，本次跳过";
+            let _ = crate::engine::lease::mark_run_skipped(&state.db, run_id, msg).await;
+            let _ = crate::engine::lease::release_run(&state.db, run_id, &owner).await;
+            bail!(msg);
         }
     }
     event(
@@ -245,12 +304,57 @@ pub async fn start_with(
     let st = state.clone();
     tokio::spawn(async move {
         let _permit = permit;
+        let lost = Arc::new(AtomicBool::new(false));
+        // 心跳任务：按 DATA2X_HEARTBEAT_SECS 续租 run lease + 资源租约。
+        // 若发现租约已不属于本 owner（被回收/丢锁），置 lost=true，执行循环在下一张表前中止。
+        let hb = {
+            let db = st.db.clone();
+            let owner_hb = owner.clone();
+            let lost_hb = lost.clone();
+            let res_count = keys.len();
+            tokio::spawn(async move {
+                let mut ticker =
+                    tokio::time::interval(Duration::from_millis(hb_ms.max(100) as u64));
+                ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                ticker.tick().await; // 跳过立即返回的第一拍
+                loop {
+                    ticker.tick().await;
+                    match crate::engine::lease::heartbeat_run(
+                        &db, run_id, &owner_hb, lease_ms, res_count,
+                    )
+                    .await
+                    {
+                        Ok(true) => {}
+                        Ok(false) => {
+                            lost_hb.store(true, Ordering::SeqCst);
+                            tracing::error!(
+                                "run {run_id} 的租约已失效（owner={owner_hb}）：可能已被回收，停止续租并中止执行"
+                            );
+                            event(
+                                &db,
+                                run_id,
+                                "error",
+                                None,
+                                "执行器租约已失效（可能已被回收），本次运行中止且结果不再回写",
+                            )
+                            .await;
+                            break;
+                        }
+                        Err(e) => {
+                            tracing::warn!("run {run_id} 心跳续租失败（下次重试）：{e:#}");
+                        }
+                    }
+                }
+            })
+        };
         // execute 放进独立 task 再 await：万一它 panic，外层拿到的是 JoinError，
         // 清理代码仍然会跑。否则 panic-unwind 会跳过下面的 running.remove，
         // 这个 job 就被永久锁死在「运行中」，之后每次触发都被跳过，只能重启进程。
         let inner = {
             let st2 = st.clone();
-            tokio::spawn(async move { execute(st2, job_id, run_id, tables).await })
+            let owner2 = owner.clone();
+            let lost2 = lost.clone();
+            tokio::spawn(async move { execute(st2, job_id, run_id, tables, owner2, lost2).await })
         };
         let res = match inner.await {
             Ok(r) => r,
@@ -267,8 +371,11 @@ pub async fn start_with(
                 &format!("运行异常中止：{msg}"),
             )
             .await;
-            finalize(&st, run_id, Some(&msg)).await;
+            // finalize 带 owner guard：若该 run 已被租约回收（状态已非 RUNNING，
+            // 或 owner 已被改），这里不会用旧结果覆盖，也不会误发成功通知。
+            finalize(&st, run_id, Some(&msg), &owner).await;
         }
+        hb.abort();
         // 先 done、再清在跑标记。
         //
         // 顺序很关键：任何地方（界面、脚本、对账）看到 `done` 为真，
@@ -279,6 +386,10 @@ pub async fn start_with(
         st.running.lock().await.remove(&job_id);
         for k in &held {
             st.gate.release(k);
+        }
+        // 结束后释放资源租约（只删本 run/owner 的，不误删接管者的锁）。
+        if let Err(e) = crate::engine::lease::release_run(&st.db, run_id, &owner).await {
+            tracing::warn!("run {run_id} 释放资源租约失败（将由过期回收兜底）：{e:#}");
         }
         // 顺手清掉已结束的传输句柄，不然 native 引擎的句柄表会随运行次数无限增长
         st.native.prune().await;
@@ -363,6 +474,8 @@ async fn create_run(
     trigger: &str,
     tables: Option<&[i64]>,
     params: Option<&crate::engine::params::Params>,
+    owner: &str,
+    lease_ms: i64,
 ) -> anyhow::Result<i64> {
     let total: i64 = match tables {
         Some(ids) => {
@@ -389,9 +502,10 @@ async fn create_run(
     if total == 0 {
         bail!("没有可运行的表");
     }
+    let now_ms = crate::engine::lease::now_ms();
     let res = sqlx::query(
-        "INSERT INTO run (job_id, trigger, status, total_tables, ok_tables, failed_tables, params, started_at) \
-         VALUES (?,?,?,?,0,0,?,?)",
+        "INSERT INTO run (job_id, trigger, status, total_tables, ok_tables, failed_tables, params, started_at, owner, heartbeat_at, lease_until) \
+         VALUES (?,?,?,?,0,0,?,?,?,?,?)",
     )
     .bind(job_id)
     .bind(trigger)
@@ -399,6 +513,9 @@ async fn create_run(
     .bind(total)
     .bind(params.map(crate::engine::params::to_json))
     .bind(now())
+    .bind(owner)
+    .bind(now_ms)
+    .bind(now_ms + lease_ms)
     .execute(&state.db)
     .await?;
     Ok(res.last_insert_rowid())
@@ -409,6 +526,8 @@ pub async fn execute(
     job_id: i64,
     run_id: i64,
     tables: Option<Vec<i64>>,
+    owner: String,
+    lost: Arc<AtomicBool>,
 ) -> anyhow::Result<()> {
     let job = sqlx::query("SELECT * FROM job WHERE id = ?")
         .bind(job_id)
@@ -534,6 +653,11 @@ pub async fn execute(
     }
 
     for r in &rows {
+        // P1-07：执行器租约已被回收/丢失时，在下一张表开始前中止，避免旧执行器继续
+        // 与新执行器并发写同一批目标表；已被回收的 run 不会由旧执行器回写结果。
+        if lost.load(Ordering::SeqCst) {
+            bail!("执行器租约已失效（owner={owner}），本次运行中止，不再继续同步");
+        }
         let (
             jtid,
             schema,
@@ -1439,7 +1563,11 @@ pub async fn execute(
         }
     }
 
-    finalize(&state, run_id, None).await;
+    if !finalize(&state, run_id, None, &owner).await {
+        // 租约已丢失 / run 已被回收：不能再用本执行器的结果覆盖状态或触发通知。
+        tracing::warn!("run {run_id}: 租约已失效，跳过成功收尾与质量门禁（owner={owner}）");
+        return Ok(());
+    }
 
     // 质量门禁放在 finalize 之后：同步本身成功了才值得检查数据对不对；
     // 检查失败只往 run 上追加提示，不改写运行状态（数据可能只是延迟，不是错）。
@@ -1825,7 +1953,7 @@ async fn launch(
     }
 }
 
-async fn finalize(state: &AppState, run_id: i64, err: Option<&str>) {
+async fn finalize(state: &AppState, run_id: i64, err: Option<&str>, owner: &str) -> bool {
     let rows =
         sqlx::query("SELECT status, COUNT(*) AS c FROM run_table WHERE run_id = ? GROUP BY status")
             .bind(run_id)
@@ -1875,8 +2003,11 @@ async fn finalize(state: &AppState, run_id: i64, err: Option<&str>) {
         }),
         None => None,
     };
-    sqlx::query(
-        "UPDATE run SET status=?, ok_tables=?, failed_tables=?, finished_at=?, message=? WHERE id=?",
+    // P1-07 fencing：只有当前 owner 且仍为 RUNNING 时才允许落最终状态；
+    // 被租约回收接管（或状态已被回收者改成 FAILED）的 run 不会被旧执行器覆盖。
+    let updated = sqlx::query(
+        "UPDATE run SET status=?, ok_tables=?, failed_tables=?, finished_at=?, message=?, lease_until=0 \
+         WHERE id=? AND owner=? AND status='RUNNING'",
     )
     .bind(status)
     .bind(ok)
@@ -1884,9 +2015,22 @@ async fn finalize(state: &AppState, run_id: i64, err: Option<&str>) {
     .bind(now())
     .bind(&summary)
     .bind(run_id)
+    .bind(owner)
     .execute(&state.db)
-    .await
-    .ok();
+    .await;
+    match updated {
+        Ok(r) if r.rows_affected() == 1 => {}
+        Ok(_) => {
+            tracing::warn!(
+                "run {run_id} finalize 被 fencing 拒绝：owner 不匹配或已不再 RUNNING（owner={owner}）"
+            );
+            return false;
+        }
+        Err(e) => {
+            tracing::error!("run {run_id} finalize 写入失败：{e:#}");
+            return false;
+        }
+    }
 
     event(
         &state.db,
@@ -1904,6 +2048,7 @@ async fn finalize(state: &AppState, run_id: i64, err: Option<&str>) {
     alert(state, run_id, status).await;
     // 推送通知（企业微信等）：自己 spawn，失败只写日志，绝不影响运行结果
     crate::notify::after_run(state.clone(), run_id);
+    true
 }
 
 async fn alert(state: &AppState, run_id: i64, status: &str) {

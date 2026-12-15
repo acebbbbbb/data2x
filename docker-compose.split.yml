@@ -7,19 +7,29 @@
 # 推送要连外网——它们的故障不该把「看任务、发运行」一起带下去。
 #
 # 关键点：
-#   1. 五容器共享同一个 /data 卷（SQLite 库 + .d2xkey + 运行日志）。SQLite 开了
+#   1. 五容器共享同一个 /data 卷（SQLite 库 + .d2xkey + 运行日志），SQLite 开了
 #      WAL + busy_timeout=10s，多进程读并行、写串行——本机/单机部署够用；
 #      要多执行器或多机，把库换 Postgres（代码里只有 db.rs 一处直连 SQL，可换）。
+#      P2-10：dbt 工程给 modeling 单独命名卷 data2x-dbt（挂 /data/dbt）；备份给 control
+#      单独命名卷 data2x-backups（挂 /data/backups）；其它角色不挂这两个卷。
+#      **安全边界要说清**：DB、.d2xkey、logs 仍在共享的 data2x-data 卷里，五个容器都在
+#      同一信任域——能读该卷的容器就能读库和密钥，这不是安全隔离，只是缩小误写/误挂载面。
+#      真正的隔离需要分主机/分数据库/外部密钥服务；dbt 建模可执行任意 SQL（由管理员编写）。
 #   2. 只有 control 映射到宿主机端口；其余走 compose 内网。
 #   3. DATA2X_INTERNAL_TOKEN 必须五个容器一致，否则控制面调执行器会被 401。
 #      启动前在宿主机导出至少 32 字节的高熵随机值（例如 `openssl rand -hex 32`），
 #      不设置或仍是占位值时本 compose 会直接拒绝启动（SEC-01 fail-closed）。
-#   4. 定时器只长在 control 上（DATA2X_SERVICE=control 的进程里 spawn_scheduler=true），
-#      执行器起定时器会把每个任务触发两遍。
+#   4. P1-02：cron 归属唯一——只有 control 启动容器内 data2x-scheduler（entrypoint 与 Rust
+#      调度器双重门禁：仅 all/control 且 DATA2X_ENABLE_CRON != off）；其它角色即使把
+#      DATA2X_ENABLE_CRON 设成 on 也会被拒绝并记录 `cron disabled role=<role>`。
+#      每条 crontab 任务再经 /usr/local/bin/data2x-cron-run 的 flock 做跨进程互斥。
+#   5. P2-10：镜像默认 USER 10001:10001；Docker named volume 首次创建会继承镜像 /data
+#      的属主；若绑定宿主目录，必须先 `chown -R 10001:10001`（见 docs/deploy-hardening.md）。
 
 x-common: &common
   image: data2x:latest
   restart: unless-stopped
+  user: "10001:10001"
   volumes:
     - data2x-data:/data
   environment: &env
@@ -32,9 +42,12 @@ x-common: &common
     # 必填：五个容器共用同一份高熵随机值；缺失时 compose 直接报错，不再提供固定默认值。
     #   export DATA2X_INTERNAL_TOKEN="$(openssl rand -hex 32)"
     DATA2X_INTERNAL_TOKEN: "${DATA2X_INTERNAL_TOKEN:?请先 export DATA2X_INTERNAL_TOKEN（openssl rand -hex 32），五个服务必须一致}"
+    DATA2X_ADMIN_PASSWORD: "${DATA2X_ADMIN_PASSWORD:-}"
     # DATA-02：登录 Cookie 默认带 Secure（生产 HTTPS）。拆分模式本地 HTTP 开发请叠加
     # docker-compose.split.dev.yml，不要在生产手工关掉。
     DATA2X_COOKIE_SECURE: "${DATA2X_COOKIE_SECURE:-on}"
+    # P1-02：默认 auto；只有 control 会真正启动容器内调度器，其它角色 disabled。
+    DATA2X_ENABLE_CRON: "${DATA2X_ENABLE_CRON:-auto}"
   logging:
     driver: json-file
     options:
@@ -45,6 +58,10 @@ services:
   control:
     <<: *common
     container_name: d2x-control
+    volumes:
+      # DB + .d2xkey + logs 在共享卷；备份单独卷（仅 control 挂载）；control 不挂 dbt 卷。
+      - data2x-data:/data
+      - data2x-backups:/data/backups
     environment:
       <<: *env
       DATA2X_SERVICE: control
@@ -54,6 +71,16 @@ services:
       DATA2X_NOTIFY_URL: http://notify:8792
       # /api/health/deps 要问的下游；control 自己绿不代表系统可用
       DATA2X_DEPS: executor=http://executor:8791,notify=http://notify:8792,dataapi=http://dataapi:8793,modeling=http://modeling:8794
+      # P1-10：control 是 cron 的负责角色（04:00 对账 / 每 10 分钟刷快照），只有它需要
+      # Doris 直连参数与对账脚本参数；不放进 x-common，避免其它角色容器也拿到这些凭据。
+      DATA2X_DORIS_HOST: "${DATA2X_DORIS_HOST:-}"
+      DATA2X_DORIS_PORT: "${DATA2X_DORIS_PORT:-9030}"
+      DATA2X_DORIS_USER: "${DATA2X_DORIS_USER:-}"
+      DATA2X_DORIS_PASSWORD: "${DATA2X_DORIS_PASSWORD:-}"
+      DATA2X_DORIS_DB: "${DATA2X_DORIS_DB:-SAPDATA}"
+      DATA2X_VERIFY_JOBS: "${DATA2X_VERIFY_JOBS:-179,180,181,182,183,184,185,186,187,188,189,190,193,201,382,383,384,392}"
+      DATA2X_VERIFY_MAX_TABLE_ROWS: "${DATA2X_VERIFY_MAX_TABLE_ROWS:-2000000}"
+      # 对账脚本登录平台：DATA2X_USER/DATA2X_PASSWORD（或 /data/.verify_creds.json 0600）。
     ports:
       - "8787:8787"
     depends_on:
@@ -121,6 +148,10 @@ services:
   modeling:
     <<: *common
     container_name: d2x-modeling
+    volumes:
+      # DB + .d2xkey + logs 在共享卷；dbt 工程单独卷（仅 modeling 挂载），不使用 backups 卷。
+      - data2x-data:/data
+      - data2x-dbt:/data/dbt
     environment:
       <<: *env
       DATA2X_SERVICE: modeling
@@ -136,5 +167,13 @@ services:
 
 volumes:
   data2x-data:
-    # 与单体 compose 用同一个卷名，切模式时数据不用搬
+    # 固定卷名 data2x-data（历史原因；单体 docker-compose.yml 的隐式卷名是
+    # `<project>_data2x-data`，通常为 data2x_data2x-data，二者不同）。切换模式前务必核对
+    # `docker volume ls` 并按 docs/deploy-hardening.md §6 迁移，别让空卷看起来像"数据丢了"。
     name: data2x-data
+  data2x-dbt:
+    # 仅 modeling 挂载到 /data/dbt（dbt 工程、profiles.yml、logs、target）。
+    name: data2x-dbt
+  data2x-backups:
+    # 仅 control 挂载到 /data/backups（/api/system/backup 生成物）。
+    name: data2x-backups

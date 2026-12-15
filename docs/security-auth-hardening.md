@@ -7,6 +7,16 @@
 > `crates/data2x-server/src/authz.rs`（表级授权/列脱敏，见另一文档）、
 > `crates/data2x-server/src/boot.rs`（`ConnectInfo` 注入与 `ensure_admin` 调用）。
 
+> **第四轮增量（2026-12-16）**：本文件以下内容仍以「第二轮前」基线描述为主，第四轮新增/变更如下：
+> - **P1-08**：关闭认证（`DATA2X_AUTH=off`）仅允许同时满足 `DATA2X_DEV_MODE=1`、单进程 `role=all` 且无下游 URL、监听 loopback；
+>   否则启动拒绝。初始管理员/弱口令 admin 在开启认证时必须通过 `DATA2X_ADMIN_PASSWORD` 设强口令，否则拒启。
+> - **P2-03**：`X-Forwarded-For`/`X-Real-IP` 仅在直连对端命中 `DATA2X_TRUSTED_PROXIES` 时才采信；默认不信任任何代理，
+>   防止伪造 IP 绕过登录限流/污染审计。多级代理请用 CIDR 列表并确认最外层可信跳。
+> - **P2-07**：会话落库只存 `sha256:<hex>` 摘要，不再存明文 token；升级清空旧会话、需重新登录。
+> - **P1-03**：API Key/数据库密文主密钥 `.d2xkey` 首次生成用 `create_new(true)` + 原子发布，权限必须 `0600`（目录 `0700`）；
+>   `sha256:` 指纹写入审计，不再接受组/其他可读密钥。
+> 详细验收与残余边界见 [`audit/DATA2X_REMEDIATION_REPORT.md`](./audit/DATA2X_REMEDIATION_REPORT.md) §11。
+
 ## 1. 登录失败限流（防暴力破解）
 
 实现位置：`api/auth.rs` 的 `login()` + 模块级 `login_limiter()`（`static OnceLock<Mutex<HashMap<String, LoginEntry>>>`）。

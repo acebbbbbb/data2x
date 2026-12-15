@@ -6,10 +6,15 @@ After=network-online.target d2x.network d2x-executor.service d2x-notify.service 
 PartOf=d2x.target
 
 [Container]
-Image=docker.io/library/data2x:0.7.1
+Image=docker.io/library/data2x:latest
 ContainerName=d2x-control
 Network=d2x.network
 Volume=/data/data2x:/data:Z
+# P2-10：备份单独目录，只有 control 挂载；宿主目录须先 chown -R 10001:10001。
+# 不挂 /data/data2x-dbt（dbt 工程只给 modeling）；共享的 /data/data2x 里仍有 DB、.d2xkey、logs。
+Volume=/data/data2x-backups:/data/backups:Z
+# P2-10：非 root 运行（与镜像 USER 10001:10001 一致；显式写便于 systemd 审阅）。
+User=10001:10001
 Environment=TZ=Asia/Shanghai
 Environment=DATA2X_SERVICE=control
 Environment=DATA2X_ADDR=0.0.0.0:8787
@@ -19,7 +24,12 @@ Environment=DATA2X_WEB=/app/web/dist
 Environment=DATA2X_EXECUTOR_URL=http://d2x-executor:8791
 Environment=DATA2X_NOTIFY_URL=http://d2x-notify:8792
 Environment=DATA2X_MAX_RUNS=3
+# P1-02：cron 只归 control/all。auto=启动容器内 data2x-scheduler；on 同 auto；off 关闭。
+# 其它角色即使 Environment=DATA2X_ENABLE_CRON=on 也会被 entrypoint 与 Rust 双重拒绝并记日志。
+Environment=DATA2X_ENABLE_CRON=auto
 # SEC-01：五个服务从同一份 root-only 环境文件读取高熵内部令牌（见 README，不再写死在 unit 里）
+# 该文件还可放 DATA2X_ADMIN_PASSWORD；cron 对账/刷快照所需的 DATA2X_DORIS_* 与
+# DATA2X_USER/DATA2X_PASSWORD 也由 control 从这里读取（详见 README「cron 凭据」）。
 EnvironmentFile=/etc/data2x/internal.env
 # DATA-02：生产默认要求登录 Cookie 带 Secure（控制面在 8787 对外，前面应挂 HTTPS 反向代理）
 Environment=DATA2X_COOKIE_SECURE=on

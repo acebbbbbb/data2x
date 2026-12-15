@@ -17,6 +17,24 @@
 //! 注意：空串对 `/open` 是「全部接口允许」，比 MCP 的只读语义更大，同属敏感 scope；
 //! `*` 只在 MCP 表示全权，在 `/open` 里不是通配符。每次 tools/call 都落一行 mcp_audit，
 //! 写操作额外标记 write=1。
+//!
+//! ## 滥用边界（P2-05）
+//!
+//! JSON-RPC 批量数组不再「入口只 verify_key 一次、其余条白嫖」：入口校验计第 1 次，
+//! 批量里**每一条**子请求都在自己的任务里再过一次 `verify_key`（同一把密钥、同一张
+//! api_key 行），所以每一条都消耗 per-minute / QPS / 当日配额，任何一条被限流/停用/
+//! 过期都只让他自己失败（JSON-RPC error，带 HTTP 状态与 Retry-After 提示），不影响
+//! 其他条。批量的硬上限（全部可用 env 调整，非法值被夹到安全区间）：
+//!
+//! - `DATA2X_MCP_MAX_BATCH`：单批最多条数，默认 32（1..=1000）；
+//! - `DATA2X_MCP_MAX_BODY_BYTES`：请求体字节上限，默认 1 MiB（64 B..=16 MiB），
+//!   既在路由层用 `DefaultBodyLimit` 拦截，也在 handler 里再判一次（直接调用也不绕过）；
+//! - `DATA2X_MCP_BATCH_CONCURRENCY`：单批同时执行的任务数，默认 4（1..=32）；
+//! - `DATA2X_MCP_BATCH_TIMEOUT_MS`：单批总执行时间上限，默认 30000 ms（50..=600000），
+//!   到点后未完成的条目统一中止并各自返回 JSON-RPC error（code -32000, data.timed_out）。
+//!
+//! 被拒绝/超时的 tools/call 同样落 mcp_audit（ok=0、error=原因）；读取与写入工具走同一
+//! 条校验路径，写工具额外按 `is_write_tool` 标 write=1。
 
 use crate::api::dataapi::{verify_key, KeyCtx};
 use crate::api::jobs::{self, ColumnMapIn, EnabledIn, JobIn};
@@ -24,19 +42,101 @@ use crate::api::runs;
 use crate::error::ApiError;
 use crate::state::AppState;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 use serde_json::{json, Value};
 use sqlx::Row;
+use std::collections::HashMap;
+use std::future::Future;
+use std::sync::Arc;
 use std::time::Instant;
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 
 pub const PROTOCOL_VERSION: &str = "2025-06-18";
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/mcp", post(rpc).get(get_mcp))
+    // 请求体硬上限在路由层就生效（畸形/超大 body 不会先被完整读进内存再校验）；
+    // rpc_with 里还会按同一上限再判一次，保证直接调用也不绕过。
+    let limits = McpLimits::from_env();
+    Router::new()
+        .route("/mcp", post(rpc).get(get_mcp))
+        .layer(DefaultBodyLimit::max(limits.max_body_bytes))
+}
+
+// ───────────────────────── P2-05：MCP 滥用边界 ─────────────────────────
+
+/// MCP 批量的硬上限。默认值可用 env 覆盖（启动/每次请求读取均可，非法值被夹取）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct McpLimits {
+    /// 单批最多条数（`DATA2X_MCP_MAX_BATCH`，默认 32）。
+    pub max_batch_items: usize,
+    /// 请求体最大字节数（`DATA2X_MCP_MAX_BODY_BYTES`，默认 1 MiB）。
+    pub max_body_bytes: usize,
+    /// 单批并发执行数（`DATA2X_MCP_BATCH_CONCURRENCY`，默认 4）。
+    pub batch_concurrency: usize,
+    /// 单批总执行时间上限（`DATA2X_MCP_BATCH_TIMEOUT_MS`，默认 30 s）。
+    pub batch_timeout_ms: u64,
+}
+
+impl Default for McpLimits {
+    fn default() -> Self {
+        McpLimits {
+            max_batch_items: 32,
+            max_body_bytes: 1024 * 1024,
+            batch_concurrency: 4,
+            batch_timeout_ms: 30_000,
+        }
+    }
+}
+
+fn env_clamped(raw: Option<&str>, default: u64, min: u64, max: u64) -> u64 {
+    raw.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(default)
+        .clamp(min, max)
+}
+
+impl McpLimits {
+    /// 纯函数：从四个原始字符串构造并夹取（`None`/空/非法 → 默认值）。
+    pub fn from_values(
+        max_batch_items: Option<&str>,
+        max_body_bytes: Option<&str>,
+        batch_concurrency: Option<&str>,
+        batch_timeout_ms: Option<&str>,
+    ) -> Self {
+        let d = McpLimits::default();
+        McpLimits {
+            max_batch_items: env_clamped(max_batch_items, d.max_batch_items as u64, 1, 1000)
+                as usize,
+            max_body_bytes: env_clamped(
+                max_body_bytes,
+                d.max_body_bytes as u64,
+                64,
+                16 * 1024 * 1024,
+            ) as usize,
+            batch_concurrency: env_clamped(batch_concurrency, d.batch_concurrency as u64, 1, 32)
+                as usize,
+            batch_timeout_ms: env_clamped(batch_timeout_ms, d.batch_timeout_ms, 50, 600_000),
+        }
+    }
+
+    /// 便于单测注入 env 查询函数。
+    pub fn from_lookup<F: Fn(&str) -> Option<String>>(lookup: F) -> Self {
+        let a = lookup("DATA2X_MCP_MAX_BATCH");
+        let b = lookup("DATA2X_MCP_MAX_BODY_BYTES");
+        let c = lookup("DATA2X_MCP_BATCH_CONCURRENCY");
+        let t = lookup("DATA2X_MCP_BATCH_TIMEOUT_MS");
+        McpLimits::from_values(a.as_deref(), b.as_deref(), c.as_deref(), t.as_deref())
+    }
+
+    pub fn from_env() -> Self {
+        McpLimits::from_lookup(|k| std::env::var(k).ok())
+    }
 }
 
 /// 不带会话的 SSE 流，按规范可以回 405（客户端据此回退成 POST-only）。
@@ -50,6 +150,26 @@ async fn get_mcp() -> Response {
 }
 
 async fn rpc(State(st): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let limits = McpLimits::from_env();
+    rpc_with(st, headers, &body, limits).await
+}
+
+/// `rpc` 的可注入上限实现（测试直接调用；路由层的 body 上限在 `routes()` 里另设）。
+async fn rpc_with(st: AppState, headers: HeaderMap, body: &[u8], limits: McpLimits) -> Response {
+    // P2-05：请求体字节上限（路由层 DefaultBodyLimit 之外再判一次，防止绕过路由直接调用）。
+    if body.len() > limits.max_body_bytes {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(json!({
+                "error": format!(
+                    "请求体过大：{} 字节，超过 MCP 上限 {} 字节（DATA2X_MCP_MAX_BODY_BYTES）",
+                    body.len(),
+                    limits.max_body_bytes
+                )
+            })),
+        )
+            .into_response();
+    }
     // 认证：auth 关掉的本地部署先放行（和 /api 的守卫口径一致）
     let key = if st.cfg.auth_on {
         match verify_key(&st, &headers).await {
@@ -60,7 +180,7 @@ async fn rpc(State(st): State<AppState>, headers: HeaderMap, body: Bytes) -> Res
         None
     };
 
-    let req: Value = match serde_json::from_slice(&body) {
+    let req: Value = match serde_json::from_slice(body) {
         Ok(v) => v,
         Err(e) => {
             return rpc_json(json!({
@@ -72,11 +192,7 @@ async fn rpc(State(st): State<AppState>, headers: HeaderMap, body: Bytes) -> Res
     };
     // 批量请求（2025-03-26 之前的客户端可能发数组）
     if let Some(arr) = req.as_array() {
-        let mut out = Vec::new();
-        for one in arr {
-            out.push(handle_one(&st, &key, one).await);
-        }
-        return rpc_json(Value::Array(out));
+        return rpc_batch(&st, key, arr, &headers, limits).await;
     }
     let one = handle_one(&st, &key, &req).await;
     if one.is_null() {
@@ -84,6 +200,245 @@ async fn rpc(State(st): State<AppState>, headers: HeaderMap, body: Bytes) -> Res
         return StatusCode::ACCEPTED.into_response();
     }
     rpc_json(one)
+}
+
+fn clone_key(k: &KeyCtx) -> KeyCtx {
+    KeyCtx {
+        id: k.id,
+        name: k.name.clone(),
+        apis: k.apis.clone(),
+    }
+}
+
+/// 单条 tools/call 请求的身份信息（审计/超时回包用）。
+fn audit_for_item(
+    st: &AppState,
+    key: &Option<KeyCtx>,
+    item: &Value,
+) -> Option<(String, bool, Value)> {
+    if item.get("method").and_then(|m| m.as_str()) != Some("tools/call") {
+        return None;
+    }
+    let params = item.get("params").cloned().unwrap_or_else(|| json!({}));
+    let name = params
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let args = params
+        .get("arguments")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let _ = (st, key);
+    Some((name.clone(), is_write_tool(&name), args))
+}
+
+/// 记录一条被拒绝/超时的 tools/call（ok=false）。非 tools/call 不落审计（与成功路径一致）。
+async fn audit_item_failure(
+    st: &AppState,
+    key: &Option<KeyCtx>,
+    item: &Value,
+    error: &str,
+    ms: i64,
+) {
+    if let Some((name, write, args)) = audit_for_item(st, key, item) {
+        audit(st, key, &name, write, &args, false, Some(error), ms).await;
+    }
+}
+
+/// 在 `concurrency` 与总时长 `timeout_ms` 限制下跑完一批子请求，结果按原下标回填。
+/// 超时仍未完成的槽位在返回的 `timed_out` 里标 true（调用方负责把它们换成错误响应）。
+async fn run_bounded_batch<F, Fut>(
+    items: &[Value],
+    concurrency: usize,
+    timeout_ms: u64,
+    run: F,
+) -> (Vec<Value>, Vec<bool>)
+where
+    F: Fn(usize, Value) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Value> + Send + 'static,
+{
+    let n = items.len();
+    let mut out: Vec<Value> = vec![Value::Null; n];
+    let mut done = vec![false; n];
+    if n == 0 {
+        return (out, done);
+    }
+    let concurrency = concurrency.max(1);
+    let run = Arc::new(run);
+    let sem = Arc::new(Semaphore::new(concurrency));
+    let mut set: JoinSet<(usize, Value)> = JoinSet::new();
+    let mut pending: HashMap<tokio::task::Id, usize> = HashMap::new();
+    let mut next_idx = 0usize;
+    let deadline =
+        tokio::time::Instant::now() + std::time::Duration::from_millis(timeout_ms.max(1));
+
+    let spawn = |set: &mut JoinSet<(usize, Value)>,
+                 pending: &mut HashMap<tokio::task::Id, usize>,
+                 idx: usize| {
+        let sem = sem.clone();
+        let run = run.clone();
+        let item = items[idx].clone();
+        let handle = set.spawn(async move {
+            // 信号量在任务内部获取：无论谁先被调度，同时在执行的都不超过 concurrency。
+            let _permit = sem.acquire_owned().await.ok();
+            let v = run(idx, item).await;
+            (idx, v)
+        });
+        pending.insert(handle.id(), idx);
+    };
+    while next_idx < n && set.len() < concurrency {
+        spawn(&mut set, &mut pending, next_idx);
+        next_idx += 1;
+    }
+    loop {
+        if set.is_empty() {
+            break;
+        }
+        match tokio::time::timeout_at(deadline, set.join_next()).await {
+            Ok(Some(Ok((i, v)))) => {
+                out[i] = v;
+                done[i] = true;
+                if next_idx < n {
+                    spawn(&mut set, &mut pending, next_idx);
+                    next_idx += 1;
+                }
+            }
+            Ok(Some(Err(join_err))) => {
+                // 子任务 panic：只让那一条变成错误，其他条继续。
+                if let Some(i) = pending.remove(&join_err.id()) {
+                    out[i] = json!({
+                        "jsonrpc": "2.0",
+                        "id": items[i].get("id").cloned().unwrap_or(Value::Null),
+                        "error": { "code": -32603, "message": "批量中的该条执行异常终止" }
+                    });
+                    done[i] = true;
+                }
+                if next_idx < n {
+                    spawn(&mut set, &mut pending, next_idx);
+                    next_idx += 1;
+                }
+            }
+            Ok(None) => break,
+            Err(_) => {
+                // 总执行时间到：中止所有在飞任务并等它们收尾，再统一标超时。
+                set.abort_all();
+                while set.join_next().await.is_some() {}
+                break;
+            }
+        }
+    }
+    let timed_out: Vec<bool> = done.iter().map(|d| !*d).collect();
+    (out, timed_out)
+}
+
+/// 批量请求：条数硬上限 + 每一条独立计费/限流 + 有界并发 + 总时长上限。
+async fn rpc_batch(
+    st: &AppState,
+    initial_key: Option<KeyCtx>,
+    arr: &[Value],
+    headers: &HeaderMap,
+    limits: McpLimits,
+) -> Response {
+    // P2-05：单批条数硬上限——在逐条执行之前就拒绝，超大批量不会消耗任何一条配额。
+    if arr.len() > limits.max_batch_items {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "jsonrpc": "2.0",
+                "id": null,
+                "error": {
+                    "code": -32600,
+                    "message": format!(
+                        "批量请求过大：{} 条，超过单批上限 {} 条（DATA2X_MCP_MAX_BATCH）",
+                        arr.len(),
+                        limits.max_batch_items
+                    )
+                }
+            })),
+        )
+            .into_response();
+    }
+    let first: Arc<Option<KeyCtx>> = Arc::new(initial_key.as_ref().map(clone_key));
+    let run_st = st.clone();
+    let run_headers = headers.clone();
+    let uid = run_st.cfg.auth_on;
+    let run = move |i: usize, one: Value| {
+        let st3 = run_st.clone();
+        let h3 = run_headers.clone();
+        let first3 = first.clone();
+        async move {
+            if i == 0 {
+                // 第 1 条：入口的 verify_key 已计费，这里不重复扣。
+                let key: Option<KeyCtx> = first3.as_ref().as_ref().map(clone_key);
+                handle_one(&st3, &key, &one).await
+            } else if !uid {
+                // 认证关闭的本地开发形态（启动闸门已限定 dev+loopback）：兼容旧行为。
+                handle_one(&st3, &None, &one).await
+            } else {
+                // 其余每一条都在自己的任务里重新 verify_key：同一把钥匙、同一行配额，
+                // 每条都消耗 per-minute / QPS / 当日配额，并重新检查停用/过期/范围。
+                match verify_key(&st3, &h3).await {
+                    Ok(k) => handle_one(&st3, &Some(k), &one).await,
+                    Err(e) => {
+                        let msg = e.message.clone();
+                        let owner: Option<KeyCtx> = first3.as_ref().as_ref().map(clone_key);
+                        audit_item_failure(&st3, &owner, &one, &msg, 0).await;
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": one.get("id").cloned().unwrap_or(Value::Null),
+                            "error": {
+                                "code": -32000,
+                                "message": msg,
+                                "data": {
+                                    "status": e.status.as_u16(),
+                                    "retry_after_ms": e.retry_after_ms
+                                }
+                            }
+                        })
+                    }
+                }
+            }
+        }
+    };
+    let (mut out, timed_out) =
+        run_bounded_batch(arr, limits.batch_concurrency, limits.batch_timeout_ms, run).await;
+    for (i, to) in timed_out.iter().enumerate() {
+        if !*to {
+            continue;
+        }
+        let msg = format!(
+            "批量请求总执行时间超过上限 {} ms，本条未完成（DATA2X_MCP_BATCH_TIMEOUT_MS）",
+            limits.batch_timeout_ms
+        );
+        out[i] = timeout_item_value(&arr[i], limits.batch_timeout_ms);
+        audit_item_failure(
+            st,
+            &initial_key,
+            &arr[i],
+            &msg,
+            limits.batch_timeout_ms as i64,
+        )
+        .await;
+    }
+    rpc_json(Value::Array(out))
+}
+
+/// 超时条目的 JSON-RPC error 形状（保留原 id；data 里带 504/timed_out 便于客户端区分）。
+fn timeout_item_value(item: &Value, timeout_ms: u64) -> Value {
+    let id = item.get("id").cloned().unwrap_or(Value::Null);
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "error": {
+            "code": -32000,
+            "message": format!(
+                "批量请求总执行时间超过上限 {} ms，本条未完成（DATA2X_MCP_BATCH_TIMEOUT_MS）",
+                timeout_ms
+            ),
+            "data": { "status": 504, "timed_out": true }
+        }
+    })
 }
 
 fn rpc_json(v: Value) -> Response {
@@ -1013,5 +1368,529 @@ mod tests {
         assert_eq!(b.source_conn_id, 8);
         let e = map_in(&json!({"source_schema": "S", "source_table": "T"})).unwrap_err();
         assert!(e.contains("connection_id"), "报错要提示 connection_id：{e}");
+    }
+
+    // ───────────────────────── P2-05：MCP 滥用边界测试 ─────────────────────────
+
+    use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+    use tower::ServiceExt;
+
+    static NEXT_KEY_ID: AtomicI64 = AtomicI64::new(90001);
+
+    fn next_key_id() -> i64 {
+        NEXT_KEY_ID.fetch_add(1, Ordering::SeqCst)
+    }
+
+    fn test_settings() -> crate::state::Settings {
+        crate::state::Settings {
+            engine: "native".into(),
+            st_url: "http://127.0.0.1:1".into(),
+            work_dir: std::env::temp_dir()
+                .join("d2x-mcp-tests")
+                .to_string_lossy()
+                .to_string(),
+            retries: 0,
+            poll_ms: 1000,
+            webhook: None,
+            webhook_kind: "dingtalk".into(),
+            webhook_on: "fail".into(),
+            max_runs: 1,
+            role: "all".into(),
+            internal_token: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                .into(),
+            executor_url: None,
+            notify_url: None,
+            deps: vec![],
+            auth_on: true,
+            session_hours: 24,
+        }
+    }
+
+    async fn test_state(tag: &str) -> (AppState, std::path::PathBuf) {
+        let path = std::env::temp_dir().join(format!(
+            "d2x-mcp-{tag}-{}-{}.db",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let db = crate::db::open(path.to_str().unwrap()).await.unwrap();
+        let cfg = Arc::new(test_settings());
+        let st = AppState {
+            db,
+            st: crate::engine::seatunnel::StClient::new(cfg.st_url.clone()),
+            native: Arc::new(crate::engine::native::Hub::new()),
+            running: Default::default(),
+            sem: Arc::new(tokio::sync::Semaphore::new(1)),
+            gate: Arc::new(crate::engine::resource::Gate::new()),
+            limiter: Arc::new(crate::engine::ratelimit::Limiter::default()),
+            cfg,
+        };
+        (st, path)
+    }
+
+    fn cleanup(path: &std::path::Path) {
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(format!("{}-wal", path.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", path.display()));
+    }
+
+    /// 直接插一把测试密钥（唯一 id，避免命中进程级 per-minute / 令牌桶静态表）。
+    async fn add_key(
+        st: &AppState,
+        apis: &str,
+        per_minute: i64,
+        qps: f64,
+        quota_per_day: i64,
+        enabled: bool,
+    ) -> (i64, String) {
+        let id = next_key_id();
+        let prefix = format!("{:08x}", id as u32);
+        // 高熵唯一 token：d2x_ + 8 hex 前缀 + 56 hex 主体（共 64 hex），sha256(整串) 存库。
+        let token = format!("d2x_{prefix}{:056x}", id as u128);
+        let hash = crate::auth::sha256_hex(&token);
+        sqlx::query(
+            "INSERT INTO api_key (id,name,prefix,hash,apis,per_minute,qps,quota_per_day,enabled,created_at) \
+             VALUES (?,?,?,?,?,?,?,?,?,?)",
+        )
+        .bind(id)
+        .bind(format!("k{id}"))
+        .bind(&prefix)
+        .bind(&hash)
+        .bind(apis)
+        .bind(per_minute)
+        .bind(qps)
+        .bind(quota_per_day)
+        .bind(if enabled { 1i64 } else { 0i64 })
+        .bind(crate::db::now())
+        .execute(&st.db)
+        .await
+        .expect("插入测试 api_key");
+        (id, token)
+    }
+
+    fn auth_headers(token: &str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert(
+            axum::http::header::AUTHORIZATION,
+            format!("Bearer {token}").parse().unwrap(),
+        );
+        h
+    }
+
+    fn init_item(id: i64) -> Value {
+        json!({
+            "jsonrpc": "2.0", "id": id, "method": "initialize",
+            "params": {
+                "protocolVersion": PROTOCOL_VERSION,
+                "capabilities": {},
+                "clientInfo": { "name": "t", "version": "1" }
+            }
+        })
+    }
+
+    fn call_item(id: i64, tool: &str, args: Value) -> Value {
+        json!({
+            "jsonrpc": "2.0", "id": id, "method": "tools/call",
+            "params": { "name": tool, "arguments": args }
+        })
+    }
+
+    async fn mcp_call(
+        st: &AppState,
+        headers: HeaderMap,
+        body: Value,
+        limits: McpLimits,
+    ) -> (StatusCode, Value) {
+        let raw = body.to_string();
+        let resp = rpc_with(st.clone(), headers, raw.as_bytes(), limits).await;
+        let status = resp.status();
+        let bytes = axum::body::to_bytes(resp.into_body(), 1 << 22)
+            .await
+            .expect("读取 MCP 响应体");
+        let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, v)
+    }
+
+    #[test]
+    fn mcp_limits_defaults_and_clamping() {
+        let d = McpLimits::from_lookup(|_| None);
+        assert_eq!(d, McpLimits::default());
+        assert_eq!(d.max_batch_items, 32);
+        assert_eq!(d.max_body_bytes, 1024 * 1024);
+        assert_eq!(d.batch_concurrency, 4);
+        assert_eq!(d.batch_timeout_ms, 30_000);
+
+        // 过小/过大/非法全部被夹到安全区间或回退默认。
+        let x = McpLimits::from_lookup(|k| {
+            Some(
+                match k {
+                    "DATA2X_MCP_MAX_BATCH" => "0",
+                    "DATA2X_MCP_MAX_BODY_BYTES" => "999999999999",
+                    "DATA2X_MCP_BATCH_CONCURRENCY" => "999",
+                    "DATA2X_MCP_BATCH_TIMEOUT_MS" => "abc",
+                    _ => "",
+                }
+                .to_string(),
+            )
+        });
+        assert_eq!(x.max_batch_items, 1);
+        assert_eq!(x.max_body_bytes, 16 * 1024 * 1024);
+        assert_eq!(x.batch_concurrency, 32);
+        assert_eq!(x.batch_timeout_ms, 30_000);
+
+        let y = McpLimits::from_lookup(|k| {
+            Some(
+                match k {
+                    "DATA2X_MCP_MAX_BATCH" => "2",
+                    "DATA2X_MCP_MAX_BODY_BYTES" => "10",
+                    "DATA2X_MCP_BATCH_CONCURRENCY" => "0",
+                    "DATA2X_MCP_BATCH_TIMEOUT_MS" => "5",
+                    _ => "",
+                }
+                .to_string(),
+            )
+        });
+        assert_eq!(
+            (
+                y.max_batch_items,
+                y.max_body_bytes,
+                y.batch_concurrency,
+                y.batch_timeout_ms
+            ),
+            (2, 64, 1, 50)
+        );
+    }
+
+    #[tokio::test]
+    async fn bounded_batch_respects_concurrency_and_order() {
+        let active = Arc::new(AtomicUsize::new(0));
+        let max_active = Arc::new(AtomicUsize::new(0));
+        let a2 = active.clone();
+        let m2 = max_active.clone();
+        let items: Vec<Value> = (0..6).map(|i| json!({ "i": i })).collect();
+        let run = move |i: usize, item: Value| {
+            let a = a2.clone();
+            let m = m2.clone();
+            async move {
+                let cur = a.fetch_add(1, Ordering::SeqCst) + 1;
+                m.fetch_max(cur, Ordering::SeqCst);
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                a.fetch_sub(1, Ordering::SeqCst);
+                json!({ "idx": i, "orig": item["i"] })
+            }
+        };
+        let (out, timed_out) = run_bounded_batch(&items, 2, 5_000, run).await;
+        assert!(timed_out.iter().all(|t| !*t), "不应有超时：{timed_out:?}");
+        for i in 0..6 {
+            assert_eq!(out[i]["idx"], i as i64, "结果必须按原下标回填：{out:?}");
+            assert_eq!(out[i]["orig"], i as i64);
+        }
+        assert_eq!(
+            max_active.load(Ordering::SeqCst),
+            2,
+            "同时在飞的子任务应恰为并发上限 2"
+        );
+        assert_eq!(active.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn bounded_batch_times_out_and_aborts_in_flight() {
+        let items: Vec<Value> = (0..3).map(|i| json!({ "i": i })).collect();
+        let run = move |i: usize, _item: Value| async move {
+            if i == 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            }
+            json!({ "done": i })
+        };
+        let t0 = std::time::Instant::now();
+        let (out, timed_out) = run_bounded_batch(&items, 1, 60, run).await;
+        assert!(
+            t0.elapsed() < std::time::Duration::from_millis(1500),
+            "总时长上限应生效，实际 {:?}",
+            t0.elapsed()
+        );
+        assert_eq!(timed_out, vec![true, true, true]);
+        assert!(out.iter().all(|v| v.is_null()), "未完成槽位不应有成功值");
+    }
+
+    #[test]
+    fn timeout_item_keeps_id_and_flags_504() {
+        let v = timeout_item_value(
+            &json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call" }),
+            1234,
+        );
+        assert_eq!(v["jsonrpc"], "2.0");
+        assert_eq!(v["id"], 7);
+        assert_eq!(v["error"]["code"], -32000);
+        assert_eq!(v["error"]["data"]["status"], 504);
+        assert_eq!(v["error"]["data"]["timed_out"], true);
+        assert!(v["error"]["message"].as_str().unwrap().contains("1234"));
+    }
+
+    #[tokio::test]
+    async fn batch_over_item_limit_is_rejected_before_any_work() {
+        let (st, path) = test_state("batch-limit").await;
+        let (_kid, token) = add_key(&st, "*", 100, 0.0, 0, true).await;
+        let headers = auth_headers(&token);
+        let limits = McpLimits {
+            max_batch_items: 2,
+            ..Default::default()
+        };
+        let (status, v) = mcp_call(
+            &st,
+            headers.clone(),
+            json!([init_item(1), init_item(2), init_item(3)]),
+            limits,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{v}");
+        let msg = v["error"]["message"].as_str().unwrap_or("");
+        assert!(msg.contains("超过单批上限 2 条"), "{msg}");
+        assert!(msg.contains("DATA2X_MCP_MAX_BATCH"), "{msg}");
+        // 整批在逐条执行前就被拒绝：没有任何工具被调用、没有审计行。
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mcp_audit")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(n, 0, "超限批量不应执行任何子请求");
+
+        // 恰好等于上限的批量正常执行。
+        let (status2, v2) =
+            mcp_call(&st, headers, json!([init_item(1), init_item(2)]), limits).await;
+        assert_eq!(status2, StatusCode::OK, "{v2}");
+        let arr = v2.as_array().expect("批量响应应为数组");
+        assert_eq!(arr.len(), 2);
+        assert!(
+            arr[0]["result"].is_object() && arr[1]["result"].is_object(),
+            "{v2}"
+        );
+        cleanup(&path);
+    }
+
+    #[tokio::test]
+    async fn disabled_or_missing_key_is_rejected() {
+        let (st, path) = test_state("disabled-key").await;
+        let limits = McpLimits::default();
+        // 匿名
+        let (status, v) = mcp_call(&st, HeaderMap::new(), json!(init_item(1)), limits).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{v}");
+        // 停用的密钥
+        let (_kid, token) = add_key(&st, "*", 100, 0.0, 0, false).await;
+        let (status2, v2) =
+            mcp_call(&st, auth_headers(&token), json!([init_item(1)]), limits).await;
+        assert_eq!(status2, StatusCode::FORBIDDEN, "{v2}");
+        assert!(
+            v2["error"].as_str().unwrap_or("").contains("已停用"),
+            "{v2}"
+        );
+        cleanup(&path);
+    }
+
+    #[tokio::test]
+    async fn batch_every_item_counts_toward_per_minute_quota() {
+        let (st, path) = test_state("batch-rpm").await;
+        let (kid, token) = add_key(&st, "*", 2, 0.0, 0, true).await;
+        let headers = auth_headers(&token);
+        let limits = McpLimits {
+            batch_concurrency: 1,
+            ..Default::default()
+        };
+        let body = json!([
+            call_item(1, "d2x_overview", json!({})),
+            call_item(2, "d2x_overview", json!({})),
+            call_item(3, "d2x_overview", json!({})),
+        ]);
+        let (status, v) = mcp_call(&st, headers, body, limits).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        let arr = v.as_array().expect("批量响应应为数组");
+        assert_eq!(arr.len(), 3);
+        assert!(arr[0]["result"].is_object(), "第 1 条应成功：{}", arr[0]);
+        assert!(arr[1]["result"].is_object(), "第 2 条应成功：{}", arr[1]);
+        let msg = arr[2]["error"]["message"].as_str().unwrap_or("");
+        assert!(
+            msg.contains("每分钟"),
+            "第 3 条应被每分钟配额拒绝：{}",
+            arr[2]
+        );
+        assert_eq!(arr[2]["error"]["code"], -32000);
+        assert_eq!(arr[2]["error"]["data"]["status"], 429);
+        let id3 = arr[2]["id"].as_i64();
+        assert_eq!(id3, Some(3), "被拒条目要保留自己的 id");
+
+        // 读工具调用也全部落审计：2 条成功 + 1 条被拒。
+        let rows = sqlx::query("SELECT key_id, tool, write, ok, error FROM mcp_audit ORDER BY id")
+            .fetch_all(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 3, "被拒绝的第 3 条也要审计");
+        for (i, r) in rows.iter().enumerate() {
+            assert_eq!(r.get::<i64, _>("key_id"), kid);
+            assert_eq!(r.get::<String, _>("tool"), "d2x_overview");
+            assert_eq!(r.get::<i64, _>("write"), 0);
+            assert_eq!(r.get::<i64, _>("ok"), if i < 2 { 1 } else { 0 });
+        }
+        let e = rows[2]
+            .get::<Option<String>, _>("error")
+            .unwrap_or_default();
+        assert!(e.contains("每分钟"), "审计 error 应记原因：{e}");
+        cleanup(&path);
+    }
+
+    #[tokio::test]
+    async fn batch_every_item_counts_toward_daily_quota() {
+        let (st, path) = test_state("batch-daily").await;
+        let (kid, token) = add_key(&st, "*", 100, 0.0, 2, true).await;
+        let headers = auth_headers(&token);
+        let limits = McpLimits {
+            batch_concurrency: 1,
+            ..Default::default()
+        };
+        let body = json!([
+            call_item(1, "d2x_overview", json!({})),
+            call_item(2, "d2x_overview", json!({})),
+            call_item(3, "d2x_overview", json!({})),
+        ]);
+        let (status, v) = mcp_call(&st, headers, body, limits).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        let arr = v.as_array().expect("批量响应应为数组");
+        assert!(arr[0]["result"].is_object(), "{}", arr[0]);
+        assert!(arr[1]["result"].is_object(), "{}", arr[1]);
+        let msg = arr[2]["error"]["message"].as_str().unwrap_or("");
+        assert!(
+            msg.contains("当日配额"),
+            "第 3 条应被当日配额拒绝：{}",
+            arr[2]
+        );
+        assert_eq!(arr[2]["error"]["data"]["status"], 429);
+        // 每条都真的写了配额表（超限的第 3 条也计数，和 /api 口径一致）。
+        let used: i64 = sqlx::query_scalar("SELECT used FROM api_quota WHERE key_id=?")
+            .bind(kid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(used, 3, "批量 3 条都应在 api_quota 里计数");
+        cleanup(&path);
+    }
+
+    #[tokio::test]
+    async fn batch_every_item_consumes_qps_token() {
+        let (st, path) = test_state("batch-qps").await;
+        // qps=1 → 突发容量 2：入口 1 个 + 第 2 条 1 个，第 3 条必须被拒。
+        let (_kid, token) = add_key(&st, "*", 100, 1.0, 0, true).await;
+        let headers = auth_headers(&token);
+        let limits = McpLimits {
+            batch_concurrency: 1,
+            ..Default::default()
+        };
+        let body = json!([
+            call_item(1, "d2x_overview", json!({})),
+            call_item(2, "d2x_overview", json!({})),
+            call_item(3, "d2x_overview", json!({})),
+        ]);
+        let (status, v) = mcp_call(&st, headers, body, limits).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        let arr = v.as_array().expect("批量响应应为数组");
+        assert!(arr[0]["result"].is_object(), "{}", arr[0]);
+        assert!(arr[1]["result"].is_object(), "{}", arr[1]);
+        let msg = arr[2]["error"]["message"].as_str().unwrap_or("");
+        assert!(msg.contains("每秒"), "第 3 条应被 QPS 限流拒绝：{}", arr[2]);
+        assert_eq!(arr[2]["error"]["data"]["status"], 429);
+        assert!(
+            arr[2]["error"]["data"]["retry_after_ms"].is_number(),
+            "QPS 拒绝应带 retry_after_ms：{}",
+            arr[2]
+        );
+        cleanup(&path);
+    }
+
+    #[tokio::test]
+    async fn read_and_write_tools_are_both_audited_with_write_flag() {
+        let (st, path) = test_state("audit-rw").await;
+        let (kid, token) = add_key(&st, "*", 100, 0.0, 0, true).await;
+        let headers = auth_headers(&token);
+        let limits = McpLimits {
+            batch_concurrency: 1,
+            ..Default::default()
+        };
+        // d2x_create_job 缺 tables → 工具级报错（isError=true），但请求本身被受理并审计。
+        let body = json!([
+            call_item(1, "d2x_overview", json!({})),
+            call_item(2, "d2x_create_job", json!({})),
+        ]);
+        let (status, v) = mcp_call(&st, headers, body, limits).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        let arr = v.as_array().unwrap();
+        assert_eq!(arr[0]["result"]["isError"], false, "{}", arr[0]);
+        assert_eq!(arr[1]["result"]["isError"], true, "{}", arr[1]);
+        let rows = sqlx::query("SELECT key_id, tool, write, ok, error FROM mcp_audit ORDER BY id")
+            .fetch_all(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 2, "读/写工具都要审计");
+        assert_eq!(rows[0].get::<i64, _>("key_id"), kid);
+        assert_eq!(rows[0].get::<String, _>("tool"), "d2x_overview");
+        assert_eq!(rows[0].get::<i64, _>("write"), 0);
+        assert_eq!(rows[0].get::<i64, _>("ok"), 1);
+        assert_eq!(rows[1].get::<i64, _>("key_id"), kid);
+        assert_eq!(rows[1].get::<String, _>("tool"), "d2x_create_job");
+        assert_eq!(rows[1].get::<i64, _>("write"), 1, "写工具要标 write=1");
+        assert_eq!(rows[1].get::<i64, _>("ok"), 0);
+        assert!(
+            rows[1].get::<Option<String>, _>("error").is_some(),
+            "失败要记 error"
+        );
+        cleanup(&path);
+    }
+
+    #[tokio::test]
+    async fn body_over_limit_is_rejected_in_handler() {
+        let (st, path) = test_state("body-limit").await;
+        let (_kid, token) = add_key(&st, "*", 100, 0.0, 0, true).await;
+        let limits = McpLimits {
+            max_body_bytes: 64,
+            ..Default::default()
+        };
+        let big = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping", "pad": "x".repeat(200) });
+        let (status, v) = mcp_call(&st, auth_headers(&token), big, limits).await;
+        assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{v}");
+        assert!(
+            v["error"].as_str().unwrap_or("").contains("请求体过大"),
+            "{v}"
+        );
+        // 小请求同一上限下仍正常。
+        let (status2, v2) = mcp_call(
+            &st,
+            auth_headers(&token),
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }),
+            limits,
+        )
+        .await;
+        assert_eq!(status2, StatusCode::OK, "{v2}");
+        assert_eq!(v2["result"], json!({}));
+        cleanup(&path);
+    }
+
+    #[tokio::test]
+    async fn route_body_limit_rejects_oversized_before_handler() {
+        let (st, path) = test_state("route-body-limit").await;
+        let app: Router = Router::new()
+            .route("/mcp", post(rpc))
+            .layer(DefaultBodyLimit::max(64))
+            .with_state(st);
+        let big = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"ping","pad":"{}"}}"#,
+            "x".repeat(200)
+        );
+        let req = axum::http::Request::builder()
+            .method("POST")
+            .uri("/mcp")
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(big))
+            .unwrap();
+        let resp = app.oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        cleanup(&path);
     }
 }

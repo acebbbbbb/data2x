@@ -5,9 +5,15 @@
 #
 # 镜像里包含：
 #   - linux/amd64 的 data2x 主程序 + sql 小工具（仓库里只有 Windows 的 exe，这里在容器里编）
-#   - web/dist 前端静态文件（宿主编好拷进来，镜像里不需要 Node）
+#   - web/dist 前端静态文件（P1-10：在本 Dockerfile 的 web-builder 阶段用 Node 构建，
+#     不再 COPY 本地 web/dist；宿主机不需要装 Node，也不信任本地构建产物）
 #   - python3 + dbt-core + dbt-doris + mysql-connector（建模台、对账脚本都要）
-#   - cron + 两条例行计划任务（04:00 对账、每 10 分钟刷快照）
+#   - tools-runtime/ 白名单运行脚本（P1-10：镜像**不包含**本地 tools/ 里含真实内网主机、
+#     口令、令牌的运维脚本；也不含 docker/ 下的 *_14059.py / deploy 等本地敏感运维文件）
+#   - data2x-scheduler + 两条例行计划任务（04:00 对账、每 10 分钟刷快照）；P1-02：不再安装
+#     Debian cron（非 root 无法运行），调度器只由 entrypoint 在 control/all 角色启动，
+#     每条任务再经 data2x-cron-run 的 flock 做跨进程互斥
+#   - 以非 root 用户 10001:10001 运行（P2-10）；所有可写数据都在 /data
 #
 # 构建优化（按 2026-11-30 的 Docker Desktop Rust 构建模板调整）：
 #   - cargo-chef 把「依赖清单」和「业务源码」分成两层，改源码不重编 362 个 crate
@@ -26,6 +32,22 @@ ARG CARGO_CHEF_VERSION=0.1.78
 ARG CARGO_BUILD_JOBS=6
 # 国内直连 PyPI 只有 400KB/s，dbt 依赖两百多兆，换清华源快一个数量级
 ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+ARG NODE_VERSION=22
+
+# ============================================================
+# Stage W: web-builder —— 在容器内构建前端（P1-10：不再 COPY 本地 web/dist）
+#   复用 docker-compose / CI 的同一份 web/package-lock.json（npm ci 可复现）；
+#   BUILD 上下文由 .dockerignore 排除 web/node_modules、web/dist、web/.vite。
+# ============================================================
+FROM node:${NODE_VERSION}-bookworm-slim AS web-builder
+WORKDIR /web
+COPY web/package.json web/package-lock.json web/.npmrc ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build \
+ && test -s dist/index.html \
+ && ! grep -rIlE 'enc:v1:|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|192\.168\.140\.|DATA2X_INTERNAL_TOKEN=' dist
+
 
 # ============================================================
 # Stage 0: chef —— 装 cargo-chef（这一层会被缓存）
@@ -100,15 +122,21 @@ FROM debian:bookworm-slim AS runtime
 ARG PIP_INDEX_URL
 
 # ca-certificates：rustls 要根证书才能访问 https（企业微信 / webhook）
-# tzdata：容器默认 UTC，不设会让 cron 全部偏 8 小时
-# python3 + venv：dbt 建模台和 tools 下的运维脚本
-# cron：两条例行计划任务
+# tzdata：容器默认 UTC，不设会让调度时间偏 8 小时
+# python3 + venv：entrypoint（seed 检查/原子导入）、dbt 建模台、tools-runtime 运维脚本
+# util-linux：flock（data2x-cron-run 的跨进程任务锁；基础镜像已有，显式声明）
+# procps：容器内排查（ps）
+# 注意：不安装 cron（P1-02）——Debian cron 拒绝非 root（实测 crond.pid/seteuid 报错），
+#       改由 /usr/local/bin/data2x-scheduler（Python）读取 /etc/data2x/crontab。
+# passwd：useradd/groupadd（创建 uid/gid 10001 的非 root 用户）
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates tzdata python3 python3-venv cron procps \
- && rm -rf /var/lib/apt/lists/* \
+      ca-certificates tzdata python3 python3-venv util-linux procps passwd \
+  && rm -rf /var/lib/apt/lists/* \
  && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
- && echo 'Asia/Shanghai' > /etc/timezone
+ && echo 'Asia/Shanghai' > /etc/timezone \
+ && groupadd --gid 10001 data2x \
+ && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin data2x
 
 # dbt 装在独立 venv 里，版本与开发机实测可用的一致（dbt-doris 只支持 dbt-core>=1.10.4）
 ENV VIRTUAL_ENV=/app/venv
@@ -126,16 +154,30 @@ COPY --from=builder /out/data2x-notify /usr/local/bin/data2x-notify
 COPY --from=builder /out/data2x-dataapi /usr/local/bin/data2x-dataapi
 COPY --from=builder /out/data2x-modeling /usr/local/bin/data2x-modeling
 COPY --from=builder /out/sql /app/bin/sql
-COPY web/dist ./web/dist
-COPY tools ./tools
+# P1-10：前端产物来自 web-builder 阶段；运行脚本只来自 tools-runtime/ 白名单，不 COPY tools/
+COPY --from=web-builder /web/dist ./web/dist
+COPY tools-runtime ./tools-runtime
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-COPY docker/crontab /etc/cron.d/data2x
-RUN chmod +x /usr/local/bin/entrypoint.sh /app/bin/sql /etc/cron.d/data2x
+COPY docker/scheduler.py /usr/local/bin/data2x-scheduler
+COPY docker/cron-run.sh /usr/local/bin/data2x-cron-run
+COPY docker/crontab /etc/data2x/crontab
+RUN chmod 755 /usr/local/bin/entrypoint.sh /usr/local/bin/data2x-scheduler /usr/local/bin/data2x-cron-run /app/bin/sql \
+ && chmod 644 /etc/data2x/crontab \
+ && chmod 755 /etc/data2x \
+ && mkdir -p /data/runs /data/.locks /data/dbt /data/backups \
+ && chown -R 10001:10001 /data \
+ && chmod 755 /data
+
+# P2-10：默认非 root。named volume 首次创建时会从镜像内 /data 目录拷贝 10001:10001 属主；
+# bind mount 需要运维先 `chown -R 10001:10001 <hostdir>`（见 docs/deploy-hardening.md）。
+USER 10001:10001
 
 ENV TZ=Asia/Shanghai \
     PATH=/app/venv/bin:/usr/local/bin:/usr/bin:/bin \
     # all = 单体（默认，兼容旧部署）；control/executor/notify/dataapi/modeling = 拆分后的各服务
     DATA2X_SERVICE=all \
+    # P1-02：auto=control/all 启动容器内调度器、其它角色不启动；on=仅 control/all 接受；off=全关
+    DATA2X_ENABLE_CRON=auto \
     DATA2X_ADDR=0.0.0.0:8787 \
     DATA2X_DB=/data/data2x.db \
     DATA2X_WORK=/data/runs \
@@ -144,7 +186,9 @@ ENV TZ=Asia/Shanghai \
     DATA2X_DBT_BIN=/app/venv/bin/dbt \
     D2X_SQL_BIN=/app/bin/sql
 
-# 数据全部落在这里：SQLite 库 + .d2xkey 密钥 + 运行日志 + dbt 工程 + 对账日志
+# 数据全部落在这里（uid/gid 10001）：SQLite 库 + .d2xkey 密钥 + 运行日志 + dbt 工程 + 对账日志 + 备份
+# 注意：拆分部署时 dbt 与 backups 各自是独立命名卷，只给 modeling / control 挂载；
+#       DB、.d2xkey、logs 仍在共享 data2x-data 卷里，属于同一信任域（不是安全隔离）。
 VOLUME ["/data"]
 
 EXPOSE 8787

@@ -4,16 +4,19 @@
 |---|---|
 | 任务书 | `DATA2X_安全与数据一致性整改任务书.md`（仓库外，上级目录） |
 | 实际审计/修改的基线 HEAD | **`2fdb88f1b73f`**（`chore: 初始化 Data2X 项目源码仓库`，分支 `main`，起始工作区干净） |
-| 整改日期 | 2026-12-15（Asia/Shanghai） |
+| 整改日期 | 2026-12-15 至 2026-12-16（Asia/Shanghai；第四轮为 12-15 晚至 12-16 凌晨） |
+| 第四轮基线 HEAD | **`417f20f`**（第三轮提交，`main`，起始树干净；任务书为 `DATA2X_一次性完整审计与集中整改任务书.md`） |
 | 工程 | `data2x`：Rust workspace（`data2x-server` v0.12.9，套件 1.100.0 工具链：`rustc 1.100.0` / `cargo 1.100.0`）+ `web/` Vue 3（Node `v26.12.1`） |
 | 阶段 A 计划 | [`docs/audit/DATA2X_REMEDIATION_PLAN.md`](DATA2X_REMEDIATION_PLAN.md)（先落盘，再按用户「按照文件改，改好测试后没有问题后同步到Github」继续实施） |
-| 结论 | 首轮 SEC-01～SEC-06、DATA-01、DATA-02 **8 项** + 第二轮复审提出的 **6 项**（指标连接级脱敏、Data API 只读边界、初始管理员强口令、API Key 生命周期审计、Cookie Secure 生产默认、任务分组全量校验）+ 第三轮复审提出的 **1 项 P1**（Data API 缓存数据串用与旧权限残留）全部修复；第三轮全量测试、clippy、fmt、前端构建通过；**未连接/未改动任何生产环境**。残余风险与未执行验证见第 7 节，不能把本报告理解为「系统已绝对安全」 |
+| 结论 | 前三轮（SEC-01～06、DATA-01/02、第二轮 6 项、第三轮缓存身份/失效 1 项）已完成并已推送；本轮完成第四轮任务书 **P1×10、P2×11、P3-01**，并交付 P3-02 的 CI workflow/离线自检与 P3-03 的 E2E 脚本/离线自检（**GitHub Actions 实跑、main 分支保护、真实 HANA/MySQL/Doris 与拆分 Compose E2E 未执行**，见 §11.5/§11.6）。当前最终实测：全量 **385 passed / 0 failed / 1 ignored**，fmt/check/clippy/web build 通过；clean-context 镜像构建 rc=0、secret scan 31/0、selftest 124/124；**未连接/未改动任何生产环境**。残余风险与未执行验证见 §7、§10.4、§11.6，不能把本报告理解为「系统已绝对安全」 |
 
 > 本报告与整改代码位于同一个提交。`2fdb88f1b73f` 是整改前的基线，也是实际审计和修改的起点；整改提交的 SHA 见推送后的 `git log -1` / 交付消息。
 
 ---
 
 ## 1. 验证总览（实测）
+
+> **当前交付状态（2026-12-16 04:59，第四轮收口）见 [§11.5](#115-第四轮最终实测)**：全量 `cargo test --workspace --offline` **385 passed / 0 failed / 1 ignored**（lib 381 + 集成 4；ignored 为手工恢复演练用例，已单独 exit 0），fmt/check/clippy/web build 通过，镜像构建/扫描/selftest 见 §11.5。下面第一节的第三轮/第二轮/首轮实测保留为历史记录。
 
 ### 第三轮复审 P1 缓存修复后最终实测（2026-12-15 22:05–22:16；当前交付状态）
 
@@ -474,5 +477,90 @@
 ### 10.5 第三轮变更文件（相对第二轮提交 `c625747`）
 
 `crates/data2x-server/src/api/dataapi.rs`、`README.md`、`docs/audit/DATA2X_REMEDIATION_REPORT.md`、`docs/audit/DATA2X_REMEDIATION_PLAN.md`、`docs/deploy-140.59.md`。另：测试/门禁日志在 `data/_testtmp/r3/`（被 `.gitignore` 忽略，不提交）。
+
+---
+
+## 11. 第四轮一次性集中整改（2026-12-15 晚 — 2026-12-16 凌晨）
+
+### 11.1 范围与结论
+
+- **任务书**：`DATA2X_一次性完整审计与集中整改任务书.md`（仓库外，上级目录）。**基线**：第三轮提交 `417f20f`（`main`，起始树干净）；本轮实际修改文件见 §11.7。
+- **范围**：P1-01～P1-10、P2-01～P2-11、P3-01～P3-03 共 **24 项**。本轮仍未连接/未修改任何生产数据库或生产主机；所有动态验证都在本机 Windows + SQLite + 单元/集成测试/本地镜像上完成。
+- **结果**：代码/脚本/文档层面 P1×10、P2×11、P3-01 完成；P3-02 的 CI workflow、离线自检、镜像 secret scan 已落地，**GitHub 分支保护规则与 Actions 实际运行结果见 §11.5/§11.6（未在 GitHub 上实际执行的部分不宣称通过）**；P3-03 的 E2E 脚本、离线自检与 dry-run 完成，**真实 HANA/MySQL/Doris 与拆分 Compose 实跑未执行**，留给用户/运维按 `docs/E2E.md` 在隔离环境演练。
+
+### 11.2 P1 级（10 项）
+
+| 项 | 根因 | 本轮修复 | 验证与残余边界 |
+|---|---|---|---|
+| P1-01 运行租约 | 每个进程启动时无条件把全部 `RUNNING` 改成 FAILED，非执行角色重启误伤长任务 | `run` 增 `owner/heartbeat_at/lease_until`（迁移 v2）；执行器只回收 **租约过期** 的 RUNNING；owner 心跳默认 30s（强制 ≤ 租约 1/2）、租约默认 120s（`DATA2X_RUN_LEASE_SECS` / `DATA2X_HEARTBEAT_SECS` / `DATA2X_INSTANCE_ID`）；心跳发现 run/资源租约不属于自己即返回 false，运行侧停止且不用旧结果覆盖已回收状态 | `engine::lease` 5 条（非执行角色不回收、过期回收、owner 心跳续租、被回收后心跳 false、旧 RUNNING 仅执行器回收）；`boot` 7、`engine::scheduler` 2。依赖数据库时钟/过期时间；多 executor 须配置唯一 `DATA2X_INSTANCE_ID` |
+| P1-02 Cron 单实例 | 五个角色镜像都启动同一份 Debian cron | 镜像移除 Debian cron；`data2x-scheduler` 读 `/etc/data2x/crontab`，entrypoint 与 Rust 双重门禁：仅 `all|control` 且 `DATA2X_ENABLE_CRON=auto|on` 才启动（非 owner 即使 `on` 也拒绝）；每任务 `flock -n /data/.locks/<name>.lock`，调度器自身 `/data/.locks/scheduler.lock`；`DATA2X_CRON_GRACE_MIN` 默认 45 分钟防补跑风暴 | `engine::scheduler` 2 条；`docker/selftest_seed.sh` 124/124（含 cron-run/scheduler 跨分钟 tick）；`ci_selfcheck` 80/0/0。边界：只对共享同一 `/data` 卷的实例有效；NFS/多主机文件锁语义未验证 |
+| P1-03 `.d2xkey` 原子落盘 | 先写后改权限的竞争窗口 + 无显式 0600 | 仅在不存在时创建；临时文件 `create_new`、`0600`（Windows 等价当前用户受限 ACL）、`sync_all` + 目录 fsync 后原子 rename；并发 loser 收到 `AlreadyExists` 后重读胜者 key；`.d2xkey` 权限/非空校验失败 fail-closed | `crypto` 6 条（多进程/多线程初始化、权限、加解密互通）；多子进程同时初始化同一空目录实测通过。Windows ACL 与 POSIX mode 的等价范围已在 `docs/security-auth-hardening.md` 说明 |
+| P1-04 迁移原子性 | `ALTER TABLE` 错误被吞；多进程并发迁移无协调 | 新增 `schema_migration` 表与显式有序迁移；`BEGIN IMMEDIATE` + `busy_timeout` 获取写锁后再次读版本；迁移失败 raise 并阻止进入健康/服务；`ensure_wal_mode` 处理 SQLite 首次切 WAL 的 busy；旧库以基线版本迁移 | `db` 5 条（fresh、旧 schema 升级、五进程并发首启、DB busy、迁移失败阻断）。未在真实 HANA/MySQL 生产库跑（本轮迁移只涉及本地 SQLite） |
+| P1-05 连接快照 | `resolve_conn_for()` 多次查询，验证行与实际连接行可能不同 | 单条 SQL 选出连接行并构造 `ResolvedConn` 快照；TTL/权限只看快照；`verified_conn_for_until` 每请求只解析并 `SHOW GRANTS` 一次；显式连接必须 `data_readonly=1` 且有专属只读凭据；HANA/非 Doris/缺凭据一律 400 | `api::dataapi` 33 条（含 2 条 P1-05 快照测试：验证后改 host/database/只读开关/凭据，本请求仍用旧快照，下一请求才用新值）。连接快照只在单请求生命周期内有效 |
+| P1-06 Data API 限额 | 缓存只有条数上限、无字节上限；结果/LOB 无上限 | 结果：默认 256 列、单字段 1 MiB、总响应 8 MiB（`DATA2X_DATAAPI_MAX_*`，越界 413，列/字段超限有截断标记）；缓存：过期条目 LRU 淘汰，默认 512 条 / 单条 4 MiB / 总计 64 MiB（`DATA2X_DATAAPI_CACHE_*`），超限不写入并记 `oversize_skips` / `cache:"skipped_too_large"`；`GET /api/data-api/calls`（管理员）返回 `cache` 统计 | `api::dataapi` 33 条（含 4 条 P1-06：大字段/列截断、超响应 413、缓存条目/字节/总字节上限、超限条目不入缓存与统计）。并发写缓存上限用锁串行维护；统计是进程内累计、重启清零；超大单行仍在序列化前按其字段大小截断，不流式返回 |
+| P1-07 资源锁 fail-open | 资源锁查询失败时当成「没锁」；锁仅进程内 HashMap，多 executor 无效 | 真实资源身份 `kind://host:port/database`（源）+ 目标 Doris 库；SQLite `resource_lease` 表在 `BEGIN IMMEDIATE` 里「清理过期 → 查占用 → 插入全部资源」；查询/事务错误 fail-closed（任务不启动）；心跳同时续 run 与资源租约；释放仅 owner 生效 | `engine::resource` 3 条 + `engine::lease` 5 条（keys 查询失败不启动、两 executor 并发只有一个成功、owner 崩溃过期后可恢复、owner 不匹配与否决）。跨主机共享 SQLite 文件不保证正确（应单控制面/单机卷） |
+| P1-08 `AUTH=off` 与默认口令 | 关闭认证可绕过 RBAC；关闭时还创建 `admin/admin` | `DATA2X_AUTH=off` 仅允许**同时**满足：显式 `DATA2X_DEV_MODE=1`、`role=all` 且无下游 URL、监听 loopback；否则拒绝启动。auth off 不创建默认管理员；强口令策略（长度≥12、拒绝字典/重复/连续/含账号名等）用于新建/重置/显式 `DATA2X_ADMIN_PASSWORD`；已有启用 admin 若命中默认/弱口令：认证开启时强制用合规 `DATA2X_ADMIN_PASSWORD` 重置并清空其全部会话，否则拒绝启动（错误不含口令/哈希）；auth off 时 WARN 并保留，待开启时处理 | `auth` 26 条、`state` 8 条、`api::auth` 12 条；覆盖弱口令列表、并发首启幂等、存量弱 admin 重置/拒启、会话清理。未做真实生产库存量账号扫描；升级后首次启动需按文档注入强口令或先重置弱 admin |
+| P1-09 dbt 专用凭据 | `profiles.yml` 以明文写主账号（Doris 同步账号）口令到共享卷 | 建模连接凭据只取 `DATA2X_DBT_USER`+`DATA2X_DBT_PASSWORD`（两者必须同时），或连接显式 `data_readonly=1` 的 `data_ro_username/data_ro_password`；拒绝使用主账号/主口令；profiles.yml 仅 `all|modeling` 角色初始化，文件 0600；启动日志说明角色受限；不改数据库 master 口令 | `modeling` 9 条、`meta` 相关用例；覆盖专用账号优先、缺一 env 报错不回退、`data_readonly=0` 拒绝、非 all/modeling 不创建/不读取。dbt/profiles 的真实 Doris 连接与建模 E2E 未跑；old profiles 中可能残留旧主账号口令，升级后需重新生成/轮换（见部署文档） |
+| P1-10 镜像泄漏 | Dockerfile `COPY . .` 绕过 `.gitignore`，把本地 `tools/` 等敏感脚本/配置带入镜像与历史 layer | 多阶段 Dockerfile：`web-builder`（node:22 `npm ci && npm run build`）+ Rust builder + slim runtime；`.dockerignore` 排除 `tools/`、`.env*`、`data/`、`web/dist`、日志/测试产物；运行时仅 `tools-runtime/` 7 个白名单脚本（凭据全部 env 注入，无内置主机/口令）；`docker/scan-image-secrets.sh` 31 项扫描 | 04:06:32 起 clean-context 重建 **rc=0，1650s**；镜像 `sha256:941eba65…`、`User=10001:10001`、`Size≈920 MB`；secret scan **31 PASS / 0 FAIL**（含六类内容扫描/历史层/预置文件检查）；`selftest_seed.sh` **124/124**。**镜像快照与后续 clippy-only 清理差异见 §11.6**；CI clean clone 构建未在 GitHub 实际执行 |
+
+### 11.3 P2 级（11 项）
+
+| 项 | 修复 | 验证与残余边界 |
+|---|---|---|
+| P2-01 SHOW GRANTS 统一超时 | `Deadline` 覆盖「连接解析 → `SHOW GRANTS` → 用户 SQL」全链路；超时 504，权限不足 403，其余错误原样返回；任何失败 fail-closed，不回退旧缓存 | dataapi 定向用例（P2-01 过期 deadline、拒绝后无缓存读写）；未连真实库验证驱动层取消是否及时释放服务端查询 |
+| P2-02 invoke 先鉴权 | 先 `verify_key`（失败仅 warn 不落 `api_call`），再校验 scope（无权限不读定义），最后 `load_by_name`/enabled/method；不存在/停用/无权限统一 403「接口不存在或无权访问」，内部审计记录真实原因；已授权但方法不匹配 405 | dataapi 用例（伪造/停用 key、无权限、不存在、方法不匹配、审计不含秘密）；内部日志仍区分真实原因，日志访问需管理员 |
+| P2-03 可信代理 | 新增 `DATA2X_TRUSTED_PROXIES`（逗号分隔 IP/CIDR）；只有直连 peer 在信任列表时才采信 `X-Forwarded-For` / `X-Real-IP` 的最右/最左（按代码实现为可信跳数解析）；非法配置启动失败；不信任时使用 TCP 对端 IP | `api::auth` / `state` 用例（伪造 XFF 被忽略、可信代理生效、非法 CIDR 拒绝启动）；真实 Nginx/Caddy 双层代理拓扑未实跑 |
+| P2-04 health 明细收敛 | `GET /api/health/deps` 公开体仅 `{db,deps:[{name,ok,status}],name,ok}`；内部 `url/detail/error` 仅管理员 Cookie/管理令牌/内部探活令牌可见；输出前对 URL 去 userinfo/query/fragment | `api::health` 4 条（匿名/普通用户仅汇总、admin/内部令牌可见详情、URL 脱敏、db 状态）；`/api/health` 与 8787 页面未变 |
+| P2-05 MCP batch 限额 | JSON-RPC batch 限制条数（默认 32，`DATA2X_MCP_MAX_BATCH`）、请求体（默认 1 MiB，`DATA2X_MCP_MAX_BODY_BYTES`）、并发（默认 4，`DATA2X_MCP_BATCH_CONCURRENCY`）、总时限（默认 30s，`DATA2X_MCP_BATCH_TIMEOUT_MS`，超时 `-32603`）；**逐项**消耗 API Key 配额与 QPS；错误项返回 JSON-RPC error 而不放大配额 | `api::mcp` 19 条（batch 计数/超限/并发/超时/配额逐项消耗/未授权）；未做真实 MCP 客户端端到端压测 |
+| P2-06 TLS 强制策略 | 新增 `meta/tls.rs`：默认 `verify-full`；`DATA2X_HANA_TLS_*` / `DATA2X_MYSQL_TLS_*`（MODE/CA_FILE/CA_PEM/HOSTNAME）及连接 options `tls_mode/tls_ca_pem/tls_ca_file/tls_hostname`；`verify-ca`/`require` 打 WARN，`disable` 仅 `DATA2X_TLS_ALLOW_DOWNGRADE=1` 且 WARN；HANA 不支持 verify-ca/异 hostname 直接报错；握手 fail-closed；boot 初始化日志后 `warn_downgraded_from_env()` | `meta::tls` 12、`meta::hana` 7、`meta::mysql` 9（含本地 rustls 握手，不含真实 HANA/MySQL 握手）；测试用自签 CA/服务器证书为本机测试 fixture，非生产凭据 |
+| P2-07 Session 摘要存储 | 登录签发仍用随机原始 token（HttpOnly Cookie），SQLite `app_session.token` 仅存 `sha256:<hex>`；查询/续期/登出对入参摘要后比对；启动时清除无 `sha256:` 前缀的旧明文行（升级后所有旧会话失效，需重新登录） | `auth` 26 条（库里无明文、摘要匹配、摘要本身不能当 Cookie、旧明文清理、会话迁移）；Cookie 仍是 bearer credential，HTTPS 部署仍必须 `DATA2X_COOKIE_SECURE=on` |
+| P2-08 备份完整性 | 每次备份生成 `<stem>.manifest.json` + `.sha256` sidecar：记录 db、key、dbt profiles/project 字节数与 SHA-256；`db_integrity` 与 `recovery_integrity` 分离；缺 `.d2xkey` 时 HTTP 200 但 `ok:false/recoverable:false/integrity:"fail:key_missing"`；`GET /api/system/backups?verify=1` 重算文件哈希/解密凭据；恢复演练 `restore_drill`（库函数） | `engine::backup` 14 条（含 1 条 ignored 的手工恢复演练 `restore_drill_cli`，已单独执行 exit 0、DB/key/2×dbt SHA-256 全匹配）+ `api::system` 9 条。旧备份无 manifest 标 `unknown`；manifest 默认不是强制要求（`DATA2X_SEED_REQUIRE_MANIFEST` 默认 0）；未在真实生产备份上演练 |
+| P2-09 流式下载与上限 | 下载改 64 KiB 分块流式；`DATA2X_BACKUP_DOWNLOAD_MAX_BYTES` 默认 1 GiB（超 413）、`_CONCURRENCY` 默认 2（超 429）、`_TIMEOUT_SECS` 默认 1800；响应头 `application/octet-stream`/`attachment`/`Content-Length`/`nosniff`/`no-store`；`backup_download_audit` 记录 started/ok/aborted/timeout/stream_failed/rejected_busy/rejected_too_large/not_found/error；顺手补齐 `GET /api/system/backups` 的 `ensure_admin` | `api::system` 9 条（并发、超限、超时、审计、权限）。并发与计数为进程内；超时是读取器 poll 总时限；无独立下载 CLI；多实例需各自限额 |
+| P2-10 非 root 与卷分离 | 镜像与编排 `USER 10001:10001`；拆分部署 modeling 仅挂 `data2x-dbt:/data/dbt`、control 仅挂 `data2x-backups:/data/backups`；entrypoint 仅 all/modeling 建 dbt 目录、仅 all/control 建备份目录；quadlet 同步 | 镜像 `id` 实测 `uid=10001 gid=10001`；secret scan 验证 `/data` 属主 10001:10001；selftest 124/124。**残余**：`/data`（DB、`.d2xkey`、日志、锁）仍由 5 角色共享，属同一信任域，不等于主机级隔离；旧卷升级需 `chown 10001:10001`（见 `docs/deploy-hardening.md`） |
+| P2-11 Seed 原子导入 | seed 仅目标 DB 不存在时导入；缺 key 且含 `enc:` 凭据时拒绝且不生成 key；临时目录 `.seed.tmp.$$` → 校验 → 先 key 后 DB 原子发布，失败 trap 回滚；`.seed.lock` 目录锁 + 死 PID/锁龄 120s 清陈旧锁；manifest sha256 校验；目标已存在永不覆盖；已有库缺 key 且含密文拒绝启动 | selftest 124/124（含缺 key、损坏 key、篡改 DB、陈旧锁、并发/幂等/目标已存在）；`DATA2X_SEED_*` 变量见 README。manifest 默认可选（空则警告跳过）；要求强制校验请设 `DATA2X_SEED_REQUIRE_MANIFEST=1`；未用真实 HANA/MySQL 备份做 seed |
+
+### 11.4 P3 级（3 项）
+
+- **P3-01 CORS 收敛**：默认不发送任何跨域 CORS 头（同源策略）；`DATA2X_CORS_ORIGINS` 为逗号分隔完整来源（scheme://host[:port]，拒绝 `*`、路径、userinfo），精确匹配才回显；`DATA2X_CORS_ALLOW_ANY=1` 仅显式 `DATA2X_DEV_MODE=1` 时允许（启动 WARN），生产配置直接拒绝启动。`boot` 7 条覆盖。残余：CORS 不是 CSRF/鉴权替代，Cookie 仍依赖 SameSite 与 POST JSON/CSRF 防护设计；未做浏览器 E2E。
+- **P3-02 CI 与分支保护**：新增 `.github/workflows/ci.yml`（push/PR 到 main + workflow_dispatch），6 个 job：`Rust (fmt / check / clippy / test)`、`Web (npm ci + build)`、`Docker clean build`、`Secret scan (gitleaks)`、`Compose config validation`、`E2E harness offline selftest`；`scripts/e2e/ci_selfcheck.py` 实跑 **80 PASS / 0 FAIL / 0 WARN**。**未在 GitHub Actions 实际运行、main 分支保护未启用**（详见 §11.6）；合并前必需检查与分支保护需仓库管理员按 `docs/ci.md` 配置（本报告不把本地自检当作 GitHub CI 通过）。
+- **P3-03 E2E 框架**：`scripts/e2e/run_e2e.py`（guard / 隔离环境断言 / db_checks / 报告）、`docs/E2E.md`；`--selftest` 实测 **guard 10/10 + db_checks 10/10**，`--dry-run` exit 0；CI 中跑离线自检；env guard 拒绝非隔离目标与非 loopback 数据库、日志脱敏。**真实 HANA、MySQL、Doris 4.0.8 与拆分 Compose 未执行**（生产/预发演练由用户或运维执行；命令、变量与判据在 `docs/E2E.md`），因此 P3-03 只完成「脚本与文档就绪 + 离线自检」，不是「真实环境通过」。
+
+### 11.5 第四轮最终实测
+
+工作目录 `data2x/`；`TMP`/`TEMP`/`TMPDIR` 指向 `data/_testtmp`，`CARGO_NET_OFFLINE=true`，Rust `1.100.0`、Node `v26.12.1`；测试/门禁日志在 `data/_testtmp/`（被 `.gitignore` 忽略、不提交）。
+
+| 检查 | 结果 | 证据 |
+|---|---|---|
+| `cargo fmt --all -- --check` | **exit 0** | `lead-round4-gate2.log` |
+| `cargo clippy --workspace --all-targets --all-features --offline -- -D warnings` | **exit 0**（无告警；修复本轮新增 15 条 lint 后复跑） | `lead-round4-gate2.log` |
+| `cargo test --workspace --offline` | **exit 0**；lib **381 passed / 0 failed / 1 ignored** + `tests/sec01_startup.rs` **4 passed** = **385 passed / 0 failed / 1 ignored**；日志墙钟约 **513s**（04:50:09–04:58:42；`finished in 359.34s` 为 lib 测试本身） | `lead-round4-fulltest3.log` |
+| `npm run build`（`web/`） | **exit 0**（vite built in 19.90s） | `lead-round4-gate.log`（Rust 改动不触及 web，clippy 清理后复跑记录见 gate2） |
+| `git diff --check` | **exit 0**（提交前复跑） | 见交付消息 |
+| clean-context Docker build | **rc=0，1650s**（04:06:32 → 04:34:02）；镜像 `sha256:941eba65…`，`User=10001:10001`，Size 920,357,285 | `%TEMP%\data2x-build-hardened-3.log` |
+| 镜像 secret scan | **rc=0，PASS=31 / FAIL=0**（六类内容扫描无命中、白名单 7 脚本、/data 属主 10001:10001、无预置文件） | `docker/scan-image-secrets.sh data2x:latest` |
+| 容器 selftest | **rc=0，124 通过 / 0 失败**（P2-11/P1-02/cron-run/scheduler 跨分钟 tick） | `docker/selftest_seed.sh` |
+| CI 离线自检 | **80 PASS / 0 FAIL / 0 WARN**；`run_e2e.py --selftest` guard 10/10 + db_checks 10/10，`--dry-run` exit 0 | ci-e2e-dev 报告（04:06）；`ci_selfcheck.py` |
+
+**第四轮领域用例数（最终全量中全部通过）**：`engine::lease` 5、`engine::resource` 3、`engine::scheduler` 2、`engine::backup` 14（含 1 ignored）、`boot` 7、`crypto` 6、`db` 5、`auth` 26、`state` 8、`api::auth` 12、`api::dataapi` 33、`api::health` 4、`api::mcp` 19、`api::system` 9、`api::jobs` 12、`api::metrics` 8、`api::policy` 5、`meta::hana` 7、`meta::mysql` 9、`meta::tls` 12、`modeling` 9（其余同前几轮）。ignored 的 `restore_drill_cli` 为手工演练用例（需要单独设置环境变量调用），已由 backup-dev 于 01:29 / 02:00 两次对真实备份目录手工执行并以 exit 0、`ok=true` 通过；不计入自动全量通过数。全量耗时约 12 分钟（PBKDF2 10 万次迭代在 debug 下占主要时间）。
+
+### 11.6 未执行验证、残余风险与平台侧待办
+
+- **未连接真实数据库/生产**：HANA、MySQL、Doris 4.0.8 的 TLS 握手、`SHOW GRANTS`、`REVOKE`、Stream Load、迁移/backup/restore 演练均未在真实环境执行；对应代码仅单元/集成测试 + 本地 fixture。真实环境验收命令与判据见 `docs/E2E.md` 与 `docs/deploy-140.59.md`。
+- **GitHub Actions 尚未实际运行**：workflow 与离线自检已交付，但本地不能替代 GitHub runner 结果；推送后是否触发/通过以 GitHub Actions 页面为准（若仓库 Actions 未启用/额度不足，按 `docs/ci.md` 开启）。**main 分支保护 required checks 尚未配置**（仓库侧设置，不由提交生效）；管理员需在 GitHub 设置或 `gh api` 配置，见 `docs/ci.md`。
+- **镜像与最终源码的差异**：最终镜像于 **04:06:32 启动 clean-context 构建、04:34:02 完成**（`sha256:941eba65…`）；之后仅做了 clippy 清理（移除未用 import、`last` 死赋值、`&dir` 冗余借用、`Option::map`、文档缩进；均无行为变化）、测试断言等价改写、文档更新与本次报告；04:40:53 部署侧核对显示 04:06:32 后生产路径无改动，但 **clippy 清理后未再重建镜像**，所以镜像 digest 不回应当前 HEAD 的逐字节构建。若交付要求「镜像 digest 与提交一一对应」，请在最终提交后重新 `docker build`（预计 ~27 分钟，层缓存可能缩短）并重跑 scan/selftest。
+- **P1 边界**：租约/资源锁依赖共享 SQLite 与主机时钟（跨主机共享库/时钟漂移未验证）；`DATA2X_CRON_GRACE_MIN` 只抑制补跑风暴，不能替代 missed-run 监控；`DATA2X_INSTANCE_ID` 多 executor 部署必须唯一。
+- **P1-08 升级**：存量弱/默认 admin：认证开启时强制用合规 `DATA2X_ADMIN_PASSWORD` 重置并清旧会话，否则拒启；auth off 仅本机 dev 可用且不创建账号。首次升级请按 `docs/security-auth-hardening.md` 操作。
+- **P1-09/P2-06 升级**：dbt 专用账号需在连接上配置 `data_readonly=1` + `data_ro_*` 或 `DATA2X_DBT_USER/PASSWORD`；旧 `profiles.yml` 可能仍含主账号口令，需重新生成并轮换；TLS 默认 verify-full，旧连接可能因无 CA/证书不符而失败，应显式配置 CA，不建议用 `DATA2X_TLS_ALLOW_DOWNGRADE=1` 绕过。
+- **P2-10**：`/data` 共享 DB/key/日志仍为同一信任域；要更强隔离需拆分数据卷/主机与外部 DB，本轮未做；非 root UID 升级旧卷需 chown。
+- **P2-08/P2-11**：旧备份无 manifest 标 `unknown`；seed manifest 默认不强制（建议生产设 `DATA2X_SEED_REQUIRE_MANIFEST=1`）；没有对真实生产备份/seed 做破坏性演练。
+- **observability/limits**：缓存与下载限额、MCP 并发均为单进程语义；重启归零；Data API 缓存仍不跨实例共享；`SHOW GRANTS` 仍为白名单文本解析。
+- **前端/浏览器**：未做浏览器 E2E、DOM fuzz、依赖漏洞扫描或第三方安全审计；本轮未改前端。
+- **上轮残余不自动消失**：第三轮 Data API 授权失效的 TTL 内源数据变化、代理改写账号/会话级临时授权等应用不可见变化仍是已知边界（§10.4）。
+
+### 11.7 第四轮变更文件（相对基线 `417f20f`）
+
+- **新增**：`crates/data2x-server/src/engine/lease.rs`、`crates/data2x-server/src/meta/tls.rs`、`.github/workflows/ci.yml`、`docker/cron-run.sh`、`docker/scheduler.py`、`docker/scan-image-secrets.sh`、`docker/selftest_seed.sh`、`scripts/e2e/`（E2E/CI 自检/guard/DB 断言）、`tools-runtime/`（7 个白名单脚本）、`docs/E2E.md`、`docs/ci.md`、`docs/deploy-hardening.md`。
+- **修改（核心）**：`crates/data2x-server/src/{boot.rs,db.rs,crypto.rs,auth.rs,state.rs,modeling.rs,api/{auth,connections,dataapi,health,mcp,modeling,probe,system}.rs,engine/{backup,mod,resource,runner,scheduler,source}.rs,meta/{hana,mysql,mod}.rs}`、`Dockerfile`、`.dockerignore`、`Cargo.lock`、`crates/data2x-server/Cargo.toml`、`docker/entrypoint.sh`、`docker/crontab`、`docker-compose*.yml`、`docker/quadlet/*`（角色/卷/非 root/调度变更）、`README.md`、本报告、`docs/audit/DATA2X_REMEDIATION_PLAN.md`、`docs/deploy-140.59.md`、`docs/security-auth-hardening.md`、`docs/security-rbac.md`。
+- **日志/测试产物**：`data/_testtmp/lead-round4-*.log` 等均被 `.gitignore` 忽略，未提交；Docker 构建日志 `%TEMP%\data2x-build-hardened-3.log` 在系统临时目录、未提交。
 
 *报告结束。*

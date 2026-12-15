@@ -354,11 +354,16 @@ async fn test(
             if cfg.password.is_empty() && (msg.contains("password") || msg.contains("认证")) {
                 msg = format!("密码为空或认证失败：{msg}");
             }
+            // P2-06：失败时也回传当前生效的 TLS 状态（模式/是否校验证书/是否降级），
+            // 配置本身非法（如无效 CA）时解析不出状态，为 None，原因已在 message 中。
+            let tls =
+                meta::tls::info_for(meta::tls_kind_of(&cfg), &cfg.host, cfg.options.as_deref());
             Ok(Json(meta::TestResult {
                 ok: false,
                 server: String::new(),
                 elapsed_ms: 0,
                 message: msg,
+                tls,
             }))
         }
     }

@@ -240,3 +240,59 @@ cd web && npm run build                  # 前端有改动时；同时记录 pac
 `crates/data2x-server/src/api/dataapi.rs`、`README.md`、`docs/audit/DATA2X_REMEDIATION_REPORT.md`、`docs/audit/DATA2X_REMEDIATION_PLAN.md`、`docs/deploy-140.59.md`（另含本轮生成的测试/构建日志在 `data/_testtmp/r3/`，被 `.gitignore` 忽略、未提交）。
 
 **边界重申**：未连接任何真实生产环境/真实 MySQL/Doris；真实 `SHOW GRANTS` 输出与权限语义仍须按 `docs/deploy-140.59.md` 在预发验证；TTL 内数据变化不属于授权失效，需即时数据请关闭缓存。详见报告 §7、§10。
+
+---
+
+## 11. 第四轮一次性集中整改记录（2026-12-15 晚 — 2026-12-16 凌晨，用户新任务）
+
+> 任务书：`DATA2X_一次性完整审计与集中整改任务书.md`（仓库外上级目录）。基线：第三轮提交 `417f20f`。范围：P1-01～P1-10、P2-01～P2-11、P3-01～P3-03。详细根因、实现与边界以 `DATA2X_REMEDIATION_REPORT.md` §11 为准。
+
+### 11.1 方案与落点
+
+1. **运行可靠性（P1-01/02/03/04/07）**：`run` 增 `owner/heartbeat_at/lease_until`，只有执行角色回收**过期租约**；cron 改镜像内 `data2x-scheduler` + entrypoint/Rust 双重 owner 门禁 + `flock`；`.d2xkey` `create_new`→0600→fsync→rename 原子创建；SQLite `schema_migration` + `BEGIN IMMEDIATE` 迁移；资源锁改 SQLite `resource_lease`（真实 `kind://host:port/database` 身份）并 fail-closed。
+2. **Data API 边界（P1-05/06、P2-01/02/03）**：连接行一次查询构造 `ResolvedConn` 快照，`verified_conn_for_until` 单请求只解析/校验一次；结果列/字段/响应与缓存条数/单条/总字节上限 + 观测；`Deadline` 覆盖 SHOW GRANTS；invoke 先 `verify_key` 再 scope 再读定义，统一 403；可信代理列表决定是否采信转发头。
+3. **认证/建模/health（P1-08/09、P2-04/07）**：`AUTH=off` 仅显式 dev+all+无下游+loopback；不建默认 admin，存量弱 admin 强制重置或拒启；session 仅存 `sha256:` 摘要，清旧明文；dbt 只用 `DATA2X_DBT_*` 或 `data_readonly` 的 `data_ro_*`；health 明细只给 admin/内部令牌。
+4. **备份/镜像/部署（P1-10、P2-08/09/10/11）**：备份 manifest + `db_integrity`/`recovery_integrity`；下载 64 KiB 流式 + 字节/并发/超时/审计；Docker 多阶段、`.dockerignore` 排除 `tools/.env/data/web/dist`、runtime 仅 7 个白名单脚本；UID/GID 10001 + dbt/backups 卷分开；seed 目录锁/临时目录原子发布/缺 key fail-closed。
+5. **MCP/TLS/发布门禁（P2-05/06、P3-01/02/03）**：MCP batch 条数/体积/并发/超时并逐项计配额；HANA/MySQL TLS 默认 `verify-full`，降级需显式开关并 WARN；CORS 默认同源、显式 allowlist；新增 `.github/workflows/ci.yml`（6 job）、`scripts/e2e/ci_selfcheck.py`、`docs/ci.md`；新增 `scripts/e2e/` 与 `docs/E2E.md`（offline selftest + dry-run）。
+
+### 11.2 完成定义核对
+
+- [x] P1-01 租约：`engine::lease` 5；非执行角色不回收，执行器只收过期；`boot` 7、`engine::scheduler` 2
+- [x] P1-02 cron 单实例：entrypoint + Rust 门禁、`flock`、grace；`engine::scheduler` 2；镜像 selftest 124/124
+- [x] P1-03 密钥：`crypto` 6（并发初始化、权限、跨进程解密）
+- [x] P1-04 迁移：`db` 5（旧库升级、并发首启、busy、失败阻断）
+- [x] P1-05 快照：`api::dataapi` 33（含 2 条 P1-05 快照测试）
+- [x] P1-06 限额/观测：`api::dataapi` 33（列/字段/响应 + 缓存条数/字节/总字节 + 超限跳过统计）
+- [x] P1-07 资源锁：`engine::resource` 3（查询失败不启动、两 executor 只有一个成功、owner 崩溃过期可恢复）
+- [x] P1-08 认证开关/弱口令：`auth` 26、`state` 8、`api::auth` 12；auth off 不建号；弱 admin 强制重置或拒启
+- [x] P1-09 dbt 专用凭据：`modeling` 9；profiles 仅 all/modeling 创建、0600；拒绝主账号
+- [x] P1-10 镜像：clean-context build rc=0（1650s），secret scan 31 PASS/0 FAIL；无 `tools/`/`.env`/`web/dist` 上下文
+- [x] P2-01 SHOW GRANTS 超时（Deadline 全链路）
+- [x] P2-02 invoke 先鉴权/统一 403
+- [x] P2-03 可信代理（`DATA2X_TRUSTED_PROXIES`）
+- [x] P2-04 health 明细收敛：`api::health` 4
+- [x] P2-05 MCP batch 限额/逐项配额：`api::mcp` 19
+- [x] P2-06 TLS 默认 verify-full：`meta::tls` 12、`meta::hana` 7、`meta::mysql` 9
+- [x] P2-07 session 摘要存储：`auth` 26（含旧明文清理）
+- [x] P2-08 备份 manifest/恢复完整性：`engine::backup` 14（含 1 ignored 手工演练，已单独 exit 0）、`api::system` 9
+- [x] P2-09 流式下载限额/并发/超时/审计：`api::system` 9
+- [x] P2-10 非 root/卷分离：镜像 `uid=10001`；selftest/scan 验证；`/data` 共享仍为残余边界
+- [x] P2-11 Seed 原子导入/锁恢复：selftest 124/124
+- [x] P3-01 CORS 收敛：`boot` 7
+- [x] P3-02 CI workflow + 离线自检 80/0/0；**GitHub Actions 未实际运行、main 分支保护未配置（平台侧待办，见报告 §11.4/§11.6）**
+- [x] P3-03 E2E 脚本/文档 + offline selftest 10/10+10/10 + dry-run exit 0；**真实 DB/拆分部署未执行（不宣称通过）**
+- [x] 最终全量 `cargo test --workspace --offline`：**exit 0；lib 381 passed / 0 failed / 1 ignored + `tests/sec01_startup.rs` 4 passed = 385 passed / 0 failed / 1 ignored**（`lead-round4-fulltest3.log`，约 513s）；修复本轮新增 15 条 clippy 后复跑
+- [x] `cargo fmt --all -- --check`、`cargo check --workspace --all-targets --offline`、`cargo clippy --workspace --all-targets --all-features --offline -- -D warnings`、`web npm run build`、`git diff --check` 全部 exit 0（`lead-round4-gate2.log`，见报告 §11.5）
+- [x] 文档同步：README（第四轮新增变量表）、本计划 §11、整改报告 §11、`docs/deploy-hardening.md`（部署/镜像/seed）、`docs/ci.md`、`docs/E2E.md`、`docs/deploy-140.59.md`、`docs/security-auth-hardening.md`、`docs/security-rbac.md`
+- [ ] GitHub Actions 实跑通过、main 分支保护 required checks 生效（仓库平台设置/外部 runner，本地无法完成；不勾选为已完成）
+- [ ] 真实 HANA/MySQL/Doris 与拆分 Compose E2E（需用户/运维在隔离环境执行；命令见 `docs/E2E.md`）
+
+### 11.3 第四轮变更文件（相对基线 `417f20f`）
+
+- **新增**：`engine/lease.rs`、`meta/tls.rs`、`.github/workflows/ci.yml`、`docker/cron-run.sh`、`docker/scheduler.py`、`docker/scan-image-secrets.sh`、`docker/selftest_seed.sh`、`scripts/e2e/`、`tools-runtime/`（7 个白名单脚本）、`docs/E2E.md`、`docs/ci.md`、`docs/deploy-hardening.md`。
+- **修改**：`crates/data2x-server/src/{boot.rs,db.rs,crypto.rs,auth.rs,state.rs,modeling.rs}`、`crates/data2x-server/src/api/{auth,connections,dataapi,health,mcp,modeling,probe,system}.rs`、`crates/data2x-server/src/engine/{backup,mod,resource,runner,scheduler,source}.rs`、`crates/data2x-server/src/meta/{hana,mysql,mod}.rs`、`Dockerfile`、`.dockerignore`、`Cargo.lock`、`crates/data2x-server/Cargo.toml`、`docker/entrypoint.sh`、`docker/crontab`、`docker-compose*.yml`、`docker/quadlet/*`、`README.md`、`docs/audit/DATA2X_REMEDIATION_REPORT.md`、`docs/audit/DATA2X_REMEDIATION_PLAN.md`、`docs/deploy-140.59.md`、`docs/security-auth-hardening.md`、`docs/security-rbac.md`。
+- **未提交产物**：`data/_testtmp/lead-round4-*.log`、`%TEMP%\data2x-build-hardened-3.log`（均被忽略/在系统临时目录）。
+
+**边界重申**：第四轮未连接任何真实生产数据库/主机；未在 GitHub Actions 实跑、未配置分支保护、未跑真实 DB/拆分部署 E2E；最终镜像构建快照为 04:06:32，之后只有 clippy/文档/测试断言清理，未再重建镜像（详见报告 §11.6）。不把本地自检或单测视为真实环境验收。
+
+*计划记录结束。*

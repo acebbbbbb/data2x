@@ -1,0 +1,7 @@
+# E2E 运行产物：报告、SQLite 快照、临时证书/口令文件、PyYAML 等临时依赖。
+# 这些内容可能含本次运行的随机管理员口令/内部令牌（仅在进程内生成，不应入库）。
+.artifacts/
+__pycache__/
+*.pyc
+.env
+*.local.env

@@ -6,10 +6,13 @@ After=network-online.target d2x.network
 PartOf=d2x.target
 
 [Container]
-Image=docker.io/library/data2x:0.7.1
+Image=docker.io/library/data2x:latest
 ContainerName=d2x-modeling
 Network=d2x.network
 Volume=/data/data2x:/data:Z
+# P2-10：dbt 工程单独目录，只有 modeling 挂载；宿主目录须先 chown -R 10001:10001。
+Volume=/data/data2x-dbt:/data/dbt:Z
+User=10001:10001
 Environment=TZ=Asia/Shanghai
 Environment=DATA2X_SERVICE=modeling
 Environment=DATA2X_ADDR=0.0.0.0:8794
@@ -18,6 +21,8 @@ Environment=DATA2X_DBT_DIR=/data/dbt
 Environment=DATA2X_DBT_BIN=/app/venv/bin/dbt
 Environment=PYTHONUTF8=1
 Environment=PYTHONIOENCODING=utf-8
+# 非 control/all 角色；即使这里改成 on，entrypoint 也会拒绝并打印 cron disabled role=modeling。
+Environment=DATA2X_ENABLE_CRON=auto
 EnvironmentFile=/etc/data2x/internal.env
 # 只有控制面的「建模」页要调它；不给对外端口，靠 Network=d2x.network 服务间访问。
 HealthCmd=bash -c 'exec 3<>/dev/tcp/127.0.0.1/8794 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'

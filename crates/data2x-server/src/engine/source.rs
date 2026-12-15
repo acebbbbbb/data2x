@@ -125,7 +125,8 @@ pub fn stream_mysql(
         .enable_all()
         .build()?;
     rt.block_on(async move {
-        let opts = crate::meta::mysql::opts(cfg);
+        // P2-06：TLS 配置非法时 fail-closed（不静默退回明文/跳过证书校验）
+        let opts = crate::meta::mysql::opts(cfg)?;
         let pool = mysql_async::Pool::new(opts);
         let mut conn = pool.get_conn().await?;
         let mut rows: u64 = 0;

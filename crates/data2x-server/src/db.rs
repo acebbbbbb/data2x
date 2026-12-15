@@ -1,11 +1,7 @@
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::SqlitePool;
-use std::str::FromStr;
 
 pub const SCHEMA: &str = r#"
-PRAGMA journal_mode = WAL;
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS conn (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT    NOT NULL UNIQUE,
@@ -578,103 +574,255 @@ CREATE TABLE IF NOT EXISTS reconcile_log (
 CREATE INDEX IF NOT EXISTS idx_reconcile_job ON reconcile_log(job_id, ts);
 "#;
 
-/// 老库升级：缺列就补上（SQLite 没有 ADD COLUMN IF NOT EXISTS）
-async fn ensure_columns(pool: &SqlitePool) -> anyhow::Result<()> {
-    let adds: [(&str, &str, &str); 33] = [
-        ("job", "verify_rows", "INTEGER NOT NULL DEFAULT 0"),
-        ("job", "notify", "TEXT"),
-        ("job", "truncate_before", "INTEGER NOT NULL DEFAULT 0"),
-        ("run_table", "dst_rows", "INTEGER"),
-        ("run_table", "src_where", "TEXT"),
-        ("run", "params", "TEXT"),
-        ("job_table", "delete_before", "INTEGER NOT NULL DEFAULT 0"),
-        ("chain", "batch_size", "INTEGER NOT NULL DEFAULT 800"),
-        ("job", "parent_id", "INTEGER"),
-        // 关联同步：主表增量选出的键值，带出关联表的增量
-        ("job_table", "link_table", "TEXT"),
-        ("job_table", "link_col", "TEXT"),
-        ("job_table", "link_self", "TEXT"),
-        // 变更队列：1 = 真起了一次同步，0 = 空轮（同步历史里不要占位）
-        ("chain_run", "marked", "INTEGER NOT NULL DEFAULT 1"),
-        // 数据接口：GET 走 query string、POST 走 JSON body
-        ("data_api", "method", "TEXT NOT NULL DEFAULT 'GET'"),
-        ("data_api", "columns", "TEXT DEFAULT '[]'"),
-        // 运行 SLA 与连续失败告警（0 = 不检查）
-        ("job", "sla_minutes", "INTEGER NOT NULL DEFAULT 0"),
-        ("job", "alert_after_fails", "INTEGER NOT NULL DEFAULT 3"),
-        // 派生列：同步时用源端表达式算出来、写进目标表多出的列（分区 MV 需要）
-        ("job_table", "extra_cols", "TEXT NOT NULL DEFAULT '[]'"),
-        // 对外接口网关：每 Key 的 QPS 上限与每日配额（0 = 不限制）
-        ("api_key", "qps", "REAL NOT NULL DEFAULT 0"),
-        ("api_key", "quota_per_day", "INTEGER NOT NULL DEFAULT 0"),
-        // 质量断言的定时调度：interval_mins>0 才按间隔自动跑（0 = 只在任务跑完后执行）
-        (
-            "quality_check",
-            "interval_mins",
-            "INTEGER NOT NULL DEFAULT 0",
-        ),
-        ("quality_check", "last_run_ts", "INTEGER NOT NULL DEFAULT 0"),
-        // 删除对账闭环：1 = 允许调度器周期性「删多补缺」（默认关，会删目标行）
-        ("job", "reconcile_after", "INTEGER NOT NULL DEFAULT 0"),
-        // 自动建表开关：1 = 目标表不存在时按源字段类型建表
-        ("job_table", "create_table", "INTEGER NOT NULL DEFAULT 1"),
-        // SEC-04：Doris Stream Load 传输安全。旧连接升级后默认走 HTTPS 并校验证书；
-        // 只有管理员显式选 http / 关校验才放开（UI 与日志都有醒目告警）。
-        ("conn", "doris_scheme", "TEXT NOT NULL DEFAULT 'https'"),
-        ("conn", "doris_tls_verify", "INTEGER NOT NULL DEFAULT 1"),
-        ("conn", "doris_be_hosts", "TEXT"),
-        ("conn", "doris_ca_pem", "TEXT"),
-        // DATA-02：Data API 只读连接标记（旧连接默认 0 = 未声明，需管理员确认）
-        ("conn", "data_readonly", "INTEGER NOT NULL DEFAULT 0"),
-        // DATA-02 第二轮：Data API 专用只读账号（独立于同步任务使用的主账号）。
-        ("conn", "data_ro_username", "TEXT"),
-        ("conn", "data_ro_password", "TEXT"),
-        // DATA-02 第二轮复审：Key 审计补全完整元数据快照（限速、配额、有效期等）。
-        ("api_key_audit", "old_meta", "TEXT"),
-        ("api_key_audit", "new_meta", "TEXT"),
-    ];
-    for (table, col, ddl) in adds {
+/// 当前程序认识的 schema 版本。历史版本按 `schema_migration` 逐级升级；
+/// 只允许前进，不允许静默跳过或降级。
+pub const SCHEMA_VERSION: i64 = 2;
+
+/// 补列失败必须带表名/列名向上报错（SQLite 没有 ADD COLUMN IF NOT EXISTS）。
+/// 用宏而不是 `async fn(&mut SqliteConnection)` 辅助函数：后者会让父 future 被 sqlx 的
+/// 生命周期泛型判成非 Send，进而无法在 tokio::spawn 里调用 `db::open`。
+macro_rules! add_col {
+    ($conn:expr, $table:expr, $col:expr, $ddl:expr) => {{
+        let table: &str = $table;
+        let col: &str = $col;
         let exists: i64 = sqlx::query_scalar(&format!(
             "SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?"
         ))
         .bind(col)
-        .fetch_one(pool)
+        .fetch_one(&mut *$conn)
         .await
-        .unwrap_or(0);
+        .map_err(|e| anyhow::anyhow!("读取 {table} 表结构失败（列 {col}）: {e}"))?;
         if exists == 0 {
-            let _ = sqlx::raw_sql(&format!("ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
-                .execute(pool)
-                .await;
+            sqlx::raw_sql(&format!("ALTER TABLE {table} ADD COLUMN {col} {}", $ddl))
+                .execute(&mut *$conn)
+                .await
+                .map_err(|e| anyhow::anyhow!("为 {table} 补列 {col} 失败: {e}"))?;
         }
-    }
-    // src_rows 是更早的列，单独兜底
-    let has_src: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM pragma_table_info('run_table') WHERE name = 'src_rows'",
-    )
-    .fetch_one(pool)
-    .await
-    .unwrap_or(0);
-    if has_src == 0 {
-        let _ = sqlx::raw_sql("ALTER TABLE run_table ADD COLUMN src_rows INTEGER")
-            .execute(pool)
-            .await;
-    }
-    Ok(())
+    }};
 }
 
+/// 幂等地把数据库切到 WAL。SQLite 的 `PRAGMA journal_mode = WAL` 在别的连接正在
+/// 首次建库/切模式时可能立刻返回 SQLITE_BUSY（不总是吃 busy_timeout），所以这里
+/// 先读当前模式、已是 WAL 就直接跳过；需要切换时按短退避重试，直到成功或确认非
+/// 锁冲突错误。多进程同时首次启动（P1-01/DB 并发回归）靠它避免 `database is locked`。
+async fn ensure_wal_mode(conn: &mut sqlx::sqlite::SqliteConnection) -> anyhow::Result<()> {
+    let mut last = String::from("(无)");
+    for attempt in 0..40u64 {
+        match sqlx::query_scalar::<_, String>("PRAGMA journal_mode")
+            .fetch_one(&mut *conn)
+            .await
+        {
+            Ok(mode) if mode.eq_ignore_ascii_case("wal") => return Ok(()),
+            Ok(_) => {}
+            // 读取失败时无需保留这次错误：紧接着的写 PRAGMA 会给出决定性的结果。
+            Err(_) => {}
+        }
+        match sqlx::query_scalar::<_, String>("PRAGMA journal_mode = WAL")
+            .fetch_one(&mut *conn)
+            .await
+        {
+            Ok(mode) if mode.eq_ignore_ascii_case("wal") => return Ok(()),
+            // 内存库（单测 `sqlite::memory:`）不支持 WAL，返回 "memory" 属正常。
+            Ok(mode) if mode.eq_ignore_ascii_case("memory") => return Ok(()),
+            Ok(mode) => last = format!("PRAGMA journal_mode 返回 {mode}"),
+            Err(e) => {
+                let msg = e.to_string().to_ascii_lowercase();
+                last = e.to_string();
+                if !(msg.contains("locked") || msg.contains("busy")) {
+                    break;
+                }
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(
+            50 + (attempt * 25).min(450),
+        ))
+        .await;
+    }
+    Err(anyhow::anyhow!("设置 WAL 模式失败: {last}"))
+}
+
+/// 取得 SQLite 写锁并跑迁移；多进程同时首次启动时，其余进程在 `BEGIN IMMEDIATE`
+/// 上按 busy_timeout 排队，等前一个 commit 后看到最新版本，不会重复/交叉 ALTER。
+async fn run_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
+    let mut conn = pool
+        .acquire()
+        .await
+        .map_err(|e| anyhow::anyhow!("获取数据库连接失败: {e}"))?;
+    // journal_mode 不能在事务里切换；WAL 是库级持久设置。
+    ensure_wal_mode(&mut conn).await?;
+    sqlx::query("PRAGMA foreign_keys = ON")
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| anyhow::anyhow!("开启外键约束失败: {e}"))?;
+    sqlx::query("BEGIN IMMEDIATE")
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| {
+            anyhow::anyhow!("无法取得数据库迁移写锁（可能另一进程正在迁移或数据库被占用）: {e}")
+        })?;
+
+    let migrated: anyhow::Result<()> = async {
+        sqlx::raw_sql(
+            "CREATE TABLE IF NOT EXISTS schema_migration (
+                version    INTEGER PRIMARY KEY,
+                name       TEXT    NOT NULL,
+                applied_at TEXT    NOT NULL
+            )",
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| anyhow::anyhow!("创建 schema_migration 失败: {e}"))?;
+
+        let current: i64 =
+            sqlx::query_scalar("SELECT COALESCE(MAX(version), 0) FROM schema_migration")
+                .fetch_one(&mut *conn)
+                .await
+                .map_err(|e| anyhow::anyhow!("读取 schema 版本失败: {e}"))?;
+        if current > SCHEMA_VERSION {
+            anyhow::bail!(
+                "数据库 schema 版本 {current} 高于本程序支持的 {SCHEMA_VERSION}；请升级程序，拒绝降级启动"
+            );
+        }
+
+        // ---- v1：基线 schema + 历史 ADD COLUMN 兼容 ----
+        if current < 1 {
+            let v1: anyhow::Result<()> = async {
+                sqlx::raw_sql(SCHEMA)
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(|e| anyhow::anyhow!("执行基线 schema 失败: {e}"))?;
+                let adds: [(&str, &str, &str); 33] = [
+                    ("job", "verify_rows", "INTEGER NOT NULL DEFAULT 0"),
+                    ("job", "notify", "TEXT"),
+                    ("job", "truncate_before", "INTEGER NOT NULL DEFAULT 0"),
+                    ("run_table", "dst_rows", "INTEGER"),
+                    ("run_table", "src_where", "TEXT"),
+                    ("run", "params", "TEXT"),
+                    ("job_table", "delete_before", "INTEGER NOT NULL DEFAULT 0"),
+                    ("chain", "batch_size", "INTEGER NOT NULL DEFAULT 800"),
+                    ("job", "parent_id", "INTEGER"),
+                    ("job_table", "link_table", "TEXT"),
+                    ("job_table", "link_col", "TEXT"),
+                    ("job_table", "link_self", "TEXT"),
+                    ("chain_run", "marked", "INTEGER NOT NULL DEFAULT 1"),
+                    ("data_api", "method", "TEXT NOT NULL DEFAULT 'GET'"),
+                    ("data_api", "columns", "TEXT DEFAULT '[]'"),
+                    ("job", "sla_minutes", "INTEGER NOT NULL DEFAULT 0"),
+                    ("job", "alert_after_fails", "INTEGER NOT NULL DEFAULT 3"),
+                    ("job_table", "extra_cols", "TEXT NOT NULL DEFAULT '[]'"),
+                    ("api_key", "qps", "REAL NOT NULL DEFAULT 0"),
+                    ("api_key", "quota_per_day", "INTEGER NOT NULL DEFAULT 0"),
+                    ("quality_check", "interval_mins", "INTEGER NOT NULL DEFAULT 0"),
+                    ("quality_check", "last_run_ts", "INTEGER NOT NULL DEFAULT 0"),
+                    ("job", "reconcile_after", "INTEGER NOT NULL DEFAULT 0"),
+                    ("job_table", "create_table", "INTEGER NOT NULL DEFAULT 1"),
+                    ("conn", "doris_scheme", "TEXT NOT NULL DEFAULT 'https'"),
+                    ("conn", "doris_tls_verify", "INTEGER NOT NULL DEFAULT 1"),
+                    ("conn", "doris_be_hosts", "TEXT"),
+                    ("conn", "doris_ca_pem", "TEXT"),
+                    ("conn", "data_readonly", "INTEGER NOT NULL DEFAULT 0"),
+                    ("conn", "data_ro_username", "TEXT"),
+                    ("conn", "data_ro_password", "TEXT"),
+                    ("api_key_audit", "old_meta", "TEXT"),
+                    ("api_key_audit", "new_meta", "TEXT"),
+                ];
+                for (table, col, ddl) in adds {
+                    add_col!(conn, table, col, ddl);
+                }
+                // src_rows 是更早的列，单独兜底
+                add_col!(conn, "run_table", "src_rows", "INTEGER");
+                sqlx::query(
+                    "INSERT INTO schema_migration(version, name, applied_at) VALUES (1, 'baseline', ?)",
+                )
+                .bind(now())
+                .execute(&mut *conn)
+                .await
+                .map_err(|e| anyhow::anyhow!("记录 schema 版本 1 失败: {e}"))?;
+                Ok(())
+            }
+            .await;
+            v1.map_err(|e| anyhow::anyhow!("schema 迁移版本 1（基线）失败: {e:#}"))?;
+        }
+
+        // ---- v2（P1-01/P1-07）：run 租约列 + 跨进程 resource_lease ----
+        if current < 2 {
+            let v2: anyhow::Result<()> = async {
+                add_col!(conn, "run", "owner", "TEXT");
+                add_col!(conn, "run", "heartbeat_at", "INTEGER");
+                add_col!(conn, "run", "lease_until", "INTEGER");
+                sqlx::raw_sql(
+                    "CREATE TABLE IF NOT EXISTS resource_lease (
+                        res_key     TEXT    PRIMARY KEY,
+                        run_id      INTEGER NOT NULL,
+                        owner       TEXT    NOT NULL,
+                        lease_until INTEGER NOT NULL,
+                        acquired_at INTEGER NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_resource_lease_run ON resource_lease(run_id);
+                    CREATE INDEX IF NOT EXISTS idx_resource_lease_owner ON resource_lease(owner, lease_until);
+                    CREATE INDEX IF NOT EXISTS idx_run_active_lease ON run(status, lease_until);",
+                )
+                .execute(&mut *conn)
+                .await
+                .map_err(|e| anyhow::anyhow!("创建 run 租约/资源租约结构失败: {e}"))?;
+                sqlx::query(
+                    "INSERT INTO schema_migration(version, name, applied_at) VALUES (2, 'run-and-resource-lease', ?)",
+                )
+                .bind(now())
+                .execute(&mut *conn)
+                .await
+                .map_err(|e| anyhow::anyhow!("记录 schema 版本 2 失败: {e}"))?;
+                Ok(())
+            }
+            .await;
+            v2.map_err(|e| anyhow::anyhow!("schema 迁移版本 2（运行租约/资源租约）失败: {e:#}"))?;
+        }
+        Ok(())
+    }
+    .await;
+
+    match migrated {
+        Ok(()) => {
+            sqlx::query("COMMIT")
+                .execute(&mut *conn)
+                .await
+                .map_err(|e| anyhow::anyhow!("提交 schema 迁移失败: {e}"))?;
+            Ok(())
+        }
+        Err(e) => {
+            let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+            Err(e)
+        }
+    }
+}
 pub async fn open(path: &str) -> anyhow::Result<SqlitePool> {
+    open_with_busy_timeout(path, std::time::Duration::from_secs(10)).await
+}
+
+/// 测试/启动用：可指定 busy_timeout。迁移失败时关闭连接池并返回错误，
+/// 调用方（boot::init）必须让进程启动失败，不能带病对外提供健康。
+pub async fn open_with_busy_timeout(
+    path: &str,
+    busy_timeout: std::time::Duration,
+) -> anyhow::Result<SqlitePool> {
     if let Some(dir) = std::path::Path::new(path).parent() {
         std::fs::create_dir_all(dir).ok();
     }
-    let opts = SqliteConnectOptions::from_str(&format!("sqlite://{}", path))?
+    // 用 filename() 直接传路径：Windows 盘符/空格路径（如 `E:\SW Upload\...`）拼进
+    // `sqlite://` URL 会被 URL 解析器拒绝（"unable to open database file"）。
+    let opts = SqliteConnectOptions::new()
+        .filename(path)
         .create_if_missing(true)
-        .busy_timeout(std::time::Duration::from_secs(10));
+        .foreign_keys(true)
+        .busy_timeout(busy_timeout);
     let pool = SqlitePoolOptions::new()
         .max_connections(8)
         .connect_with(opts)
         .await?;
-    sqlx::raw_sql(SCHEMA).execute(&pool).await?;
-    ensure_columns(&pool).await?;
+    if let Err(e) = run_migrations(&pool).await {
+        pool.close().await;
+        return Err(e);
+    }
     Ok(pool)
 }
 
@@ -700,19 +848,21 @@ pub fn now() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::str::FromStr;
 
     /// 建库脚本必须一次执行通过，并且带上新增的对账/预检表与列。
     /// SCHEMA 是一段字符串拼出来的 DDL，写错一个逗号要到真正启动时才炸。
     #[tokio::test]
     async fn schema_applies_and_carries_reconcile_bits() {
-        let opts = SqliteConnectOptions::from_str("sqlite::memory:").unwrap();
+        let opts = SqliteConnectOptions::from_str("sqlite::memory:")
+            .unwrap()
+            .foreign_keys(true);
         let pool = SqlitePoolOptions::new()
             .max_connections(1)
             .connect_with(opts)
             .await
             .unwrap();
-        sqlx::raw_sql(SCHEMA).execute(&pool).await.unwrap();
-        ensure_columns(&pool).await.unwrap();
+        run_migrations(&pool).await.unwrap();
         for t in ["precheck_log", "reconcile_log"] {
             let n: i64 = sqlx::query_scalar(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -751,5 +901,217 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(note, "");
+        // v2：run 租约列与资源租约表必须就位，版本表只记账不重复。
+        let ver: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(version),0) FROM schema_migration")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(ver, SCHEMA_VERSION);
+        for col in ["owner", "heartbeat_at", "lease_until"] {
+            let n: i64 = sqlx::query_scalar(&format!(
+                "SELECT COUNT(*) FROM pragma_table_info('run') WHERE name = '{col}'"
+            ))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(n, 1, "run.{col} 没补上");
+        }
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='resource_lease'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(n, 1);
+        // 再跑一次迁移是幂等的，不产生重复版本行。
+        run_migrations(&pool).await.unwrap();
+        let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schema_migration")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(rows, 2);
+    }
+
+    fn temp_db(tag: &str) -> String {
+        let dir = std::env::temp_dir().join(format!("data2x-db-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // 线程名就是测试名（含 `::`），Windows 文件名不允许冒号；统一替换成下划线。
+        let thread = std::thread::current()
+            .name()
+            .unwrap_or("t")
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect::<String>();
+        let uniq = format!(
+            "{}-{}-{}.db",
+            tag,
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0),
+            thread
+        );
+        dir.join(uniq).to_string_lossy().to_string()
+    }
+
+    /// 历史库（无 schema_migration、run 缺租约列、job 缺后来加的列）经 open 升级：
+    /// 全部列补齐、版本记到 SCHEMA_VERSION，旧数据保留。
+    #[tokio::test]
+    async fn old_schema_upgrades_to_latest_and_keeps_data() {
+        let path = temp_db("legacy");
+        let opts = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(opts)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "CREATE TABLE run (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL, \
+             trigger TEXT NOT NULL, status TEXT NOT NULL, total_tables INTEGER NOT NULL DEFAULT 0, \
+             ok_tables INTEGER NOT NULL DEFAULT 0, failed_tables INTEGER NOT NULL DEFAULT 0, \
+             started_at TEXT NOT NULL, finished_at TEXT, message TEXT); \
+             CREATE TABLE job (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, \
+             source_conn_id INTEGER NOT NULL, target_conn_id INTEGER NOT NULL, target_db TEXT NOT NULL, \
+             cron TEXT, enabled INTEGER NOT NULL DEFAULT 0, parallelism INTEGER NOT NULL DEFAULT 4, \
+             created_at TEXT NOT NULL, updated_at TEXT NOT NULL); \
+             INSERT INTO run(job_id,trigger,status,started_at) VALUES (1,'manual','RUNNING','x');",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        pool.close().await;
+        let pool = open(&path).await.unwrap();
+        for col in ["params", "owner", "heartbeat_at", "lease_until"] {
+            let n: i64 = sqlx::query_scalar(&format!(
+                "SELECT COUNT(*) FROM pragma_table_info('run') WHERE name = '{col}'"
+            ))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(n, 1, "旧库 run.{col} 没补上");
+        }
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pragma_table_info('job') WHERE name = 'reconcile_after'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(n, 1);
+        let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM run")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(rows, 1, "旧数据不能丢");
+        let ver: i64 = sqlx::query_scalar("SELECT MAX(version) FROM schema_migration")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(ver, SCHEMA_VERSION);
+        pool.close().await;
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// 五个进程同时首次启动：只能有一个执行迁移，其他进程等锁后看到最新版本；
+    /// 全部成功、版本行不重复、新列/表都在。
+    #[tokio::test]
+    async fn concurrent_first_starts_all_succeed_once() {
+        let path = temp_db("concurrent");
+        // 同一任务里 join 五个 open future：与多任务/多进程一样会在 BEGIN IMMEDIATE 上竞争，
+        // 但不需要 open 的 future 是 Send（`#[tokio::main]` / boot::init 本身也不要求）。
+        // 真正跨进程的验收在 docs/ci 的 E2E 脚本中由多个进程并发启动覆盖。
+        let (a, b, c, d, e) = tokio::join!(
+            open(&path),
+            open(&path),
+            open(&path),
+            open(&path),
+            open(&path)
+        );
+        let pools = vec![
+            a.expect("并发首次启动的 open 必须成功"),
+            b.expect("并发首次启动的 open 必须成功"),
+            c.expect("并发首次启动的 open 必须成功"),
+            d.expect("并发首次启动的 open 必须成功"),
+            e.expect("并发首次启动的 open 必须成功"),
+        ];
+        let pool = &pools[0];
+        let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schema_migration")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(rows, 2, "版本记录不能重复/缺漏");
+        let cols: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pragma_table_info('run') WHERE name IN ('owner','heartbeat_at','lease_until')",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(cols, 3);
+        for p in pools {
+            p.close().await;
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// 迁移本身失败（这里用同名 view 挡住 resource_lease 建表）时 open 必须返回 Err，
+    /// 让 boot::init 启动失败，而不是吞掉 ALTER/建表错误继续对外健康。
+    #[tokio::test]
+    async fn migration_failure_blocks_startup() {
+        let path = temp_db("broken");
+        let opts = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(opts)
+            .await
+            .unwrap();
+        sqlx::raw_sql("CREATE VIEW resource_lease AS SELECT 1 AS res_key")
+            .execute(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        let err = open(&path).await.expect_err("迁移失败必须阻止启动");
+        let msg = format!("{err:#}");
+        assert!(
+            msg.contains("版本 2") || msg.contains("resource_lease"),
+            "错误应指向失败迁移/对象，实际：{msg}"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// DB 被写锁占用且超过 busy_timeout 时，open 必须失败并给出可读原因（而不是带病启动）。
+    #[tokio::test]
+    async fn busy_database_blocks_startup() {
+        let path = temp_db("busy");
+        let pool = open(&path).await.unwrap();
+        pool.close().await;
+        let opts = SqliteConnectOptions::new().filename(&path);
+        let locker = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(opts)
+            .await
+            .unwrap();
+        sqlx::query("BEGIN IMMEDIATE")
+            .execute(&locker)
+            .await
+            .unwrap();
+        let err = open_with_busy_timeout(&path, std::time::Duration::from_millis(200))
+            .await
+            .expect_err("写锁被占时 open 必须失败");
+        let _ = sqlx::query("ROLLBACK").execute(&locker).await;
+        locker.close().await;
+        let msg = format!("{err:#}");
+        assert!(
+            msg.contains("写锁")
+                || msg.to_lowercase().contains("locked")
+                || msg.to_lowercase().contains("busy"),
+            "错误应说明锁冲突，实际：{msg}"
+        );
+        let _ = std::fs::remove_file(&path);
     }
 }

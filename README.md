@@ -827,7 +827,7 @@ DAG 血缘对本项目「任务之间没有依赖」的拓扑也没有信息量�
 | `DATA2X_ADDR` | `0.0.0.0:8787` | 监听地址；默认局域网可访问（旧版默认 `127.0.0.1`，只能本机用） |
 | `DATA2X_INTERNAL_TOKEN` | **无默认值** | 服务间内部令牌。生产/拆分部署必须显式提供 ≥32 字节、可见 ASCII、高熵随机值（如 `openssl rand -hex 32`）；五个服务必须一致；缺失/空白/过短/占位/低熵一律拒绝启动。仅本机单进程 `all` + `DATA2X_DEV_MODE=1` 时可不配置，由启动时生成一次性随机令牌 |
 | `DATA2X_DEV_MODE` | `0` | 仅本机单进程开发：显式 `1`/`true` 且未配置内部令牌时生成进程级一次性令牌（重启即换，启动 WARN）。拆分角色（control/executor/notify/dataapi/modeling）或配置了下游地址时无效，仍必须显式共享令牌 |
-| `DATA2X_AUTH` | `on` | 登录鉴权总开关；`off` 仅限内网联调/迁移，生产禁止（关闭后任何能访问端口的人都拥有管理员能力） |
+| `DATA2X_AUTH` | `on` | 登录鉴权总开关。`off` 仅允许**同时**满足：显式 `DATA2X_DEV_MODE=1`、单进程 `role=all`且未配置下游 URL、`DATA2X_ADDR` 为 loopback 地址；否则拒绝启动（P1-08）。关闭后不创建 `admin/admin`，已有弱口令 admin 需在开启认证前按策略重置 |
 | `DATA2X_SESSION_HOURS` | `168` | 登录会话有效期（小时），夹到 `1..2160`；DB 过期时间与 Cookie `Max-Age` 使用同一夹紧后的值 |
 | `DATA2X_COOKIE_SECURE` | 裸二进制 `off`；仓库内生产 `docker-compose.yml` / `docker-compose.split.yml` 与 quadlet `d2x-control` **默认 `on`**；`docker-compose.dev.yml` 显式 `off` + `DEV_MODE=1` | Cookie `Secure` 属性：`on`/`1`/`true` 开启，其它值/缺省关闭；开启后登录、会话续期对应 Cookie 与登出清 Cookie 都带 `Secure`。应用不读取 `X-Forwarded-Proto`（避免客户端伪造）。HTTPS 生产用仓库模板即可；自建部署请显式设为 `on`；纯 HTTP 本地开发用 dev compose 或裸二进制保持 `off`。仅签发 Cookie 的 `all`/`control` 角色在未开启时打 WARN 告警 |
 | `DATA2X_ENGINE` | `native` | 同步引擎：`native`（直连）或 `seatunnel`（旧通路） |
@@ -848,6 +848,55 @@ DAG 血缘对本项目「任务之间没有依赖」的拓扑也没有信息量�
 | `DATA2X_UPLOADERS` | 空（按任务 `parallelism`，至少 4） | 单表写入并发（1–16）。实测对吞吐没有影响，仅用于复现/压测 |
 | `DATA2X_FETCH_SIZE` | `10000` | HANA 每次 fetch 的行数（100–1000000）。实测调大没收益 |
 | `DATA2X_CHUNK_MB` | `8` | 每个 stream load 分片的 MB 数（1–256） |
+
+### 第四轮新增变量（2026-12-16，P1/P2/P3 集中整改）
+
+完整迁移、部署、回滚与残余边界见 [`docs/deploy-hardening.md`](docs/deploy-hardening.md)、[`docs/deploy-140.59.md`](docs/deploy-140.59.md)、[`docs/security-auth-hardening.md`](docs/security-auth-hardening.md)、[`docs/audit/DATA2X_REMEDIATION_REPORT.md`](docs/audit/DATA2X_REMEDIATION_REPORT.md) §11；CI/E2E 见 [`docs/ci.md`](docs/ci.md)、[`docs/E2E.md`](docs/E2E.md)。
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `DATA2X_INSTANCE_ID` | `hostname:pid` | 运行/资源租约的 owner 标识；同机多 executor 必须唯一 |
+| `DATA2X_RUN_LEASE_SECS` | `120`（5–86400） | RUNNING 运行租约时长；超时且仅执行角色可回收 |
+| `DATA2X_HEARTBEAT_SECS` | `30`（≤租约 1/2） | owner 心跳间隔，同时续 run 与资源租约 |
+| `DATA2X_ENABLE_CRON` | `auto` | `off`/`auto`/`on`；仅 `all`/`control` 角色在 auto/on 时启动内置调度器；非 owner 即使 `on` 也拒绝 |
+| `DATA2X_CRON_GRACE_MIN` | `45` | 停机后补跑宽限（分钟），超过则跳过并留痕，避免重启补跑风暴 |
+| `DATA2X_RECONCILE_HOURS` | `0`（关闭） | >0 时由调度器维护循环按此周期做删除对账 |
+| `DATA2X_HANA_TLS_MODE` / `DATA2X_MYSQL_TLS_MODE` | `verify-full` | 源库 TLS：`verify-full`/`verify-ca`（仅 MySQL）/`require`/`disable`；降级除 `disable` 外均 WARN |
+| `DATA2X_HANA_TLS_CA_FILE` / `DATA2X_MYSQL_TLS_CA_FILE` | 空 | 额外受信 CA 的 PEM 文件路径（与 `_CA_PEM` 二选一） |
+| `DATA2X_HANA_TLS_CA_PEM` / `DATA2X_MYSQL_TLS_CA_PEM` | 空 | 额外受信 CA 的 PEM 文本；连接 `options` 的 `tls_mode/tls_ca_pem/tls_ca_file/tls_hostname` 优先于环境变量 |
+| `DATA2X_HANA_TLS_HOSTNAME` / `DATA2X_MYSQL_TLS_HOSTNAME` | 连接 host | 期望的证书主机名（HANA 不支持与 TCP host 不同，会拒绝） |
+| `DATA2X_TLS_ALLOW_DOWNGRADE` | 空 | 仅设 `1` 才允许 `disable`（明文），启动 WARN；生产不建议 |
+| `DATA2X_TRUSTED_PROXIES` | 空（不信任任何代理） | 逗号分隔 IP/CIDR；仅当直连对端在列表内才采信 `X-Forwarded-For`/`X-Real-IP` 用于审计 IP 与登录限流；非法项拒启 |
+| `DATA2X_CORS_ORIGINS` | 空（仅同源） | 逗号分隔完整来源（`https://host[:port]`）；禁止 `*`、路径、userinfo；精确匹配才回显 CORS 头 |
+| `DATA2X_CORS_ALLOW_ANY` | 空 | 仅显式 `DATA2X_DEV_MODE=1` 时允许任意来源（WARN）；生产配置直接拒启 |
+| `DATA2X_MCP_MAX_BATCH` | `32`（1–1000） | JSON-RPC batch 最大条数；逐项消耗 API Key 配额/QPS |
+| `DATA2X_MCP_MAX_BODY_BYTES` | `1048576`（1 MiB） | MCP 请求体上限（64 B–16 MiB） |
+| `DATA2X_MCP_BATCH_CONCURRENCY` | `4`（1–32） | batch 内并发执行数 |
+| `DATA2X_MCP_BATCH_TIMEOUT_MS` | `30000` | batch 总时限（50–600000 ms），超时项返回 JSON-RPC error |
+| `DATA2X_DATAAPI_MAX_COLUMNS` | `256`（1–4096） | Data API 结果最大列数，超出截断并标记 |
+| `DATA2X_DATAAPI_MAX_FIELD_BYTES` | `1048576`（1 MiB） | 单字段最大字节数（64 B–16 MiB），超出截断并标记 |
+| `DATA2X_DATAAPI_MAX_RESPONSE_BYTES` | `8388608`（8 MiB） | 序列化响应总字节上限；超出返回 413 |
+| `DATA2X_DATAAPI_CACHE_MAX_ENTRIES` | `512`（1–100000） | 过期条目 LRU 上限（条） |
+| `DATA2X_DATAAPI_CACHE_MAX_ENTRY_BYTES` | `4194304`（4 MiB） | 单条缓存上限；超大结果不入缓存（`cache:"skipped_too_large"`） |
+| `DATA2X_DATAAPI_CACHE_MAX_TOTAL_BYTES` | `67108864`（64 MiB） | 缓存总字节上限（须 ≥ 单条上限）；管理面 `GET /api/data-api/calls` 的 `cache` 可观测 |
+| `DATA2X_BACKUP_DOWNLOAD_MAX_BYTES` | `1073741824`（1 GiB） | 备份下载上限，超限 413 |
+| `DATA2X_BACKUP_DOWNLOAD_CONCURRENCY` | `2` | 备份下载并发上限（进程内），超限 429 |
+| `DATA2X_BACKUP_DOWNLOAD_TIMEOUT_SECS` | `1800` | 流式下载总超时；超时中断并写 `backup_download_audit` |
+| `DATA2X_DBT_USER` / `DATA2X_DBT_PASSWORD` | 空 | dbt 专用只读/建模账号；两者必须同时提供，优先于连接的 `data_ro_*`。**绝不**把同步主账号写进 `profiles.yml` |
+| `DATA2X_SEED_DB` / `DATA2X_SEED_KEY` | `/seed/data2x.db` / `/seed/.d2xkey` | seed 导入源；仅目标 DB 不存在时导入，缺 key 且含 `enc:` 凭据时拒绝且不生成 key |
+| `DATA2X_SEED_MANIFEST` | 空 | 可选 `sha256sum` 风格清单；空则 WARN 跳过校验 |
+| `DATA2X_SEED_REQUIRE_MANIFEST` | `0` | 设 `1` 时无 manifest 直接拒绝 seed（生产建议开启） |
+| `DATA2X_SEED_LOCK_STALE_SECONDS` | `120` | seed 目录锁陈旧判定（秒；死 PID/过期锁可被清理） |
+
+### 第四轮升级注意（从第三轮及更早版本）
+
+- **会话**：数据库只存 `sha256:<hex>`；升级启动会清空旧明文会话，所有用户需重新登录。HTTPS 生产仍须 `DATA2X_COOKIE_SECURE=on`。
+- **认证**：旧库若存在默认/弱口令 admin，开启认证启动时会要求 `DATA2X_ADMIN_PASSWORD`（必须符合新策略）强制重置，否则拒启；`DATA2X_AUTH=off` 仅本机 dev 组合可用。
+- **TLS**：默认 `verify-full`；旧 HANA/MySQL 若未配置受信 CA 或证书主机名不符会连接失败。请在连接 `options` 或 `DATA2X_*_TLS_*` 配好 CA/主机名，不要用 `DATA2X_TLS_ALLOW_DOWNGRADE=1` 掩盖。
+- **dbt**：为建模准备 `DATA2X_DBT_USER/PASSWORD` 或 `data_readonly=1` 的连接只读凭据，并重新生成 `profiles.yml`、轮换旧主账号口令；仅 `all`/`modeling` 角色创建/读取 profiles。
+- **Cron**：不再用 Debian cron；调度器随 `all`/`control` 角色启动（`DATA2X_ENABLE_CRON=auto` 默认按角色）；拆分部署只有 owner 角色运行。
+- **非 root 卷**：镜像 UID/GID `10001:10001`；升级旧 `/data`、`/data/dbt`、`/data/backups` 卷需 `chown`（见 `docs/deploy-hardening.md`）。
+- **Seed**：生产建议设 `DATA2X_SEED_REQUIRE_MANIFEST=1` 并随 seed 提供 manifest；已有目标库永远不覆盖。
 
 ## 局域网访问
 
