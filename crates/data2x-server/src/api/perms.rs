@@ -101,10 +101,20 @@ struct PermQuery {
 }
 
 /// 取当前登录用户；没登录返回 401（守卫之外再兜一层，防止路由被单独挂载）。
+/// 会话查询本身失败（DB 错）按 fail-closed 返回 500，不能当作「未登录」以外的
+/// 正常情况继续执行；角色检查仍由 `need_admin` / 集中策略表负责。
 async fn current(st: &AppState, h: &HeaderMap) -> ApiResult<User> {
-    user_of(st, h)
-        .await
-        .ok_or_else(|| ApiError::new(StatusCode::UNAUTHORIZED, "未登录"))
+    match user_of(st, h).await {
+        Ok(Some(u)) => Ok(u),
+        Ok(None) => Err(ApiError::new(StatusCode::UNAUTHORIZED, "未登录")),
+        Err(e) => {
+            tracing::error!(error = %e, "权限接口查询会话失败，拒绝请求");
+            Err(ApiError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "会话校验失败，请稍后重试",
+            ))
+        }
+    }
 }
 
 fn need_admin(u: &User) -> ApiResult<()> {

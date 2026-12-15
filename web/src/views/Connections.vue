@@ -11,7 +11,11 @@ const testing = ref<number | null>(null)
 const testMsg = ref<Record<number, { ok: boolean; text: string }>>({})
 const schemas = ref<{ conn: Connection; names: string[] } | null>(null)
 
-const blank = () => ({ name: '', kind: 'hana', host: '', port: 30015, database: '', username: '', password: '', remark: '' })
+const blank = () => ({
+  name: '', kind: 'hana', host: '', port: 30015, database: '', username: '', password: '', remark: '',
+  // Doris 目标端安全配置（DATA-01/SEC-04）：默认 HTTPS + 校验证书；明文 HTTP 必须显式选择。
+  doris_scheme: 'https', doris_tls_verify: true, doris_be_hosts: '', doris_ca_pem: '',
+})
 const form = reactive(blank())
 
 const kindMeta: Record<string, { label: string; port: number; color: string }> = {
@@ -38,6 +42,10 @@ function openEdit(c: Connection) {
   Object.assign(form, {
     name: c.name, kind: c.kind, host: c.host, port: c.port,
     database: c.database ?? '', username: c.username, password: '', remark: c.remark ?? '',
+    doris_scheme: c.doris_scheme ?? 'https',
+    doris_tls_verify: c.doris_tls_verify ?? true,
+    doris_be_hosts: c.doris_be_hosts ?? '',
+    doris_ca_pem: c.doris_ca_pem ?? '',
   })
   show.value = true
 }
@@ -46,7 +54,14 @@ function onKind() {
 }
 async function save() {
   try {
-    const body = { ...form, database: form.database || null, remark: form.remark || null }
+    const body = {
+      ...form,
+      database: form.database || null,
+      remark: form.remark || null,
+      // 空串 = 显式清空（PUT 里 null/缺省表示“不修改”，所以这里必须发空串）。
+      doris_be_hosts: form.doris_be_hosts || '',
+      doris_ca_pem: form.doris_ca_pem || '',
+    }
     if (editing.value) await api.conns.update(editing.value.id, body)
     else await api.conns.create(body)
     show.value = false
@@ -74,6 +89,14 @@ async function browse(c: Connection) {
   } catch (e: any) { alert(e.message) }
 }
 const count = computed(() => list.value.length)
+/** 当前表单处于不安全的 Doris 传输配置（明文 HTTP 或关闭证书校验）时给出醒目提示。 */
+const dorisRisk = computed(() => {
+  if (form.kind !== 'doris') return ''
+  const risks: string[] = []
+  if (form.doris_scheme === 'http') risks.push('明文 HTTP：Stream Load 的账号、密码与数据会以明文在网络上传输')
+  if (!form.doris_tls_verify) risks.push('已关闭证书校验：无法识别伪造/中间人节点（仅限开发自签调试）')
+  return risks.length ? `⚠ ${risks.join('；')}。生产环境请使用 HTTPS 并开启证书校验。` : ''
+})
 </script>
 
 <template>
@@ -102,6 +125,8 @@ const count = computed(() => list.value.length)
               <div class="small muted">{{ kindMeta[c.kind]?.label }} · {{ c.host }}:{{ c.port }}</div>
             </div>
             <span class="tag">{{ c.database || '—' }}</span>
+            <span v-if="c.kind === 'doris' && c.doris_scheme === 'http'" class="pill err" title="该连接显式使用明文 HTTP 做 Stream Load">HTTP 明文</span>
+            <span v-else-if="c.kind === 'doris' && c.doris_tls_verify === false" class="pill warn" title="该连接关闭了 HTTPS 证书校验（仅限开发）">不校验证书</span>
           </div>
 
           <div class="small muted" style="margin:10px 0 12px; min-height:16px">
@@ -153,6 +178,31 @@ const count = computed(() => list.value.length)
           <label class="field"><span>用户名</span><input class="input" v-model="form.username" /></label>
           <label class="field"><span>密码</span><input class="input" type="password" v-model="form.password" :placeholder="editing ? '留空表示不修改' : ''" /></label>
           <label class="field"><span>备注</span><input class="input" v-model="form.remark" placeholder="可选" /></label>
+        </div>
+        <div v-if="form.kind === 'doris'" class="col" style="margin-top:14px; gap:10px">
+          <div class="small muted">Doris Stream Load 传输安全</div>
+          <div class="grid grid-2">
+            <label class="field"><span>协议</span>
+              <select class="select" v-model="form.doris_scheme">
+                <option value="https">HTTPS（默认，推荐）</option>
+                <option value="http">HTTP（仅显式选择才允许明文）</option>
+              </select>
+            </label>
+            <label class="field"><span>证书校验</span>
+              <select class="select" v-model="form.doris_tls_verify">
+                <option :value="true">校验证书链与主机名（默认）</option>
+                <option :value="false">关闭校验（仅开发自签调试，危险）</option>
+              </select>
+            </label>
+            <label class="field" style="grid-column: 1 / -1"><span>允许 307/308 跳转的 BE 主机 / IP（可选）</span>
+              <textarea class="textarea" rows="2" v-model="form.doris_be_hosts" placeholder="逗号 / 空格 / 换行分隔，如 be1.internal, 10.0.0.21；FE 主机始终允许，未列出的 BE 一律拒绝"></textarea>
+            </label>
+            <label v-if="form.doris_scheme === 'https'" class="field" style="grid-column: 1 / -1"><span>额外信任的 CA 证书 PEM（可选，仅 HTTPS）</span>
+              <textarea class="textarea mono" rows="3" v-model="form.doris_ca_pem" placeholder="-----BEGIN CERTIFICATE-----&#10;…&#10;-----END CERTIFICATE-----"></textarea>
+            </label>
+          </div>
+          <div v-if="dorisRisk" class="pill err" role="alert" style="height:auto; white-space:normal; border-radius:14px; padding:10px 12px; align-items:flex-start; line-height:1.5">{{ dorisRisk }}</div>
+          <div v-else class="small muted">FE 返回的 307/308 Location 只允许跳到 FE 主机或上面显式列出的 BE 主机/IP；HTTPS 不会降级为 HTTP，带 userinfo 的 Location 一律拒绝。连接密码只在该跳转目标通过校验后才随 PUT 发送。</div>
         </div>
         </div>
         <div class="sheet-foot">

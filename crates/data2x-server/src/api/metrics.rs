@@ -12,6 +12,7 @@
 //! 表达式 `expr` 是管理员写的聚合片段（如 `SUM(NETWR)`），原样拼接、不套引号。
 
 use crate::api::connections::load_cfg;
+use crate::auth::User;
 use crate::db::now;
 use crate::error::{ApiError, ApiResult, ErrExt};
 use crate::state::AppState;
@@ -363,16 +364,102 @@ fn require_fields(inp: &MetricIn) -> Result<(), String> {
 
 // ———————————————————————————— CRUD ————————————————————————————
 
-async fn list(State(st): State<AppState>) -> ApiResult<Json<serde_json::Value>> {
+/// 指标接口的会话用户：`auth_on` 时必须有有效会话（没有 → 401，查会话出错 → 500）；
+/// `auth_on=off` 时允许没有会话（返回 `None`，后续按「无身份」放行，与旧行为一致）。
+async fn session_user_maybe(st: &AppState, headers: &HeaderMap) -> ApiResult<Option<User>> {
+    match crate::api::auth::user_of(st, headers).await {
+        Ok(Some(u)) => Ok(Some(u)),
+        Ok(None) if st.cfg.auth_on => Err(ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "未登录或会话已过期，请重新登录",
+        )),
+        Ok(None) => Ok(None),
+        Err(e) => {
+            tracing::error!(error = %e, "指标接口查询会话失败，拒绝请求");
+            Err(ApiError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "会话校验失败，请稍后重试",
+            ))
+        }
+    }
+}
+
+/// 表级读取授权（任务书 2.4）：admin 全过；editor 默认可读；viewer 必须有
+/// `perm(read)` 命中；未知角色一律 403；`auth_on=off` 且无会话时沿用旧行为放行。
+///
+/// 这只是第一层：即使这里放行，返回的数据仍要经过 `masks_for` + `mask_rows`
+/// 列脱敏（admin 除外）。`can_read` 内部对 DB 错误按「无授权」处理（fail-closed）。
+async fn ensure_table_read(
+    st: &AppState,
+    user: Option<&User>,
+    schema: &str,
+    tbl: &str,
+) -> ApiResult<()> {
+    let Some(u) = user else {
+        return Ok(());
+    };
+    if u.role == "admin" {
+        return Ok(());
+    }
+    if !matches!(u.role.as_str(), "editor" | "viewer") {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            format!("未知角色「{}」没有任何读取权限", u.role),
+        ));
+    }
+    if crate::authz::can_read(st, u, 0, schema, tbl).await {
+        Ok(())
+    } else {
+        Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            format!("没有 {schema}.{tbl} 的读取权限"),
+        ))
+    }
+}
+
+async fn list(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<serde_json::Value>> {
+    let user = session_user_maybe(&st, &headers).await?;
     let rows = sqlx::query("SELECT * FROM metric ORDER BY id DESC")
         .fetch_all(&st.db)
         .await
         .api_err()?;
     let items: Vec<Metric> = rows.iter().map(from_row).collect();
+    // 列表不能把未授权的指标名/口径泄露给 viewer：逐条按表级 `can_read` 过滤。
+    // admin / editor 默认全量；viewer 只看到命中 `perm(read)` 的指标；未知角色 403。
+    let items: Vec<Metric> = match user.as_ref() {
+        None => items,
+        Some(u) if u.role == "admin" || u.role == "editor" => items,
+        Some(u) if u.role == "viewer" => {
+            let mut visible = Vec::with_capacity(items.len());
+            for m in items {
+                let (schema, tbl) = model_parts(&m.model);
+                if crate::authz::can_read(&st, u, 0, &schema, &tbl).await {
+                    visible.push(m);
+                }
+            }
+            visible
+        }
+        Some(u) => {
+            return Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                format!("未知角色「{}」没有任何读取权限", u.role),
+            ));
+        }
+    };
     Ok(Json(json!({ "items": items })))
 }
 
-async fn create(State(st): State<AppState>, Json(inp): Json<MetricIn>) -> ApiResult<Json<Metric>> {
+async fn create(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Json(inp): Json<MetricIn>,
+) -> ApiResult<Json<Metric>> {
+    // 写指标 = 定义任意 SQL 口径（expr 原样拼接），只能 admin（策略表已挡一次，
+    // 这里再挡一次作纵深，防路由/策略表以后被误改）。
+    crate::api::auth::require_admin(&st, &headers).await?;
     require_fields(&inp).map_err(ApiError::bad_request)?;
     let name = inp.name.trim().to_string();
     if name_taken(&st.db, &name, None).await? {
@@ -404,9 +491,11 @@ async fn create(State(st): State<AppState>, Json(inp): Json<MetricIn>) -> ApiRes
 
 async fn update(
     State(st): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<i64>,
     Json(inp): Json<MetricIn>,
 ) -> ApiResult<Json<Metric>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
     load_metric(&st.db, id).await?; // 不存在就 404
     require_fields(&inp).map_err(ApiError::bad_request)?;
     let name = inp.name.trim().to_string();
@@ -438,8 +527,10 @@ async fn update(
 
 async fn remove(
     State(st): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<serde_json::Value>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
     let n = sqlx::query("DELETE FROM metric WHERE id = ?")
         .bind(id)
         .execute(&st.db)
@@ -493,6 +584,7 @@ async fn query_metric(
     Path(id): Path<i64>,
     Json(inp): Json<QueryIn>,
 ) -> ApiResult<Json<QueryOut>> {
+    let user = session_user_maybe(&st, &headers).await?;
     let m = load_metric(&st.db, id).await?;
     let dims = clean_dims(&inp.dims);
     let from = inp.from.trim();
@@ -501,19 +593,29 @@ async fn query_metric(
 
     // 指标是「别人定义好的一段 SQL」，查询结果要按当前用户在该表上的权限过滤：
     // viewer 没有这张表的 read 授权就 403；命中 column_mask 的列在结果里打码。
+    // 授权必须在 build/run SQL 之前判定，否则未授权用户也能靠报错/耗时探测口径。
     let (schema, tbl) = model_parts(&m.model);
-    if let Some(user) = crate::api::auth::user_of(&st, &headers).await {
-        if !crate::authz::can_read(&st, &user, 0, &schema, &tbl).await {
-            return Err(ApiError::new(
-                StatusCode::FORBIDDEN,
-                format!("没有 {schema}.{tbl} 的读取权限"),
-            ));
-        }
-    }
+    ensure_table_read(&st, user.as_ref(), &schema, &tbl).await?;
+
+    // 先取脱敏配置、成功后才查数：`masks_for` 失败时返回 500 并且**不执行查询**，
+    // 不能退化成「空 masks = 不脱敏」（旧实现会那样裸奔）。admin 不受列脱敏约束，
+    // 不必查配置，也不会因为配置表坏了而影响管理员。
+    let masks = if user.as_ref().map(|u| u.role.as_str()) == Some("admin") {
+        std::collections::HashMap::new()
+    } else {
+        crate::authz::masks_for(&st, 0, &schema, &tbl)
+            .await
+            .map_err(|e| {
+                tracing::error!(error = %e, schema = %schema, tbl = %tbl, "查询列脱敏配置失败，拒绝执行指标查询");
+                ApiError::new(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "读取列脱敏配置失败，已拒绝本次查询",
+                )
+            })?
+    };
 
     let sql = build_sql(&m, &dims, from, to, &inp.filters);
     let (columns, rows, ms) = run_query(&st, &sql).await?;
-    let masks = crate::authz::masks_for(&st, 0, &schema, &tbl).await;
     let rows = mask_rows(columns.as_slice(), rows, &masks);
     Ok(Json(QueryOut {
         sql,
@@ -565,10 +667,16 @@ fn mask_rows(
 /// `dataapi.rs` 里的 `parse_query` 是私有的，这里复制十几行比改别人的文件安全。
 async fn generate_sql(
     State(st): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<i64>,
     RawQuery(raw): RawQuery,
 ) -> ApiResult<Json<serde_json::Value>> {
+    let user = session_user_maybe(&st, &headers).await?;
     let m = load_metric(&st.db, id).await?;
+    // 看 SQL 等于看到表名/列名/口径，和查询同口径鉴权：无表级 read 的 viewer
+    // 不能靠「只生成不执行」的接口绕过。
+    let (schema, tbl) = model_parts(&m.model);
+    ensure_table_read(&st, user.as_ref(), &schema, &tbl).await?;
     let (dims, from, to) = parse_sql_query(raw);
     validate(&m, &dims, &from, &to).map_err(ApiError::bad_request)?;
     // GET 只带维度/时间；固定过滤由 build_sql 从 m.filters 里补
@@ -627,8 +735,11 @@ fn query_pairs(raw: Option<String>) -> Vec<(String, String)> {
 /// 和分组列表（前端试算面板本来就是「我选哪几列就按哪几列分组」）。
 async fn preview(
     State(st): State<AppState>,
+    headers: HeaderMap,
     Json(inp): Json<PreviewIn>,
 ) -> ApiResult<Json<QueryOut>> {
+    // 试算接受任意 model/expr（等价任意聚合 SQL 试跑），只能 admin。
+    crate::api::auth::require_admin(&st, &headers).await?;
     let model = inp.model.trim();
     let expr = inp.expr.trim();
     if model.is_empty() {
@@ -787,5 +898,364 @@ mod tests {
     #[test]
     fn routes_register_without_conflict() {
         let _ = super::routes();
+    }
+
+    // ---- SEC-02 / 任务书 2.4：指标的表级授权、列脱敏 fail-closed、写/试算 admin-only ----
+
+    use axum::body::Body;
+    use axum::http::{Method, Request};
+    use axum::middleware::from_fn_with_state;
+    use std::sync::Arc;
+    use tower::ServiceExt;
+
+    fn auth_settings(auth_on: bool) -> Arc<crate::state::Settings> {
+        Arc::new(crate::state::Settings {
+            engine: "native".into(),
+            st_url: "http://127.0.0.1:1".into(),
+            work_dir: std::env::temp_dir()
+                .join("d2x-metrics-tests")
+                .to_string_lossy()
+                .to_string(),
+            retries: 0,
+            poll_ms: 1000,
+            webhook: None,
+            webhook_kind: "dingtalk".into(),
+            webhook_on: "fail".into(),
+            max_runs: 1,
+            role: "all".into(),
+            internal_token: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                .into(),
+            executor_url: None,
+            notify_url: None,
+            deps: vec![],
+            auth_on,
+            session_hours: 24,
+        })
+    }
+
+    async fn auth_state() -> (AppState, std::path::PathBuf) {
+        let path = std::env::temp_dir().join(format!(
+            "d2x-metrics-test-{}-{}.db",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let db = crate::db::open(path.to_str().unwrap()).await.unwrap();
+        let st = AppState {
+            db,
+            st: crate::engine::seatunnel::StClient::new("http://127.0.0.1:1".to_string()),
+            native: Arc::new(crate::engine::native::Hub::new()),
+            running: Default::default(),
+            sem: Arc::new(tokio::sync::Semaphore::new(1)),
+            gate: Arc::new(crate::engine::resource::Gate::new()),
+            limiter: Arc::new(crate::engine::ratelimit::Limiter::default()),
+            cfg: auth_settings(true),
+        };
+        (st, path)
+    }
+
+    async fn add_metric_user(st: &AppState, username: &str, role: &str) -> (i64, String) {
+        let now = crate::db::now();
+        let id = sqlx::query(
+            "INSERT INTO app_user (username, password_hash, role, enabled, created_at, updated_at) \
+             VALUES (?,?,?,?,?,?)",
+        )
+        .bind(username)
+        .bind(crate::auth::hash_password("Tiger-Rain-2026!"))
+        .bind(role)
+        .bind(1i64)
+        .bind(&now)
+        .bind(&now)
+        .execute(&st.db)
+        .await
+        .unwrap()
+        .last_insert_rowid();
+        let token = crate::auth::create_session(&st.db, id, 24, "test", "127.0.0.1")
+            .await
+            .unwrap();
+        (id, token)
+    }
+
+    async fn auth_call(
+        app: &Router,
+        method: Method,
+        uri: &str,
+        token: Option<&str>,
+        body: Option<&str>,
+    ) -> (StatusCode, String) {
+        let mut req = Request::builder().method(method).uri(uri);
+        if let Some(t) = token {
+            req = req.header("authorization", format!("Bearer {t}"));
+        }
+        let req = match body {
+            Some(b) => req
+                .header("content-type", "application/json")
+                .body(Body::from(b.to_string()))
+                .unwrap(),
+            None => req.body(Body::empty()).unwrap(),
+        };
+        let resp = app.clone().oneshot(req).await.unwrap();
+        let status = resp.status();
+        let bytes = axum::body::to_bytes(resp.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (status, String::from_utf8_lossy(&bytes).to_string())
+    }
+
+    fn metric_router(st: &AppState) -> Router {
+        super::routes()
+            .layer(from_fn_with_state(st.clone(), crate::api::auth::guard))
+            .with_state(st.clone())
+    }
+
+    fn cleanup_db(path: &std::path::Path) {
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(format!("{}-wal", path.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", path.display()));
+    }
+
+    #[tokio::test]
+    async fn metrics_are_table_authorized_and_writes_are_admin_only() {
+        let (st, path) = auth_state().await;
+        let (admin_id, t_admin) = add_metric_user(&st, "m_admin", "admin").await;
+        let (_editor_id, t_editor) = add_metric_user(&st, "m_editor", "editor").await;
+        let (viewer_id, t_viewer) = add_metric_user(&st, "m_viewer", "viewer").await;
+        let (_viewer2_id, t_viewer2) = add_metric_user(&st, "m_viewer2", "viewer").await;
+        let app = metric_router(&st);
+
+        // admin 建两个指标：一个 viewer 有 read 授权（t1），一个没有（secret.t2）
+        let mk = |name: &str, model: &str| {
+            json!({"name": name, "model": model, "expr": "COUNT(*)", "dims": [], "date_col": ""})
+                .to_string()
+        };
+        let (s, b) = auth_call(
+            &app,
+            Method::POST,
+            "/api/metrics",
+            Some(&t_admin),
+            Some(&mk("m_public", "warehouses.t1")),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "admin create: {b}");
+        let m_public: i64 = serde_json::from_str::<serde_json::Value>(&b).unwrap()["id"]
+            .as_i64()
+            .unwrap();
+        let (s, b) = auth_call(
+            &app,
+            Method::POST,
+            "/api/metrics",
+            Some(&t_admin),
+            Some(&mk("m_secret", "secret.t2")),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "admin create secret: {b}");
+        let m_secret: i64 = serde_json::from_str::<serde_json::Value>(&b).unwrap()["id"]
+            .as_i64()
+            .unwrap();
+        // 给 viewer 只授权 warehouses.t1 的 read；viewer2 没有任何 perm；editor 默认可读。
+        sqlx::query("INSERT INTO perm (user_id, conn_id, schema, tbl, action) VALUES (?,0,'warehouses','t1','read')")
+            .bind(viewer_id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let _ = admin_id;
+
+        // --- 列表：viewer 只看到有 read 授权的指标；editor/admin 全量；viewer2 空 ---
+        let items = |b: &str| -> Vec<String> {
+            serde_json::from_str::<serde_json::Value>(b).unwrap()["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|m| m["name"].as_str().unwrap().to_string())
+                .collect()
+        };
+        let (s, b) = auth_call(&app, Method::GET, "/api/metrics", Some(&t_viewer), None).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert_eq!(
+            items(&b),
+            vec!["m_public"],
+            "viewer 只能看到授权的指标: {b}"
+        );
+        let (s, b) = auth_call(&app, Method::GET, "/api/metrics", Some(&t_viewer2), None).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert!(items(&b).is_empty(), "viewer 无 perm 应为空: {b}");
+        let (s, b) = auth_call(&app, Method::GET, "/api/metrics", Some(&t_editor), None).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert_eq!(items(&b).len(), 2, "editor 默认可读全部元数据: {b}");
+        let (s, b) = auth_call(&app, Method::GET, "/api/metrics", Some(&t_admin), None).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert_eq!(items(&b).len(), 2);
+        let (s, _b) = auth_call(&app, Method::GET, "/api/metrics", None, None).await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED, "匿名读指标列表必须 401");
+
+        // --- 看 SQL：与查询同口径；未授权 viewer 不能借「只生成不执行」探测表名/口径 ---
+        let (s, b) = auth_call(
+            &app,
+            Method::GET,
+            &format!("/api/metrics/{m_public}/sql"),
+            Some(&t_viewer),
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "viewer 有授权可看 SQL: {b}");
+        assert!(b.contains("warehouses") && b.contains("`t1`"), "{b}");
+        let (s, b) = auth_call(
+            &app,
+            Method::GET,
+            &format!("/api/metrics/{m_secret}/sql"),
+            Some(&t_viewer),
+            None,
+        )
+        .await;
+        assert_eq!(
+            s,
+            StatusCode::FORBIDDEN,
+            "viewer 对未授权表看 SQL 应 403: {b}"
+        );
+        let (s, b) = auth_call(
+            &app,
+            Method::GET,
+            &format!("/api/metrics/{m_public}/sql"),
+            Some(&t_viewer2),
+            None,
+        )
+        .await;
+        assert_eq!(
+            s,
+            StatusCode::FORBIDDEN,
+            "无 perm 的 viewer 看 SQL 应 403: {b}"
+        );
+        let (s, b) = auth_call(
+            &app,
+            Method::GET,
+            &format!("/api/metrics/{m_secret}/sql"),
+            Some(&t_editor),
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "editor 默认可读: {b}");
+
+        // --- 写操作 / 试算：editor、viewer 均 403（策略表 + handler 双重）---
+        for (tok, label) in [(&t_editor, "editor"), (&t_viewer, "viewer")] {
+            let body = mk("m_new", "warehouses.t1");
+            let (s, b) =
+                auth_call(&app, Method::POST, "/api/metrics", Some(tok), Some(&body)).await;
+            assert_eq!(s, StatusCode::FORBIDDEN, "{label} create 应 403: {b}");
+            let (s, b) = auth_call(
+                &app,
+                Method::PUT,
+                &format!("/api/metrics/{m_public}"),
+                Some(tok),
+                Some(&body),
+            )
+            .await;
+            assert_eq!(s, StatusCode::FORBIDDEN, "{label} update 应 403: {b}");
+            let (s, b) = auth_call(
+                &app,
+                Method::DELETE,
+                &format!("/api/metrics/{m_public}"),
+                Some(tok),
+                None,
+            )
+            .await;
+            assert_eq!(s, StatusCode::FORBIDDEN, "{label} delete 应 403: {b}");
+            let (s, b) = auth_call(
+                &app,
+                Method::POST,
+                "/api/metrics/preview",
+                Some(tok),
+                Some(&mk("m_new", "warehouses.t1")),
+            )
+            .await;
+            assert_eq!(s, StatusCode::FORBIDDEN, "{label} preview 应 403: {b}");
+        }
+        // admin 过了 handler 的 require_admin，走到「没有 Doris 连接」这一步（400），
+        // 证明不是被 guard/handler 的权限检查挡住的。
+        let (s, b) = auth_call(
+            &app,
+            Method::POST,
+            "/api/metrics/preview",
+            Some(&t_admin),
+            Some(&mk("m_new", "warehouses.t1")),
+        )
+        .await;
+        assert_eq!(
+            s,
+            StatusCode::BAD_REQUEST,
+            "admin preview 应到达执行阶段: {b}"
+        );
+        assert!(b.contains("Doris 连接"), "{b}");
+
+        // --- 查询：未授权 viewer 在查库前就 403 ---
+        let (s, b) = auth_call(
+            &app,
+            Method::POST,
+            &format!("/api/metrics/{m_public}/query"),
+            Some(&t_viewer2),
+            Some("{}"),
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "无 perm viewer 查询应 403: {b}");
+        assert!(b.contains("读取权限"), "{b}");
+
+        // --- 列脱敏 fail-closed：先取脱敏配置，失败 500 且不执行查询 ---
+        // 配置表正常时：viewer 通过授权与脱敏步骤，到「没有 Doris 连接」才 400。
+        let (s, b) = auth_call(
+            &app,
+            Method::POST,
+            &format!("/api/metrics/{m_public}/query"),
+            Some(&t_viewer),
+            Some("{}"),
+        )
+        .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "配置表正常时应到执行阶段: {b}");
+        assert!(b.contains("Doris 连接"), "{b}");
+        // 弄坏 column_mask 表（模拟脱敏配置读不出来）：非 admin 查询必须在执行前失败。
+        sqlx::query("DROP TABLE column_mask")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let (s, b) = auth_call(
+            &app,
+            Method::POST,
+            &format!("/api/metrics/{m_public}/query"),
+            Some(&t_viewer),
+            Some("{}"),
+        )
+        .await;
+        assert_eq!(
+            s,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "脱敏配置读不到必须 500: {b}"
+        );
+        assert!(b.contains("脱敏"), "错误应说明脱敏配置失败: {b}");
+        let (s, b) = auth_call(
+            &app,
+            Method::POST,
+            &format!("/api/metrics/{m_secret}/query"),
+            Some(&t_editor),
+            Some("{}"),
+        )
+        .await;
+        assert_eq!(
+            s,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "editor 查询同样要求脱敏成功: {b}"
+        );
+        // admin 不受列脱敏约束：配置表坏了也照常走执行阶段（400 没有 Doris 连接）。
+        let (s, b) = auth_call(
+            &app,
+            Method::POST,
+            &format!("/api/metrics/{m_public}/query"),
+            Some(&t_admin),
+            Some("{}"),
+        )
+        .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "admin 不依赖 column_mask: {b}");
+        assert!(b.contains("Doris 连接"), "{b}");
+
+        cleanup_db(&path);
     }
 }

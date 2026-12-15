@@ -12,6 +12,8 @@
 #      要多执行器或多机，把库换 Postgres（代码里只有 db.rs 一处直连 SQL，可换）。
 #   2. 只有 control 映射到宿主机端口；其余走 compose 内网。
 #   3. DATA2X_INTERNAL_TOKEN 必须五个容器一致，否则控制面调执行器会被 401。
+#      启动前在宿主机导出至少 32 字节的高熵随机值（例如 `openssl rand -hex 32`），
+#      不设置或仍是占位值时本 compose 会直接拒绝启动（SEC-01 fail-closed）。
 #   4. 定时器只长在 control 上（DATA2X_SERVICE=control 的进程里 spawn_scheduler=true），
 #      执行器起定时器会把每个任务触发两遍。
 
@@ -27,8 +29,9 @@ x-common: &common
     DATA2X_DBT_DIR: /data/dbt
     DATA2X_DBT_BIN: /app/venv/bin/dbt
     DATA2X_MAX_RUNS: "6"
-    # 生产部署请改成一个随机串，五个容器必须一致
-    DATA2X_INTERNAL_TOKEN: "change-me-in-production"
+    # 必填：五个容器共用同一份高熵随机值；缺失时 compose 直接报错，不再提供固定默认值。
+    #   export DATA2X_INTERNAL_TOKEN="$(openssl rand -hex 32)"
+    DATA2X_INTERNAL_TOKEN: "${DATA2X_INTERNAL_TOKEN:?请先 export DATA2X_INTERNAL_TOKEN（openssl rand -hex 32），五个服务必须一致}"
   logging:
     driver: json-file
     options:

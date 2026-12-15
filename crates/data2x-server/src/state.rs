@@ -25,7 +25,9 @@ pub struct Settings {
     pub max_runs: usize,
     /// 本进程的角色：all（单体）/ control / executor / notify / dataapi / modeling
     pub role: String,
-    /// 服务间调用的共享令牌（`x-d2x-token`）。默认值只够本地开发，生产必须改。
+    /// 服务间调用的共享令牌（`x-d2x-token`）。生产/拆分部署必须显式配置高熵随机值；
+    /// 只有显式 `DATA2X_DEV_MODE=1` 的本机单体开发才会启动时生成一次性随机值。
+    /// 具体规则见 `internal_auth`（SEC-01）。
     pub internal_token: String,
     /// 同步执行器地址；为空表示本进程内直接执行（单体模式）。
     /// 设了它，控制面的「启动运行」就变成一次 HTTP 调用，执行不再占用控制面进程。
@@ -48,11 +50,35 @@ pub struct Dep {
 }
 
 impl Settings {
-    pub fn from_env() -> Self {
+    /// 读取配置并执行启动期强校验（内部令牌等），失败返回可读错误。
+    ///
+    /// `default_role` 是二进制传入的角色（`boot::init`）；`DATA2X_ROLE` 非空时优先。
+    pub fn from_env_with_role(default_role: &str) -> anyhow::Result<Self> {
         let get = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
+        let env_role = get("DATA2X_ROLE", "").trim().to_ascii_lowercase();
+        let role = if env_role.is_empty() {
+            default_role.trim().to_ascii_lowercase()
+        } else {
+            env_role
+        };
         let executor_url = non_empty("DATA2X_EXECUTOR_URL");
         let notify_url = non_empty("DATA2X_NOTIFY_URL");
-        Self {
+        let deps = parse_deps(&get("DATA2X_DEPS", ""), &executor_url, &notify_url);
+        let has_downstream = executor_url.is_some() || notify_url.is_some() || !deps.is_empty();
+        let dev_mode = crate::internal_auth::parse_dev_mode(
+            std::env::var(crate::internal_auth::ENV_DEV_MODE)
+                .ok()
+                .as_deref(),
+        )?;
+        let resolved = crate::internal_auth::resolve_internal_token(
+            std::env::var(crate::internal_auth::ENV_INTERNAL_TOKEN)
+                .ok()
+                .as_deref(),
+            &role,
+            dev_mode,
+            has_downstream,
+        )?;
+        Ok(Self {
             engine: get("DATA2X_ENGINE", "native").to_ascii_lowercase(),
             st_url: get("DATA2X_ST_URL", "http://127.0.0.1:8080"),
             work_dir: get("DATA2X_WORK", "data/runs"),
@@ -64,9 +90,9 @@ impl Settings {
             webhook_kind: get("DATA2X_WEBHOOK_KIND", "dingtalk"),
             webhook_on: get("DATA2X_WEBHOOK_ON", "fail"),
             max_runs: get("DATA2X_MAX_RUNS", "6").parse().unwrap_or(6),
-            role: get("DATA2X_ROLE", "all").to_ascii_lowercase(),
-            internal_token: get("DATA2X_INTERNAL_TOKEN", "d2x-dev-token"),
-            deps: parse_deps(&get("DATA2X_DEPS", ""), &executor_url, &notify_url),
+            role,
+            internal_token: resolved.token,
+            deps,
             auth_on: !matches!(
                 get("DATA2X_AUTH", "on").to_ascii_lowercase().as_str(),
                 "off" | "0" | "false" | "no"
@@ -74,7 +100,12 @@ impl Settings {
             session_hours: get("DATA2X_SESSION_HOURS", "168").parse().unwrap_or(168),
             executor_url,
             notify_url,
-        }
+        })
+    }
+
+    /// 兼容旧调用：按单体角色 `all` 读取配置。
+    pub fn from_env() -> anyhow::Result<Self> {
+        Self::from_env_with_role("all")
     }
 }
 

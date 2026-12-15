@@ -6,9 +6,10 @@
 use crate::engine::csv;
 use crate::engine::doris::{stream_load, DorisTarget};
 use crate::engine::source;
-use crate::engine::spool::{Part, Spool};
+use crate::engine::spool::{Part, Spool, SpoolResetReason};
 use crate::meta::ConnCfg;
 use anyhow::{anyhow, bail};
+use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::sync_channel;
 use std::sync::Arc;
@@ -61,6 +62,10 @@ fn send_cancellable<T>(
 pub struct Spec {
     pub run_id: i64,
     pub run_table_id: i64,
+    /// DATA-01：源/目标连接行 ID（探针等临时同步没有连接行时为 None）。
+    /// 进入落盘身份与签名：换连接（即使库表同名）不能复用旧分片。
+    pub src_conn_id: Option<i64>,
+    pub dst_conn_id: Option<i64>,
     pub src: ConnCfg,
     pub dst: DorisTarget,
     pub src_schema: String,
@@ -402,36 +407,82 @@ fn run_memory(
 /// 2. 多 reader 切片并发时每个 reader 各写自己的 part，写入侧只有一条队列，
 ///    对同一张目标表仍然是串行写（Doris 侧不会互相抢锁）；
 /// 3. Doris 临时不可用时 uploader 退避重试，而不是把整次运行判死。
-/// 落盘目录的「同步定义签名」：编码格式 + 源表 + 目标表 + 目标列 + 源 SQL。
 ///
-/// 只用来判断盘上的分片还能不能接着用，不做任何安全用途，FNV-1a 够用（不引第三方哈希库）。
-fn spool_sig(spec: &Spec) -> String {
-    // 分片正文的编码规则变了就 bump：v1 是「数值/日期也 hex 编码」的老规则。
-    let sql = spec.select_sql();
-    let cols = spec.dst_columns.join(",");
-    let mut s = String::with_capacity(256);
-    s.push_str("fmt=2");
-    for part in [
-        spec.src.kind.as_str(),
-        spec.src_schema.as_str(),
-        spec.src_table.as_str(),
-        spec.dst_table.as_str(),
-        cols.as_str(),
-        sql.as_str(),
-    ] {
-        s.push('|');
-        s.push_str(part);
+/// 落盘目录的「同步定义签名」：编码版本 + 源/目标连接身份 + 库表 + 列映射 + 派生列 + 过滤 SQL。
+///
+/// DATA-01：签名只存 SHA-256 摘要，不存任何连接密码；密码轮换不影响分片复用。
+/// 盘上旧 `.sig`（旧 FNV 格式/缺省/未知版本）一律由 `Spool::open_for` 视为不可信并整目录分片作废。
+/// 分片正文的编码规则变了就 bump `SPOOL_ENCODING_VERSION`（v1 是「数值/日期也 hex 编码」的老规则）。
+pub const SPOOL_ENCODING_VERSION: u32 = 1;
+
+fn normalize_sig_host(raw: &str) -> String {
+    let t = raw.trim();
+    let t = t.strip_prefix('[').unwrap_or(t);
+    let t = t.strip_suffix(']').unwrap_or(t);
+    let t = t.trim_end_matches('.');
+    match t.parse::<std::net::IpAddr>() {
+        Ok(ip) => ip.to_string(),
+        Err(_) => t.to_ascii_lowercase(),
     }
-    format!("{:016x}", fnv1a(s.as_bytes()))
 }
 
-fn fnv1a(bytes: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in bytes {
-        h ^= *b as u64;
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+fn normalize_sig_text(v: Option<&str>) -> String {
+    v.unwrap_or("").trim().to_string()
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        out.push_str(&format!("{b:02x}"));
     }
-    h
+    out
+}
+
+/// 同步定义签名（格式 v2：`v2:sha256:<64hex>`）。
+///
+/// 覆盖所有会改变「盘上分片含义」的因素：
+/// - 编码版本（`SPOOL_ENCODING_VERSION`）；
+/// - 源/目标连接身份：连接 ID、kind、规范化 host/port、database；**不包含密码**；
+/// - 源 schema/表、目标库/表；
+/// - 源列序、目标列序、派生列表达式、WHERE（`where_condition` 与 `select_sql`）；
+/// - 切片谓词不进签名：`slices.done` 单独按 label 记录，切片计划由同一 SQL 派生。
+pub fn spool_sig(spec: &Spec) -> String {
+    spool_sig_with_encoding(spec, SPOOL_ENCODING_VERSION)
+}
+
+/// 同 [`spool_sig`]，但显式指定编码版本（测试「编码版本变化必须换签名」用）。
+fn spool_sig_with_encoding(spec: &Spec, encoding_version: u32) -> String {
+    let payload = serde_json::json!({
+        "format": 3,
+        "encoding_version": encoding_version,
+        "src_conn_id": spec.src_conn_id,
+        "dst_conn_id": spec.dst_conn_id,
+        "src": {
+            "kind": spec.src.kind.trim().to_ascii_lowercase(),
+            "host": normalize_sig_host(&spec.src.host),
+            "port": spec.src.port,
+            "database": normalize_sig_text(spec.src.database.as_deref()),
+            "username": spec.src.username.trim(),
+        },
+        "dst": {
+            "kind": "doris",
+            "host": normalize_sig_host(&spec.dst.host),
+            "port": spec.dst.port,
+            "database": normalize_sig_text(Some(&spec.dst.db)),
+            "username": spec.dst.user.trim(),
+        },
+        "src_schema": &spec.src_schema,
+        "src_table": &spec.src_table,
+        "dst_table": &spec.dst_table,
+        "src_columns": &spec.src_columns,
+        "dst_columns": &spec.dst_columns,
+        "extra_exprs": &spec.extra_exprs,
+        "where_condition": &spec.where_condition,
+        "select_sql": spec.select_sql(),
+    });
+    let bytes = serde_json::to_vec(&payload).unwrap_or_default();
+    format!("v2:sha256:{}", sha256_hex(&bytes))
 }
 
 /// Doris 报的是不是「这批数据本身不合格」。
@@ -466,12 +517,24 @@ fn run_spooled(
     // 盘上的旧分片只有在「本次同步定义和上次一致」时才可信，否则一律丢弃重读。
     let sig = spool_sig(spec);
     let spool = Arc::new(match Spool::open_for(dir, &sig) {
-        Ok((sp, dropped)) => {
-            if dropped > 0 {
+        Ok((sp, opened)) => {
+            if let Some(reason) = opened.reason {
+                let why = match reason {
+                    SpoolResetReason::LegacySignature => {
+                        "落盘目录里的 .sig 是旧格式（旧版本/FNV 指纹），不可信"
+                    }
+                    SpoolResetReason::MissingSignature => {
+                        "落盘目录里缺少同步定义签名（旧版本目录），旧分片不可信"
+                    }
+                    SpoolResetReason::SignatureChanged => {
+                        "落盘目录里的旧分片与本次同步定义不一致（换连接/端点/库表/字段/WHERE/派生列/编码版本）"
+                    }
+                };
                 tracing::warn!(
                     dst = %spec.dst_table,
-                    dropped,
-                    "落盘目录里的旧分片与本次同步定义不一致（改过字段/WHERE/编码或来自旧版本），已丢弃并从头读取"
+                    dropped = opened.dropped,
+                    reason = ?reason,
+                    "{why}，已丢弃旧分片与切片断点并从头读取"
                 );
             }
             sp
@@ -981,7 +1044,18 @@ pub fn spool_root() -> std::path::PathBuf {
 }
 
 /// 落盘目录名里只留可移植字符（Windows 上 `:` `/` 都是非法字符）。
-pub fn spool_key(src_schema: &str, src_table: &str, dst_db: &str, dst_table: &str) -> String {
+///
+/// DATA-01：清洗后可能碰撞（`A.B`、`A_B`、`周报` 都可能全变 `_`），所以末尾拼上
+/// 「原始逻辑身份」的 SHA-256 摘要前 16 位：不同逻辑表绝不共用目录；连接 ID 也在摘要里，
+/// 换源/目标连接即换目录（旧目录残留不自动复用）。
+pub fn spool_key(
+    src_conn_id: Option<i64>,
+    dst_conn_id: Option<i64>,
+    src_schema: &str,
+    src_table: &str,
+    dst_db: &str,
+    dst_table: &str,
+) -> String {
     let clean = |s: &str| -> String {
         s.chars()
             .map(|c| {
@@ -993,17 +1067,31 @@ pub fn spool_key(src_schema: &str, src_table: &str, dst_db: &str, dst_table: &st
             })
             .collect()
     };
+    let identity = serde_json::json!({
+        "v": 2,
+        "src_conn_id": src_conn_id,
+        "dst_conn_id": dst_conn_id,
+        "src_schema": src_schema,
+        "src_table": src_table,
+        "dst_db": dst_db,
+        "dst_table": dst_table,
+    });
+    let digest = sha256_hex(&serde_json::to_vec(&identity).unwrap_or_default());
     format!(
-        "{}_{}__{}_{}",
+        "{}_{}__{}_{}_{}",
         clean(src_schema),
         clean(src_table),
         clean(dst_db),
-        clean(dst_table)
+        clean(dst_table),
+        &digest[..16]
     )
 }
 
 /// 某张表的落盘目录：不含 run_id，所以崩溃后下一轮还能找到上一轮的 part。
+/// 目录 key 含连接 ID 与原始逻辑库表名摘要（见 [`spool_key`]）。
 pub fn spool_dir_for(
+    src_conn_id: Option<i64>,
+    dst_conn_id: Option<i64>,
     src_schema: &str,
     src_table: &str,
     dst_db: &str,
@@ -1012,7 +1100,14 @@ pub fn spool_dir_for(
     if !spool_enabled() {
         return None;
     }
-    Some(spool_root().join(spool_key(src_schema, src_table, dst_db, dst_table)))
+    Some(spool_root().join(spool_key(
+        src_conn_id,
+        dst_conn_id,
+        src_schema,
+        src_table,
+        dst_db,
+        dst_table,
+    )))
 }
 
 /// 这个落盘目录里有没有「上次没做完」的痕迹：未 ack 的分片，或已完成的切片标记。
@@ -1055,6 +1150,8 @@ mod tests {
         Spec {
             run_id: 1,
             run_table_id: 2,
+            src_conn_id: Some(7),
+            dst_conn_id: Some(9),
             src: ConnCfg {
                 kind: "hana".into(),
                 host: "h".into(),
@@ -1063,6 +1160,10 @@ mod tests {
                 username: "u".into(),
                 password: "p".into(),
                 options: None,
+                doris_scheme: None,
+                doris_tls_verify: None,
+                doris_be_hosts: None,
+                doris_ca_pem: None,
             },
             dst: DorisTarget {
                 host: "d".into(),
@@ -1070,6 +1171,7 @@ mod tests {
                 user: "u".into(),
                 password: "p".into(),
                 db: "db".into(),
+                tls: crate::engine::doris::DorisTls::default(),
             },
             src_schema: "S".into(),
             src_table: "T".into(),
@@ -1199,5 +1301,172 @@ mod tests {
         let mut other = spec(None);
         other.dst_table = "t2".into();
         assert_ne!(sig, spool_sig(&other), "换目标表必须换签名");
+    }
+
+    fn assert_sig_changes(label: &str, base: &str, mutated: &Spec) {
+        let m = spool_sig(mutated);
+        assert_ne!(base, m, "{label} 必须换签名");
+    }
+
+    /// DATA-01：签名要覆盖连接身份（ID、kind、规范化 host/port/database）、库表、列映射、
+    /// 派生列、WHERE 与编码版本；摘要必须是带版本的 SHA-256。
+    #[test]
+    fn spool_sig_is_sha256_versioned_and_covers_connection_identity() {
+        let base_spec = spec(None);
+        let sig = spool_sig(&base_spec);
+        assert!(sig.starts_with("v2:sha256:"), "{sig}");
+        assert_eq!(sig.len(), "v2:sha256:".len() + 64, "{sig}");
+        assert_eq!(sig, spool_sig(&base_spec), "同一定义必须稳定");
+
+        let mut s = spec(None);
+        s.src_conn_id = Some(8);
+        assert_sig_changes("换源连接 ID", &sig, &s);
+        let mut s = spec(None);
+        s.dst_conn_id = Some(10);
+        assert_sig_changes("换目标连接 ID", &sig, &s);
+
+        let mut s = spec(None);
+        s.src.host = "h2".into();
+        assert_sig_changes("换源 host", &sig, &s);
+        let mut s = spec(None);
+        s.src.port = 4;
+        assert_sig_changes("换源 port", &sig, &s);
+        let mut s = spec(None);
+        s.src.database = Some("DB2".into());
+        assert_sig_changes("换源 database", &sig, &s);
+        let mut s = spec(None);
+        s.dst.host = "d2".into();
+        assert_sig_changes("换目标 host", &sig, &s);
+        let mut s = spec(None);
+        s.dst.port = 8031;
+        assert_sig_changes("换目标 HTTP 端口", &sig, &s);
+        let mut s = spec(None);
+        s.dst.db = "db2".into();
+        assert_sig_changes("换目标库", &sig, &s);
+        let mut s = spec(None);
+        s.src.kind = "mysql".into();
+        assert_sig_changes("换源库类型", &sig, &s);
+
+        let mut s = spec(None);
+        s.src_schema = "S2".into();
+        assert_sig_changes("换源 schema", &sig, &s);
+        let mut s = spec(None);
+        s.src_columns = vec!["B".into(), "A".into()];
+        assert_sig_changes("换源列序", &sig, &s);
+
+        let mut s = spec(None);
+        s.extra_exprs = vec![("B".into(), "A + 1".into())];
+        assert_sig_changes("新增派生列", &sig, &s);
+        let mut s2 = spec(None);
+        s2.extra_exprs = vec![("B".into(), "A + 2".into())];
+        assert_ne!(spool_sig(&s), spool_sig(&s2), "派生列表达式不同必须换签名");
+        let mut s3 = spec(None);
+        s3.extra_exprs = vec![("C".into(), "A + 1".into())];
+        assert_ne!(spool_sig(&s), spool_sig(&s3), "派生列目标名不同必须换签名");
+
+        assert_ne!(
+            spool_sig(&base_spec),
+            spool_sig_with_encoding(&base_spec, SPOOL_ENCODING_VERSION + 1),
+            "编码版本变化必须换签名"
+        );
+    }
+
+    #[test]
+    fn spool_sig_never_contains_passwords_and_is_stable_across_rotation() {
+        let mut base = spec(None);
+        base.src.password = "S3cretSrcPw!".into();
+        base.dst.password = "S3cretDstPw!".into();
+        let sig = spool_sig(&base);
+        assert!(!sig.contains("S3cret"), "签名不得包含任何密码：{sig}");
+        assert!(!sig.contains("S3cretSrcPw!"));
+        assert!(!sig.contains("S3cretDstPw!"));
+
+        // 密码轮换：数据身份未变，旧分片仍可用（签名覆盖的是身份/内容定义，不是凭据）。
+        let mut rotated = base.clone();
+        rotated.src.password = "RotatedSrcPw#".into();
+        rotated.dst.password = "RotatedDstPw#".into();
+        assert_eq!(sig, spool_sig(&rotated), "密码轮换不应使已落盘分片失效");
+
+        // 用户名（数据可见范围/归属）变化则换签名。
+        let mut other_user = base.clone();
+        other_user.src.username = "u2".into();
+        assert_ne!(sig, spool_sig(&other_user), "换源用户名必须换签名");
+        let mut other_dst_user = base.clone();
+        other_dst_user.dst.user = "u2".into();
+        assert_ne!(sig, spool_sig(&other_dst_user), "换目标用户名必须换签名");
+    }
+
+    #[test]
+    fn spool_key_adds_logical_identity_digest_to_prevent_clean_collisions() {
+        // 清洗后同形（A.B / A_B / 中文）但原始逻辑身份不同 → 绝不能共目录。
+        let dotted = spool_key(Some(1), Some(2), "A.B", "T", "db", "t");
+        let under = spool_key(Some(1), Some(2), "A_B", "T", "db", "t");
+        assert_ne!(dotted, under, "A.B 与 A_B 清洗碰撞不得共目录");
+        let cn1 = spool_key(Some(1), Some(2), "周报", "T", "db", "t");
+        let cn2 = spool_key(Some(1), Some(2), "月报", "T", "db", "t");
+        assert_ne!(cn1, cn2, "中文表名清洗后不得共目录");
+        assert_ne!(cn1, under);
+
+        // 连接 ID 进目录 key：换源/目标连接即换目录。
+        assert_ne!(dotted, spool_key(Some(9), Some(2), "A.B", "T", "db", "t"));
+        assert_ne!(dotted, spool_key(Some(1), Some(8), "A.B", "T", "db", "t"));
+        // 稳定 + 可移植 + 不含密码。
+        assert_eq!(dotted, spool_key(Some(1), Some(2), "A.B", "T", "db", "t"));
+        assert!(!dotted.contains("A.B"), "非法字符仍需清洗：{dotted}");
+        assert!(
+            dotted
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'),
+            "目录名只能含可移植字符：{dotted}"
+        );
+    }
+
+    /// 端到端（落盘层）：同身份可重放、端点变化/旧 FNV 签名不重放。
+    #[test]
+    fn spool_parts_are_reused_only_for_same_identity_and_signature() {
+        use crate::engine::spool::{Spool, SpoolResetReason};
+        let root = std::env::temp_dir().join(format!(
+            "d2x-native-spool-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let base = spec(None);
+        let (spool, opened) = Spool::open_for(&root, &spool_sig(&base)).unwrap();
+        assert_eq!(opened.reason, None, "全新目录首次运行不告警");
+        spool.put(0, b"old-part\n", 1).unwrap();
+        spool.mark_slice_done("0").unwrap();
+
+        // 同一身份重开：分片与切片断点都保留（断点续灌）。
+        let (again, opened) = Spool::open_for(&root, &spool_sig(&base)).unwrap();
+        assert_eq!(opened.dropped, 0);
+        assert_eq!(opened.reason, None);
+        assert_eq!(again.pending().unwrap().len(), 1);
+        assert!(again.is_slice_done("0"));
+        assert!(again.pending().unwrap()[0].replayed);
+
+        // 同目录换端点（签名不同）：旧分片与 slices.done 一起丢弃、重读。
+        let mut moved = spec(None);
+        moved.src.host = "h2".into();
+        let (fresh, opened) = Spool::open_for(&root, &spool_sig(&moved)).unwrap();
+        assert_eq!(opened.dropped, 1, "端点变化后旧分片不得重放");
+        assert_eq!(opened.reason, Some(SpoolResetReason::SignatureChanged));
+        assert!(fresh.pending().unwrap().is_empty());
+        assert!(!fresh.is_slice_done("0"));
+
+        // 旧目录（旧 FNV 签名）不被信任：按 LegacySignature 清空。
+        let root2 = root.join("legacy");
+        std::fs::create_dir_all(&root2).unwrap();
+        let legacy = Spool::open(&root2).unwrap();
+        legacy.put(0, b"fnv-part\n", 1).unwrap();
+        std::fs::write(root2.join(".sig"), "0123456789abcdef").unwrap();
+        let (fresh2, opened2) = Spool::open_for(&root2, &spool_sig(&base)).unwrap();
+        assert_eq!(opened2.dropped, 1);
+        assert_eq!(opened2.reason, Some(SpoolResetReason::LegacySignature));
+        assert!(fresh2.pending().unwrap().is_empty());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

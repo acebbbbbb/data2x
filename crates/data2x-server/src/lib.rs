@@ -17,6 +17,7 @@ pub mod db;
 pub mod ddl;
 pub mod engine;
 pub mod error;
+pub mod internal_auth;
 pub mod meta;
 pub mod modeling;
 pub mod notify;

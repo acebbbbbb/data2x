@@ -203,16 +203,19 @@ pub async fn ensure_admin(pool: &SqlitePool, auth_on: bool) -> anyhow::Result<()
     Ok(())
 }
 
-pub async fn find_by_name(pool: &SqlitePool, username: &str) -> Option<(User, String)> {
+/// 按账号名查用户（含口令哈希）。数据库故障返回 `Err`，由调用方决定怎么报，
+/// 不能把「查不了」伪装成「没这个账号」。
+pub async fn find_by_name(
+    pool: &SqlitePool,
+    username: &str,
+) -> anyhow::Result<Option<(User, String)>> {
     let row: Option<(i64, String, String, i64, String)> = sqlx::query_as(
         "SELECT id, username, role, enabled, password_hash FROM app_user WHERE username = ?",
     )
     .bind(username)
     .fetch_optional(pool)
-    .await
-    .ok()
-    .flatten();
-    row.map(|(id, username, role, enabled, hash)| {
+    .await?;
+    Ok(row.map(|(id, username, role, enabled, hash)| {
         (
             User {
                 id,
@@ -222,7 +225,19 @@ pub async fn find_by_name(pool: &SqlitePool, username: &str) -> Option<(User, St
             },
             hash,
         )
-    })
+    }))
+}
+
+/// 会话时长下限（小时）。一周以内给临时排障足够，不允许 0 或负数让 cookie 变成
+/// 会话级、而服务端又按别的值过期。
+pub const SESSION_HOURS_MIN: i64 = 1;
+/// 会话时长上限（小时）：90 天。
+pub const SESSION_HOURS_MAX: i64 = 24 * 90;
+
+/// 会话时长的唯一收敛点：`create_session` 的 `expires_at` 与 Cookie 的 `Max-Age`
+/// 都用它，避免「库里 1 小时、浏览器 90 天」这类两处各 clamp 的不一致。
+pub fn clamp_session_hours(hours: i64) -> i64 {
+    hours.clamp(SESSION_HOURS_MIN, SESSION_HOURS_MAX)
 }
 
 pub async fn create_session(
@@ -234,7 +249,7 @@ pub async fn create_session(
 ) -> anyhow::Result<String> {
     let t = token();
     let now = chrono::Local::now();
-    let exp = now + chrono::Duration::hours(ttl_hours.clamp(1, 24 * 90));
+    let exp = now + chrono::Duration::hours(clamp_session_hours(ttl_hours));
     sqlx::query(
         "INSERT INTO app_session (token, user_id, created_at, expires_at, ua, ip) VALUES (?,?,?,?,?,?)",
     )
@@ -254,9 +269,12 @@ pub async fn create_session(
 }
 
 /// 会话 → 用户。过期的顺手删掉。
-pub async fn session_user(pool: &SqlitePool, token: &str) -> Option<User> {
+///
+/// 数据库故障返回 `Err`（调用方 fail-closed 报 500/401），不当作「没有会话」以外的
+/// 放行路径；`Ok(None)` 才表示 token 无效 / 过期 / 账号停用。
+pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Option<User>> {
     if token.len() < 16 {
-        return None;
+        return Ok(None);
     }
     let now = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let row: Option<(i64, String, String, i64, String)> = sqlx::query_as(
@@ -265,26 +283,26 @@ pub async fn session_user(pool: &SqlitePool, token: &str) -> Option<User> {
     )
     .bind(token)
     .fetch_optional(pool)
-    .await
-    .ok()
-    .flatten();
-    let (id, username, role, enabled, expires_at) = row?;
+    .await?;
+    let Some((id, username, role, enabled, expires_at)) = row else {
+        return Ok(None);
+    };
     if expires_at < now {
         let _ = sqlx::query("DELETE FROM app_session WHERE token = ?")
             .bind(token)
             .execute(pool)
             .await;
-        return None;
+        return Ok(None);
     }
     if enabled == 0 {
-        return None;
+        return Ok(None);
     }
-    Some(User {
+    Ok(Some(User {
         id,
         username,
         role,
         enabled: true,
-    })
+    }))
 }
 
 pub async fn drop_session(pool: &SqlitePool, token: &str) {
@@ -315,6 +333,102 @@ pub async fn set_password(pool: &SqlitePool, user_id: i64, pw: &str) -> anyhow::
         .bind(user_id)
         .execute(pool)
         .await;
+    Ok(())
+}
+
+// ---- 新设口令策略（SEC-06） ----
+
+/// 新设口令的最短长度（按字符数）。NIST SP 800-63B 对单因素口令建议至少 8 位、
+/// 优先更长；这里取 12，配合「拒绝弱口令/重复/连续/含账号名」让纯数字短口令
+/// 无法通过。
+pub const PASSWORD_MIN_CHARS: usize = 12;
+/// 输入上限：防止超长口令在 PBKDF2 上放大登录/建用户的 CPU 消耗（256 字符对
+/// 口令管理器生成的口令已绰绰有余）。
+pub const PASSWORD_MAX_CHARS: usize = 256;
+
+/// 常见弱口令片段（小写比较）。命中任意一个即拒绝：即使总长度 ≥ 12，
+/// `Password12345` 这类「常见词 + 年份/序号」仍是撞库字典的头号目标。
+const WEAK_FRAGMENTS: &[&str] = &[
+    "password",
+    "passw0rd",
+    "p@ssw0rd",
+    "123456",
+    "12345678",
+    "123456789",
+    "qwerty",
+    "abc123",
+    "111111",
+    "000000",
+    "letmein",
+    "welcome",
+    "iloveyou",
+    "changeme",
+    "654321",
+    "888888",
+    "666666",
+    "asdfgh",
+    "zxcvbn",
+    "1q2w3e4r",
+    "1qaz2wsx",
+    "dragon",
+    "monkey",
+    "football",
+    "sunshine",
+    "princess",
+    "master",
+    "shadow",
+    "superman",
+    "trustno1",
+    "whatever",
+    "freedom",
+    "baseball",
+    "starwars",
+    "admin123",
+    "data2x",
+];
+
+/// 校验「新设」口令（创建用户、管理员改密、本人改密）。**登录不调用**：已有账号
+/// 仍可用原来的短口令登录，随后自行改密，不会因为策略上线被锁在门外。
+///
+/// 规则：
+/// 1. 长度 12..=256 个字符；
+/// 2. 不含常见弱口令片段；
+/// 3. 不是纯重复字符或 1–4 字符片段的周期重复（`aaaaaaaaaaaa`、`abcabcabcabc`）；
+/// 4. 不含 4 位连续的升序/降序数字或字母（`1234`、`abcd`、`9876`、`zyxw`）；
+/// 5. 不含账号名本身（账号名 ≥ 3 字符时，大小写不敏感）。
+///
+/// 返回 `Err(中文原因)` 可直接作为 400 的 `error` 文案（不回显口令本身）。
+pub fn validate_new_password(username: &str, pw: &str) -> Result<(), String> {
+    let len = pw.chars().count();
+    if len < PASSWORD_MIN_CHARS {
+        return Err(format!("口令至少 {PASSWORD_MIN_CHARS} 个字符"));
+    }
+    if len > PASSWORD_MAX_CHARS {
+        return Err(format!("口令不能超过 {PASSWORD_MAX_CHARS} 个字符"));
+    }
+    let lower = pw.to_lowercase();
+    if WEAK_FRAGMENTS.iter().any(|w| lower.contains(w)) {
+        return Err("口令过于简单：包含常见弱口令片段，请换一个更长的口令".into());
+    }
+    let chars: Vec<char> = lower.chars().collect();
+    let periodic =
+        (1..=4usize.min(len / 2)).any(|unit| (0..len).all(|i| chars[i] == chars[i % unit]));
+    if periodic {
+        return Err("口令不能是重复字符或重复片段（如 aaaaaaaaaaaa、abcabcabcabc）".into());
+    }
+    // 只对 ASCII 字母/数字检查连续序列；多字节字符不参与。
+    let bytes = lower.as_bytes();
+    let sequential = bytes.windows(4).any(|w| {
+        w.iter().all(|b| b.is_ascii_alphanumeric())
+            && (w.windows(2).all(|p| p[1] == p[0] + 1) || w.windows(2).all(|p| p[1] + 1 == p[0]))
+    });
+    if sequential {
+        return Err("口令不能包含连续的数字或字母序列（如 1234、abcd）".into());
+    }
+    let uname = username.trim().to_lowercase();
+    if uname.chars().count() >= 3 && lower.contains(&uname) {
+        return Err("口令不能包含账号名".into());
+    }
     Ok(())
 }
 
@@ -374,5 +488,107 @@ mod tests {
         // 空白环境变量视为未设置，避免部署流水线传空串后退化成固定口令。
         let (pw2, _, _) = initial_admin_password(Some("   ".into()), true);
         assert_eq!(pw2.len(), 20);
+    }
+
+    // ---- 新设口令策略 ----
+
+    #[test]
+    fn new_password_rejects_short_and_overlong() {
+        assert!(validate_new_password("alice", "Short1!a").is_err());
+        assert!(validate_new_password("alice", "Ab1!").is_err());
+        // 老账号的初始口令仍能在登录时使用（策略只约束新设），但新设会被拒。
+        assert!(validate_new_password("admin", "admin").is_err());
+        let long = format!("Aa1!{}", "xyzw".repeat(64)); // 260 chars
+        let err = validate_new_password("alice", &long).unwrap_err();
+        assert!(err.contains("256"), "unexpected: {err}");
+        // 长度按字符计：12 个多字节字符也算够长（这是 12 个汉字）。
+        assert!(validate_new_password("alice", "这是一个十二个字符的口令").is_ok());
+    }
+
+    #[test]
+    fn new_password_rejects_weak_fragments() {
+        for pw in [
+            "Password12345",
+            "P@ssw0rd-Long!x",
+            "WelcomeTo2026!",
+            "QwertyLongPass1",
+            "MyChangeme99!",
+            "Data2x-Is-The-Best",
+        ] {
+            let err = validate_new_password("alice", pw).unwrap_err();
+            assert!(err.contains("弱口令"), "{pw} -> {err}");
+        }
+    }
+
+    #[test]
+    fn new_password_rejects_repetition_and_sequences() {
+        for pw in [
+            "aaaaaaaaaaaa",
+            "abababababab",
+            "abcabcabcabc",
+            "abcdabcdabcd",
+            "ZZZZZZZZZZZZ",
+        ] {
+            assert!(
+                validate_new_password("alice", pw).is_err(),
+                "repetition should be rejected: {pw}"
+            );
+        }
+        for pw in [
+            "StrongPass1234",
+            "AbcdEfgh!96x",
+            "Zyxwvutsrqpo",
+            "Mz9!Numeric4321End",
+            "Tr0ub4dor&3x9876",
+        ] {
+            assert!(
+                validate_new_password("alice", pw).is_err(),
+                "sequence should be rejected: {pw}"
+            );
+        }
+        // 非连续的四位数字/字母可以：2026、8041 等
+        assert!(validate_new_password("alice", "Tiger-Rain-2026!").is_ok());
+    }
+
+    #[test]
+    fn new_password_rejects_username_but_only_when_long_enough() {
+        let err = validate_new_password("alice", "Tr0ub4dor&alice!").unwrap_err();
+        assert!(err.contains("账号名"), "unexpected: {err}");
+        assert!(validate_new_password("Alice", "Tr0ub4dor&ALICE!").is_err());
+        // 账号名不足 3 字符不参与包含判断（否则 "an" 这类短账号名会误伤大量口令）。
+        assert!(validate_new_password("ab", "Tr0ub4dor&abx!").is_ok());
+        // 账号名前后有空白时按实际名字判断。
+        assert!(validate_new_password(" alice ", "Tr0ub4dor&alice!").is_err());
+    }
+
+    #[test]
+    fn new_password_accepts_reasonable_long_passwords() {
+        for pw in [
+            "Tr0ub4dor&3xK",
+            "correct horse battery staple",
+            "Tiger-Rain-2026!",
+            "vN7#pQ2$mK9@wR4",
+            "长口令也可以包含中文和符号!x9",
+        ] {
+            assert!(
+                validate_new_password("alice", pw).is_ok(),
+                "should accept: {pw}"
+            );
+        }
+    }
+
+    #[test]
+    fn session_hours_are_clamped_in_one_place() {
+        assert_eq!(clamp_session_hours(i64::MIN), SESSION_HOURS_MIN);
+        assert_eq!(clamp_session_hours(-5), SESSION_HOURS_MIN);
+        assert_eq!(clamp_session_hours(0), SESSION_HOURS_MIN);
+        assert_eq!(clamp_session_hours(1), 1);
+        assert_eq!(clamp_session_hours(24), 24);
+        assert_eq!(clamp_session_hours(SESSION_HOURS_MAX), SESSION_HOURS_MAX);
+        assert_eq!(
+            clamp_session_hours(SESSION_HOURS_MAX + 1),
+            SESSION_HOURS_MAX
+        );
+        assert_eq!(clamp_session_hours(i64::MAX), SESSION_HOURS_MAX);
     }
 }

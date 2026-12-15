@@ -18,6 +18,14 @@ pub struct ConnCfg {
     pub username: String,
     pub password: String,
     pub options: Option<String>,
+    /// SEC-04：Doris Stream Load 的传输安全配置（`conn` 表同名列，旧库升级默认 HTTPS + 校验证书）。
+    /// `None` 一律按安全默认（https / 校验开）。
+    pub doris_scheme: Option<String>,
+    pub doris_tls_verify: Option<bool>,
+    /// 允许重定向到的 BE 主机/IP（逗号或换行分隔；`host` 默认端口 8040/8041，其它写 `host:port`）。
+    pub doris_be_hosts: Option<String>,
+    /// 额外的受信 CA 证书 PEM（自签/私有 CA 的 Doris 用），仅在开启校验时生效。
+    pub doris_ca_pem: Option<String>,
 }
 
 impl ConnCfg {

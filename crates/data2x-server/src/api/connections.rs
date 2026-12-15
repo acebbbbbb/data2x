@@ -20,6 +20,11 @@ pub struct ConnOut {
     pub options: Option<String>,
     pub remark: Option<String>,
     pub created_at: String,
+    /// SEC-04：Doris Stream Load 传输安全字段（非 Doris 连接也返回默认值）。
+    pub doris_scheme: String,
+    pub doris_tls_verify: bool,
+    pub doris_be_hosts: Option<String>,
+    pub doris_ca_pem: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -34,6 +39,16 @@ pub struct ConnIn {
     pub password: Option<String>,
     pub options: Option<String>,
     pub remark: Option<String>,
+    /// SEC-04。`None`（旧客户端不传）= 保持现有（新建时取安全默认：https / 校验开 / 无允许列表）；
+    /// `Some("")` 表示清空（scheme 与校验开关不接受空值）。
+    #[serde(default)]
+    pub doris_scheme: Option<String>,
+    #[serde(default)]
+    pub doris_tls_verify: Option<bool>,
+    #[serde(default)]
+    pub doris_be_hosts: Option<String>,
+    #[serde(default)]
+    pub doris_ca_pem: Option<String>,
 }
 
 fn row_to_out(r: &sqlx::sqlite::SqliteRow) -> ConnOut {
@@ -48,7 +63,54 @@ fn row_to_out(r: &sqlx::sqlite::SqliteRow) -> ConnOut {
         options: r.get("options"),
         remark: r.get("remark"),
         created_at: r.get("created_at"),
+        doris_scheme: r
+            .get::<Option<String>, _>("doris_scheme")
+            .unwrap_or_else(|| "https".into()),
+        doris_tls_verify: r
+            .get::<Option<i64>, _>("doris_tls_verify")
+            .map(|v| v != 0)
+            .unwrap_or(true),
+        doris_be_hosts: r.get("doris_be_hosts"),
+        doris_ca_pem: r.get("doris_ca_pem"),
     }
+}
+
+/// 规范化并校验 Doris Stream Load 协议。空/未知值一律拒绝，安全默认是 https。
+fn norm_scheme(v: Option<&str>) -> ApiResult<String> {
+    match v {
+        None => Ok("https".into()),
+        Some(s) => match s.trim().to_ascii_lowercase().as_str() {
+            "https" => Ok("https".into()),
+            "http" => Ok("http".into()),
+            "" => Err(ApiError::bad_request(
+                "Doris Stream Load 协议不能为空（https 或 http）",
+            )),
+            _ => Err(ApiError::bad_request(
+                "Doris Stream Load 协议只支持 https 或 http",
+            )),
+        },
+    }
+}
+
+/// 允许的 BE 主机列表：空白/空串视为未配置（清空）。
+fn norm_be_hosts(v: &str) -> Option<String> {
+    let t = v.trim();
+    if t.is_empty() {
+        None
+    } else {
+        Some(t.to_string())
+    }
+}
+
+/// 自定义 CA PEM：空串视为清空；非空必须能解析出至少一张证书。
+fn norm_ca_pem(v: &str) -> ApiResult<Option<String>> {
+    let t = v.trim();
+    if t.is_empty() {
+        return Ok(None);
+    }
+    crate::engine::doris::validate_ca_pem(t)
+        .map_err(|e| ApiError::bad_request(format!("自定义 CA 证书无效：{e}")))?;
+    Ok(Some(t.to_string()))
 }
 
 pub async fn load_cfg(db: &sqlx::SqlitePool, id: i64) -> ApiResult<ConnCfg> {
@@ -67,6 +129,10 @@ pub async fn load_cfg(db: &sqlx::SqlitePool, id: i64) -> ApiResult<ConnCfg> {
         username: r.get("username"),
         password: crate::crypto::decrypt(&stored),
         options: r.get("options"),
+        doris_scheme: r.get("doris_scheme"),
+        doris_tls_verify: r.get::<Option<i64>, _>("doris_tls_verify").map(|v| v != 0),
+        doris_be_hosts: r.get("doris_be_hosts"),
+        doris_ca_pem: r.get("doris_ca_pem"),
     })
 }
 
@@ -102,9 +168,17 @@ async fn list(State(st): State<AppState>) -> ApiResult<Json<Vec<ConnOut>>> {
 
 async fn create(State(st): State<AppState>, Json(inp): Json<ConnIn>) -> ApiResult<Json<ConnOut>> {
     let ts = now();
+    let scheme = norm_scheme(inp.doris_scheme.as_deref())?;
+    let verify = inp.doris_tls_verify.unwrap_or(true);
+    let be_hosts = inp.doris_be_hosts.as_deref().and_then(norm_be_hosts);
+    let ca_pem = match inp.doris_ca_pem.as_deref() {
+        Some(s) => norm_ca_pem(s)?,
+        None => None,
+    };
     let res = sqlx::query(
-        "INSERT INTO conn (name, kind, host, port, database, username, password, options, remark, created_at, updated_at) \
-         VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO conn (name, kind, host, port, database, username, password, options, remark, \
+         doris_scheme, doris_tls_verify, doris_be_hosts, doris_ca_pem, created_at, updated_at) \
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     )
     .bind(&inp.name)
     .bind(&inp.kind)
@@ -115,6 +189,10 @@ async fn create(State(st): State<AppState>, Json(inp): Json<ConnIn>) -> ApiResul
     .bind(crate::crypto::encrypt(&inp.password.clone().unwrap_or_default()).api_err()?)
     .bind(&inp.options)
     .bind(&inp.remark)
+    .bind(&scheme)
+    .bind(if verify { 1i64 } else { 0i64 })
+    .bind(&be_hosts)
+    .bind(&ca_pem)
     .bind(&ts)
     .bind(&ts)
     .execute(&st.db)
@@ -140,20 +218,46 @@ async fn update(
     Json(inp): Json<ConnIn>,
 ) -> ApiResult<Json<ConnOut>> {
     let ts = now();
-    let existing: Option<String> = sqlx::query_scalar("SELECT password FROM conn WHERE id = ?")
+    let existing = sqlx::query(
+        "SELECT password, doris_scheme, doris_tls_verify, doris_be_hosts, doris_ca_pem FROM conn WHERE id = ?",
+    )
         .bind(id)
         .fetch_optional(&st.db)
         .await
-        .api_err()?;
+        .api_err()?
+        .ok_or_else(|| ApiError::not_found("连接不存在"))?;
+    let stored_pwd: String = existing.get("password");
     let pwd = match inp.password {
         Some(p) if !p.is_empty() => crate::crypto::encrypt(&p).api_err()?,
-        _ => existing.ok_or_else(|| ApiError::not_found("连接不存在"))?,
+        _ => stored_pwd,
+    };
+    // 新字段缺省（旧客户端不传）= 保持现有值，不会被旧表单覆盖回默认。
+    let scheme = match inp.doris_scheme.as_deref() {
+        Some(s) => norm_scheme(Some(s))?,
+        None => norm_scheme(existing.get::<Option<String>, _>("doris_scheme").as_deref())?,
+    };
+    let verify = match inp.doris_tls_verify {
+        Some(v) => v,
+        None => existing
+            .get::<Option<i64>, _>("doris_tls_verify")
+            .map(|v| v != 0)
+            .unwrap_or(true),
+    };
+    let be_hosts = match inp.doris_be_hosts.as_deref() {
+        Some(s) => norm_be_hosts(s),
+        None => existing.get("doris_be_hosts"),
+    };
+    let ca_pem = match inp.doris_ca_pem.as_deref() {
+        Some(s) => norm_ca_pem(s)?,
+        None => existing.get("doris_ca_pem"),
     };
     sqlx::query(
-        "UPDATE conn SET name=?, kind=?, host=?, port=?, database=?, username=?, password=?, options=?, remark=?, updated_at=? WHERE id=?",
+        "UPDATE conn SET name=?, kind=?, host=?, port=?, database=?, username=?, password=?, options=?, remark=?, \
+         doris_scheme=?, doris_tls_verify=?, doris_be_hosts=?, doris_ca_pem=?, updated_at=? WHERE id=?",
     )
     .bind(&inp.name).bind(&inp.kind).bind(&inp.host).bind(inp.port as i64)
     .bind(&inp.database).bind(&inp.username).bind(&pwd).bind(&inp.options).bind(&inp.remark)
+    .bind(&scheme).bind(if verify { 1i64 } else { 0i64 }).bind(&be_hosts).bind(&ca_pem)
     .bind(&ts).bind(id)
     .execute(&st.db).await.api_err()?;
     get_one(State(st), Path(id)).await

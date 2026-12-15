@@ -4,12 +4,19 @@
 //! 不需要额外进程、不需要 SSE 会话（服务端无状态，任何客户端都能直连）。
 //!
 //! 鉴权复用 api_key 表（Authorization: Bearer <key> 或 X-API-Key: <key>），
-//! 权限范围沿用 apis 字段：
+//! 权限范围沿用 apis 字段（Key 只能由管理员在 `/api/keys` 签发/修改，非 admin 一律 403；
+//! `mcp:write` / `*` 属高权限 scope，只有管理员能签发）：
+//!
+//! ```text
 //!   - 空串        → 只读工具
 //!   - mcp         → 只读工具
 //!   - mcp:write   → 读写工具（建/改/删任务、跑任务、启停）
 //!   - *           → 读写工具
-//! 每次 tools/call 都落一行 mcp_audit，写操作额外标记 write=1。
+//! ```
+//!
+//! 注意：空串对 `/open` 是「全部接口允许」，比 MCP 的只读语义更大，同属敏感 scope；
+//! `*` 只在 MCP 表示全权，在 `/open` 里不是通配符。每次 tools/call 都落一行 mcp_audit，
+//! 写操作额外标记 write=1。
 
 use crate::api::dataapi::{verify_key, KeyCtx};
 use crate::api::jobs::{self, ColumnMapIn, EnabledIn, JobIn};
@@ -211,6 +218,7 @@ fn scope_ok(apis: &str, write: bool) -> bool {
         || (!write && list.iter().any(|s| *s == "mcp" || *s == "mcp:read"))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn audit(
     st: &AppState,
     key: &Option<KeyCtx>,
@@ -805,113 +813,6 @@ fn tool_defs() -> Vec<Value> {
     ]
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tool_list_is_unique_and_complete() {
-        let defs = tool_defs();
-        assert!(defs.len() >= 15, "工具太少：{}", defs.len());
-        let mut names: Vec<&str> = defs.iter().map(|d| d["name"].as_str().unwrap()).collect();
-        let n = names.len();
-        names.sort_unstable();
-        names.dedup();
-        assert_eq!(names.len(), n, "工具名重复");
-        for must in [
-            "d2x_list_connections",
-            "d2x_column_map",
-            "d2x_create_job",
-            "d2x_run_job",
-        ] {
-            assert!(names.contains(&must), "缺少工具 {must}");
-        }
-        for d in defs {
-            assert_eq!(
-                d["inputSchema"]["type"], "object",
-                "{} 的 inputSchema 不是 object",
-                d["name"]
-            );
-            assert_eq!(
-                d["inputSchema"]["additionalProperties"], false,
-                "{} 未封闭参数",
-                d["name"]
-            );
-        }
-    }
-
-    #[test]
-    fn key_scope_read_and_write() {
-        assert!(scope_ok("", false), "空 apis 应可读");
-        assert!(!scope_ok("", true), "空 apis 不该能写");
-        assert!(scope_ok("mcp", false));
-        assert!(!scope_ok("mcp", true));
-        assert!(scope_ok("mcp:write", false));
-        assert!(scope_ok("mcp:write", true));
-        assert!(scope_ok("*", true));
-        assert!(!scope_ok("open:query", true), "只有 open:query 不该能写");
-        assert!(
-            scope_ok("open:query, mcp", false),
-            "逗号列表里带 mcp 应可读"
-        );
-    }
-
-    #[test]
-    fn write_tools_match_dispatch() {
-        for t in [
-            "d2x_create_job",
-            "d2x_update_job",
-            "d2x_delete_job",
-            "d2x_run_job",
-            "d2x_set_job_enabled",
-        ] {
-            assert!(is_write_tool(t), "{t} 应算写操作");
-        }
-        for t in [
-            "d2x_list_jobs",
-            "d2x_get_job",
-            "d2x_column_map",
-            "d2x_overview",
-            "d2x_job_ddl",
-        ] {
-            assert!(!is_write_tool(t), "{t} 不该算写操作");
-        }
-    }
-
-    #[test]
-    fn job_schema_shape() {
-        let s = job_schema();
-        let req: Vec<&str> = s["required"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|v| v.as_str().unwrap())
-            .collect();
-        assert!(req.contains(&"tables"), "job 必须要求 tables");
-        assert!(job_table_schema()["properties"]["create_table"].is_object());
-        assert!(job_table_schema()["properties"]["columns"].is_object());
-    }
-
-    #[test]
-    fn need_i64_reports_missing_key() {
-        let e = need_i64(&json!({}), "job_id").unwrap_err();
-        assert!(e.contains("job_id"), "报错要带参数名：{e}");
-        assert_eq!(need_i64(&json!({"job_id": 7}), "job_id").unwrap(), 7);
-    }
-
-    #[test]
-    fn map_in_accepts_both_conn_id_names() {
-        let a = map_in(&json!({"connection_id": 7, "source_schema": "S", "source_table": "T"}))
-            .unwrap();
-        assert_eq!(a.source_conn_id, 7);
-        let b =
-            map_in(&json!({"source_connection_id": 8, "source_schema": "S", "source_table": "T"}))
-                .unwrap();
-        assert_eq!(b.source_conn_id, 8);
-        let e = map_in(&json!({"source_schema": "S", "source_table": "T"})).unwrap_err();
-        assert!(e.contains("connection_id"), "报错要提示 connection_id：{e}");
-    }
-}
 fn job_schema() -> Value {
     json!({
         "type": "object",
@@ -985,4 +886,132 @@ fn job_table_schema() -> Value {
         },
         "additionalProperties": false
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tool_list_is_unique_and_complete() {
+        let defs = tool_defs();
+        assert!(defs.len() >= 15, "工具太少：{}", defs.len());
+        let mut names: Vec<&str> = defs.iter().map(|d| d["name"].as_str().unwrap()).collect();
+        let n = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), n, "工具名重复");
+        for must in [
+            "d2x_list_connections",
+            "d2x_column_map",
+            "d2x_create_job",
+            "d2x_run_job",
+        ] {
+            assert!(names.contains(&must), "缺少工具 {must}");
+        }
+        for d in defs {
+            assert_eq!(
+                d["inputSchema"]["type"], "object",
+                "{} 的 inputSchema 不是 object",
+                d["name"]
+            );
+            assert_eq!(
+                d["inputSchema"]["additionalProperties"], false,
+                "{} 未封闭参数",
+                d["name"]
+            );
+        }
+    }
+
+    #[test]
+    fn key_scope_read_and_write() {
+        assert!(scope_ok("", false), "空 apis 应可读");
+        assert!(!scope_ok("", true), "空 apis 不该能写");
+        assert!(scope_ok("mcp", false));
+        assert!(!scope_ok("mcp", true));
+        assert!(scope_ok("mcp:write", false));
+        assert!(scope_ok("mcp:write", true));
+        assert!(scope_ok("*", true));
+        assert!(!scope_ok("open:query", true), "只有 open:query 不该能写");
+        assert!(
+            scope_ok("open:query, mcp", false),
+            "逗号列表里带 mcp 应可读"
+        );
+    }
+
+    #[test]
+    fn scope_ok_edge_cases_stay_read_only() {
+        // 空串 / 纯空白 / 纯逗号 = 只读（空串不是“全权”）。
+        for s in ["", "   ", ", ,"] {
+            assert!(scope_ok(s, false), "{s:?} 应可读");
+            assert!(!scope_ok(s, true), "{s:?} 不该能写");
+        }
+        // 逗号列表 + 空白：`mcp:read` 只读，`mcp:write` / `*` 读写。
+        assert!(scope_ok(" mcp:read , open:query ", false));
+        assert!(!scope_ok(" mcp:read , open:query ", true));
+        assert!(scope_ok(" open:query , mcp:write ", true));
+        assert!(scope_ok("mcp:read,*", true));
+        // 大小写敏感：MCP:WRITE 不授予写权限（签发闸门另行按大小写不敏感识别并只允许 admin）。
+        assert!(!scope_ok("MCP:WRITE", true));
+        // 只有精确 token 才算，不能前缀/子串误判。
+        assert!(!scope_ok("mcp:write2", true));
+        assert!(!scope_ok("open:mcp:write", true));
+        assert!(scope_ok("mcp:write", false) && scope_ok("mcp:write", true));
+    }
+
+    #[test]
+    fn write_tools_match_dispatch() {
+        for t in [
+            "d2x_create_job",
+            "d2x_update_job",
+            "d2x_delete_job",
+            "d2x_run_job",
+            "d2x_set_job_enabled",
+        ] {
+            assert!(is_write_tool(t), "{t} 应算写操作");
+        }
+        for t in [
+            "d2x_list_jobs",
+            "d2x_get_job",
+            "d2x_column_map",
+            "d2x_overview",
+            "d2x_job_ddl",
+        ] {
+            assert!(!is_write_tool(t), "{t} 不该算写操作");
+        }
+    }
+
+    #[test]
+    fn job_schema_shape() {
+        let s = job_schema();
+        let req: Vec<&str> = s["required"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert!(req.contains(&"tables"), "job 必须要求 tables");
+        assert!(job_table_schema()["properties"]["create_table"].is_object());
+        assert!(job_table_schema()["properties"]["columns"].is_object());
+    }
+
+    #[test]
+    fn need_i64_reports_missing_key() {
+        let e = need_i64(&json!({}), "job_id").unwrap_err();
+        assert!(e.contains("job_id"), "报错要带参数名：{e}");
+        assert_eq!(need_i64(&json!({"job_id": 7}), "job_id").unwrap(), 7);
+    }
+
+    #[test]
+    fn map_in_accepts_both_conn_id_names() {
+        let a = map_in(&json!({"connection_id": 7, "source_schema": "S", "source_table": "T"}))
+            .unwrap();
+        assert_eq!(a.source_conn_id, 7);
+        let b =
+            map_in(&json!({"source_connection_id": 8, "source_schema": "S", "source_table": "T"}))
+                .unwrap();
+        assert_eq!(b.source_conn_id, 8);
+        let e = map_in(&json!({"source_schema": "S", "source_table": "T"})).unwrap_err();
+        assert!(e.contains("connection_id"), "报错要提示 connection_id：{e}");
+    }
 }

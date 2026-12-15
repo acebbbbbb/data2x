@@ -1,0 +1,3 @@
+# 该文件在上游仓库中本来就是 CRLF；SEC-02 只改了其中 16 行，保留原行尾约定，
+# 避免整文件换行改写造成噪音。cr-at-eol 让 `git diff --check` 不把行尾 CR 误报为尾随空格。
+crates/data2x-server/src/api/perms.rs whitespace=cr-at-eol

@@ -20,10 +20,15 @@
 cp docker/quadlet/*.container docker/quadlet/*.network /etc/containers/systemd/
 cp docker/quadlet/d2x.target /etc/systemd/system/
 
-# 2) 改三处再启
+# 2) 准备内部令牌并改两处再启（SEC-01：单元文件不再内置任何默认令牌）
+#    - 生成高熵内部令牌，写入 root-only 环境文件；五个单元都通过
+#      EnvironmentFile=/etc/data2x/internal.env 读取同一份值：
+install -d -m 700 /etc/data2x
+( umask 077; printf 'DATA2X_INTERNAL_TOKEN=%s\n' "$(openssl rand -hex 32)" > /etc/data2x/internal.env )
+#      令牌可重复使用；不要写进 *.container、shell 历史或仓库。sudo 执行时用 sudo sh -c 包住上面两行。
 #    - 所有 *.container 里的 Image=docker.io/library/data2x:0.7.1 → 你要的 tag
-#    - 所有 DATA2X_INTERNAL_TOKEN=change-me-in-production → 换成同一个随机串
 #    - d2x-dataapi.container 的 PublishPort（默认只给回环，前置 Caddy/Nginx 做 TLS）
+#    - 若 /etc/data2x/internal.env 缺失或令牌不合规（<32 字节、占位值等），五个服务会拒绝启动。
 
 # 3) 数据卷目录（和单体共用同一份，切模式不用搬数据）
 install -d -m 755 /data/data2x

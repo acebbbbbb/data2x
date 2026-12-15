@@ -7,22 +7,26 @@ DATA2X 自带一个 MCP（Model Context Protocol）端点，Claude Desktop / Cur
 - 协议：JSON-RPC 2.0 over Streamable HTTP，**无状态、无会话、无 SSE**（GET 返回 405，客户端会自动回退成 POST）
 - 协议版本：2024-11-05 / 2025-03-26 / 2025-06-18 都认，按客户端要的回
 - 鉴权：复用现有的 API 密钥（`/api/keys` 里建），`Authorization: Bearer <key>`；也接受 `X-API-Key: <key>`
+- **密钥管理仅管理员**：`/api/keys*` 全部要求管理员登录会话（未登录 401、非 admin 403）；只有管理员能签发
+  `mcp:write`、`*`、空串（全部允许）这类高权限 / 敏感 scope。AI 只能使用管理员事先发好的 Key，不能自助建 Key。
 
 ## 1. 建一把密钥
 
-网页右上角 → 系统 → API 密钥 → 新建。
+**用管理员账号**登录网页 → 右上角 系统 → API 密钥 → 新建（`/api/keys` 的所有方法都是 admin-only：
+未登录 401、editor / viewer 403）。明文只在新建成功的响应里出现一次，列表和用量接口不回显。
 
 密钥的 `apis` 字段就是 MCP 的权限范围：
 
-| apis 取值 | MCP 能做什么 |
-| --- | --- |
-| 留空 | 只读（查连接/表/字段/任务/运行记录、预览 DDL） |
-| `mcp` | 同上，只读 |
-| `mcp:write` | 只读 + 写（建/改/删任务、跑任务、启停） |
-| `*` | 同上，读写 |
-| 只有 `open:query` 之类 | 只读（`mcp` 不在列表里也能读，但没有写权限） |
+| apis 取值 | MCP 能做什么 | 谁能签发 / 修改 |
+| --- | --- | --- |
+| 留空 | 只读（查连接/表/字段/任务/运行记录、预览 DDL）；注意空 `apis` 在 `/open` 表示**全部接口允许**，所以仍属敏感 scope | 仅管理员 |
+| `mcp` | 同上，只读 | 管理员 |
+| `mcp:write` | 只读 + 写（建/改/删任务、跑任务、启停） | **仅管理员** |
+| `*` | 同上，读写（`*` 只在 MCP 里是全权通配符，在 `/open` 不是） | **仅管理员** |
+| 只有 `open:query` 之类 | 只读（`mcp` 不在列表里也能读，但没有写权限） | 管理员 |
 
 写操作要求 `mcp:write` 或 `*`；只读密钥调写工具会直接报错，不会静默降级。
+`scope_ok` 在 MCP handler 内独立、服务端校验，不依赖前端或 `/api/keys` 的签发校验。
 
 ## 2. 客户端配置
 
@@ -123,6 +127,12 @@ SELECT at, key_name, tool, write, ok, ms, error FROM mcp_audit ORDER BY id DESC 
 - 无状态：不存会话、不做 per-session 偏好，任何请求都必须自带密钥。
 - `d2x_update_job` 是整体覆盖，不传的字段按默认值落库；只改启停请用 `d2x_set_job_enabled`。
 - 密钥的每分钟配额、QPS、日配额和 `/open/*` 接口共用一套限流。
+- `/open` 与 `/open/openapi.json` 同样要 API Key，且 Key 的 `apis` 要含 `_catalog`（无 Key 401、没有该
+  scope 403）；`/open/{name}` 仍按 `apis` 精确匹配接口名。会话 Cookie 不能用于 `/open*`。
+- `apis` 为空在 MCP 是只读，但在 `/open` 保留历史语义「不限制接口名」，所以空串、`mcp:write`、`*`
+  只能由管理员签发；请坚持最小权限，给 AI 单独发只读 / 写 Key，不要复用对外接口 Key。
+- 改 Key 的 `apis` / `enabled` / `expires_at` 也是管理员操作，且同样受高权限 scope 闸门约束。
+
 ## 8. 回归自检
 
 ```bash
@@ -142,4 +152,3 @@ DATA2X_AUDIT_BASE=http://127.0.0.1:8787 \
 官方客户端交叉验证：用 `mcp` Python SDK 1.26.0（`streamablehttp_client` + `ClientSession`）连本端点，
 `initialize` 返回 `serverInfo.name=data2x`、`protocolVersion=2025-06-18`，`list_tools` 17 个，
 `call_tool` 正常，缺参数时以 `isError=true` + 中文原因返回（不是 JSON-RPC 层 error）。
-

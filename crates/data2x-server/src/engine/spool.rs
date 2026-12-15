@@ -36,6 +36,32 @@ const SLICES_DONE: &str = "slices.done";
 // 同步定义签名：残留分片还能不能接着用，全看这一行。
 const SIG_FILE: &str = ".sig";
 
+/// 盘上的分片为什么不能继续用（DATA-01）。只在确实发现旧的/不可信状态时返回 Some。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpoolResetReason {
+    /// 目录里没有 `.sig`，但残留了分片（老版本目录）：无法证明与本次定义一致。
+    MissingSignature,
+    /// `.sig` 不是当前格式（旧 FNV 指纹、`fmt=2|...`、未知版本或截断内容）。
+    LegacySignature,
+    /// `.sig` 是当前格式，但与本次同步定义不同（换连接/端点/库表/字段/WHERE/派生列/编码版本）。
+    SignatureChanged,
+}
+
+/// `open_for` 的结果：丢弃了多少旧分片，以及（如果有）原因。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SpoolOpen {
+    pub dropped: usize,
+    pub reason: Option<SpoolResetReason>,
+}
+
+/// 当前签名格式：`v2:sha256:<64 位 hex>`（DATA-01）。旧格式一律不可信。
+fn is_current_sig(s: &str) -> bool {
+    match s.trim().strip_prefix("v2:sha256:") {
+        Some(h) => h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()),
+        None => false,
+    }
+}
+
 /// 一个已落盘的分片（`.csv` 正文 + `.json` 元数据）。
 #[derive(Debug, Clone)]
 pub struct Part {
@@ -80,21 +106,38 @@ impl Spool {
     /// - 一致：原样续灌；
     /// - 不一致，或压根没有（老版本目录）：残留分片与 `slices.done` 一起丢掉，从头读。
     ///
-    /// 返回丢弃的分片数，日志由调用方记（这里拿不到同步上下文）。
-    pub fn open_for(root: &Path, sig: &str) -> std::io::Result<(Spool, usize)> {
+    /// DATA-01：`.sig` 只接受当前格式 `v2:sha256:<64hex>` 且与本次定义完全相同才保留分片。
+    /// 无签名/旧格式（旧 FNV、`fmt=2|...`、未知版本）/签名不同 → 分片与 `slices.done` 一起作废重读。
+    /// 返回丢弃数量与原因，日志由调用方记（这里拿不到同步上下文）。
+    pub fn open_for(root: &Path, sig: &str) -> std::io::Result<(Spool, SpoolOpen)> {
         let spool = Spool::open(root)?;
         let want = sig.trim();
         if want.is_empty() {
-            return Ok((spool, 0));
+            return Ok((spool, SpoolOpen::default()));
         }
-        let have = fs::read_to_string(root.join(SIG_FILE)).unwrap_or_default();
-        if have.trim() == want {
-            return Ok((spool, 0));
+        let raw = fs::read_to_string(root.join(SIG_FILE)).unwrap_or_default();
+        let have = raw.trim();
+        if is_current_sig(want) && have == want {
+            return Ok((spool, SpoolOpen::default()));
         }
         let dropped = spool.wipe_parts()?;
         // 签名写失败不该阻断同步：最坏是下次又把这一轮的分片当旧分片丢掉，重读一遍源库。
         let _ = write_sync(&root.join(SIG_FILE), want.as_bytes());
-        Ok((spool, dropped))
+        let reason = if !is_current_sig(have) {
+            if have.is_empty() {
+                // 空目录首次建立（没有旧分片可丢）不算“发现旧状态”，不告警。
+                if dropped > 0 {
+                    Some(SpoolResetReason::MissingSignature)
+                } else {
+                    None
+                }
+            } else {
+                Some(SpoolResetReason::LegacySignature)
+            }
+        } else {
+            Some(SpoolResetReason::SignatureChanged)
+        };
+        Ok((spool, SpoolOpen { dropped, reason }))
     }
 
     /// 丢掉残留分片、半成品和切片断点，保留目录本身。返回丢掉的分片数。
@@ -527,16 +570,40 @@ mod tests {
         Ok(())
     }
 
+    /// 当前格式的测试签名：`v2:sha256:` + 64 位 hex（`tag` 只允许 hex 字符）。
+    fn sig(tag: &str) -> String {
+        format!("v2:sha256:{tag:0>64}")
+    }
+
+    #[test]
+    fn is_current_sig_requires_v2_sha256_and_64_hex() {
+        assert!(is_current_sig(&sig("a")));
+        assert!(is_current_sig(&sig("deadbeef")));
+        // 旧 FNV-1a 64bit（16 位 hex）与旧 fmt=2 格式都不是当前格式。
+        assert!(!is_current_sig("0123456789abcdef"));
+        assert!(!is_current_sig("fmt=2|hana||S|T|t|A|SELECT A FROM S.T"));
+        assert!(!is_current_sig(&format!("v2:sha256:{}", "a".repeat(63))));
+        assert!(!is_current_sig(&format!("v2:sha256:{}", "a".repeat(65))));
+        assert!(!is_current_sig(&format!("v2:sha256:{}", "z".repeat(64))));
+        assert!(!is_current_sig(&format!("v1:sha256:{}", "a".repeat(64))));
+        assert!(!is_current_sig(""));
+    }
+
     #[test]
     fn open_for_keeps_parts_with_same_sig() -> Result<()> {
         let root = temp_root("sig-same");
-        let (spool, dropped) = Spool::open_for(&root.0, "v1|t")?;
-        assert_eq!(dropped, 0);
+        let (spool, opened) = Spool::open_for(&root.0, &sig("a"))?;
+        assert_eq!(opened, SpoolOpen::default(), "空目录首次建立不告警");
+        assert_eq!(
+            fs::read_to_string(root.0.join(SIG_FILE))?,
+            sig("a"),
+            ".sig 只存签名摘要本身"
+        );
         spool.put(0, b"a\n", 1)?;
         spool.mark_slice_done("0")?;
 
-        let (reopened, dropped) = Spool::open_for(&root.0, "v1|t")?;
-        assert_eq!(dropped, 0);
+        let (reopened, opened) = Spool::open_for(&root.0, &sig("a"))?;
+        assert_eq!(opened, SpoolOpen::default());
         assert_eq!(reopened.pending()?.len(), 1);
         assert!(reopened.is_slice_done("0"));
         // 重放出来的分片要打上 replayed 标记，报错文案靠它区分「旧数据」和「新数据」。
@@ -547,14 +614,15 @@ mod tests {
     #[test]
     fn open_for_wipes_parts_when_sig_changes() -> Result<()> {
         let root = temp_root("sig-change");
-        let (spool, _) = Spool::open_for(&root.0, "v1|a")?;
+        let (spool, _) = Spool::open_for(&root.0, &sig("a"))?;
         spool.put(0, b"a\n", 1)?;
         spool.put(1, b"b\n", 1)?;
         spool.mark_slice_done("0")?;
         assert_eq!(spool.bytes_on_disk(), 4);
 
-        let (fresh, dropped) = Spool::open_for(&root.0, "v1|b")?;
-        assert_eq!(dropped, 2);
+        let (fresh, opened) = Spool::open_for(&root.0, &sig("b"))?;
+        assert_eq!(opened.dropped, 2);
+        assert_eq!(opened.reason, Some(SpoolResetReason::SignatureChanged));
         assert!(fresh.pending()?.is_empty());
         assert!(!fresh.is_slice_done("0"));
         assert_eq!(fresh.bytes_on_disk(), 0);
@@ -568,13 +636,43 @@ mod tests {
         let spool = Spool::open(&root.0)?;
         spool.put(0, b"a\n", 1)?;
 
-        let (fresh, dropped) = Spool::open_for(&root.0, "v2|x")?;
-        assert_eq!(dropped, 1);
+        let (fresh, opened) = Spool::open_for(&root.0, &sig("c"))?;
+        assert_eq!(opened.dropped, 1);
+        assert_eq!(opened.reason, Some(SpoolResetReason::MissingSignature));
         assert!(fresh.pending()?.is_empty());
-        // 空目录首次建立只写签名，不算丢弃。
-        let (again, dropped) = Spool::open_for(&root.0, "v2|x")?;
-        assert_eq!(dropped, 0);
+        // 已写当前格式签名后重开：不丢弃、不告警。
+        let (again, opened) = Spool::open_for(&root.0, &sig("c"))?;
+        assert_eq!(opened, SpoolOpen::default());
         assert!(again.pending()?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn open_for_rejects_legacy_fnv_and_unknown_sig_formats() -> Result<()> {
+        // 旧版本写下的 FNV-1a 64bit 签名（16 位 hex）即使恰好非空也不可信：分片必须作废重读。
+        for legacy in [
+            "0123456789abcdef".to_string(),
+            "fmt=2|hana||S|T|t|A|SELECT A FROM S.T".to_string(),
+            format!("v2:sha256:{}", "a".repeat(63)),
+            format!("v3:sha256:{}", "a".repeat(64)),
+        ] {
+            let root = temp_root("sig-legacy-fmt");
+            let spool = Spool::open(&root.0)?;
+            fs::write(root.0.join(SIG_FILE), &legacy)?;
+            spool.put(0, b"old\n", 1)?;
+            spool.mark_slice_done("0")?;
+
+            let (fresh, opened) = Spool::open_for(&root.0, &sig("a"))?;
+            assert_eq!(opened.dropped, 1, "旧格式 {legacy:?} 的分片必须被丢弃");
+            assert_eq!(
+                opened.reason,
+                Some(SpoolResetReason::LegacySignature),
+                "旧格式 {legacy:?} 必须报告 LegacySignature"
+            );
+            assert!(fresh.pending()?.is_empty());
+            assert!(!fresh.is_slice_done("0"));
+            assert_eq!(fs::read_to_string(root.0.join(SIG_FILE))?, sig("a"));
+        }
         Ok(())
     }
 }

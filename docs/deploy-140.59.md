@@ -135,3 +135,41 @@ podman exec data2x bash /data/selftest_cron_notify.sh
 
 改脚本后的发布方式：改仓库 `tools/cron_notify.py` / `docker/crontab` → `python docker\release_14059.py --skip-frontend --tag <新tag>`。这两个文件是**打进镜像**的，`podman cp` 进容器没用——quadlet 重启会用镜像重建容器、丢掉可写层（2026-12-03 实测踩到）。
 
+## 安全整改上线检查（2026-12-15，SEC-02 / SEC-03 / SEC-05）
+
+这次把三条边界收紧，发布后按下面核对（管理面和 `/open*` 的行为都有变化）：
+
+1. **管理面仅管理员**：`/api/dataapis*`（含 `test` / `try` / `calls`）和 `/api/keys*` 全部要求 admin 会话：
+   未登录 **401**，editor / viewer **403**。`dataapi` 页面的「检测 SQL」「试跑」、以及密钥的列表 / 新建 /
+   修改 / 删除 / 用量都要用**管理员**登录。`DATA2X_AUTH=off` 只用于隔离的本地联调，生产不要关。
+2. **对外目录与 OpenAPI**：`GET /open`、`GET /open/openapi.json` 都要 API Key 且 Key 的 `apis` 含
+   `_catalog`（无 Key 401、没有该 scope 403、合法 200）；`/open/{name}` 行为不变（按 Key 的 `apis`
+   精确匹配接口名）。历史 Key 的 `apis` 为空 = 全部允许，仍可访问 `/open` 与 openapi；只配了接口名、
+   或只配了 `*` 的 Key 访问 `/open` / openapi 会 403——需要管理员补 `_catalog`，或另发一把 `_catalog`
+   Key 给生成客户端的调用方。`*` 只在 MCP 里是全权通配符，不是 `/open` 的通配符。
+3. **只读 DB 账号（强烈建议）**：Data API 的 SQL 校验只是 `select` / `with` 前缀 + 不许分号，不能覆盖
+   `SELECT ... INTO`、部分库的 `WITH ... DELETE`、带副作用的函数等。请给 `/open` 使用的 Doris 连接配
+   **只读账号**（只授所需库表的 `SELECT`），不要把高权限账号用于对外接口。
+4. **发布后自检**（把 `<host>` / `<key>` 换成实际值）：
+
+```bash
+# 管理面未登录应 401
+curl -s -o /dev/null -w '%{http_code}\n' http://<host>:8787/api/dataapis
+curl -s -o /dev/null -w '%{http_code}\n' http://<host>:8787/api/keys
+# openapi：无 Key 401、没有 _catalog 的 Key 403、含 _catalog 的 Key 200
+curl -s -o /dev/null -w '%{http_code}\n' http://<host>:8787/open/openapi.json
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer <无 _catalog 的 key>" \
+  http://<host>:8787/open/openapi.json
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer <含 _catalog 的 key>" \
+  http://<host>:8787/open/openapi.json
+# 已对外接口仍可用（原 Key、原接口名）
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer <接口 key>" \
+  "http://<host>:8787/open/<接口名>?<参数>"
+```
+
+发布前可先查现有 Key 的 scope，决定哪些需要补 `_catalog`：
+
+```bash
+podman exec data2x sqlite3 /data/data2x/data2x.db \
+  "SELECT id, name, prefix, apis, enabled FROM api_key;"
+```

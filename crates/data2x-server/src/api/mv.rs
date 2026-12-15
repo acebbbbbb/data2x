@@ -19,7 +19,7 @@ use crate::error::{ApiResult, ErrExt};
 use crate::meta::mysql;
 use crate::state::AppState;
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::HeaderMap;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -578,17 +578,13 @@ fn check_name(name: &str) -> ApiResult<()> {
     Ok(())
 }
 
-/// 只读账号不能改 Doris 侧对象；未登录（AUTH=off）时放行。
+/// 物化视图的变更（刷新/暂停/恢复/改调度）按任务书收紧为**仅 admin**：
+/// 这些动作直接改 Doris 侧对象并可能触发大查询，editor 也不再允许。
+/// 集中策略表已把这 4 条路由标成 Admin（并覆盖 viewer/未知角色），这里调用
+/// `require_admin` 作第二道闸门：AUTH=off 放行；未登录 401；非 admin 403；
+/// 会话查询失败 500（fail-closed）。
 async fn check_writable(st: &AppState, h: &HeaderMap) -> ApiResult<()> {
-    if let Some(u) = crate::api::auth::user_of(st, h).await {
-        if u.role == "viewer" {
-            return Err(crate::error::ApiError::new(
-                StatusCode::FORBIDDEN,
-                "只读账号不能操作物化视图",
-            ));
-        }
-    }
-    Ok(())
+    crate::api::auth::require_admin(st, h).await
 }
 
 fn drop_snapshot() {

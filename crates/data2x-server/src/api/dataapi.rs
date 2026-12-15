@@ -2,8 +2,11 @@
 //!
 //! 设计取舍（写在这里省得以后重新论证一遍）：
 //!
-//! 1. **只读**。SQL 必须以 select / with 开头，且不允许出现分号；宁可拒掉合法写法，
-//!    也不让一个手滑把 `delete` 发到生产库。
+//! 1. **只读（基础防护，不是完整保证）**。SQL 必须以 select / with 开头，且不允许出现分号；
+//!    宁可拒掉合法写法，也不让一个手滑把 `delete` 发到生产库。它只是前缀 + 分号检查，
+//!    不是 SQL 解析器：`SELECT ... INTO`、`WITH ... DELETE`、注释/方言副作用函数等都不在
+//!    拦截范围内。要真只读，必须给 Data API 单独配只读数据库账号（仅授 SELECT）；
+//!    试跑与定义管理只对 admin 开放，`require_admin` 在任何源库连接/SQL 执行之前。
 //! 2. **行数下推**。`max_rows` 不是取回后截断，而是把整条 SQL 包成子查询再加
 //!    `limit max_rows+1`，多取一行只是为了判断「有没有被截断」。
 //! 3. **单连接、单次执行**。诊断接口那套 `query_rows_cols()` 会建两次连接、把 SQL
@@ -11,6 +14,10 @@
 //! 4. **鉴权用 API Key**，只存 sha256；明文只在创建那一刻返回一次。前缀存明文是为了
 //!    能按前缀找到行（否则要全表扫着比哈希）。
 //! 5. **审计表 api_call** 每次调用都写一行，失败也写——出问题先看这张表，不看日志。
+//! 6. **管理面仅管理员**：`/api/dataapis*`（定义、试跑、调用记录）与 `/api/keys*`
+//!    的每个 handler 第一行都是 `auth::require_admin`（auth off 时按全局语义放行）。
+//!    高权限 scope（`*`、`mcp:write`、空串=对 `/open` 全部允许）只有 admin 能签发/修改。
+//!    `/open/openapi.json` 与 `/open` 一样，需要带 `_catalog` scope 的 API Key。
 
 use crate::engine::params::{self, Params};
 use crate::error::{ApiError, ApiResult, ErrExt};
@@ -213,7 +220,14 @@ fn name_ok(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-/// SQL 只放行只读语句：必须以 select / with 开头，且不能带分号（防止多语句）。
+/// SQL 只放行只读语句（基础防护，不是完整只读保证）：必须以 select / with 开头，
+/// 且不能带分号（防止多语句）。
+///
+/// 边界（SEC-03）：这只是前缀 + 分号检查，不是 SQL 解析器，挡不住
+/// `SELECT ... INTO`、`WITH ... DELETE/UPDATE`、注释/方言副作用函数等写法。它只用于
+/// 挡住手滑写错语句，**不能替代数据库只读账号**。因此两个试跑入口只对 admin 开放
+/// （`require_admin` 在 SQL 校验、`load_api`、`conn_for` 之前）；将来若要向非 admin
+/// 开放预览/试跑，必须补 AST 级只读校验 + 表级授权并 fail-closed。
 fn sql_readonly(sql: &str) -> Result<(), String> {
     let s = sql.trim();
     if s.is_empty() {
@@ -348,9 +362,54 @@ fn normalize_in(input: ApiIn) -> Result<ApiIn, ApiError> {
     Ok(out)
 }
 
-// ———————————————————————————— 管理接口 ————————————————————————————
+// ———————————————————————————— 管理接口（仅管理员） ————————————————————————————
 
-async fn list(State(st): State<AppState>) -> ApiResult<Json<Value>> {
+/// 把 `apis` 按逗号切成非空 scope（与 `/open`、MCP 的匹配规则一致：逗号分隔、trim、忽略空项）。
+fn scope_tokens(apis: &str) -> Vec<&str> {
+    apis.split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// 高权限/敏感 scope 判定（只用于「谁能签发/修改 Key」的闸门，不改变鉴权语义）：
+/// - `*`：MCP 全权；
+/// - `mcp:write`：MCP 写权限，大小写不敏感（宁可保守）；
+/// - 空串（或只有逗号/空白）：`/open` 全部允许 + MCP 只读，是历史敏感语义，同样按高权限处理。
+///
+/// 注意：`*` 在 `/open` 里**不是**通配符，MCP 的 `scope_ok` 也区分大小写；这里只决定
+/// 「非 admin 不能签发」，不改变实际匹配规则。
+fn scope_is_elevated(apis: &str) -> bool {
+    let tokens = scope_tokens(apis);
+    tokens.is_empty()
+        || tokens
+            .iter()
+            .any(|s| *s == "*" || s.eq_ignore_ascii_case("mcp:write"))
+}
+
+/// 签发/修改 Key 的 scope 闸门（纯函数，便于单测）：非管理员不得签发高权限 scope。
+fn ensure_scope_issuable(apis: &str, caller_is_admin: bool) -> ApiResult<()> {
+    if scope_is_elevated(apis) && !caller_is_admin {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "只有管理员能签发或修改 mcp:write / * / 空串（全部允许）等高权限 scope",
+        ));
+    }
+    Ok(())
+}
+
+/// 带请求上下文的 scope 闸门：只有高权限 scope 才重新向 `require_admin` 求证；
+/// 求证失败（未登录 / 非 admin / DB 异常）一律按非管理员处理，fail-closed。
+async fn ensure_scope_grant(st: &AppState, headers: &HeaderMap, apis: &str) -> ApiResult<()> {
+    if !scope_is_elevated(apis) {
+        return Ok(());
+    }
+    let admin = crate::api::auth::require_admin(st, headers).await.is_ok();
+    ensure_scope_issuable(apis, admin)
+}
+
+async fn list(State(st): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
     let rows = sqlx::query("SELECT * FROM data_api ORDER BY id DESC")
         .fetch_all(&st.db)
         .await
@@ -359,11 +418,21 @@ async fn list(State(st): State<AppState>) -> ApiResult<Json<Value>> {
     Ok(Json(json!({ "items": items })))
 }
 
-async fn one(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<Json<ApiOut>> {
+async fn one(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+) -> ApiResult<Json<ApiOut>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
     Ok(Json(load_api(&st, id).await?.into()))
 }
 
-async fn create(State(st): State<AppState>, Json(input): Json<ApiIn>) -> ApiResult<Json<ApiOut>> {
+async fn create(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<ApiIn>,
+) -> ApiResult<Json<ApiOut>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
     let i = normalize_in(input)?;
     let ts = now_iso();
     let res = sqlx::query(
@@ -401,8 +470,10 @@ async fn create(State(st): State<AppState>, Json(input): Json<ApiIn>) -> ApiResu
 async fn update(
     State(st): State<AppState>,
     Path(id): Path<i64>,
+    headers: HeaderMap,
     Json(input): Json<ApiIn>,
 ) -> ApiResult<Json<ApiOut>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
     let old = load_api(&st, id).await?;
     let i = normalize_in(input)?;
     let res = sqlx::query(
@@ -436,7 +507,12 @@ async fn update(
     Ok(Json(load_api(&st, id).await?.into()))
 }
 
-async fn remove(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<Json<Value>> {
+async fn remove(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
     sqlx::query("DELETE FROM data_api WHERE id = ?")
         .bind(id)
         .execute(&st.db)
@@ -447,6 +523,12 @@ async fn remove(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<Js
 
 /// 「先测一下这条 SQL 能不能跑」——不用先保存接口。
 /// 没给 params 时用 SQL 自己的字面量（只适合没有 `:占位符` 的 SQL）。
+///
+/// 只有管理员能试跑：`require_admin` 必须在第一行，先于 SQL 校验与 `run_sql`/`conn_for`，
+/// 这样拒绝时不会建立源库连接、不会发送任何 SQL。`sql_readonly` 只是基础前缀检查，
+/// 不是完整只读保证；真实隔离依赖给 Data API 配只读 DB 账号（见 `sql_readonly` 注释）。
+/// 行数/超时边界：`max_rows` 默认 20、clamp 到 1..=1000；`timeout_secs` 默认 20、
+/// clamp 到 1..=60，超时由 `run_sql` 映射为 504。
 #[derive(Debug, Deserialize)]
 pub struct TestIn {
     pub sql: String,
@@ -460,7 +542,12 @@ pub struct TestIn {
     pub timeout_secs: Option<i64>,
 }
 
-async fn test_run(State(st): State<AppState>, Json(body): Json<TestIn>) -> ApiResult<Json<Value>> {
+async fn test_run(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<TestIn>,
+) -> ApiResult<Json<Value>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
     sql_readonly(&body.sql).map_err(ApiError::bad_request)?;
     let d = ApiDef {
         id: 0,
@@ -504,11 +591,16 @@ pub struct TryIn {
     pub params: HashMap<String, Value>,
 }
 
+/// 只有管理员能试跑已保存的接口（含已停用定义）：`require_admin` 先于 `load_api`/`run_api`，
+/// 拒绝时既不读定义也不连源库。行数与超时取定义里的 `max_rows`（1..=10000）与
+/// `timeout_secs`（1..=60），由 `run_sql` 下推/截断并做超时映射。
 async fn try_run(
     State(st): State<AppState>,
     Path(id): Path<i64>,
+    headers: HeaderMap,
     Json(body): Json<TryIn>,
 ) -> ApiResult<Json<Value>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
     let d = load_api(&st, id).await?;
     let p = collect_params(&d, body.params)?;
     let t0 = Instant::now();
@@ -523,7 +615,12 @@ async fn try_run(
     })))
 }
 
-async fn calls(State(st): State<AppState>, RawQuery(raw): RawQuery) -> ApiResult<Json<Value>> {
+async fn calls(
+    State(st): State<AppState>,
+    RawQuery(raw): RawQuery,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
     let q = parse_query(raw);
     let limit: i64 = q
         .iter()
@@ -596,7 +693,8 @@ fn ct_eq(a: &str, b: &str) -> bool {
     acc == 0
 }
 
-async fn keys(State(st): State<AppState>) -> ApiResult<Json<Value>> {
+async fn keys(State(st): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
     let rows = sqlx::query(
         "SELECT k.id, k.name, k.prefix, k.apis, k.per_minute, k.qps, k.quota_per_day, \
                 k.expires_at, k.enabled, k.created_at, k.last_used_at, \
@@ -647,8 +745,12 @@ pub struct KeyIn {
 
 async fn create_key(
     State(st): State<AppState>,
+    headers: HeaderMap,
     Json(input): Json<KeyIn>,
 ) -> ApiResult<Json<Value>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
+    // 纵深第二道闸：即使入口检查以后被误删或放宽，非 admin 也不能签发高权限 scope。
+    ensure_scope_grant(&st, &headers, input.apis.trim()).await?;
     if input.name.trim().is_empty() {
         return Err(ApiError::bad_request("密钥名称不能为空"));
     }
@@ -693,8 +795,15 @@ pub struct KeyPatch {
 async fn update_key(
     State(st): State<AppState>,
     Path(id): Path<i64>,
+    headers: HeaderMap,
     Json(input): Json<KeyPatch>,
 ) -> ApiResult<Json<Value>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
+    // 改 scope（含扩成 * / mcp:write、改成空串=全部允许）也要过签发闸门；
+    // enabled / expires_at / 配额等其它字段的修改已由上面的 require_admin 统一挡住。
+    if let Some(apis) = &input.apis {
+        ensure_scope_grant(&st, &headers, apis.trim()).await?;
+    }
     let mut sets: Vec<&str> = Vec::new();
     if input.name.is_some() {
         sets.push("name = ?");
@@ -762,7 +871,9 @@ async fn key_usage(
     State(st): State<AppState>,
     Path(id): Path<i64>,
     RawQuery(raw): RawQuery,
+    headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
     let days: i64 = parse_query(raw)
         .iter()
         .find(|(k, _)| k == "days")
@@ -801,7 +912,12 @@ async fn key_usage(
     ))
 }
 
-async fn remove_key(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<Json<Value>> {
+async fn remove_key(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
     sqlx::query("DELETE FROM api_key WHERE id = ?")
         .bind(id)
         .execute(&st.db)
@@ -814,11 +930,14 @@ async fn remove_key(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResul
 pub(crate) struct KeyCtx {
     pub id: i64,
     pub name: String,
-    /// 允许的接口名/权限范围，逗号分隔。空 = 只读。
+    /// 允许的接口名/权限范围，逗号分隔。空 = 不限制接口名（`/open` 全部允许、MCP 只读）；
+    /// 这是敏感 scope，仅 admin 能签发/修改。`*` 只在 MCP 表示全权，在 `/open` 里不视作通配符。
     pub apis: String,
 }
 
 struct Caller {
+    /// 审计表 `api_call` 目前只记 key_name；保留 id 供后续按 key_id 关联。
+    #[allow(dead_code)]
     id: i64,
     name: String,
 }
@@ -840,7 +959,11 @@ fn token_of(headers: &HeaderMap) -> Option<String> {
         .map(|s| s.trim().to_string())
 }
 
-/// 校验凭据。返回 401/403/429 三种错误，其余放行。
+/// 校验 API Key 并检查是否允许访问某个接口名/保留范围（`_catalog`）。
+///
+/// `apis` 空 = 不限制接口名（历史语义，敏感 scope，仅 admin 可签发）；非空时按逗号切分、
+/// 逐项精确匹配（区分大小写）。`*` 只在 MCP 里表示全权，在 `/open` 里不视作通配符。
+/// 返回 401/403/429 三种错误，其余放行。
 async fn auth(st: &AppState, headers: &HeaderMap, api_name: &str) -> Result<Caller, ApiError> {
     let ctx = verify_key(st, headers).await?;
     let apis = ctx.apis.trim();
@@ -1159,6 +1282,10 @@ async fn run_sql(
     d: &ApiDef,
     sql: &str,
 ) -> ApiResult<(Vec<String>, Vec<Vec<String>>, bool)> {
+    // 对外入口（admin 试跑 / `/open` 已过 API Key 鉴权 / 缓存命中之外）才会走到这里：
+    // `conn_for` 在此处才建立源库连接；`wrap_sql` 把 `LIMIT max_rows+1` 下推，
+    // `timeout` 覆盖连接 + 查询，超时映射为 504、连接/查询错误映射为 4xx/5xx。
+    // 超时后源端可能仍在执行；真正的只读保障仍是数据库只读账号（SEC-03 边界）。
     let wrapped = wrap_sql(sql, d.max_rows);
     let cfg = conn_for(st, d).await?;
     let fut = crate::meta::mysql::query_once(&cfg, &wrapped);
@@ -1524,7 +1651,10 @@ async fn catalog(State(st): State<AppState>, headers: HeaderMap) -> ApiResult<Js
     Ok(Json(json!({ "count": items.len(), "apis": items })))
 }
 
-async fn openapi(State(st): State<AppState>) -> ApiResult<Json<Value>> {
+async fn openapi(State(st): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    // SEC-05：/open/openapi.json 与 /open catalog 使用同一把 API Key、同一个 `_catalog`
+    // scope。先鉴权再查库：匿名 / 无 _catalog 的请求拿不到任何启用接口的路径与参数。
+    auth(&st, &headers, "_catalog").await?;
     let rows = sqlx::query("SELECT * FROM data_api WHERE enabled = 1 ORDER BY name")
         .fetch_all(&st.db)
         .await
@@ -1732,5 +1862,921 @@ mod tests {
             cache_get("t_unit_long").is_some(),
             "长 TTL 不该被短条目影响"
         );
+    }
+
+    // ———————————————————— 以下为路由级权限/边界回归（SEC-02 2.3 / SEC-03 / SEC-05） ————————————————————
+    //
+    // 直接挂 `dataapi::routes()`（不挂全局 guard / policy），验证的是 handler 内的纵深；
+    // 测试用户/会话直接写 SQLite，不经过任何密码策略；不依赖真实 Doris。
+
+    use axum::body::Body;
+    use axum::http::Request;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use tower::ServiceExt;
+
+    struct TestEnv {
+        st: AppState,
+        db_path: PathBuf,
+    }
+
+    impl TestEnv {
+        fn settings(auth_on: bool) -> crate::state::Settings {
+            crate::state::Settings {
+                engine: "native".into(),
+                st_url: "http://127.0.0.1:1".into(),
+                work_dir: std::env::temp_dir()
+                    .join("d2x-dataapi-tests")
+                    .to_string_lossy()
+                    .to_string(),
+                retries: 0,
+                poll_ms: 1000,
+                webhook: None,
+                webhook_kind: "dingtalk".into(),
+                webhook_on: "fail".into(),
+                max_runs: 1,
+                role: "all".into(),
+                internal_token: "dataapi-test-token".into(),
+                executor_url: None,
+                notify_url: None,
+                deps: vec![],
+                auth_on,
+                session_hours: 24,
+            }
+        }
+
+        async fn new(auth_on: bool) -> Self {
+            static SEQ: AtomicUsize = AtomicUsize::new(0);
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let db_path = std::env::temp_dir().join(format!(
+                "d2x-dataapi-test-{}-{}-{}.db",
+                std::process::id(),
+                nanos,
+                SEQ.fetch_add(1, Ordering::Relaxed)
+            ));
+            let db = crate::db::open(db_path.to_str().unwrap()).await.unwrap();
+            let cfg = Self::settings(auth_on);
+            let st = AppState {
+                db,
+                st: crate::engine::seatunnel::StClient::new(cfg.st_url.clone()),
+                native: Arc::new(crate::engine::native::Hub::new()),
+                running: Default::default(),
+                sem: Arc::new(tokio::sync::Semaphore::new(1)),
+                gate: Arc::new(crate::engine::resource::Gate::new()),
+                limiter: Arc::new(crate::engine::ratelimit::Limiter::default()),
+                cfg: Arc::new(cfg),
+            };
+            Self { st, db_path }
+        }
+
+        fn cleanup(&self) {
+            let _ = std::fs::remove_file(&self.db_path);
+            let _ = std::fs::remove_file(format!("{}-wal", self.db_path.display()));
+            let _ = std::fs::remove_file(format!("{}-shm", self.db_path.display()));
+        }
+    }
+
+    /// 直接插用户 + 会话，绕开密码策略/用户 API（测试只关心会话角色）。返回 (user_id, token)。
+    async fn add_session_user(st: &AppState, username: &str, role: &str) -> (i64, String) {
+        let ts = now_iso();
+        let id = sqlx::query(
+            "INSERT INTO app_user (username, password_hash, role, enabled, created_at, updated_at) \
+             VALUES (?, 'hash-not-used-by-session', ?, 1, ?, ?)",
+        )
+        .bind(username)
+        .bind(role)
+        .bind(&ts)
+        .bind(&ts)
+        .execute(&st.db)
+        .await
+        .unwrap()
+        .last_insert_rowid();
+        let token = crate::auth::create_session(&st.db, id, 24, "dataapi-test", "127.0.0.1")
+            .await
+            .unwrap();
+        (id, token)
+    }
+
+    fn cookie(token: &str) -> String {
+        format!("{}={token}", crate::api::auth::COOKIE)
+    }
+
+    fn parse_json(body: &str) -> Value {
+        serde_json::from_str(body).unwrap_or_else(|e| panic!("响应不是 JSON: {e}; body={body}"))
+    }
+
+    async fn http(
+        st: &AppState,
+        method: &str,
+        uri: &str,
+        headers: &[(&str, &str)],
+        body: Option<&str>,
+    ) -> (StatusCode, String) {
+        let mut b = Request::builder().method(method).uri(uri);
+        for (k, v) in headers {
+            b = b.header(*k, *v);
+        }
+        let req = match body {
+            Some(json) => b
+                .header("content-type", "application/json")
+                .body(Body::from(json.to_string()))
+                .unwrap(),
+            None => b.body(Body::empty()).unwrap(),
+        };
+        let app = Router::new().merge(routes()).with_state(st.clone());
+        let resp = app.oneshot(req).await.unwrap();
+        let status = resp.status();
+        let bytes = axum::body::to_bytes(resp.into_body(), 4 << 20)
+            .await
+            .unwrap();
+        (status, String::from_utf8_lossy(&bytes).to_string())
+    }
+
+    /// 直接种子一把 Key：哈希算法与 `verify_key` 一致（sha256(完整 `d2x_` key)）。
+    async fn insert_api_key(st: &AppState, name: &str, apis: &str) -> (i64, String) {
+        let seed = format!("seed-{name}-{}-{}", now_iso(), rand_hex(8));
+        let seed_hash = sha_hex(&seed);
+        let body = &seed_hash[..48];
+        let full = format!("d2x_{body}");
+        let prefix = &body[..8];
+        let id = sqlx::query(
+            "INSERT INTO api_key (name, prefix, hash, apis, per_minute, qps, quota_per_day, enabled, created_at) \
+             VALUES (?, ?, ?, ?, 1000, 0.0, 0, 1, ?)",
+        )
+        .bind(name)
+        .bind(prefix)
+        .bind(sha_hex(&full))
+        .bind(apis)
+        .bind(now_iso())
+        .execute(&st.db)
+        .await
+        .unwrap()
+        .last_insert_rowid();
+        (id, full)
+    }
+
+    async fn insert_data_api(st: &AppState, name: &str) -> i64 {
+        let ts = now_iso();
+        sqlx::query(
+            "INSERT INTO data_api (name, title, sql, params, method, columns, conn_id, max_rows, timeout_secs, cache_secs, enabled, created_at, updated_at) \
+             VALUES (?, '探针', 'select 1 as x', '[]', 'GET', '[]', 0, 100, 20, 0, 1, ?, ?)",
+        )
+        .bind(name)
+        .bind(&ts)
+        .bind(&ts)
+        .execute(&st.db)
+        .await
+        .unwrap()
+        .last_insert_rowid()
+    }
+
+    #[test]
+    fn elevated_scope_gate_is_conservative() {
+        assert_eq!(
+            scope_tokens(" mcp , open:a ,, mcp:write "),
+            vec!["mcp", "open:a", "mcp:write"]
+        );
+        assert!(scope_tokens(" , ").is_empty());
+
+        // 高权限/敏感：*、mcp:write（大小写不敏感）、空串/纯空白/纯逗号（空=全部允许）。
+        for s in [
+            "*",
+            " * ",
+            "mcp:write",
+            "MCP:WRITE",
+            "mcp:Write",
+            "open:a, mcp:write",
+            "mcp:read, *",
+            "",
+            "   ",
+            ",,",
+            " , , ",
+        ] {
+            assert!(scope_is_elevated(s), "{s:?} 应视为高权限/敏感 scope");
+            let e = ensure_scope_issuable(s, false).unwrap_err();
+            assert_eq!(e.status, StatusCode::FORBIDDEN, "{s:?} 非 admin 应 403");
+            assert!(ensure_scope_issuable(s, true).is_ok(), "{s:?} admin 应允许");
+        }
+
+        // 普通只读 scope 不算高权限；只有精确 token，不做前缀/子串匹配。
+        for s in [
+            "mcp",
+            "mcp:read",
+            "_catalog",
+            "open_probe",
+            "mcp:write2",
+            "open:mcp:write",
+            "open:*,mcp",
+            "mcp:write-x",
+        ] {
+            assert!(!scope_is_elevated(s), "{s:?} 不该视为高权限 scope");
+            assert!(
+                ensure_scope_issuable(s, false).is_ok(),
+                "{s:?} 普通只读 scope 的纯函数闸门应放行"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn keys_management_is_admin_only_and_plaintext_only_on_create() {
+        let env = TestEnv::new(true).await;
+        let st = &env.st;
+        let (_admin_id, admin_tok) = add_session_user(st, "admin_keys", "admin").await;
+        let (_viewer_id, viewer_tok) = add_session_user(st, "viewer_keys", "viewer").await;
+        let (_editor_id, editor_tok) = add_session_user(st, "editor_keys", "editor").await;
+        let key_id = insert_api_key(st, "seed-key", "open_probe").await.0;
+        let one_uri = format!("/api/keys/{key_id}");
+        let usage_uri = format!("/api/keys/{key_id}/usage");
+
+        // 1) 未登录 /api/keys*：全部 401（路由未挂 guard，401 来自 handler 内 require_admin）。
+        let anon_cases: [(&str, &str, Option<&str>); 5] = [
+            ("GET", "/api/keys", None),
+            (
+                "POST",
+                "/api/keys",
+                Some(r#"{"name":"anon-evil","apis":"*"}"#),
+            ),
+            ("PUT", one_uri.as_str(), Some(r#"{"apis":"*"}"#)),
+            ("DELETE", one_uri.as_str(), None),
+            ("GET", usage_uri.as_str(), None),
+        ];
+        for (method, uri, body) in anon_cases {
+            let (status, resp) = http(st, method, uri, &[], body).await;
+            assert_eq!(
+                status,
+                StatusCode::UNAUTHORIZED,
+                "未登录 {method} {uri} 应 401，实际 {status} body={resp}"
+            );
+            assert!(!resp.contains("d2x_"), "401 响应不得泄露密钥：{resp}");
+        }
+        let anon_count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM api_key WHERE name LIKE 'anon-%'")
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        assert_eq!(anon_count, 0, "未登录创建不得落库");
+
+        // 2) viewer / editor：任何 /api/keys* 请求都 403，且不能创建/改动/删除任何 Key。
+        for (who, token) in [("viewer", &viewer_tok), ("editor", &editor_tok)] {
+            let c = cookie(token);
+            let h = [("cookie", c.as_str())];
+
+            let (status, resp) = http(st, "GET", "/api/keys", &h, None).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} GET /api/keys 应 403，实际 {status} body={resp}"
+            );
+
+            for (scope_label, apis) in [("mcp-write", "mcp:write"), ("star", "*"), ("empty", "")] {
+                let body = json!({
+                    "name": format!("evil-{who}-{scope_label}"),
+                    "apis": apis,
+                })
+                .to_string();
+                let (status, resp) = http(st, "POST", "/api/keys", &h, Some(&body)).await;
+                assert_eq!(
+                    status,
+                    StatusCode::FORBIDDEN,
+                    "{who} 创建 {scope_label} Key 应 403，实际 {status} body={resp}"
+                );
+            }
+            let evil_count: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM api_key WHERE name LIKE ?")
+                    .bind(format!("evil-{who}-%"))
+                    .fetch_one(&st.db)
+                    .await
+                    .unwrap();
+            assert_eq!(evil_count, 0, "{who} 的创建请求不得落库");
+
+            let hijack = r#"{"name":"hijacked","apis":"*","enabled":false,"expires_at":"2099-01-01T00:00:00+08:00","quota_per_day":999999}"#;
+            let (status, resp) = http(st, "PUT", &one_uri, &h, Some(hijack)).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} PUT 改 scope/启停/有效期应 403，实际 {status} body={resp}"
+            );
+            let (name, apis, enabled, expires_at, quota): (
+                String,
+                String,
+                i64,
+                Option<String>,
+                i64,
+            ) = sqlx::query_as(
+                "SELECT name, apis, enabled, expires_at, quota_per_day FROM api_key WHERE id = ?",
+            )
+            .bind(key_id)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+            assert_eq!(
+                (
+                    name.as_str(),
+                    apis.as_str(),
+                    enabled,
+                    expires_at.as_deref(),
+                    quota
+                ),
+                ("seed-key", "open_probe", 1, None, 0),
+                "{who} 的 PUT 不得改动 Key（含扩权/重新启用/延期/配额）"
+            );
+
+            let (status, resp) = http(st, "GET", &usage_uri, &h, None).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} GET usage 应 403，实际 {status} body={resp}"
+            );
+            let (status, resp) = http(st, "DELETE", &one_uri, &h, None).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} DELETE Key 应 403，实际 {status} body={resp}"
+            );
+            let still_there: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM api_key WHERE id = ?")
+                .bind(key_id)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+            assert_eq!(still_there, 1, "{who} 不得删除 Key");
+        }
+
+        // 3) admin：管理接口全部可用；明文只在创建响应出现一次，列表/用量不回显。
+        let admin_cookie = cookie(&admin_tok);
+        let ah = [("cookie", admin_cookie.as_str())];
+
+        // 普通用户不能签发高权限 scope；admin 可以签发 mcp:write / * / 空串。
+        let mut admin_keys: Vec<(i64, String)> = Vec::new();
+        for (name, apis) in [
+            ("admin-mcp", "mcp:write"),
+            ("admin-star", "*"),
+            ("admin-empty", ""),
+        ] {
+            let body = json!({ "name": name, "apis": apis }).to_string();
+            let (status, resp) = http(st, "POST", "/api/keys", &ah, Some(&body)).await;
+            assert_eq!(
+                status,
+                StatusCode::OK,
+                "admin 创建 {name} 应 200，实际 {status} body={resp}"
+            );
+            let v = parse_json(&resp);
+            let full = v["key"].as_str().unwrap().to_string();
+            assert!(full.starts_with("d2x_"), "创建响应应返回一次明文: {resp}");
+            let (id, db_apis): (i64, String) =
+                sqlx::query_as("SELECT id, apis FROM api_key WHERE name = ?")
+                    .bind(name)
+                    .fetch_one(&st.db)
+                    .await
+                    .unwrap();
+            assert_eq!(db_apis, apis, "admin 签发时 scope 原样保存");
+            admin_keys.push((id, full));
+        }
+
+        let (status, list_body) = http(st, "GET", "/api/keys", &ah, None).await;
+        assert_eq!(status, StatusCode::OK, "admin GET /api/keys: {list_body}");
+        let list = parse_json(&list_body);
+        assert_eq!(list["items"].as_array().unwrap().len(), 4);
+        assert!(
+            !list_body.contains("d2x_"),
+            "列表不得返回明文 Key: {list_body}"
+        );
+        for (_, full) in &admin_keys {
+            assert!(!list_body.contains(full), "列表不得回显创建时的明文");
+        }
+
+        let (created_id, created_plain) = admin_keys[0].clone();
+        let created_usage = format!("/api/keys/{created_id}/usage");
+        let (status, usage_body) = http(st, "GET", &created_usage, &ah, None).await;
+        assert_eq!(status, StatusCode::OK, "admin GET usage: {usage_body}");
+        assert!(
+            !usage_body.contains(&created_plain),
+            "usage 不得回显明文: {usage_body}"
+        );
+
+        // 改 scope（扩成 *）、停用、延期；再改空串（全部允许）。
+        let created_uri = format!("/api/keys/{created_id}");
+        let patch = r#"{"name":"admin-mcp-renamed","apis":"*","enabled":false,"expires_at":"2099-01-01T00:00:00+08:00"}"#;
+        let (status, resp) = http(st, "PUT", &created_uri, &ah, Some(patch)).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "admin PUT 改 * / 停用 / 延期: {resp}"
+        );
+        let (name, apis, enabled, expires_at): (String, String, i64, Option<String>) =
+            sqlx::query_as("SELECT name, apis, enabled, expires_at FROM api_key WHERE id = ?")
+                .bind(created_id)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        assert_eq!(name, "admin-mcp-renamed");
+        assert_eq!(apis, "*");
+        assert_eq!(enabled, 0);
+        assert_eq!(expires_at.as_deref(), Some("2099-01-01T00:00:00+08:00"));
+
+        let (status, resp) = http(st, "PUT", &created_uri, &ah, Some(r#"{"apis":""}"#)).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "admin 可把 scope 改成空串(全部允许): {resp}"
+        );
+        let apis_now: String = sqlx::query_scalar("SELECT apis FROM api_key WHERE id = ?")
+            .bind(created_id)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(apis_now, "");
+
+        let (status, resp) = http(st, "PUT", &created_uri, &ah, Some(r#"{"enabled":true}"#)).await;
+        assert_eq!(status, StatusCode::OK, "admin 可重新启用: {resp}");
+        let enabled_now: i64 = sqlx::query_scalar("SELECT enabled FROM api_key WHERE id = ?")
+            .bind(created_id)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(enabled_now, 1);
+
+        let (status, resp) = http(st, "DELETE", &created_uri, &ah, None).await;
+        assert_eq!(status, StatusCode::OK, "admin DELETE Key: {resp}");
+        let gone: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM api_key WHERE id = ?")
+            .bind(created_id)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(gone, 0);
+
+        env.cleanup();
+    }
+
+    #[tokio::test]
+    async fn dataapi_management_and_try_are_admin_only() {
+        let env = TestEnv::new(true).await;
+        let st = &env.st;
+        let (_admin_id, admin_tok) = add_session_user(st, "admin_apis", "admin").await;
+        let (_viewer_id, viewer_tok) = add_session_user(st, "viewer_apis", "viewer").await;
+        let (_editor_id, editor_tok) = add_session_user(st, "editor_apis", "editor").await;
+        let probe_id = insert_data_api(st, "probe_api").await;
+        let one_uri = format!("/api/dataapis/{probe_id}");
+        let try_uri = format!("/api/dataapis/{probe_id}/try");
+        let try_missing = "/api/dataapis/999999/try";
+
+        // 1) 未登录：全部 401，且不创建/不改定义（test 传非法 SQL 也必须是 401 而非 400）。
+        let anon_cases: [(&str, &str, Option<&str>); 10] = [
+            ("GET", "/api/dataapis", None),
+            (
+                "POST",
+                "/api/dataapis",
+                Some(r#"{"name":"anon_api","sql":"select 1","params":[]}"#),
+            ),
+            ("GET", one_uri.as_str(), None),
+            (
+                "PUT",
+                one_uri.as_str(),
+                Some(r#"{"name":"probe_api","title":"hacked","sql":"select 2","params":[]}"#),
+            ),
+            ("DELETE", one_uri.as_str(), None),
+            ("GET", "/api/dataapis/calls", None),
+            (
+                "POST",
+                "/api/dataapis/test",
+                Some(r#"{"sql":"delete from t"}"#),
+            ),
+            (
+                "POST",
+                "/api/dataapis/test",
+                Some(r#"{"sql":"select 1","conn_id":999999}"#),
+            ),
+            ("POST", try_missing, Some("{}")),
+            ("POST", try_uri.as_str(), Some("{}")),
+        ];
+        for (method, uri, body) in anon_cases {
+            let (status, resp) = http(st, method, uri, &[], body).await;
+            assert_eq!(
+                status,
+                StatusCode::UNAUTHORIZED,
+                "未登录 {method} {uri} 应 401，实际 {status} body={resp}"
+            );
+        }
+        let anon_api: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM data_api WHERE name = 'anon_api'")
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        assert_eq!(anon_api, 0, "未登录创建不得落库");
+
+        // 2) viewer / editor：Data API 定义管理、试跑、调用记录全部 403，且不改 DB。
+        for (who, token) in [("viewer", &viewer_tok), ("editor", &editor_tok)] {
+            let c = cookie(token);
+            let h = [("cookie", c.as_str())];
+
+            let (status, resp) = http(st, "GET", "/api/dataapis", &h, None).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} GET /api/dataapis 应 403，实际 {status} body={resp}"
+            );
+            let body = json!({
+                "name": format!("evil_api_{who}"),
+                "title": "evil",
+                "sql": "select 1",
+                "params": [],
+            })
+            .to_string();
+            let (status, resp) = http(st, "POST", "/api/dataapis", &h, Some(&body)).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} POST /api/dataapis 应 403，实际 {status} body={resp}"
+            );
+            let (status, resp) = http(st, "GET", &one_uri, &h, None).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} GET 单个定义含 SQL 应 403，实际 {status} body={resp}"
+            );
+            let body = r#"{"name":"probe_api","title":"hacked","sql":"select 2","params":[]}"#;
+            let (status, resp) = http(st, "PUT", &one_uri, &h, Some(body)).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} PUT 定义应 403，实际 {status} body={resp}"
+            );
+            let (status, resp) = http(st, "DELETE", &one_uri, &h, None).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} DELETE 定义应 403，实际 {status} body={resp}"
+            );
+            let (status, resp) = http(st, "GET", "/api/dataapis/calls", &h, None).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} GET calls 应 403，实际 {status} body={resp}"
+            );
+            // 非法 SQL 若先过 sql_readonly 会是 400；这里必须 403，证明 require_admin 在最前。
+            let (status, resp) = http(
+                st,
+                "POST",
+                "/api/dataapis/test",
+                &h,
+                Some(r#"{"sql":"delete from t"}"#),
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} test 非法 SQL 应先被 403 挡下，实际 {status} body={resp}"
+            );
+            // 合法 SQL + 不存在的源库连接：必须 403，证明拒绝先于 conn_for（不建连接）。
+            let (status, resp) = http(
+                st,
+                "POST",
+                "/api/dataapis/test",
+                &h,
+                Some(r#"{"sql":"select 1","conn_id":999999}"#),
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} test 应 403（不得走到连源库），实际 {status} body={resp}"
+            );
+            // 不存在的接口 id：若先 load_api 会是 404；这里必须 403。
+            let (status, resp) = http(st, "POST", try_missing, &h, Some("{}")).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} try 不存在 id 应先 403，实际 {status} body={resp}"
+            );
+            let (status, resp) = http(st, "POST", &try_uri, &h, Some("{}")).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} try 已存在接口应 403，实际 {status} body={resp}"
+            );
+
+            // DB 未被任何管理/试跑请求改动。
+            let (name, title, sql, exists): (String, String, String, i64) =
+                sqlx::query_as("SELECT name, title, sql, (SELECT COUNT(*) FROM data_api) FROM data_api WHERE id = ?")
+                    .bind(probe_id)
+                    .fetch_one(&st.db)
+                    .await
+                    .unwrap();
+            assert_eq!(
+                (name.as_str(), title.as_str(), sql.as_str(), exists),
+                ("probe_api", "探针", "select 1 as x", 1),
+                "{who} 不得改动/新增 Data API 定义"
+            );
+        }
+
+        // 3) admin：管理接口可用，并越过鉴权到达既有 SQL 校验/连接层（不是 403）。
+        let admin_cookie = cookie(&admin_tok);
+        let ah = [("cookie", admin_cookie.as_str())];
+
+        let (status, resp) = http(st, "GET", "/api/dataapis", &ah, None).await;
+        assert_eq!(status, StatusCode::OK, "admin GET 列表: {resp}");
+        let list = parse_json(&resp);
+        assert_eq!(list["items"][0]["name"], "probe_api");
+        assert_eq!(list["items"][0]["sql"], "select 1 as x");
+
+        let (status, resp) = http(st, "GET", &one_uri, &ah, None).await;
+        assert_eq!(status, StatusCode::OK, "admin GET 单个定义: {resp}");
+        assert_eq!(parse_json(&resp)["name"], "probe_api");
+
+        let body = r#"{"name":"admin_api","title":"管理员建","sql":"select 1 as v","params":[]}"#;
+        let (status, resp) = http(st, "POST", "/api/dataapis", &ah, Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "admin 创建定义: {resp}");
+        let created = parse_json(&resp);
+        let created_id = created["id"].as_i64().unwrap();
+        let created_uri = format!("/api/dataapis/{created_id}");
+
+        let body = r#"{"name":"admin_api","title":"管理员改","sql":"select 2 as v","params":[]}"#;
+        let (status, resp) = http(st, "PUT", &created_uri, &ah, Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "admin 更新定义: {resp}");
+        let (title, sql): (String, String) =
+            sqlx::query_as("SELECT title, sql FROM data_api WHERE id = ?")
+                .bind(created_id)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        assert_eq!(
+            (title.as_str(), sql.as_str()),
+            ("管理员改", "select 2 as v")
+        );
+
+        // 既有 SQL 校验保留：admin 传非 SELECT 仍是 400（不是 403，也不连库）。
+        let (status, resp) = http(
+            st,
+            "POST",
+            "/api/dataapis/test",
+            &ah,
+            Some(r#"{"sql":"delete from t"}"#),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "admin test 非法 SQL 应被 sql_readonly 拒 400: {resp}"
+        );
+        assert!(resp.contains("select / with"), "应保留原错误语义: {resp}");
+
+        // admin 合法 SQL + 不存在的 conn：越过鉴权后到 conn_for 的 404（SQLite 查询失败，不连网络）。
+        let (status, resp) = http(
+            st,
+            "POST",
+            "/api/dataapis/test",
+            &ah,
+            Some(r#"{"sql":"select 1","conn_id":999999}"#),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "admin test 应到达 conn_for 报连接不存在(404)，实际 {status} body={resp}"
+        );
+        assert!(resp.contains("连接 999999 不存在"), "{resp}");
+
+        // admin 试跑已保存接口：越过鉴权后走到 conn_for，本地无 Doris 连接 → 400（不连网络）。
+        let (status, resp) = http(st, "POST", &try_uri, &ah, Some("{}")).await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "admin try 应到达源库连接层报无 Doris 连接(400)，实际 {status} body={resp}"
+        );
+        assert!(resp.contains("没有 Doris 连接"), "{resp}");
+
+        let (status, resp) = http(st, "GET", "/api/dataapis/calls", &ah, None).await;
+        assert_eq!(status, StatusCode::OK, "admin GET calls: {resp}");
+        assert!(resp.contains("\"items\""), "{resp}");
+
+        let (status, resp) = http(st, "DELETE", &created_uri, &ah, None).await;
+        assert_eq!(status, StatusCode::OK, "admin DELETE 定义: {resp}");
+        let gone: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM data_api WHERE id = ?")
+            .bind(created_id)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(gone, 0);
+
+        env.cleanup();
+    }
+
+    #[tokio::test]
+    async fn open_catalog_and_openapi_require_catalog_scope() {
+        let env = TestEnv::new(true).await;
+        let st = &env.st;
+        let (_admin_id, admin_tok) = add_session_user(st, "admin_open", "admin").await;
+        let admin_cookie = cookie(&admin_tok);
+        let ah = [("cookie", admin_cookie.as_str())];
+
+        // 管理员建一个启用的对外接口；/open 的 Key 只认 API Key，不认管理员会话 Cookie。
+        let body = r#"{"name":"open_probe","title":"探针","sql":"select 1 as x","params":[]}"#;
+        let (status, resp) = http(st, "POST", "/api/dataapis", &ah, Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "admin 创建 open_probe: {resp}");
+
+        let mut keys: HashMap<&str, String> = HashMap::new();
+        for (name, apis) in [
+            ("open-only", "open_probe"),
+            ("catalog-only", "_catalog"),
+            ("both", "_catalog, open_probe"),
+            ("empty", ""),
+            ("star", "*"),
+            ("other", "other_api"),
+        ] {
+            let body = json!({ "name": name, "apis": apis }).to_string();
+            let (status, resp) = http(st, "POST", "/api/keys", &ah, Some(&body)).await;
+            assert_eq!(status, StatusCode::OK, "admin 创建 Key {name}: {resp}");
+            let v = parse_json(&resp);
+            keys.insert(name, v["key"].as_str().unwrap().to_string());
+        }
+
+        // 管理员会话 Cookie 不能当 API Key 用（/open 只认 api_key 表）。
+        for uri in ["/open", "/open/openapi.json", "/open/open_probe"] {
+            let (status, resp) = http(st, "GET", uri, &ah, None).await;
+            assert_eq!(
+                status,
+                StatusCode::UNAUTHORIZED,
+                "仅带会话 Cookie 访问 {uri} 应 401（不能当 API Key），实际 {status} body={resp}"
+            );
+        }
+
+        // 无 Key：catalog / openapi / 接口自身全部 401；openapi 的 401 响应不含任何接口信息。
+        for uri in ["/open", "/open/openapi.json", "/open/open_probe"] {
+            let (status, resp) = http(st, "GET", uri, &[], None).await;
+            assert_eq!(
+                status,
+                StatusCode::UNAUTHORIZED,
+                "无 Key GET {uri} 应 401，实际 {status} body={resp}"
+            );
+        }
+        let (status, resp) = http(st, "GET", "/open/openapi.json", &[], None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert!(
+            !resp.contains("open_probe") && !resp.contains("\"paths\""),
+            "匿名 openapi.json 不得泄露任何启用接口/paths: {resp}"
+        );
+
+        // 无 _catalog 的 Key：catalog 与 openapi 都是 403；但若它有 open_probe，仍能调接口本身。
+        let open_only = format!("Bearer {}", keys["open-only"]);
+        let oh = [("authorization", open_only.as_str())];
+        for uri in ["/open", "/open/openapi.json"] {
+            let (status, resp) = http(st, "GET", uri, &oh, None).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "仅有 open_probe scope 访问 {uri} 应 403，实际 {status} body={resp}"
+            );
+            assert!(
+                !resp.contains("/open/open_probe"),
+                "403 不得泄露 paths: {resp}"
+            );
+        }
+        let (status, resp) = http(st, "GET", "/open/open_probe", &oh, None).await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "open_probe Key 应通过鉴权到达连接层(本地无 Doris → 400)，实际 {status} body={resp}"
+        );
+        assert!(resp.contains("没有 Doris 连接"), "{resp}");
+
+        // 仅有 _catalog：catalog/openapi 200；没有 open_probe scope 时接口本身 403。
+        let catalog_only = format!("Bearer {}", keys["catalog-only"]);
+        let ch = [("authorization", catalog_only.as_str())];
+        let (status, resp) = http(st, "GET", "/open", &ch, None).await;
+        assert_eq!(status, StatusCode::OK, "_catalog Key GET /open: {resp}");
+        let catalog = parse_json(&resp);
+        assert_eq!(catalog["count"], 1);
+        assert_eq!(catalog["apis"][0]["name"], "open_probe");
+        let (status, resp) = http(st, "GET", "/open/openapi.json", &ch, None).await;
+        assert_eq!(status, StatusCode::OK, "_catalog Key GET openapi: {resp}");
+        let spec = parse_json(&resp);
+        assert!(
+            spec["paths"]["/open/open_probe"].is_object(),
+            "openapi 应包含启用接口: {resp}"
+        );
+        let (status, resp) = http(st, "GET", "/open/open_probe", &ch, None).await;
+        assert_eq!(
+            status,
+            StatusCode::FORBIDDEN,
+            "_catalog Key 没有 open_probe scope，调接口应 403，实际 {status} body={resp}"
+        );
+
+        // 同时带 _catalog + open_probe：两处都通。
+        let both = format!("Bearer {}", keys["both"]);
+        let bh = [("authorization", both.as_str())];
+        for uri in ["/open", "/open/openapi.json"] {
+            let (status, resp) = http(st, "GET", uri, &bh, None).await;
+            assert_eq!(status, StatusCode::OK, "both Key GET {uri}: {resp}");
+        }
+        let (status, resp) = http(st, "GET", "/open/open_probe", &bh, None).await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "both Key 调 open_probe 应过鉴权到连接层(400)，实际 {status} body={resp}"
+        );
+
+        // 空 apis：保留老语义 —— /open、openapi、接口全部允许（敏感 scope，只有 admin 能签发）。
+        let empty = format!("Bearer {}", keys["empty"]);
+        let eh = [("authorization", empty.as_str())];
+        for uri in ["/open", "/open/openapi.json"] {
+            let (status, resp) = http(st, "GET", uri, &eh, None).await;
+            assert_eq!(
+                status,
+                StatusCode::OK,
+                "空 apis Key GET {uri} 应保持 200（历史语义）: {resp}"
+            );
+        }
+        let (status, resp) = http(st, "GET", "/open/open_probe", &eh, None).await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "空 apis Key 调 open_probe 应过鉴权到连接层(400)，实际 {status} body={resp}"
+        );
+
+        // `*` 只在 MCP 表示全权；在 /open 里不是通配符（保持既有语义）。
+        let star = format!("Bearer {}", keys["star"]);
+        let sh = [("authorization", star.as_str())];
+        for uri in ["/open", "/open/openapi.json", "/open/open_probe"] {
+            let (status, resp) = http(st, "GET", uri, &sh, None).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "'*' Key GET {uri} 在 /open 下应 403（* 非通配符），实际 {status} body={resp}"
+            );
+        }
+
+        // 无关 scope：全部 403。
+        let other = format!("Bearer {}", keys["other"]);
+        let xh = [("authorization", other.as_str())];
+        for uri in ["/open", "/open/openapi.json", "/open/open_probe"] {
+            let (status, resp) = http(st, "GET", uri, &xh, None).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "other_api Key GET {uri} 应 403，实际 {status} body={resp}"
+            );
+        }
+
+        env.cleanup();
+    }
+
+    #[tokio::test]
+    async fn auth_off_keeps_local_management_open() {
+        let env = TestEnv::new(false).await;
+        let st = &env.st;
+
+        // auth off：与全局 guard 语义一致，无会话也可使用管理接口（仅限隔离本地开发）。
+        let (status, resp) = http(st, "GET", "/api/keys", &[], None).await;
+        assert_eq!(status, StatusCode::OK, "auth off GET /api/keys: {resp}");
+
+        let body = r#"{"name":"local-write","apis":"mcp:write"}"#;
+        let (status, resp) = http(st, "POST", "/api/keys", &[], Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "auth off POST /api/keys: {resp}");
+        assert!(parse_json(&resp)["key"]
+            .as_str()
+            .unwrap()
+            .starts_with("d2x_"));
+
+        let body = r#"{"name":"local_api","sql":"select 1","params":[]}"#;
+        let (status, resp) = http(st, "POST", "/api/dataapis", &[], Some(body)).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "auth off POST /api/dataapis: {resp}"
+        );
+
+        // auth off 只跳过鉴权，不跳过 SQL 校验/连接层边界。
+        let (status, resp) = http(
+            st,
+            "POST",
+            "/api/dataapis/test",
+            &[],
+            Some(r#"{"sql":"delete from t"}"#),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "auth off 时 test 仍走 sql_readonly: {resp}"
+        );
+        let (status, resp) = http(
+            st,
+            "POST",
+            "/api/dataapis/test",
+            &[],
+            Some(r#"{"sql":"select 1"}"#),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "auth off 时 select 1 应走到 conn_for 报无 Doris 连接: {resp}"
+        );
+        assert!(resp.contains("没有 Doris 连接"), "{resp}");
+
+        env.cleanup();
     }
 }

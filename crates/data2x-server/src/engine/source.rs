@@ -227,6 +227,17 @@ pub fn mysql_cell(buf: &mut Vec<u8>, v: &mysql_async::Value, kind: CellKind, fir
     }
 }
 
+/// 把 mysql_async 的 Row 转成值列表。
+///
+/// `Row::unwrap` 只在「0 列」时 panic，而 `next()` 出来的行必然来自一次查询，
+/// 这里的判断就是那条不变量的显式检查——宁可报错，也不要在数据线程里 unwind。
+fn row_values(r: mysql_async::Row) -> anyhow::Result<Vec<mysql_async::Value>> {
+    if r.is_empty() {
+        anyhow::bail!("MySQL 返回了 0 列的行，无法取值");
+    }
+    Ok(r.unwrap())
+}
+
 #[cfg(test)]
 mod mysql_cell_tests {
     use super::*;
@@ -296,14 +307,4 @@ mod mysql_cell_tests {
         );
         assert_eq!(String::from_utf8(b).unwrap(), "\"ABCD\"");
     }
-}
-/// 把 mysql_async 的 Row 转成值列表。
-///
-/// `Row::unwrap` 只在「0 列」时 panic，而 `next()` 出来的行必然来自一次查询，
-/// 这里的判断就是那条不变量的显式检查——宁可报错，也不要在数据线程里 unwind。
-fn row_values(r: mysql_async::Row) -> anyhow::Result<Vec<mysql_async::Value>> {
-    if r.is_empty() {
-        anyhow::bail!("MySQL 返回了 0 列的行，无法取值");
-    }
-    Ok(r.unwrap())
 }

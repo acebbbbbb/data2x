@@ -110,11 +110,7 @@ fn hana_doris_type(c: &ColumnInfo) -> String {
 fn mysql_doris_type(c: &ColumnInfo) -> String {
     let raw = c.data_type.trim().to_ascii_uppercase();
     let unsigned = raw.contains("UNSIGNED");
-    let base = raw
-        .split(|ch: char| ch == ' ' || ch == '(')
-        .next()
-        .unwrap_or("")
-        .to_string();
+    let base = raw.split([' ', '(']).next().unwrap_or("").to_string();
     let len = c.length.unwrap_or(0).max(0);
     let scale = c.scale.unwrap_or(0).max(0);
     match base.as_str() {
