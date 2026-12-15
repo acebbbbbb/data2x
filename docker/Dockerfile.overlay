@@ -1,0 +1,32 @@
+# 离线覆盖镜像：外网/代理不可用时，复用已构建好的运行时层，只换二进制与前端。
+#
+# 什么时候用：Docker Desktop 的代理对 deb.debian.org 返回 502（2026-12-05 实测），
+#   apt/pip 阶段过不去，标准 Dockerfile 无法构建；而本机已有 rust:1-bookworm 与
+#   data2x:0.7.1，可以在容器里离线把 Linux 二进制编出来，再叠加到旧镜像上。
+#
+# 用法（先跑 docker/build_linux.sh 生成 docker/linux-out/）：
+#   docker build -f docker/Dockerfile.overlay -t data2x:0.8.0 -t data2x:latest .
+#
+# 注意：base 镜像必须与二进制同代（bookworm / 同 glibc），否则二进制跑不起来。
+ARG BASE=data2x:0.7.1
+FROM ${BASE}
+
+COPY docker/linux-out/data2x            /usr/local/bin/data2x
+COPY docker/linux-out/data2x-control    /usr/local/bin/data2x-control
+COPY docker/linux-out/data2x-executor   /usr/local/bin/data2x-executor
+COPY docker/linux-out/data2x-notify     /usr/local/bin/data2x-notify
+COPY docker/linux-out/data2x-dataapi    /usr/local/bin/data2x-dataapi
+COPY docker/linux-out/data2x-modeling   /usr/local/bin/data2x-modeling
+COPY docker/linux-out/sql               /app/bin/sql
+
+# 前端静态文件：新登录页 / 指标 / 血缘 / 质量
+COPY web/dist /app/web/dist
+COPY tools /app/tools
+
+RUN chmod +x /usr/local/bin/data2x /usr/local/bin/data2x-control /usr/local/bin/data2x-executor \
+      /usr/local/bin/data2x-notify /usr/local/bin/data2x-dataapi /usr/local/bin/data2x-modeling \
+      /app/bin/sql
+
+LABEL org.opencontainers.image.title="data2x" \
+      org.opencontainers.image.version="0.8.0" \
+      org.opencontainers.image.description="SAP HANA / MySQL -> Doris 同步平台（离线覆盖构建）"

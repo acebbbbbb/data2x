@@ -1,0 +1,8 @@
+[Unit]
+Description=DATA2X 内部网络（五个服务共用）
+Documentation=file:///opt/data2x/README.md
+
+[Network]
+NetworkName=d2x
+# 不指定 Driver，走默认 bridge；服务间用容器名互通（d2x-control / d2x-executor…）。
+# 只有 control 对外发布 8787，其余服务不暴露到宿主机。

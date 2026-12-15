@@ -1,0 +1,155 @@
+# DATA2X —— 一个镜像跑全部功能：平台 + dbt 建模台 + 对账/快照的计划任务
+#
+#   docker buildx build --load -t data2x:0.3 .
+#   docker run -d --name data2x -p 8787:8787 -v data2x-data:/data data2x:0.3
+#
+# 镜像里包含：
+#   - linux/amd64 的 data2x 主程序 + sql 小工具（仓库里只有 Windows 的 exe，这里在容器里编）
+#   - web/dist 前端静态文件（宿主编好拷进来，镜像里不需要 Node）
+#   - python3 + dbt-core + dbt-doris + mysql-connector（建模台、对账脚本都要）
+#   - cron + 两条例行计划任务（04:00 对账、每 10 分钟刷快照）
+#
+# 构建优化（按 2026-11-30 的 Docker Desktop Rust 构建模板调整）：
+#   - cargo-chef 把「依赖清单」和「业务源码」分成两层，改源码不重编 362 个 crate
+#   - BuildKit cache mount 持久化 cargo registry / git / target：
+#       首次构建慢，之后改源码只编变化的 crate（target 里其余产物直接复用）
+#   - CARGO_BUILD_JOBS 默认 6（本机 16 核，实测 6 时 CPU 未打满、内存峰值约 6GB；
+#     要更快可 --build-arg CARGO_BUILD_JOBS=8）
+#   - runtime 阶段只留二进制 + python venv，Rust 工具链不进最终镜像
+
+# syntax=docker/dockerfile:1.7
+
+# rust:1-bookworm 当前自带 rustc 1.100.0，与开发机 `rustc --version` 一致。
+# 不要用 rust-toolchain.toml 在这里 pin 版本：rustup 会把它当成另一套工具链重新下载。
+ARG RUST_VERSION=1
+ARG CARGO_CHEF_VERSION=0.1.78
+ARG CARGO_BUILD_JOBS=6
+# 国内直连 PyPI 只有 400KB/s，dbt 依赖两百多兆，换清华源快一个数量级
+ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+
+# ============================================================
+# Stage 0: chef —— 装 cargo-chef（这一层会被缓存）
+# ============================================================
+FROM rust:${RUST_VERSION}-bookworm AS chef
+ARG CARGO_CHEF_VERSION
+WORKDIR /src
+RUN cargo install cargo-chef --version "${CARGO_CHEF_VERSION}" --locked
+
+# ============================================================
+# Stage 1: planner —— 从源码里提取依赖清单（recipe.json）
+# ============================================================
+FROM chef AS planner
+WORKDIR /src
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
+
+# ============================================================
+# Stage 2: builder —— 先编依赖，再编业务代码
+# ============================================================
+FROM chef AS builder
+ARG CARGO_BUILD_JOBS
+ARG CACHE_SCOPE=data2x
+ARG TARGETARCH
+# sccache 是可选的：默认 0，只有 buildx prune 把 target cache 清掉之后才值得开
+ARG USE_SCCACHE=0
+WORKDIR /src
+
+# 本项目的 .cargo/config.toml 打开了 `[net] offline = true`（为了不受别的项目 vendor 影响），
+# 容器里没有本地缓存，必须让它联网下载依赖。
+ENV CARGO_HOME=/usr/local/cargo \
+    CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS} \
+    CARGO_INCREMENTAL=0 \
+    CARGO_NET_OFFLINE=false \
+    SCCACHE_DIR=/root/.cache/sccache
+
+# 0) cargo 包装器：USE_SCCACHE=1 时接上 sccache，否则原样执行。
+#    sccache 只在开了开关时才装（单独一层，默认构建也缓存得住）。
+COPY docker/cargo-d2x.sh /usr/local/bin/cargo-d2x
+RUN chmod +x /usr/local/bin/cargo-d2x \
+ && if [ "${USE_SCCACHE}" = "1" ]; then \
+      cargo install sccache --locked --version 0.10.0; \
+    fi
+
+# 1) 只拿依赖清单，编全部第三方依赖。改业务源码时这一层缓存命中。
+COPY --from=planner /src/recipe.json ./recipe.json
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git,sharing=locked \
+    --mount=type=cache,id=sccache,target=/root/.cache/sccache,sharing=locked \
+    --mount=type=cache,id=rust-target-${CACHE_SCOPE}-${TARGETARCH},target=/src/target,sharing=locked \
+    cargo-d2x cargo chef cook --release --recipe-path recipe.json
+
+# 2) 再拷真实源码，编全部可执行文件：单体 data2x + 五个拆分服务 + sql 小工具
+COPY . .
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git,sharing=locked \
+    --mount=type=cache,id=sccache,target=/root/.cache/sccache,sharing=locked \
+    --mount=type=cache,id=rust-target-${CACHE_SCOPE}-${TARGETARCH},target=/src/target,sharing=locked \
+    cargo-d2x cargo build --release --locked --bins \
+ && cargo-d2x cargo build --release --locked --example sql \
+ && for b in data2x data2x-control data2x-executor data2x-notify data2x-dataapi data2x-modeling; do \
+      install -D "target/release/$b" "/out/$b"; \
+    done \
+ && install -D target/release/examples/sql /out/sql
+
+
+# ============================================================
+# Stage 3: runtime —— 只留跑起来要用的东西
+# ============================================================
+FROM debian:bookworm-slim AS runtime
+
+ARG PIP_INDEX_URL
+
+# ca-certificates：rustls 要根证书才能访问 https（企业微信 / webhook）
+# tzdata：容器默认 UTC，不设会让 cron 全部偏 8 小时
+# python3 + venv：dbt 建模台和 tools 下的运维脚本
+# cron：两条例行计划任务
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates tzdata python3 python3-venv cron procps \
+ && rm -rf /var/lib/apt/lists/* \
+ && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
+ && echo 'Asia/Shanghai' > /etc/timezone
+
+# dbt 装在独立 venv 里，版本与开发机实测可用的一致（dbt-doris 只支持 dbt-core>=1.10.4）
+ENV VIRTUAL_ENV=/app/venv
+RUN python3 -m venv /app/venv \
+ && /app/venv/bin/pip install --no-cache-dir --upgrade pip -i "${PIP_INDEX_URL}" \
+ && /app/venv/bin/pip install --no-cache-dir -i "${PIP_INDEX_URL}" \
+      "dbt-core==1.12.6" "dbt-doris==1.0.0" "mysql-connector-python==26.10.0"
+
+WORKDIR /app
+# 单体 + 五个服务：同一个镜像里都在，靠 DATA2X_SERVICE 选起哪个
+COPY --from=builder /out/data2x /usr/local/bin/data2x
+COPY --from=builder /out/data2x-control /usr/local/bin/data2x-control
+COPY --from=builder /out/data2x-executor /usr/local/bin/data2x-executor
+COPY --from=builder /out/data2x-notify /usr/local/bin/data2x-notify
+COPY --from=builder /out/data2x-dataapi /usr/local/bin/data2x-dataapi
+COPY --from=builder /out/data2x-modeling /usr/local/bin/data2x-modeling
+COPY --from=builder /out/sql /app/bin/sql
+COPY web/dist ./web/dist
+COPY tools ./tools
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY docker/crontab /etc/cron.d/data2x
+RUN chmod +x /usr/local/bin/entrypoint.sh /app/bin/sql /etc/cron.d/data2x
+
+ENV TZ=Asia/Shanghai \
+    PATH=/app/venv/bin:/usr/local/bin:/usr/bin:/bin \
+    # all = 单体（默认，兼容旧部署）；control/executor/notify/dataapi/modeling = 拆分后的各服务
+    DATA2X_SERVICE=all \
+    DATA2X_ADDR=0.0.0.0:8787 \
+    DATA2X_DB=/data/data2x.db \
+    DATA2X_WORK=/data/runs \
+    DATA2X_WEB=/app/web/dist \
+    DATA2X_DBT_DIR=/data/dbt \
+    DATA2X_DBT_BIN=/app/venv/bin/dbt \
+    D2X_SQL_BIN=/app/bin/sql
+
+# 数据全部落在这里：SQLite 库 + .d2xkey 密钥 + 运行日志 + dbt 工程 + 对账日志
+VOLUME ["/data"]
+
+EXPOSE 8787
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
+  CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/8787 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

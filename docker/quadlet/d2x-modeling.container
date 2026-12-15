@@ -1,0 +1,36 @@
+[Unit]
+Description=DATA2X dbt 建模服务（起 Python 子进程跑 dbt build）
+Documentation=file:///opt/data2x/README.md
+Wants=network-online.target
+After=network-online.target d2x.network
+PartOf=d2x.target
+
+[Container]
+Image=docker.io/library/data2x:0.7.1
+ContainerName=d2x-modeling
+Network=d2x.network
+Volume=/data/data2x:/data:Z
+Environment=TZ=Asia/Shanghai
+Environment=DATA2X_SERVICE=modeling
+Environment=DATA2X_ADDR=0.0.0.0:8794
+Environment=DATA2X_DB=/data/data2x.db
+Environment=DATA2X_DBT_DIR=/data/dbt
+Environment=DATA2X_DBT_BIN=/app/venv/bin/dbt
+Environment=PYTHONUTF8=1
+Environment=PYTHONIOENCODING=utf-8
+Environment=DATA2X_INTERNAL_TOKEN=change-me-in-production
+# 只有控制面的「建模」页要调它；不给对外端口，靠 Network=d2x.network 服务间访问。
+HealthCmd=bash -c 'exec 3<>/dev/tcp/127.0.0.1/8794 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=60s
+HealthOnFailure=restart
+
+[Service]
+Restart=always
+RestartSec=5
+# dbt 构建是长任务，但 unit 只负责把进程拉起来，60 秒足够
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

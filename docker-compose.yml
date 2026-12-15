@@ -1,0 +1,54 @@
+services:
+  data2x:
+    build:
+      context: .
+      # 改源码后重建时，把 CRATE 的并发调一下（本机 16 核，6–8 都试过）
+      args:
+        CARGO_BUILD_JOBS: "8"
+    image: data2x:latest
+    container_name: data2x
+    restart: unless-stopped
+    ports:
+      # 8787:8787 = 局域网可访问（同事直接开 http://<本机IP>:8787）
+      # 只给本机用就改成 127.0.0.1:8787:8787 —— 实测这样写别的机器一定连不上
+      - "8787:8787"
+    volumes:
+      # /data 里放这些东西，缺一样都会出问题：
+      #   data2x.db —— 平台的库（任务、连接、运行记录）
+      #   .d2xkey   —— 连接密码的加密密钥，丢了所有密码都解不开，必须跟 .db 一起备份
+      #   runs/     —— 每次运行的过程日志
+      #   dbt/      —— 建模台的 dbt 工程（首次 init 自动生成）
+      #   verify-*.log / refresh_snaps-*.log —— 两条例行任务的日志
+      - data2x-data:/data
+      # 想「开箱就是现有那套连接和任务」：把备份目录放进 /seed（含 data2x.db 和 .d2xkey），
+      # 首次启动会自动灌进去；已有 data2x.db 时不会覆盖。
+      # - ./data:/seed:ro
+    environment:
+      TZ: Asia/Shanghai
+      # 下面这些镜像里已经有默认值，列出来是为了方便改
+      DATA2X_ADDR: 0.0.0.0:8787
+      DATA2X_DB: /data/data2x.db
+      DATA2X_WORK: /data/runs
+      DATA2X_WEB: /app/web/dist
+      DATA2X_DBT_DIR: /data/dbt
+      DATA2X_DBT_BIN: /app/venv/bin/dbt
+      # 同一个库里同时跑几个同步（机器核多可以调大，但超过 2 会互相拖慢，
+      # 实测 3 张千万行表并发时单张从 29K 掉到 0.2–1K 行/秒）
+      DATA2X_MAX_RUNS: "6"
+    healthcheck:
+      # 镜像里没装 curl/wget，用 bash 的 /dev/tcp 自己探 HTTP
+      test:
+        - CMD-SHELL
+        - bash -c 'exec 3<>/dev/tcp/127.0.0.1/8787 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+volumes:
+  data2x-data:

@@ -1,0 +1,34 @@
+[Unit]
+Description=DATA2X 执行器（唯一干同步活的进程）
+Documentation=file:///opt/data2x/README.md
+Wants=network-online.target
+After=network-online.target d2x.network
+# 执行器崩了不影响控制面看任务/发运行；但如果它一直起不来，控制面会显示 deps 不健康。
+PartOf=d2x.target
+
+[Container]
+Image=docker.io/library/data2x:0.7.1
+ContainerName=d2x-executor
+Network=d2x.network
+Volume=/data/data2x:/data:Z
+Environment=TZ=Asia/Shanghai
+Environment=DATA2X_SERVICE=executor
+Environment=DATA2X_ADDR=0.0.0.0:8791
+Environment=DATA2X_DB=/data/data2x.db
+Environment=DATA2X_WORK=/data/runs
+Environment=DATA2X_MAX_RUNS=3
+Environment=DATA2X_INTERNAL_TOKEN=change-me-in-production
+HealthCmd=bash -c 'exec 3<>/dev/tcp/127.0.0.1/8791 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=60s
+# 进程假死不退出时 Restart=always 救不了，靠这行让 Podman 探活失败后重启
+HealthOnFailure=restart
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

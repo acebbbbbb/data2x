@@ -1,0 +1,29 @@
+[workspace]
+members = ["crates/data2x-server"]
+resolver = "2"
+
+[workspace.package]
+version = "0.12.9"
+edition = "2021"
+license = "proprietary"
+
+# 开发配置：只要编译快，运行慢一点无所谓
+[profile.dev]
+opt-level = 0
+debug = 1
+incremental = true
+codegen-units = 256
+
+# 发布配置：这个平台的瓶颈在 HANA 吐数和 Doris 写入，不在 CPU 计算，
+# 所以编译时间比最后 5% 的运行时优化值钱。
+#
+# 2026-11-30 按 Docker 构建模板调整（原来是 lto="thin" + codegen-units=4 + strip=true）：
+#   lto = false          —— thin LTO 让发布构建多花几分钟，换来的收益对 IO 密集的服务看不到
+#   codegen-units = 16   —— ↑ 并行度，编译更快（4 → 16）
+#   strip = "symbols"    —— 只删符号表，保留调试行号所需的最小信息，体积仍然小
+[profile.release]
+opt-level = 2
+lto = false
+codegen-units = 16
+strip = "symbols"
+panic = "unwind"
