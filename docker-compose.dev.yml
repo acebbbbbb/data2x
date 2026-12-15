@@ -5,6 +5,10 @@
 # 只有在浏览器通过 http://localhost 访问时才叠加本文件：关闭 Cookie Secure，
 # 并显式进入开发模式（允许未配置内部令牌时生成本次进程一次性令牌）。
 # 不要把这组环境变量带到公网部署。
+#
+# P2-10：本覆盖文件**不会**把容器改回 root，也不改变卷/端口/调度归属：
+#   容器仍是 USER 10001:10001，命名卷 data2x-data 仍是共享信任域。
+# P1-02：DATA2X_ENABLE_CRON 继承 docker-compose.yml 的默认 auto（单体 all → 启用）。
 services:
   data2x:
     environment:

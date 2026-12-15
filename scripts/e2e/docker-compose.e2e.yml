@@ -1,0 +1,171 @@
+# DATA2X 隔离 E2E 栈（只用于 scripts/e2e/run_e2e.py；不要用于生产/预发）。
+#
+# 与 docker-compose.split.yml 的差异（为什么另起一份）：
+#   1. 不写死 container_name / 卷名：由 `docker compose -p <随机项目>` 隔离，
+#      不会碰到正在运行的 data2x-data 卷或 d2x-* 容器；
+#   2. 镜像 tag 固定 data2x:e2e，绝不覆盖 data2x:latest；
+#   3. 只把 control / dataapi 绑到 127.0.0.1 的临时端口，其余服务只在 compose 网络内；
+#   4. restart: "no"：故障要暴露给测试，而不是被自动重启掩盖；
+#   5. lease/heartbeat 窗口缩短，便于在分钟级验证 P1-01 的回收逻辑；
+#   6. 可选 fixtures profile 提供一次性 MySQL 8.0（仅本机夹具，凭据是公开的测试占位值）。
+#
+# 必填环境（由 run_e2e.py 在内存中生成随机值后注入，不落盘）：
+#   D2X_E2E_INTERNAL_TOKEN   >= 32 字节高熵随机值，五容器一致
+#   D2X_E2E_ADMIN_PASSWORD   初始管理员口令（仅一次性测试栈）
+# 可选：D2X_E2E_CONTROL_PORT / D2X_E2E_DATAAPI_PORT / D2X_E2E_IMAGE
+name: data2x-e2e
+
+x-e2e-common: &e2e-common
+  image: ${D2X_E2E_IMAGE:-data2x:e2e}
+  build:
+    context: ../..
+    dockerfile: Dockerfile
+  restart: "no"
+  stop_grace_period: 10s
+  volumes:
+    - data2x-e2e-data:/data
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "2"
+
+x-e2e-env: &e2e-env
+  TZ: Asia/Shanghai
+  DATA2X_DB: /data/data2x.db
+  DATA2X_WORK: /data/runs
+  DATA2X_DBT_DIR: /data/dbt
+  DATA2X_DBT_BIN: /app/venv/bin/dbt
+  DATA2X_MAX_RUNS: "2"
+  DATA2X_INTERNAL_TOKEN: "${D2X_E2E_INTERNAL_TOKEN:?run_e2e.py 会注入随机 token；不要手工用真实值}"
+  DATA2X_ADMIN_PASSWORD: "${D2X_E2E_ADMIN_PASSWORD:?run_e2e.py 会注入一次性管理员口令}"
+  # E2E 只在 127.0.0.1 HTTP 上跑；Bearer/登录均可用，Secure Cookie 不适用于 http。
+  DATA2X_COOKIE_SECURE: "${D2X_E2E_COOKIE_SECURE:-off}"
+  # 生产式严格模式：不开放 dev 免登录/调试后门。
+  DATA2X_DEV_MODE: "0"
+  # P1-01：短租约窗口（默认生产 120s/30s），让孤儿 run 回收可在 E2E 时间尺度验证。
+  DATA2X_RUN_LEASE_SECS: "${D2X_E2E_RUN_LEASE_SECS:-10}"
+  DATA2X_HEARTBEAT_SECS: "${D2X_E2E_HEARTBEAT_SECS:-3}"
+  # P1-02：默认 auto = 仅 all/control 角色真正起 cron；其余角色即使 on 也拒绝并打印
+  # `[entrypoint] cron disabled role=<r> ...`（不产生 cron 行使者日志）。E2E 不给非 control 设 on。
+  DATA2X_ENABLE_CRON: "${D2X_E2E_ENABLE_CRON:-auto}"
+
+# 各角色健康探针：与 docker-compose.split.yml 相同的 /dev/tcp 方式，只缩短周期。
+x-healthcheck: &healthcheck
+  interval: 2s
+  timeout: 3s
+  retries: 45
+  start_period: 15s
+
+services:
+  control:
+    <<: *e2e-common
+    environment:
+      <<: *e2e-env
+      DATA2X_SERVICE: control
+      DATA2X_ADDR: 0.0.0.0:8787
+      DATA2X_WEB: /app/web/dist
+      DATA2X_EXECUTOR_URL: http://executor:8791
+      DATA2X_NOTIFY_URL: http://notify:8792
+      DATA2X_DEPS: executor=http://executor:8791,notify=http://notify:8792,dataapi=http://dataapi:8793,modeling=http://modeling:8794
+    ports:
+      - "127.0.0.1:${D2X_E2E_CONTROL_PORT:-18787}:8787"
+    depends_on:
+      executor:
+        condition: service_healthy
+      notify:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test:
+        - CMD-SHELL
+        - bash -c 'exec 3<>/dev/tcp/127.0.0.1/8787 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+
+  executor:
+    <<: *e2e-common
+    environment:
+      <<: *e2e-env
+      DATA2X_SERVICE: executor
+      DATA2X_ADDR: 0.0.0.0:8791
+    healthcheck:
+      <<: *healthcheck
+      test:
+        - CMD-SHELL
+        - bash -c 'exec 3<>/dev/tcp/127.0.0.1/8791 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+
+  notify:
+    <<: *e2e-common
+    environment:
+      <<: *e2e-env
+      DATA2X_SERVICE: notify
+      DATA2X_ADDR: 0.0.0.0:8792
+    healthcheck:
+      <<: *healthcheck
+      test:
+        - CMD-SHELL
+        - bash -c 'exec 3<>/dev/tcp/127.0.0.1/8792 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+
+  dataapi:
+    <<: *e2e-common
+    environment:
+      <<: *e2e-env
+      DATA2X_SERVICE: dataapi
+      DATA2X_ADDR: 0.0.0.0:8793
+      # P1-06 上限调宽到 8 MiB 单字段 / 16 MiB 响应，才能由 E2E 验证“能过大 LOB、超限 413”：
+      #   4 MiB 单字段通过；2×4 MiB 多行响应（~8 MiB）通过；9 MiB 单字段必须 413。
+      # 生产默认仍是 1 MiB / 8 MiB（见 dataapi.rs result_limits），这里只影响一次性 E2E 栈。
+      DATA2X_DATAAPI_MAX_FIELD_BYTES: "${D2X_E2E_MAX_FIELD_BYTES:-8388608}"
+      DATA2X_DATAAPI_MAX_RESPONSE_BYTES: "${D2X_E2E_MAX_RESPONSE_BYTES:-16777216}"
+    ports:
+      - "127.0.0.1:${D2X_E2E_DATAAPI_PORT:-18793}:8793"
+    healthcheck:
+      <<: *healthcheck
+      test:
+        - CMD-SHELL
+        - bash -c 'exec 3<>/dev/tcp/127.0.0.1/8793 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+
+  modeling:
+    <<: *e2e-common
+    environment:
+      <<: *e2e-env
+      DATA2X_SERVICE: modeling
+      DATA2X_ADDR: 0.0.0.0:8794
+    healthcheck:
+      <<: *healthcheck
+      test:
+        - CMD-SHELL
+        - bash -c 'exec 3<>/dev/tcp/127.0.0.1/8794 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
+
+  # 仅在 `--profile fixtures` 时启动；供 large-lob / 只读账号演练的本机一次性夹具。
+  # 下面的口令是公开的 E2E 占位值（仅监听 compose 内部网络、无宿主端口），不是任何真实环境凭据。
+  mysql:
+    image: mysql:8.0
+    profiles: ["fixtures"]
+    restart: "no"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_ROOT_PASSWORD: d2x_e2e_root_fixture_only
+      MYSQL_DATABASE: e2e
+      MYSQL_USER: d2x_sync
+      MYSQL_PASSWORD: d2x_e2e_sync_fixture_only
+    volumes:
+      - data2x-e2e-mysql:/var/lib/mysql
+      - ./sql/mysql-init.sql:/docker-entrypoint-initdb.d/01-e2e.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+
+volumes:
+  data2x-e2e-data:
+  data2x-e2e-mysql:

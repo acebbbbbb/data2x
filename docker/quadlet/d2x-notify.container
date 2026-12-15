@@ -6,14 +6,17 @@ After=network-online.target d2x.network
 PartOf=d2x.target
 
 [Container]
-Image=docker.io/library/data2x:0.7.1
+Image=docker.io/library/data2x:latest
 ContainerName=d2x-notify
 Network=d2x.network
 Volume=/data/data2x:/data:Z
+User=10001:10001
 Environment=TZ=Asia/Shanghai
 Environment=DATA2X_SERVICE=notify
 Environment=DATA2X_ADDR=0.0.0.0:8792
 Environment=DATA2X_DB=/data/data2x.db
+# 非 control/all 角色；即使这里改成 on，entrypoint 也会拒绝并打印 cron disabled role=notify。
+Environment=DATA2X_ENABLE_CRON=auto
 EnvironmentFile=/etc/data2x/internal.env
 HealthCmd=bash -c 'exec 3<>/dev/tcp/127.0.0.1/8792 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
 HealthInterval=30s

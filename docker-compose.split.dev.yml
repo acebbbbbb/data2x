@@ -4,6 +4,9 @@
 # 仅用于浏览器经 http://localhost:8787 访问的本地开发；生产不要叠加本文件。
 # 控制面负责签发登录 Cookie，因此只需关闭 control 的 Secure 标记；
 # 其它四个服务不接触登录 Cookie。
+#
+# P2-10：本覆盖文件**不会**把容器改回 root，也不改变 dbt/backups 独立卷。
+# P1-02：DATA2X_ENABLE_CRON 仍继承 docker-compose.split.yml 的默认 auto（只有 control 启用）。
 services:
   control:
     environment:

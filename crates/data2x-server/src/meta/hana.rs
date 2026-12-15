@@ -1,5 +1,6 @@
+use super::tls::{self, TlsKind, TlsMode, TlsSettings};
 use super::{esc, ColumnInfo, ConnCfg, TableInfo};
-use hdbconnect::{Connection, HdbValue};
+use hdbconnect::{ConnectParams, Connection, HdbValue, ServerCerts};
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
 use std::sync::{Mutex, OnceLock};
@@ -24,9 +25,174 @@ pub fn idle_len() -> usize {
     g.values().map(|v| v.len()).sum()
 }
 
+/// 口令/CA 的短指纹（SHA-256 前 8 字节 hex），只用于池 key 与日志，不可逆、不暴露明文。
+fn fp(s: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let d = Sha256::digest(s.as_bytes());
+    d.iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// HANA 连接池 key。**不再用含明文口令的 URL**：只含 host/port/user、口令指纹与 TLS 配置
+/// 指纹；改口令、换 CA、换模式/主机名都会得到新 key，不会误用旧连接。
+fn pool_key(settings: &TlsSettings, cfg: &ConnCfg) -> String {
+    let ca = settings
+        .ca_pem
+        .as_deref()
+        .map(fp)
+        .unwrap_or_else(|| "-".into());
+    format!(
+        "{}:{}|{}|pwd:{}|tls:{}|ca:{}|sni:{}",
+        cfg.host.trim(),
+        cfg.port,
+        cfg.username,
+        fp(&cfg.password),
+        settings.mode.as_str(),
+        ca,
+        settings.hostname
+    )
+}
+
+/// 构造 hdbconnect 连接参数（P2-06）：默认 `verify-full`（校验证书链 + 主机名）；
+/// 只有显式配置 `require`/`disable`（后者还需 `DATA2X_TLS_ALLOW_DOWNGRADE=1`）才会放宽。
+///
+/// hdbconnect 的主机名同时是 TCP 目标与 TLS ServerName，所以这里 `hostname` 直接用
+/// `TlsSettings.hostname`（解析层已保证 HANA 的覆盖值必须等于连接 host）。
+pub(crate) fn connect_params(cfg: &ConnCfg) -> anyhow::Result<(ConnectParams, TlsSettings)> {
+    let settings = tls::resolve(TlsKind::Hana, &cfg.host, cfg.options.as_deref())?;
+    let params = params_for(cfg, &settings)?;
+    Ok((params, settings))
+}
+
+/// 把 CA PEM 里的 CERTIFICATE 块解成 DER 字节（PEM 仅是 base64 包装）。
+fn pem_cert_ders(pem: &str) -> anyhow::Result<Vec<Vec<u8>>> {
+    use base64::Engine as _;
+    let mut out = Vec::new();
+    let mut cur: Option<String> = None;
+    for line in pem.lines() {
+        let l = line.trim();
+        if l == "-----BEGIN CERTIFICATE-----" {
+            cur = Some(String::new());
+        } else if l == "-----END CERTIFICATE-----" {
+            let Some(b64) = cur.take() else {
+                anyhow::bail!("CA 证书 PEM 里有多余的 END CERTIFICATE");
+            };
+            let der = base64::engine::general_purpose::STANDARD
+                .decode(b64.as_bytes())
+                .map_err(|e| anyhow::anyhow!("CA 证书 PEM base64 解码失败：{e}"))?;
+            if der.is_empty() {
+                anyhow::bail!("CA 证书 PEM 内容为空");
+            }
+            out.push(der);
+        } else if let Some(b) = cur.as_mut() {
+            b.push_str(l);
+        }
+    }
+    if cur.is_some() {
+        anyhow::bail!("CA 证书 PEM 缺少 END CERTIFICATE 结束标记");
+    }
+    if out.is_empty() {
+        anyhow::bail!("未找到 BEGIN CERTIFICATE 证书块");
+    }
+    Ok(out)
+}
+
+/// 自定义 CA 的落盘目录（供 hdbconnect 的 `ServerCerts::Directory` 读取）。
+///
+/// 为什么不用 `ServerCerts::Direct`：hdbconnect 0.33 的 `Direct(String)` 虽以字符串承载，
+/// 驱动却直接把它的字节交给 rustls 按 **DER** 解析
+/// （`add_parsable_certificates([s.clone().into_bytes().into()])`），传 PEM 文本必然得到
+/// “None of the directly provided certificates was accepted”。而 `Directory(dir)` 会读取
+/// 目录里 `.pem/.crt/.cer` 文件的**原始字节**并按 DER 解析，所以把 PEM 解成 DER 后写进
+/// 进程私有临时目录再交给驱动。CA 证书是公开材料，仍按 0700 目录 / 0600 文件落盘，
+/// 临时文件写完后原子 rename；目录名取证书内容指纹，重复构造/建连时直接复用。
+fn custom_ca_dir(pem: &str) -> anyhow::Result<std::path::PathBuf> {
+    use std::io::Write as _;
+    let ders = pem_cert_ders(pem).map_err(|e| anyhow::anyhow!("HANA TLS CA 证书无效：{e}"))?;
+    let dir = std::env::temp_dir().join(format!("data2x-hana-ca-{}", fp(pem)));
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| anyhow::anyhow!("创建 HANA CA 临时目录失败（{}）：{e}", dir.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    }
+    for (i, der) in ders.iter().enumerate() {
+        let final_path = dir.join(format!("ca-{i}.pem"));
+        let tmp_path = dir.join(format!("ca-{i}.tmp"));
+        let mut f = std::fs::File::create(&tmp_path).map_err(|e| {
+            anyhow::anyhow!("写 HANA CA 临时文件失败（{}）：{e}", tmp_path.display())
+        })?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = f.set_permissions(std::fs::Permissions::from_mode(0o600));
+        }
+        f.write_all(der).and_then(|_| f.sync_all()).map_err(|e| {
+            anyhow::anyhow!("写 HANA CA 临时文件失败（{}）：{e}", tmp_path.display())
+        })?;
+        drop(f);
+        std::fs::rename(&tmp_path, &final_path).map_err(|e| {
+            anyhow::anyhow!("HANA CA 临时文件落盘失败（{}）：{e}", final_path.display())
+        })?;
+    }
+    Ok(dir)
+}
+
+/// 只做「已解析的 TLS 配置 → hdbconnect 参数」的纯构造（不做环境变量解析、不建连），
+/// 便于单测断言 verify-full / require / disable 下真正传给驱动的证书与主机名。
+fn params_for(cfg: &ConnCfg, settings: &TlsSettings) -> anyhow::Result<ConnectParams> {
+    let mut b = hdbconnect::ConnectParamsBuilder::new();
+    b.hostname(settings.hostname.clone());
+    b.port(cfg.port);
+    b.dbuser(cfg.username.clone());
+    b.password(cfg.password.clone());
+    match settings.mode {
+        TlsMode::Disable => {}
+        TlsMode::Require => {
+            b.tls_without_server_verification();
+        }
+        TlsMode::VerifyFull => match settings.ca_pem.as_deref() {
+            Some(pem) => {
+                // hdbconnect 的 Direct 把字符串字节当 DER（传 PEM 必被拒），其目录信任路径
+                // 也按 DER 读文件；统一落成 DER 临时目录再交给驱动。
+                let dir = custom_ca_dir(pem)?;
+                b.tls_with(ServerCerts::Directory(dir.to_string_lossy().into_owned()));
+            }
+            None => {
+                b.tls_with(ServerCerts::RootCertificates);
+            }
+        },
+        TlsMode::VerifyCa => {
+            anyhow::bail!("HANA 驱动 hdbconnect 不支持 verify-ca；请使用 verify-full 或 require")
+        }
+    }
+    let params = b
+        .build()
+        .map_err(|e| anyhow::anyhow!("构造 HANA 连接参数失败：{e}"))?;
+    if settings.mode == TlsMode::VerifyFull {
+        // 提前用 hdbconnect 自己的逻辑校验证书（例如 CA 无法解析、目录不可读）：
+        // 在 TCP 握手之前就报错，避免把证书配置错误拖成连接超时。
+        let cert_errors = params
+            .precheck_certificates()
+            .map_err(|e| anyhow::anyhow!("HANA TLS 证书预检失败：{e}"))?;
+        if !cert_errors.is_empty() {
+            anyhow::bail!("HANA TLS 证书预检失败：{}", cert_errors.join("; ").trim());
+        }
+    }
+    Ok(params)
+}
+
 fn connect_fresh(cfg: &ConnCfg) -> anyhow::Result<Connection> {
-    let url = cfg.url_hana();
-    let conn = Connection::new(url.as_str())?;
+    let (params, settings) = connect_params(cfg)?;
+    tracing::debug!(
+        target: "data2x::tls",
+        engine = "hana",
+        host = %settings.hostname,
+        mode = settings.mode.as_str(),
+        encrypted = settings.mode != TlsMode::Disable,
+        "HANA 建连 TLS 参数"
+    );
+    let conn = Connection::new(params)?;
     // 一次 fetch 拉多少行。默认 10_000；大表全表同步时调大能少几个来回。
     let fs = std::env::var("DATA2X_FETCH_SIZE")
         .ok()
@@ -44,7 +210,9 @@ fn connect_fresh(cfg: &ConnCfg) -> anyhow::Result<Connection> {
 /// 表面正常、其实已经断掉的连接。探活一次约 1 ms，比握手（几百毫秒）便宜；
 /// 真要压测可以 `DATA2X_POOL_PROBE=0` 关掉。
 pub(crate) fn connect(cfg: &ConnCfg) -> anyhow::Result<PooledConn> {
-    let key = cfg.url_hana();
+    // 先解析 TLS（默认 verify-full，无效配置 fail-closed），池 key 用非敏感指纹。
+    let settings = tls::resolve(TlsKind::Hana, &cfg.host, cfg.options.as_deref())?;
+    let key = pool_key(&settings, cfg);
     let probe = std::env::var("DATA2X_POOL_PROBE")
         .map(|v| v.trim() != "0")
         .unwrap_or(true);
@@ -850,4 +1018,302 @@ fn object_deps_uncached(
     unresolved.sort();
     unresolved.dedup();
     Ok((out, unresolved))
+}
+
+#[cfg(test)]
+mod tests {
+    //! P2-06：HANA 侧 TLS 配置单测（纯配置解析 + 连接参数构造，不连真实数据库）。
+    //!
+    //! - `verify-full` 默认必须带根证书 + 期望主机名；`require` 才允许跳过校验；
+    //!   `disable` 未显式允许必须拒绝；坏 CA 在解析层与 hdbconnect 预检层都被拒。
+    //! - 自定义 CA：hdbconnect 0.33 的 `ServerCerts::Direct` 把字符串字节按 DER 解析，传 PEM
+    //!   必被拒；所以参数构造把 PEM 解成 DER 落到私有临时目录（`ServerCerts::Directory`），
+    //!   这里断言目录内是 DER 字节、且 hdbconnect 自己的 `precheck_certificates()` 通过。
+    //! - 主机名不匹配由解析层的 `tls_hostname` 校验与参数级 ServerName 断言覆盖。
+    //!   本文件不启动本地 TLS mock（曾加过真实握手测试，因 mock 的 accept/join 无超时、驱动
+    //!   预检失败时不建连会永久挂起而被移除；真实 HANA 握手/主机名不匹配未做端到端验证）。
+    use super::*;
+    use crate::meta::tls::EnvVars;
+    use base64::Engine as _;
+
+    const CA_PEM: &str = include_str!("../../tests/fixtures/tls/ca.pem");
+
+    fn cfg(host: &str, port: u16, options: Option<&str>) -> ConnCfg {
+        ConnCfg {
+            kind: "hana".into(),
+            host: host.into(),
+            port,
+            database: None,
+            username: "tls_test_user".into(),
+            password: "not-a-real-password".into(),
+            options: options.map(str::to_string),
+            doris_scheme: None,
+            doris_tls_verify: None,
+            doris_be_hosts: None,
+            doris_ca_pem: None,
+        }
+    }
+
+    fn resolved(
+        host: &str,
+        options: Option<&str>,
+        env: EnvVars,
+        allow_downgrade: bool,
+    ) -> anyhow::Result<TlsSettings> {
+        tls::resolve_with(TlsKind::Hana, host, options, &env, allow_downgrade)
+    }
+
+    #[test]
+    fn default_is_verify_full_with_system_roots_and_expected_hostname() {
+        let host = "hana.example.test";
+        let s = resolved(host, None, EnvVars::default(), false).expect("默认应解析为 verify-full");
+        assert_eq!(s.mode, TlsMode::VerifyFull);
+        assert_eq!(s.hostname, host);
+        assert!(
+            s.warnings.is_empty(),
+            "默认不应有降级告警: {:?}",
+            s.warnings
+        );
+        assert!(s.ca_pem.is_none());
+
+        let params = params_for(&cfg(host, 30015, None), &s).expect("默认参数应可构造");
+        assert!(params.is_tls(), "默认必须启用 TLS（不得静默明文）");
+        assert_eq!(params.host(), host, "证书主机名校验必须使用连接 host");
+        match params.server_certs().map(Vec::as_slice) {
+            Some([ServerCerts::RootCertificates]) => {}
+            _ => panic!("未配置 CA 时 verify-full 必须校验证书链（使用驱动内置根证书）"),
+        }
+        let info = s.info();
+        assert!(info.encrypted && info.verify_certificate && info.verify_hostname);
+        assert!(!info.downgraded);
+    }
+
+    #[test]
+    fn verify_full_with_custom_ca_trusts_only_that_ca() {
+        let host = "hana.example.test";
+        let opts =
+            serde_json::json!({ "tls_mode": "verify-full", "tls_ca_pem": CA_PEM }).to_string();
+        let s = resolved(host, Some(&opts), EnvVars::default(), false).unwrap();
+        assert_eq!(s.mode, TlsMode::VerifyFull);
+        assert!(s
+            .ca_source
+            .as_deref()
+            .unwrap_or("")
+            .contains("connection.options.tls_ca_pem"));
+        assert!(s.warnings.is_empty());
+
+        let params = params_for(&cfg(host, 30015, Some(&opts)), &s).unwrap();
+        assert!(params.is_tls());
+        assert_eq!(params.host(), host);
+        let der = pem_der(CA_PEM, "CERTIFICATE");
+        assert_eq!(der.len(), 1, "测试 fixture 的 CA 应是单证书");
+        match params.server_certs().map(Vec::as_slice) {
+            Some([ServerCerts::Directory(dir)]) => {
+                let dir = std::path::Path::new(dir);
+                assert!(
+                    dir.is_dir(),
+                    "自定义 CA 必须落到驱动可信目录: {}",
+                    dir.display()
+                );
+                let on_disk = std::fs::read(dir.join("ca-0.pem")).unwrap_or_else(|e| {
+                    panic!("读取 {} 失败: {e}", dir.join("ca-0.pem").display())
+                });
+                assert_eq!(
+                    on_disk, der[0],
+                    "目录里的文件必须是 CA 的 DER 字节（hdbconnect 按 DER 解析）"
+                );
+                assert_ne!(
+                    on_disk,
+                    CA_PEM.as_bytes(),
+                    "不得把 PEM 文本直接交给驱动（会被判 None of the directly provided certificates was accepted）"
+                );
+            }
+            _ => panic!("自定义 CA 时只应信任该 CA（DER 目录），不得回落到系统根证书"),
+        }
+        assert!(
+            params
+                .precheck_certificates()
+                .expect("驱动预检应可执行")
+                .is_empty(),
+            "自定义 CA 必须通过 hdbconnect 的证书预检"
+        );
+    }
+
+    #[test]
+    fn require_encrypts_without_server_verification_and_warns_loudly() {
+        let host = "hana.example.test";
+        // options 覆盖；同时验证 env 的 require 也走同一路径
+        for (opts, env) in [
+            (
+                Some(r#"{"tls_mode":"require"}"#.to_string()),
+                EnvVars::default(),
+            ),
+            (
+                None,
+                EnvVars {
+                    mode: Some("require".into()),
+                    ..Default::default()
+                },
+            ),
+        ] {
+            let s = resolved(host, opts.as_deref(), env, false).unwrap();
+            assert_eq!(s.mode, TlsMode::Require);
+            assert!(
+                s.warnings
+                    .iter()
+                    .any(|w| w.contains("TLS 降级告警") && w.contains("require")),
+                "require 必须产生醒目降级告警: {:?}",
+                s.warnings
+            );
+            let params = params_for(&cfg(host, 30015, opts.as_deref()), &s).unwrap();
+            assert!(params.is_tls(), "require 仍然要加密");
+            assert!(params.server_certs().is_none(), "require 不校验证书链");
+            assert_eq!(params.host(), host);
+            let info = s.info();
+            assert!(info.encrypted && !info.verify_certificate && !info.verify_hostname);
+            assert!(info.downgraded && info.warning.is_some());
+        }
+    }
+
+    #[test]
+    fn disable_is_refused_unless_explicitly_allowed_then_is_plaintext() {
+        let host = "hana.example.test";
+        let opts = r#"{"tls_mode":"disable"}"#;
+
+        let err = resolved(host, Some(opts), EnvVars::default(), false)
+            .expect_err("未显式允许时 disable 必须被拒绝");
+        let msg = format!("{err:#}");
+        assert!(msg.contains("拒绝以明文连接 HANA"), "错误应明确拒绝: {msg}");
+        assert!(
+            msg.contains("DATA2X_TLS_ALLOW_DOWNGRADE=1"),
+            "错误应指明必须显式设置的降级开关: {msg}"
+        );
+        assert!(msg.contains("TLS 降级告警"), "告警应醒目: {msg}");
+
+        // env 配 disable 但没开总开关同样拒绝
+        let env = EnvVars {
+            mode: Some("disable".into()),
+            ..Default::default()
+        };
+        assert!(resolved(host, None, env, false).is_err());
+
+        let s = resolved(host, Some(opts), EnvVars::default(), true).expect("显式允许后才放行");
+        assert_eq!(s.mode, TlsMode::Disable);
+        assert!(s
+            .warnings
+            .iter()
+            .any(|w| w.contains("TLS 降级告警") && w.contains("已禁用 TLS")));
+        let params = params_for(&cfg(host, 30015, Some(opts)), &s).unwrap();
+        assert!(!params.is_tls(), "disable 不得启用 TLS");
+        assert!(params.server_certs().is_none());
+        let info = s.info();
+        assert!(info.downgraded && !info.encrypted && info.warning.is_some());
+    }
+
+    #[test]
+    fn verify_ca_is_rejected_for_hana_instead_of_silently_downgrading() {
+        let err = resolved(
+            "hana.example.test",
+            Some(r#"{"tls_mode":"verify-ca"}"#),
+            EnvVars::default(),
+            false,
+        )
+        .unwrap_err();
+        let msg = format!("{err:#}");
+        assert!(
+            msg.contains("不支持 verify-ca"),
+            "错误应说明驱动不支持: {msg}"
+        );
+        // 直接构造 settings 也不能绕过（params_for 自己也会拒绝）
+        let mut s = resolved("hana.example.test", None, EnvVars::default(), false).unwrap();
+        s.mode = TlsMode::VerifyCa;
+        let err = params_for(&cfg("hana.example.test", 30015, None), &s).unwrap_err();
+        assert!(format!("{err:#}").contains("不支持 verify-ca"));
+    }
+
+    #[test]
+    fn invalid_ca_is_rejected_at_parse_and_driver_precheck() {
+        let bad = "-----BEGIN CERTIFICATE-----\nQUJDREVGRw==\n-----END CERTIFICATE-----\n";
+        let opts = serde_json::json!({ "tls_ca_pem": bad }).to_string();
+        let err = resolved("hana.example.test", Some(&opts), EnvVars::default(), false)
+            .expect_err("无效 CA 必须在解析阶段拒绝");
+        let msg = format!("{err:#}");
+        assert!(msg.contains("CA 证书无效"), "错误应说明 CA 无效: {msg}");
+
+        // 即使绕过解析层，把坏 CA 直接塞给驱动参数，也应在 TCP 握手前被 hdbconnect 预检拒绝
+        let mut s = resolved("hana.example.test", None, EnvVars::default(), false).unwrap();
+        s.ca_pem = Some(bad.to_string());
+        let err = params_for(&cfg("hana.example.test", 30015, None), &s)
+            .expect_err("坏 CA 的 verify-full 参数必须被拒");
+        let msg = format!("{err:#}");
+        assert!(
+            msg.contains("证书预检失败"),
+            "应由 hdbconnect 预检拒绝: {msg}"
+        );
+    }
+
+    #[test]
+    fn hostname_override_is_rejected_for_hana_because_tcp_target_is_the_same_name() {
+        let host = "hana.example.test";
+        let bad_env = EnvVars {
+            hostname: Some("other.example.test".into()),
+            ..Default::default()
+        };
+        for (opts, env) in [
+            (
+                Some(r#"{"tls_hostname":"other.example.test"}"#.to_string()),
+                EnvVars::default(),
+            ),
+            (None, bad_env),
+        ] {
+            let err = resolved(host, opts.as_deref(), env, false)
+                .expect_err("HANA 的期望主机名与 TCP 目标不同必须被拒绝");
+            let msg = format!("{err:#}");
+            assert!(
+                msg.contains("不支持把 TLS 主机名") && msg.contains("other.example.test"),
+                "错误应解释为什么不能分开配置: {msg}"
+            );
+        }
+        // 与连接 host 相同（大小写不敏感）的显式主机名可以接受；hdbconnect 用它做 TLS ServerName
+        let s = resolved(
+            host,
+            Some(r#"{"tls_hostname":"HANA.EXAMPLE.TEST"}"#),
+            EnvVars::default(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(s.hostname, "HANA.EXAMPLE.TEST");
+        assert_eq!(s.hostname_source, "connection.options.tls_hostname");
+        let params = params_for(&cfg(host, 30015, None), &s).unwrap();
+        assert!(params.is_tls());
+        assert_eq!(
+            params.host(),
+            "HANA.EXAMPLE.TEST",
+            "hdbconnect 会把该值作为 TLS ServerName 校验证书，必须等于期望主机名"
+        );
+    }
+
+    fn pem_der(pem: &str, label: &str) -> Vec<Vec<u8>> {
+        let begin = format!("-----BEGIN {label}-----");
+        let end = format!("-----END {label}-----");
+        let mut out = Vec::new();
+        let mut cur: Option<String> = None;
+        for line in pem.lines() {
+            let l = line.trim();
+            if l == begin {
+                cur = Some(String::new());
+            } else if l == end {
+                if let Some(b) = cur.take() {
+                    out.push(
+                        base64::engine::general_purpose::STANDARD
+                            .decode(b.as_bytes())
+                            .expect("测试证书 PEM 解码失败"),
+                    );
+                }
+            } else if let Some(b) = cur.as_mut() {
+                b.push_str(l);
+            }
+        }
+        out
+    }
 }

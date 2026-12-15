@@ -1,19 +1,25 @@
-# DATA2X 容器内的计划任务（Debian cron 格式，放在 /etc/cron.d/data2x）
-# 这些就是原来 Windows 计划任务里的两件例行活，搬进容器后由 cron 直接跑。
+# DATA2X 运维定时任务（P1-02：cron 唯一，只由 control/all 角色负责）
 #
-# 都套了一层 tools/cron_notify.py：它照常执行命令并写日志，但退出码非 0 时会往
-# 企业微信推告警（首次失败立即推，持续失败每 6 小时一条，恢复时推一条）。
-# 平台自带的「任务失败推送」只看 run 表，看不到这两条独立 cron 的失败。
+# 注意：这不是 /etc/cron.d 的系统 crontab，而是由 /usr/local/bin/data2x-scheduler
+# 读取的专用格式——每行 5 个时间字段（分 时 日 月 周）+ 命令，没有 user 字段；
+# 命令以容器用户 uid 10001（data2x）运行。调度器只会在 DATA2X_SERVICE=all|control
+# 且 DATA2X_ENABLE_CRON 为 auto/on 时由 entrypoint 启动；其它角色即使 on 也拒绝。
+# 每条任务经 data2x-cron-run 包一层 `flock -n /data/.locks/<name>.lock`，
+# 同一数据卷内同名任务不会重叠执行；刷快照/对账的业务窗口与容差逻辑不变。
+#
+# Doris 连接（仅控制面 cron 需要）从容器环境变量读取，绝不写死：
+#   DATA2X_DORIS_HOST / DATA2X_DORIS_PORT(默认 9030) / DATA2X_DORIS_USER /
+#   DATA2X_DORIS_PASSWORD / DATA2X_DORIS_DB(默认 SAPDATA)
+# 未配置时脚本会在 04:00 以明确配置错误退出，并由 cron_notify 告警（fail-closed）。
+# 可选：DATA2X_VERIFY_JOBS 覆盖对账任务列表；DATA2X_VERIFY_MAX_TABLE_ROWS 覆盖行数上限。
 SHELL=/bin/bash
 PATH=/usr/local/bin:/usr/bin:/bin:/app/venv/bin
 TZ=Asia/Shanghai
 PYTHONUTF8=1
 PYTHONIOENCODING=utf-8
 
-# 每天 04:00 对账：HANA 与 Doris 用「同一个 WHERE」比行数（窗口任务只比窗口），缺的用探针表重灌 + 原子换表
-# 2026-12-13 修正：原 --jobs 97,98,99,113,114 早已不存在（任务层重建过），对账自 12-04 起每天 404；
-# 且脚本没带登录态、也没渲染 :months3_begin 这类占位符。现在作业号换成当前底表任务，脚本走 _d2x_auth/_d2x_params。
-0 4 * * * root /app/venv/bin/python /app/tools/cron_notify.py --job verify --name 对账 --log /data/verify-$(date +\%Y\%m\%d).log -- /app/venv/bin/python /app/tools/verify_sync.py --jobs 179,180,181,182,183,184,185,186,187,188,189,190,193,201,382,383,384,392 --sync --max-table-rows 2000000
+# 每天 04:00 对账（只读校验，不写库；--sync 只同步确实不一致的表）
+0 4 * * * /usr/local/bin/data2x-cron-run verify -- /app/venv/bin/python /app/tools-runtime/cron_notify.py --job verify --name 对账 --log /data/verify-$(date +%Y%m%d).log -- /app/venv/bin/python /app/tools-runtime/verify_sync.py --jobs "${DATA2X_VERIFY_JOBS:-179,180,181,182,183,184,185,186,187,188,189,190,193,201,382,383,384,392}" --sync --max-table-rows "${DATA2X_VERIFY_MAX_TABLE_ROWS:-2000000}"
 
-# 每 10 分钟把两张维表快照刷新一遍（INVENTORY 物化视图依赖它们）
-*/10 * * * * root /app/venv/bin/python /app/tools/cron_notify.py --job snaps --name 刷快照 --log /data/refresh_snaps-$(date +\%Y\%m\%d).log -- /app/venv/bin/python /app/tools/refresh_snaps.py
+# 每 10 分钟刷新两张快照表（Doris，仍然只在 control/all 的 cron 里跑）
+*/10 * * * * /usr/local/bin/data2x-cron-run snaps -- /app/venv/bin/python /app/tools-runtime/cron_notify.py --job snaps --name 刷快照 --log /data/refresh_snaps-$(date +%Y%m%d).log -- /app/venv/bin/python /app/tools-runtime/refresh_snaps.py

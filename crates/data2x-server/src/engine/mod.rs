@@ -9,6 +9,7 @@ pub mod dag;
 pub mod doris;
 pub mod health;
 pub mod incremental;
+pub mod lease;
 pub mod native;
 pub mod params;
 pub mod precheck;

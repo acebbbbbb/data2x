@@ -29,8 +29,10 @@
 //!
 //! ## 会话与 Cookie
 //!
-//! 会话是随机 32 字节 token，库里只存 token 本身。登录成功同时下发 Cookie 和
-//! 响应体里的 token（给脚本用）。Cookie 固定 `HttpOnly; SameSite=Lax`；`Secure`
+//! 会话是随机 32 字节 token（Cookie 与响应体里是原始值），**库里只存它的 SHA-256
+//! 摘要**（`sha256:<hex>`，见 `auth::session_token_hash`）；旧版明文行启动时清空。
+//! 登录成功同时下发 Cookie 和响应体里的 token（给脚本用）。Cookie 固定
+//! `HttpOnly; SameSite=Lax`；`Secure`
 //! 由显式配置 `DATA2X_COOKIE_SECURE=on|off` 控制，默认 off —— 反向代理终止 TLS 时
 //! 服务端看到的 scheme 恒为 http、`X-Forwarded-Proto` 可被客户端伪造，所以这里
 //! **不自动猜**，部署在 HTTPS 上必须显式打开（见 docs/security-auth-hardening.md）。
@@ -248,10 +250,11 @@ struct LoginEntry {
 ///
 /// 边界（必须在运维文档里写明）：只在**本进程内**生效，单实例部署能挡住暴力破解；
 /// 多副本 / 多进程 / 重启后计数清零，不能当分布式限流用——那需要网关/WAF 或共享
-/// 存储（Redis）层做全局限流。来源 IP 取 TCP 对端地址（`ConnectInfo`），**不采信**
-/// `X-Forwarded-For` / `X-Real-IP`（可被客户端伪造，按它计数等于没限流）；反向代理
-/// 后面所有请求的 peer 都是代理 IP，这时只能按「IP+账号」限制单账号，跨账号撞库
-/// 需由代理层按真实客户端 IP 限流。
+/// 存储（Redis）层做全局限流。来源 IP 默认取 TCP 对端地址（`ConnectInfo`），**不采信**
+/// `X-Forwarded-For` / `X-Real-IP`（可被客户端伪造，按它计数等于没限流）。只有对端
+/// 落在显式配置的 `DATA2X_TRUSTED_PROXIES` CIDR 内时才按从右往左的可信代理链解析
+/// 转发头（见 `state::resolve_client_ip`）；反向代理部署必须把代理地址写进该变量，
+/// 否则所有请求的 peer 都是代理 IP，只能按「代理 IP+账号」限制单账号。
 fn login_limiter() -> &'static Mutex<HashMap<String, LoginEntry>> {
     static LIMITER: OnceLock<Mutex<HashMap<String, LoginEntry>>> = OnceLock::new();
     LIMITER.get_or_init(|| Mutex::new(HashMap::new()))
@@ -322,22 +325,9 @@ fn dummy_password_hash() -> &'static str {
     DUMMY.get_or_init(|| auth::hash_password("data2x-dummy-password-never-used"))
 }
 
-/// 登录请求的对端 IP。没有 `ConnectInfo` 时退化到 `"unknown"`。
-fn peer_ip(ci: Option<Extension<ConnectInfo<SocketAddr>>>) -> String {
-    match ci {
-        Some(Extension(ConnectInfo(addr))) => addr.ip().to_string(),
-        None => "unknown".to_string(),
-    }
-}
-
-/// 客户端 IP（记入会话表用，仅审计）：优先代理头，取不到就是空串。
-/// 注意：它**不用于**限流键，代理头可伪造。
-fn client_ip(h: &HeaderMap) -> String {
-    h.get("x-forwarded-for")
-        .or_else(|| h.get("x-real-ip"))
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.split(',').next().unwrap_or("").trim().to_string())
-        .unwrap_or_default()
+/// 登录请求的 TCP 对端地址。没有 `ConnectInfo` 时返回 `None`（解析为 `"unknown"`）。
+fn peer_addr(ci: Option<Extension<ConnectInfo<SocketAddr>>>) -> Option<std::net::IpAddr> {
+    ci.map(|Extension(ConnectInfo(addr))| addr.ip())
 }
 
 // ---- Cookie ----
@@ -394,8 +384,10 @@ async fn login(
 ) -> ApiResult<Response> {
     let raw_username = input.username.trim();
     let normalized = raw_username.to_lowercase();
-    let peer = peer_ip(ci);
-    let key = limiter_key(&peer, &normalized);
+    // P2-03：限流 key 与会话 ip 用同一个解析结果。默认只认 socket 对端；仅当对端是
+    // DATA2X_TRUSTED_PROXIES 里的可信代理时才按多级代理链解析 XFF / X-Real-IP。
+    let client = crate::state::resolve_client_ip(peer_addr(ci), &headers);
+    let key = limiter_key(&client, &normalized);
     let now = chrono::Utc::now().timestamp();
 
     // 1) 先看是否已被锁定（在查库、验密之前，避免被锁的请求继续消耗 PBKDF2）。
@@ -452,21 +444,15 @@ async fn login(
         .chars()
         .take(200)
         .collect::<String>();
-    let token = auth::create_session(
-        &st.db,
-        user.id,
-        st.cfg.session_hours,
-        &ua,
-        &client_ip(&headers),
-    )
-    .await
-    .map_err(|e| {
-        tracing::error!(error = %e, "创建会话失败");
-        ApiError::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "登录服务暂时不可用，请稍后再试",
-        )
-    })?;
+    let token = auth::create_session(&st.db, user.id, st.cfg.session_hours, &ua, &client)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "创建会话失败");
+            ApiError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "登录服务暂时不可用，请稍后再试",
+            )
+        })?;
     auth::touch_login(&st.db, user.id).await;
     let cookie = session_cookie(&token, st.cfg.session_hours);
     let mut resp = Json(json!({ "ok": true, "token": token, "user": user })).into_response();
@@ -1481,6 +1467,214 @@ mod tests {
             "admin unknown route must still be denied: {b}"
         );
 
+        cleanup(&path);
+        reset_login_limiter();
+    }
+
+    // ---- P2-03：客户端 IP 解析（可信代理才采信转发头；登录限流与会话 ip 共用） ----
+
+    /// 带 TCP 对端地址的登录请求（生产由 `into_make_service_with_connect_info` 注入
+    /// `ConnectInfo`；裸 `oneshot` 不带，所以这里手动塞进 extensions）。
+    async fn login_as(
+        app: &Router,
+        peer: SocketAddr,
+        xff: Option<&str>,
+        real_ip: Option<&str>,
+        username: &str,
+        password: &str,
+    ) -> (StatusCode, HeaderMap, Value) {
+        let mut req = Request::builder()
+            .method(Method::POST)
+            .uri("/api/auth/login")
+            .header("content-type", "application/json");
+        if let Some(x) = xff {
+            req = req.header("x-forwarded-for", x);
+        }
+        if let Some(x) = real_ip {
+            req = req.header("x-real-ip", x);
+        }
+        let mut req = req
+            .body(Body::from(login_body(username, password)))
+            .unwrap();
+        req.extensions_mut().insert(ConnectInfo(peer));
+        let resp = app.clone().oneshot(req).await.unwrap();
+        let status = resp.status();
+        let headers = resp.headers().clone();
+        let bytes = axum::body::to_bytes(resp.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, headers, v)
+    }
+
+    struct ProxyEnvGuard(Option<String>);
+    impl ProxyEnvGuard {
+        fn set(v: Option<&str>) -> Self {
+            let old = std::env::var("DATA2X_TRUSTED_PROXIES").ok();
+            match v {
+                Some(x) => std::env::set_var("DATA2X_TRUSTED_PROXIES", x),
+                None => std::env::remove_var("DATA2X_TRUSTED_PROXIES"),
+            }
+            ProxyEnvGuard(old)
+        }
+    }
+    impl Drop for ProxyEnvGuard {
+        fn drop(&mut self) {
+            match &self.0 {
+                Some(x) => std::env::set_var("DATA2X_TRUSTED_PROXIES", x),
+                None => std::env::remove_var("DATA2X_TRUSTED_PROXIES"),
+            }
+        }
+    }
+
+    fn peer(s: &str) -> SocketAddr {
+        s.parse().unwrap()
+    }
+
+    #[tokio::test]
+    async fn untrusted_forwarded_headers_cannot_escape_login_rate_limit() {
+        let _serial = TEST_LOCK.lock().await;
+        let _env = ProxyEnvGuard::set(None); // 默认：不信任任何代理
+        reset_login_limiter();
+        let (st, path) = test_state(true, 24).await;
+        let suffix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let u = format!("p203_{suffix}");
+        let u2 = format!("p203_other_{suffix}");
+        let good = "Tiger-Rain-2026!";
+        let uid = add_user(&st, &u, good, "viewer", true).await;
+        let uid2 = add_user(&st, &u2, good, "viewer", true).await;
+        let app = login_router(&st);
+        let a = peer("198.51.100.10:40000");
+        let b = peer("198.51.100.11:40001");
+
+        // 同一对端，每次伪造不同的 XFF/X-Real-IP：仍然 5 次后锁定（说明头不参与限流键）。
+        for i in 0..5 {
+            let xff = format!("203.0.113.{i}, 10.0.0.{i}");
+            let sip = format!("192.0.2.{i}");
+            let (s, _, body) =
+                login_as(&app, a, Some(&xff), Some(&sip), &u, "Wrong-Pass-2026!").await;
+            assert_eq!(s, StatusCode::UNAUTHORIZED, "attempt {i}: {body}");
+        }
+        // 即使换一组全新的伪造头、带正确口令，依然 429。
+        let (s, _, body) = login_as(
+            &app,
+            a,
+            Some("203.0.113.200"),
+            Some("192.0.2.200"),
+            &u,
+            good,
+        )
+        .await;
+        assert_eq!(
+            s,
+            StatusCode::TOO_MANY_REQUESTS,
+            "未配置可信代理时 XFF 不得改变限流桶: {body}"
+        );
+        // 换对端（同一伪造 XFF）则是另一个桶：可以正常登录。
+        let (s, _, body) =
+            login_as(&app, b, Some("203.0.113.0"), Some("192.0.2.0"), &u, good).await;
+        assert_eq!(s, StatusCode::OK, "不同对端应是独立限流桶: {body}");
+        // 会话审计 ip = socket 对端，不是伪造头。
+        let ip: String = sqlx::query_scalar("SELECT ip FROM app_session WHERE user_id = ?")
+            .bind(uid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(
+            ip, "198.51.100.11",
+            "未信任代理时会话 ip 必须记录 socket 对端"
+        );
+        // 库里的 token 是摘要，不是响应里的原始 token。
+        let raw = body["token"].as_str().unwrap().to_string();
+        let stored: String = sqlx::query_scalar("SELECT token FROM app_session WHERE user_id = ?")
+            .bind(uid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_ne!(stored, raw);
+        assert_eq!(stored, auth::session_token_hash(&raw));
+        // 另一个账号用另一对端成功登录（确保上面的锁定不是全局的）。
+        let (s, _, body) = login_as(&app, b, Some("203.0.113.9"), None, &u2, good).await;
+        assert_eq!(s, StatusCode::OK, "{body}");
+        let _ = uid2;
+        cleanup(&path);
+        reset_login_limiter();
+    }
+
+    #[tokio::test]
+    async fn trusted_proxy_chain_resolves_real_client_for_limit_and_session_ip() {
+        let _serial = TEST_LOCK.lock().await;
+        // 可信代理：直接对端 198.51.100.10，以及内层代理网段 10.9.9.0/24。
+        let _env = ProxyEnvGuard::set(Some("198.51.100.10/32, 10.9.9.0/24"));
+        reset_login_limiter();
+        let (st, path) = test_state(true, 24).await;
+        let suffix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let u = format!("p203t_{suffix}");
+        let good = "Tiger-Rain-2026!";
+        let uid = add_user(&st, &u, good, "viewer", true).await;
+        let app = login_router(&st);
+        let proxy = peer("198.51.100.10:50000");
+
+        // 真实客户端 203.0.113.1，经两级可信代理（10.9.9.9 → 198.51.100.10）。
+        for _ in 0..5 {
+            let (s, _, _) = login_as(
+                &app,
+                proxy,
+                Some("203.0.113.1, 10.9.9.9"),
+                None,
+                &u,
+                "Wrong-Pass-2026!",
+            )
+            .await;
+            assert_eq!(s, StatusCode::UNAUTHORIZED);
+        }
+        // 同一真实客户端换了「更左边的伪造值」（客户端自己写进 XFF 的 1.1.1.1）：
+        // 从右往左跳过可信 hop 后仍是 203.0.113.1 → 同一个桶 → 429。
+        let (s, _, body) = login_as(
+            &app,
+            proxy,
+            Some("1.1.1.1, 203.0.113.1, 10.9.9.9"),
+            None,
+            &u,
+            good,
+        )
+        .await;
+        assert_eq!(
+            s,
+            StatusCode::TOO_MANY_REQUESTS,
+            "同一真实客户端（即使左侧被伪造）必须共享限流桶: {body}"
+        );
+        // 另一个真实客户端 203.0.113.2 经同一代理：独立桶，正确口令可登录。
+        let (s, _, body) =
+            login_as(&app, proxy, Some("203.0.113.2, 10.9.9.9"), None, &u, good).await;
+        assert_eq!(s, StatusCode::OK, "不同真实客户端应独立限流: {body}");
+        let ip: String = sqlx::query_scalar("SELECT ip FROM app_session WHERE user_id = ?")
+            .bind(uid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(
+            ip, "203.0.113.2",
+            "会话 ip 应是跳过可信代理后从右往左第一个不可信 hop"
+        );
+        // 直接对端不是可信代理时，即使带合法样式的 XFF 也不采信（回到 peer IP）。
+        let direct = peer("198.51.100.99:50001");
+        let u2 = format!("p203d_{suffix}");
+        let uid2 = add_user(&st, &u2, good, "viewer", true).await;
+        let (s, _, body) = login_as(&app, direct, Some("203.0.113.2"), None, &u2, good).await;
+        assert_eq!(s, StatusCode::OK, "{body}");
+        let ip2: String = sqlx::query_scalar("SELECT ip FROM app_session WHERE user_id = ?")
+            .bind(uid2)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(ip2, "198.51.100.99");
         cleanup(&path);
         reset_login_limiter();
     }

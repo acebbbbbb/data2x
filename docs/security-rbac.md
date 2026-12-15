@@ -5,6 +5,16 @@
 > `crates/data2x-server/src/api/policy.rs` 的 `ROUTES` 表为唯一事实来源，并由单测与源码
 > 双向对账（见文末「回归与维护」）。
 
+> **第四轮增量（2026-12-16）**：以下为第二轮前基线的路由矩阵/授权描述；第四轮变化：
+> - **P2-02**：`POST /api/models/{id}/invoke` 等对象级接口统一「先鉴权、后查存在」，未授权与不存在返回相同的 403/404 语义，
+>   不泄露对象存在性；`GET /api/system/health` 的详细组件/连接/队列信息仅 admin，匿名/非 admin 只得到最小 `{status}`。
+> - **P2-05**：MCP 批量受 `DATA2X_MCP_MAX_BATCH`/`MAX_BODY_BYTES`/`BATCH_CONCURRENCY`/`BATCH_TIMEOUT_MS` 约束，batch 内每项仍独立消耗
+>   API Key 配额/QPS，不能借批量绕过限流。
+> - **P2-01**：`SHOW GRANTS` 权限不足/连接失败分类映射为 403/502（不再笼统 500）；Data API 只读校验失败 fail-closed。
+> - **P3-01**：CORS 默认同源、仅精确匹配 `DATA2X_CORS_ORIGINS`；`DATA2X_CORS_ALLOW_ANY` 仅 DEV_MODE 可用。
+> 第四轮未新增对外路由，路由总数仍为 **178** 条（`policy.rs` 单测与源码注册双向对账通过）。
+> 详见 [`audit/DATA2X_REMEDIATION_REPORT.md`](./audit/DATA2X_REMEDIATION_REPORT.md) §11 与 [`security-auth-hardening.md`](./security-auth-hardening.md)。
+
 ## 1. 结论摘要
 
 - 全局守卫 `api::auth::guard` 不再「只验登录」。它在确认会话后，按

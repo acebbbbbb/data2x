@@ -663,7 +663,8 @@ async fn calls(
             })
         })
         .collect();
-    Ok(Json(json!({ "items": items })))
+    // P1-06：缓存观测与调用记录同一管理面返回（admin only，不新增路由）。
+    Ok(Json(json!({ "items": items, "cache": cache_stats() })))
 }
 
 // ———————————————————————————— 凭据 ————————————————————————————
@@ -1413,70 +1414,145 @@ fn conn_identity_digest(row: &sqlx::sqlite::SqliteRow) -> String {
     sha_hex(&serde_json::to_string(&identity).unwrap_or_default())
 }
 
-async fn resolve_conn_for(st: &AppState, d: &ApiDef) -> ApiResult<ResolvedConn> {
+/// P2-01：一次 Data API 请求的统一 deadline。
+///
+/// 连接解析（含默认连接选择）、`SHOW GRANTS` 只读校验、用户 SQL 执行共用同一个截止时刻；
+/// 每一阶段只能用「剩余时间」，任一段超时都映射为 504，不能用新的计时重新开始。
+/// 超时即放弃，不允许回退到旧缓存或旧连接配置（fail-closed）。
+#[derive(Debug, Clone, Copy)]
+struct Deadline(Instant);
+
+impl Deadline {
+    fn after_secs(secs: i64) -> Self {
+        // 与旧实现一致：超时预算至少按 1 秒计（timeout_secs 由定义校验保证 >=1）。
+        Self(Instant::now() + Duration::from_secs(secs.max(1) as u64))
+    }
+
+    #[cfg(test)]
+    fn in_duration(d: Duration) -> Self {
+        Self(Instant::now() + d)
+    }
+
+    fn remaining(&self) -> Duration {
+        self.0.saturating_duration_since(Instant::now())
+    }
+
+    fn is_expired(&self) -> bool {
+        Instant::now() >= self.0
+    }
+
+    /// 在截止时刻前等待 `fut`；已过期或到点未完成都返回 `on_timeout()`。
+    async fn wait<F: std::future::Future>(
+        &self,
+        fut: F,
+        on_timeout: impl FnOnce() -> ApiError,
+    ) -> ApiResult<F::Output> {
+        if self.is_expired() {
+            return Err(on_timeout());
+        }
+        match tokio::time::timeout(self.remaining(), fut).await {
+            Ok(v) => Ok(v),
+            Err(_) => Err(on_timeout()),
+        }
+    }
+}
+
+fn resolve_timeout_error(d: &ApiDef) -> ApiError {
+    ApiError::new(
+        StatusCode::GATEWAY_TIMEOUT,
+        format!("连接解析超过 {} 秒超时上限，已放弃", d.timeout_secs.max(1)),
+    )
+}
+
+fn grants_timeout_error(timeout_secs: i64) -> ApiError {
+    ApiError::new(
+        StatusCode::GATEWAY_TIMEOUT,
+        format!(
+            "只读权限校验（SHOW GRANTS）超过 {} 秒超时上限，已放弃",
+            timeout_secs.max(1)
+        ),
+    )
+}
+
+/// P1-05：**一次 SQL 读完整连接快照**，并只用这一行完成全部校验与 `ConnCfg` 构造。
+///
+/// 旧实现分 3~4 次查 `conn`（先查 data_readonly，再 `SELECT *`，最后 `load_cfg` 又查一遍），
+/// 期间管理员修改连接会出现「用 A 行的只读标记放行、却拿 B 行的 host/密码去连接」的撕裂。
+/// 现在：显式连接 `SELECT * FROM conn WHERE id = ?`；默认连接用一条带优先级的
+/// `SELECT * ... LIMIT 1`（优先已标记只读且只读凭据齐全的 Doris 连接，否则回落到 id 最小的
+/// Doris 连接，以便给出具体的拒绝原因）。校验 kind / data_readonly / 只读凭据、计算整行
+/// fingerprint、解出只读账号密码并构造 `ConnCfg` 全部基于同一个 `SqliteRow`，不再 `load_cfg`。
+///
+/// 请求快照语义：一次请求只在开头解析一次连接；之后的 `SHOW GRANTS` 与用户 SQL 都使用这份
+/// 已验证的快照。即使执行期间管理员改了连接，本次请求仍用已验证快照、不会中途换连接或凭据；
+/// 下一次请求会重新读取并采用新配置。只读开关关闭后，已缓存结果也不会被返回（invoke 先校验）。
+///
+/// `deadline`：解析阶段也受请求统一 deadline 约束（超时 504）；`None` 供测试/兼容调用不设超时。
+async fn resolve_conn_for_until(
+    st: &AppState,
+    d: &ApiDef,
+    deadline: Option<Deadline>,
+) -> ApiResult<ResolvedConn> {
     // DATA-02：Data API 的只读边界必须是「独立凭据 + 数据库权限」，不能靠同一连接行
     // 的自证布尔值或 SQL 语法黑名单。管理员为连接填写专属只读账号
     // （data_ro_username / data_ro_password，后者加密存储）并勾选 data_readonly；
     // 这里只使用专属只读凭据构造源库连接配置，绝不复用同步任务的主账号。
     // 真正执行前 `run_sql` 还会用 `SHOW GRANTS` 校验该账号没有任何写/管理权限。
     // `data_readonly=0` 或缺少只读凭据一律 fail-closed 拒绝。
-    let (id, readonly) = if d.conn_id > 0 {
-        let row = sqlx::query("SELECT data_readonly FROM conn WHERE id = ?")
-            .bind(d.conn_id)
-            .fetch_optional(&st.db)
-            .await
-            .api_err()?
-            .ok_or_else(|| ApiError::not_found(format!("连接 {} 不存在", d.conn_id)))?;
-        (
-            d.conn_id,
-            row.get::<Option<i64>, _>("data_readonly")
-                .map(|v| v != 0)
-                .unwrap_or(false),
-        )
-    } else {
-        // 未显式指定连接时优先选择「已启用且配置了只读凭据」的 Doris 连接；
-        // 不能简单取 id 最小的 Doris 连接（往往就是可写的 Demo 同步连接）。
-        let eligible = sqlx::query(
-            "SELECT id FROM conn WHERE kind = 'doris' AND data_readonly = 1 \
-             AND TRIM(COALESCE(data_ro_username, '')) <> '' AND COALESCE(data_ro_password, '') <> '' \
-             ORDER BY id LIMIT 1",
-        )
-        .fetch_optional(&st.db)
-        .await
-        .api_err()?;
-        if let Some(row) = eligible {
-            (row.get::<i64, _>("id"), true)
+    let fut = async {
+        if d.conn_id > 0 {
+            let row = sqlx::query("SELECT * FROM conn WHERE id = ?")
+                .bind(d.conn_id)
+                .fetch_optional(&st.db)
+                .await
+                .api_err()?;
+            row.ok_or_else(|| ApiError::not_found(format!("连接 {} 不存在", d.conn_id)))
         } else {
-            // 没有可用的只读连接时仍回落到第一条 Doris 连接，以便给出具体的拒绝原因。
+            // 一条 SQL 同时完成「选择 + 取整行」：优先只读凭据齐全的 Doris 连接；
+            // 没有时回落到 id 最小的 Doris 连接，后面会按同一行给出具体拒绝原因。
             let row = sqlx::query(
-                "SELECT id, data_readonly FROM conn WHERE kind = 'doris' ORDER BY id LIMIT 1",
+                "SELECT * FROM conn WHERE kind = 'doris' \
+                 ORDER BY CASE WHEN COALESCE(data_readonly, 0) <> 0 \
+                                    AND TRIM(COALESCE(data_ro_username, '')) <> '' \
+                                    AND COALESCE(data_ro_password, '') <> '' \
+                               THEN 0 ELSE 1 END, id \
+                 LIMIT 1",
             )
             .fetch_optional(&st.db)
             .await
-            .api_err()?
-            .ok_or_else(|| ApiError::bad_request("没有 Doris 连接，先在连接管理里配一个"))?;
-            (
-                row.get::<i64, _>("id"),
-                row.get::<Option<i64>, _>("data_readonly")
-                    .map(|v| v != 0)
-                    .unwrap_or(false),
-            )
+            .api_err()?;
+            row.ok_or_else(|| ApiError::bad_request("没有 Doris 连接，先在连接管理里配一个"))
         }
     };
+    let row = match deadline {
+        Some(dl) => dl.wait(fut, || resolve_timeout_error(d)).await??,
+        None => fut.await?,
+    };
+
+    let id: i64 = row.get("id");
+    let kind: String = row.try_get("kind").unwrap_or_default();
+    let kind_norm = kind.trim().to_ascii_lowercase();
+    // 显式连接拒绝 HANA 等 Data API 不支持的类型；默认查询已限定 kind='doris'，
+    // 这里再按同一行兜底校验，避免将来放宽默认查询时漏掉。
+    if kind_norm != "doris" && kind_norm != "mysql" {
+        return Err(ApiError::bad_request(format!(
+            "连接 #{id} 的类型 `{}` 不支持 Data API（仅支持 Doris / MySQL 只读连接）",
+            kind.trim()
+        )));
+    }
+    let readonly = row
+        .get::<Option<i64>, _>("data_readonly")
+        .map(|v| v != 0)
+        .unwrap_or(false);
     if !readonly {
         return Err(ApiError::bad_request(format!(
             "连接 #{id} 未标记为「Data API 只读连接」，已拒绝。请为 Data API 配置使用只读数据库账号的连接，并在连接管理里勾选「Data API 只读连接」并填写专属只读账号；写库请走同步任务。"
         )));
     }
-    let row = sqlx::query("SELECT * FROM conn WHERE id = ?")
-        .bind(id)
-        .fetch_one(&st.db)
-        .await
-        .api_err()?;
-    let ro_username = row
+    let ro_username: String = row
         .get::<Option<String>, _>("data_ro_username")
         .unwrap_or_default();
-    let ro_password = row
+    let ro_password: String = row
         .get::<Option<String>, _>("data_ro_password")
         .unwrap_or_default();
     if ro_username.trim().is_empty() || ro_password.is_empty() {
@@ -1484,15 +1560,39 @@ async fn resolve_conn_for(st: &AppState, d: &ApiDef) -> ApiResult<ResolvedConn> 
             "连接 #{id} 已标记为「Data API 只读连接」，但没有配置专属只读账号（只读用户名/只读密码）。请在连接管理里填写只读数据库账号；Data API 不会复用同步任务的主账号。"
         )));
     }
+    // 指纹覆盖整行（含主账号与只读凭据密文、只读开关、TLS/证书等）；同一行既用于校验也用于连接。
     let fingerprint = conn_identity_digest(&row);
-    let mut cfg = crate::api::connections::load_cfg(&st.db, id).await?;
-    cfg.username = ro_username.trim().to_string();
-    cfg.password = crate::crypto::decrypt(&ro_password);
+    // 与 connections::load_cfg 相同的字段映射，但只基于这一行，不再二次查库。
+    let cfg = ConnCfg {
+        kind,
+        host: row.try_get("host").unwrap_or_default(),
+        port: row
+            .try_get::<Option<i64>, _>("port")
+            .unwrap_or(None)
+            .unwrap_or(0) as u16,
+        database: row.try_get("database").unwrap_or(None),
+        username: ro_username.trim().to_string(),
+        password: crate::crypto::decrypt(&ro_password),
+        options: row.try_get("options").unwrap_or(None),
+        doris_scheme: row.try_get("doris_scheme").unwrap_or(None),
+        doris_tls_verify: row
+            .try_get::<Option<i64>, _>("doris_tls_verify")
+            .unwrap_or(None)
+            .map(|v| v != 0),
+        doris_be_hosts: row.try_get("doris_be_hosts").unwrap_or(None),
+        doris_ca_pem: row.try_get("doris_ca_pem").unwrap_or(None),
+    };
     Ok(ResolvedConn {
         id,
         cfg,
         fingerprint,
     })
+}
+
+/// 兼容既有调用/测试：不带 deadline 的解析（内部仅转调 `_until`）。
+#[allow(dead_code)] // 无 deadline 的便捷入口，保留给调用方/测试；invoke 走 verified_conn_for_until。
+async fn resolve_conn_for(st: &AppState, d: &ApiDef) -> ApiResult<ResolvedConn> {
+    resolve_conn_for_until(st, d, None).await
 }
 
 /// 兼容既有调用/测试：只要解析后的连接配置。
@@ -1589,18 +1689,71 @@ fn parse_readonly_grants(rows: &[Vec<String>]) -> Result<(), String> {
 /// DATA-02：执行 Data API 查询前（包括缓存命中前），用只读账号自身执行 `SHOW GRANTS`
 /// 并核对权限。MySQL / Doris 都支持当前用户执行 `SHOW GRANTS`；失败或出现任何写/管理权限即拒绝。
 /// 成功时返回规范化授权结果的摘要，供缓存身份使用：外部 GRANT/REVOKE 会改变该摘要。
-async fn verify_readonly_account(cfg: &ConnCfg) -> Result<String, String> {
-    let (_cols, rows) = crate::meta::mysql::query_once(cfg, "SHOW GRANTS")
-        .await
-        .map_err(|e| {
-            format!(
-                "无法确认 Data API 只读账号 {} 的数据库权限（SHOW GRANTS 失败）：{e:#}",
-                cfg.username
-            )
-        })?;
-    parse_readonly_grants(&rows)
-        .map_err(|e| format!("Data API 只读账号 {} 权限校验失败：{e}", cfg.username))?;
+///
+/// P2-01：区分「无法确认权限」（数据库连不上 / 认证失败 / 超时 → 5xx，fail-closed）
+/// 与「确认权限不足」（SHOW GRANTS 成功但含写/管理权限 → 403）。旧实现两者都 400。
+fn grants_outcome(username: &str, got: Result<Vec<Vec<String>>, String>) -> ApiResult<String> {
+    let rows = match got {
+        Ok(rows) => rows,
+        Err(e) => {
+            return Err(ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                format!(
+                    "无法确认 Data API 只读账号 {username} 的数据库权限（SHOW GRANTS 失败）：{e}"
+                ),
+            ))
+        }
+    };
+    parse_readonly_grants(&rows).map_err(|e| {
+        ApiError::new(
+            StatusCode::FORBIDDEN,
+            format!("Data API 只读账号 {username} 权限校验失败：{e}"),
+        )
+    })?;
     Ok(sha_hex(&serde_json::to_string(&rows).unwrap_or_default()))
+}
+
+async fn verify_readonly_account(
+    cfg: &ConnCfg,
+    deadline: Option<Deadline>,
+    timeout_secs: i64,
+) -> ApiResult<String> {
+    // 仅测试：按端口注入 SHOW GRANTS 的模拟结果 / 失败 / 慢查询（生产构建不编译这段）。
+    #[cfg(test)]
+    if let Some(mock) = test_hooks::grants_for(cfg.port) {
+        let got: Result<Vec<Vec<String>>, String> = match mock {
+            test_hooks::MockGrants::Rows(rows) => Ok(rows),
+            test_hooks::MockGrants::Fail(e) => Err(e),
+            test_hooks::MockGrants::Sleep(d) => {
+                let sleep = tokio::time::sleep(d);
+                match deadline {
+                    Some(dl) => {
+                        dl.wait(sleep, || grants_timeout_error(timeout_secs))
+                            .await?;
+                        Ok(vec![vec!["GRANT SELECT ON `db`.* TO 'ro'@'%'".to_string()]])
+                    }
+                    None => {
+                        sleep.await;
+                        Ok(vec![vec!["GRANT SELECT ON `db`.* TO 'ro'@'%'".to_string()]])
+                    }
+                }
+            }
+        };
+        return grants_outcome(&cfg.username, got);
+    }
+    let fut = crate::meta::mysql::query_once(cfg, "SHOW GRANTS");
+    let got = match deadline {
+        Some(dl) => dl
+            .wait(fut, || grants_timeout_error(timeout_secs))
+            .await?
+            .map(|(_cols, rows)| rows)
+            .map_err(|e| format!("{e:#}")),
+        None => fut
+            .await
+            .map(|(_cols, rows)| rows)
+            .map_err(|e| format!("{e:#}")),
+    };
+    grants_outcome(&cfg.username, got)
 }
 
 /// 解析只读连接 + 实际执行 `SHOW GRANTS` 并核对权限，返回带摘要的连接上下文。
@@ -1614,11 +1767,14 @@ struct VerifiedConn {
     grants_fingerprint: String,
 }
 
-async fn verified_conn_for(st: &AppState, d: &ApiDef) -> ApiResult<VerifiedConn> {
-    let conn = resolve_conn_for(st, d).await?;
-    let grants_fingerprint = verify_readonly_account(&conn.cfg)
-        .await
-        .map_err(ApiError::bad_request)?;
+/// P1-05 + P2-01：连接解析与 `SHOW GRANTS` 校验都使用同一份连接快照、同一个 deadline。
+async fn verified_conn_for_until(
+    st: &AppState,
+    d: &ApiDef,
+    deadline: Option<Deadline>,
+) -> ApiResult<VerifiedConn> {
+    let conn = resolve_conn_for_until(st, d, deadline).await?;
+    let grants_fingerprint = verify_readonly_account(&conn.cfg, deadline, d.timeout_secs).await?;
     Ok(VerifiedConn {
         conn,
         grants_fingerprint,
@@ -1692,19 +1848,28 @@ pub fn bind_params(sql: &str, map: &HashMap<String, String>) -> Result<String, S
     Ok(out)
 }
 
+fn query_timeout_error(d: &ApiDef) -> ApiError {
+    ApiError::new(
+        StatusCode::GATEWAY_TIMEOUT,
+        format!("查询超过 {} 秒还没返回，已放弃", d.timeout_secs),
+    )
+}
+
 async fn run_api(
     st: &AppState,
     d: &ApiDef,
     p: &Params,
 ) -> ApiResult<(Vec<String>, Vec<Vec<String>>, bool)> {
-    let vc = verified_conn_for(st, d).await?;
-    run_api_with_conn(d, p, &vc.conn.cfg).await
+    let deadline = Deadline::after_secs(d.timeout_secs);
+    let vc = verified_conn_for_until(st, d, Some(deadline)).await?;
+    run_api_with_conn_until(d, p, &vc.conn.cfg, deadline).await
 }
 
-async fn run_api_with_conn(
+async fn run_api_with_conn_until(
     d: &ApiDef,
     p: &Params,
     cfg: &ConnCfg,
+    deadline: Deadline,
 ) -> ApiResult<(Vec<String>, Vec<Vec<String>>, bool)> {
     let owned: Vec<String> = scanned_params(&d.sql);
     if owned.is_empty() {
@@ -1715,11 +1880,11 @@ async fn run_api_with_conn(
             let Some(v) = v.first() else { continue };
             sql = filter_wrap(&sql, k, v);
         }
-        return run_sql_with_conn(d, &sql, cfg).await;
+        return run_sql_with_conn_until(d, &sql, cfg, deadline).await;
     }
     let sql = params::render_at(&d.sql, p, chrono::Local::now())
         .map_err(|e| ApiError::bad_request(format!("参数渲染失败：{e:#}")))?;
-    run_sql_with_conn(d, &sql, cfg).await
+    run_sql_with_conn_until(d, &sql, cfg, deadline).await
 }
 
 /// SQL 里出现在引号外的 `:name`（含内置时间占位符）
@@ -1735,38 +1900,307 @@ async fn run_sql(
 ) -> ApiResult<(Vec<String>, Vec<Vec<String>>, bool)> {
     // admin 试跑 / `try_run` / `test_run` 与 `/open` 的缓存未命中路径：先解析只读连接并做
     // SHOW GRANTS 校验，再执行。`/open` 已通过 API Key 鉴权；只读保障仍是独立只读账号
-    // + SHOW GRANTS（SEC-03 / DATA-02 边界）。
-    let vc = verified_conn_for(st, d).await?;
-    run_sql_with_conn(d, sql, &vc.conn.cfg).await
+    // + SHOW GRANTS（SEC-03 / DATA-02 边界）。解析、校验、执行共用同一个 deadline（P2-01）。
+    let deadline = Deadline::after_secs(d.timeout_secs);
+    let vc = verified_conn_for_until(st, d, Some(deadline)).await?;
+    run_sql_with_conn_until(d, sql, &vc.conn.cfg, deadline).await
 }
 
-async fn run_sql_with_conn(
+async fn run_sql_with_conn_until(
     d: &ApiDef,
     sql: &str,
     cfg: &ConnCfg,
+    deadline: Deadline,
 ) -> ApiResult<(Vec<String>, Vec<Vec<String>>, bool)> {
-    // `wrap_sql` 把 `LIMIT max_rows+1` 下推，`timeout` 覆盖连接 + 查询，
-    // 超时映射为 504、连接/查询错误映射为 4xx/5xx。超时后源端可能仍在执行。
+    // `wrap_sql` 把 `LIMIT max_rows+1` 下推；连接 + 查询都受请求统一 deadline 约束，
+    // 到点映射为 504、连接/查询错误映射为 500（P2-01）。超时后源端可能仍在执行。
+    // P1-06：改为流式读取并在预算内转换，不再先 `query_once` 全量拉回内存再截断。
     let wrapped = wrap_sql(sql, d.max_rows);
-    let fut = async {
-        crate::meta::mysql::query_once(cfg, &wrapped)
-            .await
-            .map_err(|e| ApiError::internal(format!("查询失败：{e:#}")))
-    };
-    let got = tokio::time::timeout(Duration::from_secs(d.timeout_secs as u64), fut).await;
-    let (cols, mut rows) = match got {
-        Err(_) => {
-            return Err(ApiError::new(
-                StatusCode::GATEWAY_TIMEOUT,
-                format!("查询超过 {} 秒还没返回，已放弃", d.timeout_secs),
-            ))
+    let fut = stream_query_bounded(cfg, &wrapped, d.max_rows as usize, result_limits());
+    deadline.wait(fut, || query_timeout_error(d)).await?
+}
+
+// ============================ P1-06：结果集 / 响应 / 缓存硬上限 ============================
+
+/// 响应信封（ok/api/at/cached/ms/rows/truncated/columns/cache 等字段）的预留字节。
+const RESPONSE_ENVELOPE_BYTES: usize = 1024;
+
+/// 单次查询结果的预算：列数、单字段字节数（按文本转换前的原始字节与转换后字节双重检查）、
+/// 整个响应体的序列化字节数（含列名与 JSON 转义/行间逗号）。
+#[derive(Debug, Clone, Copy)]
+struct ResultLimits {
+    max_columns: usize,
+    max_field_bytes: usize,
+    max_response_bytes: usize,
+}
+
+fn env_usize(name: &str, default: usize, min: usize, max: usize) -> usize {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .map(|v| v.clamp(min, max))
+        .unwrap_or(default)
+}
+
+/// P1-06：先有硬预算，再谈缓存。默认：最多 256 列、单字段 1 MiB、单次响应 8 MiB。
+/// 首次使用时读取环境变量并固定（可调小/调大，但始终有界）。
+fn result_limits() -> ResultLimits {
+    static LIMITS: OnceLock<ResultLimits> = OnceLock::new();
+    *LIMITS.get_or_init(|| ResultLimits {
+        max_columns: env_usize("DATA2X_DATAAPI_MAX_COLUMNS", 256, 1, 4096),
+        max_field_bytes: env_usize(
+            "DATA2X_DATAAPI_MAX_FIELD_BYTES",
+            1024 * 1024,
+            64,
+            16 * 1024 * 1024,
+        ),
+        max_response_bytes: env_usize(
+            "DATA2X_DATAAPI_MAX_RESPONSE_BYTES",
+            8 * 1024 * 1024,
+            1024,
+            64 * 1024 * 1024,
+        ),
+    })
+}
+
+/// 字符串按 `serde_json` 输出后的字节数（含引号、转义、非 ASCII 的原始 UTF-8 字节）。
+/// 用于**序列化前**精确累计响应预算，避免先构造出超大 JSON 才检查。
+fn json_escaped_len(s: &str) -> usize {
+    s.chars()
+        .map(|c| match c {
+            '"' | '\\' => 2,
+            '\u{8}' | '\u{c}' | '\n' | '\r' | '\t' => 2,
+            c if (c as u32) < 0x20 => 6,
+            c => c.len_utf8(),
+        })
+        .sum()
+}
+
+fn columns_too_many(n: usize, max: usize) -> ApiError {
+    ApiError::new(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        format!("查询结果有 {n} 列，超过 Data API 列数上限 {max} 列，已拒绝"),
+    )
+}
+
+fn field_too_large(row: usize, col: &str, len: usize, max: usize) -> ApiError {
+    ApiError::new(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        format!(
+            "查询结果第 {row} 行第 `{col}` 列字段长度 {len} 字节，超过 Data API 单字段上限 {max} 字节，已拒绝"
+        ),
+    )
+}
+
+fn response_too_large(max: usize, at_least: usize) -> ApiError {
+    ApiError::new(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        format!(
+            "查询结果超过 Data API 单次响应上限 {max} 字节（已累计至少 {at_least} 字节），已拒绝"
+        ),
+    )
+}
+
+/// 流式结果的累计预算。`accept_row` 只做「检查 + 转文本」，任何一条超限立即返回 413；
+/// 调用方不会把超限的结果/大 LOB 留在内存里继续涨。
+#[derive(Debug)]
+struct ResultBudget {
+    limits: ResultLimits,
+    max_rows: usize,
+    used: usize,
+    rows: usize,
+}
+
+impl ResultBudget {
+    fn new(limits: ResultLimits, max_rows: usize, columns: &[String]) -> ApiResult<Self> {
+        if columns.len() > limits.max_columns {
+            return Err(columns_too_many(columns.len(), limits.max_columns));
         }
-        Ok(Err(e)) => return Err(e),
-        Ok(Ok(v)) => v,
+        let cols_len = serde_json::to_string(columns)
+            .map(|s| s.len())
+            .unwrap_or(usize::MAX);
+        let used = RESPONSE_ENVELOPE_BYTES
+            .saturating_add(cols_len)
+            .saturating_add(2); // 空 data 数组 "[]"
+        if used > limits.max_response_bytes {
+            return Err(response_too_large(limits.max_response_bytes, used));
+        }
+        Ok(Self {
+            limits,
+            max_rows,
+            used,
+            rows: 0,
+        })
+    }
+
+    /// 接受一行。返回 `Ok(None)` 表示已到 `max_rows`（调用方据此置 truncated 并停止读取）；
+    /// 返回 `Err(413)` 表示列数 / 单字段 / 总响应超预算。
+    ///
+    /// `n` 是这一行实际字段数；`get` 返回原始 `mysql_async::Value`。
+    /// 注意：对 `max_rows + 1` 那行只判断「存在」不转换，避免用一行大 LOB 撑爆内存。
+    fn accept_row<'a>(
+        &mut self,
+        cols: &[String],
+        n: usize,
+        get: impl Fn(usize) -> Option<&'a mysql_async::Value>,
+    ) -> ApiResult<Option<Vec<String>>> {
+        if self.rows >= self.max_rows {
+            return Ok(None);
+        }
+        if n > self.limits.max_columns {
+            return Err(columns_too_many(n, self.limits.max_columns));
+        }
+        let mut fields: Vec<String> = Vec::with_capacity(n);
+        let mut row_used: usize = if self.rows == 0 { 2 } else { 3 }; // "[]" 或 ",[]"
+        for i in 0..n {
+            let raw = get(i);
+            let col_name: &str = cols.get(i).map(String::as_str).unwrap_or("?");
+            // 先看原始字节：BLOB 解码前就拦截，绝不把超大 LOB 先拷成 String 再判断。
+            if let Some(mysql_async::Value::Bytes(b)) = raw {
+                if b.len() > self.limits.max_field_bytes {
+                    return Err(field_too_large(
+                        self.rows + 1,
+                        col_name,
+                        b.len(),
+                        self.limits.max_field_bytes,
+                    ));
+                }
+            }
+            let s = raw
+                .map(crate::meta::mysql::value_to_string)
+                .unwrap_or_default();
+            // 再按转换后的文本检查一次（十六进制编码可能让字节数翻倍）。
+            if s.len() > self.limits.max_field_bytes {
+                return Err(field_too_large(
+                    self.rows + 1,
+                    col_name,
+                    s.len(),
+                    self.limits.max_field_bytes,
+                ));
+            }
+            // 字段 JSON：引号 2 + 转义后内容；非首字段再加 1 个逗号。
+            let add = json_escaped_len(&s)
+                .saturating_add(2)
+                .saturating_add(usize::from(i > 0));
+            row_used = row_used.saturating_add(add);
+            if self.used.saturating_add(row_used) > self.limits.max_response_bytes {
+                return Err(response_too_large(
+                    self.limits.max_response_bytes,
+                    self.used.saturating_add(row_used),
+                ));
+            }
+            fields.push(s);
+        }
+        self.used = self.used.saturating_add(row_used);
+        self.rows += 1;
+        Ok(Some(fields))
+    }
+}
+
+/// P1-06 / P2-01：流式执行查询并在预算内读取。
+///
+/// - 不再 `query_once` 全量收集后再 `truncate`：逐行 `next()`，到 `max_rows` 即停；
+/// - `max_rows+1` 行只用于判断 `truncated`，不转换字段（大 LOB 不会进内存）；
+/// - 超列数 / 单字段 / 响应预算立即 413 并停止读取；
+/// - deadline 由调用方包住整个 future（含建连、查询、读取、断开），到点 504 并 drop 连接。
+async fn stream_query_bounded(
+    cfg: &ConnCfg,
+    sql: &str,
+    max_rows: usize,
+    limits: ResultLimits,
+) -> ApiResult<(Vec<String>, Vec<Vec<String>>, bool)> {
+    // 仅测试：记录本次实际使用的上游端口；命中注入模拟时直接返回（不连网络）。
+    #[cfg(test)]
+    {
+        test_hooks::record_target(cfg.port);
+        if let Some(mock) = test_hooks::query_for(cfg.port) {
+            return match mock {
+                test_hooks::MockQuery::Rows(cols, rows, truncated) => {
+                    // 走与真实流式路径相同的 ResultBudget（列数 / 单字段 / 总响应 / max_rows），
+                    // 否则预算逻辑在 HTTP 级测试里会被模拟结果绕过。
+                    let mut budget = ResultBudget::new(limits, max_rows, &cols)?;
+                    let mut out: Vec<Vec<String>> = Vec::new();
+                    let mut capped = false;
+                    for row in &rows {
+                        let vals: Vec<mysql_async::Value> = row
+                            .iter()
+                            .map(|s| mysql_async::Value::Bytes(s.as_bytes().to_vec()))
+                            .collect();
+                        match budget.accept_row(&cols, vals.len(), |i| vals.get(i))? {
+                            Some(f) => out.push(f),
+                            None => {
+                                capped = true;
+                                break;
+                            }
+                        }
+                    }
+                    Ok((cols, out, truncated || capped))
+                }
+                test_hooks::MockQuery::Fail(e) => Err(ApiError::internal(format!("查询失败：{e}"))),
+                test_hooks::MockQuery::Sleep(d) => {
+                    tokio::time::sleep(d).await;
+                    Ok((Vec::new(), Vec::new(), false))
+                }
+            };
+        }
+    }
+    use mysql_async::prelude::*;
+    let opts = crate::meta::mysql::opts(cfg)
+        .map_err(|e| ApiError::internal(format!("查询失败：{e:#}")))?;
+    let pool = mysql_async::Pool::new(opts);
+    let mut conn = pool
+        .get_conn()
+        .await
+        .map_err(|e| ApiError::internal(format!("查询失败：{e:#}")))?;
+    let mut result = conn
+        .query_iter(sql)
+        .await
+        .map_err(|e| ApiError::internal(format!("查询失败：{e:#}")))?;
+    let cols: Vec<String> = result
+        .columns()
+        .map(|cs| cs.iter().map(|c| c.name_str().to_string()).collect())
+        .unwrap_or_default();
+    let mut budget = match ResultBudget::new(limits, max_rows, &cols) {
+        Ok(b) => b,
+        Err(e) => {
+            drop(result);
+            drop(conn);
+            let _ = tokio::time::timeout(Duration::from_millis(300), pool.disconnect()).await;
+            return Err(e);
+        }
     };
-    let truncated = rows.len() as i64 > d.max_rows;
-    if truncated {
-        rows.truncate(d.max_rows as usize);
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut truncated = false;
+    let mut failure: Option<ApiError> = None;
+    loop {
+        match result.next().await {
+            Err(e) => {
+                failure = Some(ApiError::internal(format!("查询失败：{e:#}")));
+                break;
+            }
+            Ok(None) => break,
+            Ok(Some(row)) => {
+                let n = row.len();
+                match budget.accept_row(&cols, n, |i| row.as_ref(i)) {
+                    Ok(Some(v)) => rows.push(v),
+                    Ok(None) => {
+                        truncated = true;
+                        break;
+                    }
+                    Err(e) => {
+                        failure = Some(e);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    // 先释放结果与连接，再断开连接池（best-effort，最多等 300ms，不让收尾拖过请求）。
+    drop(result);
+    drop(conn);
+    let _ = tokio::time::timeout(Duration::from_millis(300), pool.disconnect()).await;
+    if let Some(e) = failure {
+        return Err(e);
     }
     Ok((cols, rows, truncated))
 }
@@ -1782,30 +2216,285 @@ async fn run_sql_with_conn(
 /// 2026-12-15 第三轮复审 P1：缓存 key 必须包含（见 `cache_key`）
 /// 接口定义版本/SQL/参数 schema/行数超时、连接 id 与整行配置摘要、当前 SHOW GRANTS 摘要，
 /// 以及**结构化**后的完整参数——绝不能再手工拼 `k=v;`（分隔符碰撞会跨请求串数据）。
-type CacheMap = HashMap<String, (Instant, Duration, Value)>;
+///
+/// 2026-12-16 P1-06：缓存现在有**硬上限**，不再是「超过 1000 才清一次过期」的无界 Map：
+/// - `max_entries`（默认 512）与 `max_total_bytes`（默认 64 MiB）双上限，写入时对
+///   **未过期**条目按 LRU（每个条目记录 `last_used` 逻辑时钟）淘汰，直到新条目放得下；
+/// - `max_entry_bytes`（默认 4 MiB）：单条（key + 序列化 JSON）超过即不缓存，响应里
+///   `cache` 明确为 `"skipped_too_large"`；
+/// - 过期条目在 `get`/写入前清理，不计入淘汰统计；
+/// - 统计 hits / misses / evictions / oversize_skips / expired / stores / entries / bytes，
+///   通过 `GET /api/dataapis/calls` 响应的 `cache` 字段观测（不新增路由）。
+const CACHE_MAX_ENTRIES_DEFAULT: usize = 512;
+const CACHE_MAX_ENTRY_BYTES_DEFAULT: usize = 4 * 1024 * 1024;
+const CACHE_MAX_TOTAL_BYTES_DEFAULT: usize = 64 * 1024 * 1024;
 
-fn cache() -> &'static Mutex<CacheMap> {
-    static CACHE: OnceLock<Mutex<CacheMap>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CachePolicy {
+    max_entries: usize,
+    max_total_bytes: usize,
+    max_entry_bytes: usize,
+}
+
+fn cache_policy() -> CachePolicy {
+    static POLICY: OnceLock<CachePolicy> = OnceLock::new();
+    *POLICY.get_or_init(|| {
+        let max_entries = env_usize(
+            "DATA2X_DATAAPI_CACHE_MAX_ENTRIES",
+            CACHE_MAX_ENTRIES_DEFAULT,
+            1,
+            100_000,
+        );
+        let max_entry_bytes = env_usize(
+            "DATA2X_DATAAPI_CACHE_MAX_ENTRY_BYTES",
+            CACHE_MAX_ENTRY_BYTES_DEFAULT,
+            256,
+            64 * 1024 * 1024,
+        );
+        let max_total_bytes = env_usize(
+            "DATA2X_DATAAPI_CACHE_MAX_TOTAL_BYTES",
+            CACHE_MAX_TOTAL_BYTES_DEFAULT,
+            256,
+            1024 * 1024 * 1024,
+        )
+        .max(max_entry_bytes);
+        CachePolicy {
+            max_entries,
+            max_total_bytes,
+            max_entry_bytes,
+        }
+    })
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct CacheCounters {
+    hits: u64,
+    misses: u64,
+    evictions: u64,
+    oversize_skips: u64,
+    expired: u64,
+    stores: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CachePut {
+    Stored,
+    SkippedOversize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CacheDecision {
+    Disabled,
+    Store,
+    SkippedOversize,
+}
+
+/// 在没有真正占用缓存内存前判断：TTL<=0 不缓存；单条（key + 序列化 JSON）超过
+/// `max_entry_bytes` 或 `max_total_bytes` 直接跳过。调用方据此在响应里写 `cache` 状态。
+fn cache_decision(
+    cache_secs: i64,
+    key_len: usize,
+    serialized_len: usize,
+    policy: CachePolicy,
+) -> CacheDecision {
+    if cache_secs <= 0 {
+        return CacheDecision::Disabled;
+    }
+    let bytes = key_len.saturating_add(serialized_len);
+    if policy.max_entries == 0 || bytes > policy.max_entry_bytes || bytes > policy.max_total_bytes {
+        CacheDecision::SkippedOversize
+    } else {
+        CacheDecision::Store
+    }
+}
+
+#[derive(Debug)]
+struct CacheEntry {
+    at: Instant,
+    ttl: Duration,
+    value: Value,
+    bytes: usize,
+    last_used: u64,
+}
+
+struct ResultCache {
+    policy: CachePolicy,
+    entries: HashMap<String, CacheEntry>,
+    total_bytes: usize,
+    tick: u64,
+    counters: CacheCounters,
+}
+
+impl ResultCache {
+    fn new(policy: CachePolicy) -> Self {
+        Self {
+            policy,
+            entries: HashMap::new(),
+            total_bytes: 0,
+            tick: 0,
+            counters: CacheCounters::default(),
+        }
+    }
+
+    /// 精确计算一个 JSON 值序列化后的字节数（只计数不分配）。
+    fn serialized_len(v: &Value) -> usize {
+        struct Count(usize);
+        impl std::io::Write for Count {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0 = self.0.saturating_add(buf.len());
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut c = Count(0);
+        match serde_json::to_writer(&mut c, v) {
+            Ok(()) => c.0,
+            Err(_) => usize::MAX,
+        }
+    }
+
+    fn get(&mut self, k: &str) -> Option<Value> {
+        self.tick = self.tick.wrapping_add(1);
+        let tick = self.tick;
+        let Some(e) = self.entries.get_mut(k) else {
+            self.counters.misses += 1;
+            return None;
+        };
+        if e.at.elapsed() < e.ttl {
+            e.last_used = tick;
+            let v = e.value.clone();
+            self.counters.hits += 1;
+            Some(v)
+        } else {
+            if let Some(old) = self.entries.remove(k) {
+                self.total_bytes = self.total_bytes.saturating_sub(old.bytes);
+            }
+            self.counters.expired += 1;
+            self.counters.misses += 1;
+            None
+        }
+    }
+
+    fn purge_expired(&mut self) {
+        let mut freed = 0usize;
+        let mut removed = 0u64;
+        self.entries.retain(|_, e| {
+            if e.at.elapsed() < e.ttl {
+                true
+            } else {
+                freed = freed.saturating_add(e.bytes);
+                removed += 1;
+                false
+            }
+        });
+        if removed > 0 {
+            self.total_bytes = self.total_bytes.saturating_sub(freed);
+            self.counters.expired += removed;
+        }
+    }
+
+    fn put(
+        &mut self,
+        k: String,
+        ttl: Duration,
+        v: Value,
+        known_serialized_bytes: Option<usize>,
+    ) -> CachePut {
+        let serialized = known_serialized_bytes.unwrap_or_else(|| Self::serialized_len(&v));
+        let bytes = serialized.saturating_add(k.len());
+        let entry_limit = self.policy.max_entry_bytes.min(self.policy.max_total_bytes);
+        if self.policy.max_entries == 0 || bytes > entry_limit {
+            self.counters.oversize_skips += 1;
+            return CachePut::SkippedOversize;
+        }
+        self.tick = self.tick.wrapping_add(1);
+        let tick = self.tick;
+        // 同 key 覆盖：先扣掉旧条目占用的字节。
+        if let Some(old) = self.entries.remove(&k) {
+            self.total_bytes = self.total_bytes.saturating_sub(old.bytes);
+        }
+        // 先清理过期条目（过期不是「淘汰未过期条目」，单独计 expired）。
+        self.purge_expired();
+        // 超限时按 LRU 淘汰最久未使用的**未过期**条目，直到 entries / bytes 都放得下。
+        while self.entries.len() >= self.policy.max_entries
+            || self.total_bytes.saturating_add(bytes) > self.policy.max_total_bytes
+        {
+            let Some(victim) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, e)| e.last_used)
+                .map(|(k, _)| k.clone())
+            else {
+                break;
+            };
+            if let Some(old) = self.entries.remove(&victim) {
+                self.total_bytes = self.total_bytes.saturating_sub(old.bytes);
+                self.counters.evictions += 1;
+            }
+        }
+        if self.total_bytes.saturating_add(bytes) > self.policy.max_total_bytes {
+            // 理论上不会走到（上面已清空）；保守兜底，仍不超上限。
+            self.counters.oversize_skips += 1;
+            return CachePut::SkippedOversize;
+        }
+        self.entries.insert(
+            k,
+            CacheEntry {
+                at: Instant::now(),
+                ttl,
+                value: v,
+                bytes,
+                last_used: tick,
+            },
+        );
+        self.total_bytes = self.total_bytes.saturating_add(bytes);
+        self.counters.stores += 1;
+        CachePut::Stored
+    }
+
+    fn stats(&self) -> Value {
+        json!({
+            "entries": self.entries.len(),
+            "bytes": self.total_bytes,
+            "max_entries": self.policy.max_entries,
+            "max_total_bytes": self.policy.max_total_bytes,
+            "max_entry_bytes": self.policy.max_entry_bytes,
+            "hits": self.counters.hits,
+            "misses": self.counters.misses,
+            "evictions": self.counters.evictions,
+            "oversize_skips": self.counters.oversize_skips,
+            "expired": self.counters.expired,
+            "stores": self.counters.stores,
+        })
+    }
+}
+
+fn cache() -> &'static Mutex<ResultCache> {
+    static CACHE: OnceLock<Mutex<ResultCache>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(ResultCache::new(cache_policy())))
 }
 
 fn cache_get(k: &str) -> Option<Value> {
-    let mut g = cache().lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((at, ttl, v)) = g.get(k) {
-        if at.elapsed() < *ttl {
-            return Some(v.clone());
-        }
-        g.remove(k);
-    }
-    None
+    cache().lock().unwrap_or_else(|e| e.into_inner()).get(k)
 }
 
+fn cache_insert(k: String, ttl: Duration, v: Value, known_bytes: Option<usize>) -> CachePut {
+    cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .put(k, ttl, v, known_bytes)
+}
+
+#[allow(dead_code)] // 测试与少量内部调用用的便捷写入；真实路径用 cache_insert 以报告 CachePut。
 fn cache_put(k: String, ttl: Duration, v: Value) {
-    let mut g = cache().lock().unwrap_or_else(|e| e.into_inner());
-    if g.len() > 1000 {
-        g.retain(|_, (at, ttl, _)| at.elapsed() < *ttl);
-    }
-    g.insert(k, (Instant::now(), ttl, v));
+    let _ = cache_insert(k, ttl, v, None);
+}
+
+/// 缓存观测：`GET /api/dataapis/calls` 的 `cache` 字段（管理面、Admin only）。
+fn cache_stats() -> Value {
+    cache().lock().unwrap_or_else(|e| e.into_inner()).stats()
 }
 
 /// Data API 缓存身份（v2，SHA-256 十六进制）：
@@ -1894,6 +2583,19 @@ async fn call_post(
 }
 
 #[allow(clippy::too_many_lines)]
+/// P2-02：对外统一拒绝口径。
+/// 接口不存在 / 已停用 / 当前 API Key 没有这个接口的权限，对外一律 403 + 同一句话；
+/// 具体原因只写内部审计（api_call.error）与日志，不返回定义、SQL、schema、method、enabled。
+const OPEN_DENIED_MESSAGE: &str = "接口不存在或无权访问";
+
+/// 与旧 `auth` 的接口范围判断一致：`apis` 为空 = 全部接口；否则逗号分隔精确匹配接口名。
+/// 注意 `*` 在 `/open/{name}` 不是通配符（高权限 scope 只供管理面/MCP 使用）。
+fn scope_allows(apis: &str, name: &str) -> bool {
+    let apis = apis.trim();
+    apis.is_empty() || apis.split(',').map(str::trim).any(|s| s == name)
+}
+
+#[allow(clippy::too_many_lines)]
 async fn invoke(
     st: AppState,
     name: String,
@@ -1904,12 +2606,106 @@ async fn invoke(
     let t0 = Instant::now();
     let ip = client_ip(&headers);
 
-    // 先取定义：接口不存在时不写审计（否则一张表能被随机路径刷爆）
+    // P2-02：**先校验 API Key 本身**（存在 / 未停用 / 未过期 / 限流配额），
+    // 再做任何接口定义解析或 method / enabled 判断。未认证请求拿不到任何接口信息，
+    // 也不能用 404/405/「接口已停用」的差异枚举接口名或方法。
+    // 密钥校验失败只写日志不落 api_call：匿名随机路径不能借失败的 key 校验刷审计表。
+    let ctx = match verify_key(&st, &headers).await {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!(
+                api = %name,
+                status = e.status.as_u16(),
+                reason = %e.message,
+                ip = %ip,
+                "Data API 密钥校验失败"
+            );
+            return Err(e);
+        }
+    };
+    let caller = Caller {
+        id: ctx.id,
+        name: ctx.name,
+    };
+    let denied = || ApiError::new(StatusCode::FORBIDDEN, OPEN_DENIED_MESSAGE);
+
+    // 1) 先看 Key 的 scope；无权限时连定义都不读，对外与「不存在」完全一致。
+    if !scope_allows(&ctx.apis, &name) {
+        let e = denied();
+        audit(
+            &st,
+            Hit {
+                api: &name,
+                key: &caller.name,
+                ip: &ip,
+            },
+            403,
+            t0,
+            0,
+            Some(&format!("[scope] 这把密钥没有 {name} 的权限")),
+        )
+        .await;
+        return Err(e);
+    }
+
+    // 2) 再取定义；不存在对外同样是统一 403（旧版 404 可被用来枚举接口名）。
     let d = match load_by_name(&st, &name).await {
         Ok(d) => d,
-        Err(e) => return Err(e),
+        Err(e) if e.status == StatusCode::NOT_FOUND => {
+            let e2 = denied();
+            audit(
+                &st,
+                Hit {
+                    api: &name,
+                    key: &caller.name,
+                    ip: &ip,
+                },
+                403,
+                t0,
+                0,
+                Some(&format!("[not_found] {name} 不存在（{}）", e.message)),
+            )
+            .await;
+            return Err(e2);
+        }
+        Err(e) => {
+            audit(
+                &st,
+                Hit {
+                    api: &name,
+                    key: &caller.name,
+                    ip: &ip,
+                },
+                e.status.as_u16() as i64,
+                t0,
+                0,
+                Some(&format!("[load_failed] {}", e.message)),
+            )
+            .await;
+            return Err(e);
+        }
     };
-    // 方法对不上就直说，别让人对着 400「缺少参数」猜半天
+
+    // 3) 停用接口：对外仍是统一 403；且必须在 method 检查之前，不能再用 405 暴露方法。
+    if !d.enabled {
+        let e = denied();
+        audit(
+            &st,
+            Hit {
+                api: &name,
+                key: &caller.name,
+                ip: &ip,
+            },
+            403,
+            t0,
+            0,
+            Some("[disabled] 接口已停用"),
+        )
+        .await;
+        return Err(e);
+    }
+
+    // 方法对不上就直说，别让人对着 400「缺少参数」猜半天（仅已认证且有 scope 的调用方可见）
     if d.method.eq_ignore_ascii_case("POST") && verb == "GET" {
         let e = ApiError::new(
             StatusCode::METHOD_NOT_ALLOWED,
@@ -1919,7 +2715,7 @@ async fn invoke(
             &st,
             Hit {
                 api: &name,
-                key: "",
+                key: &caller.name,
                 ip: &ip,
             },
             405,
@@ -1939,7 +2735,7 @@ async fn invoke(
             &st,
             Hit {
                 api: &name,
-                key: "",
+                key: &caller.name,
                 ip: &ip,
             },
             405,
@@ -1950,41 +2746,6 @@ async fn invoke(
         .await;
         return Err(e);
     }
-    if !d.enabled {
-        audit(
-            &st,
-            Hit {
-                api: &name,
-                key: "",
-                ip: &ip,
-            },
-            403,
-            t0,
-            0,
-            Some("接口已停用"),
-        )
-        .await;
-        return Err(ApiError::new(StatusCode::FORBIDDEN, "接口已停用"));
-    }
-    let caller = match auth(&st, &headers, &name).await {
-        Ok(c) => c,
-        Err(e) => {
-            audit(
-                &st,
-                Hit {
-                    api: &name,
-                    key: "",
-                    ip: &ip,
-                },
-                e.status.as_u16() as i64,
-                t0,
-                0,
-                Some(&e.message),
-            )
-            .await;
-            return Err(e);
-        }
-    };
 
     let p = match collect_params(&d, given) {
         Ok(p) => p,
@@ -2006,10 +2767,13 @@ async fn invoke(
         }
     };
 
+    // P2-01：一次请求一个 deadline。连接解析（含默认选择）、SHOW GRANTS、用户 SQL 共用它；
+    // 任一阶段超时都是 504，失败 fail-closed，绝不回退旧缓存。
+    let deadline = Deadline::after_secs(d.timeout_secs);
     // 第三轮复审 P1：缓存命中前也必须重新解析只读连接并核对 SHOW GRANTS。
     // 关闭 data_readonly、清空/轮换只读凭据、DB 权限变化或源库不可达时，绝不返回旧缓存；
     // 这里的失败审计口径与 run_api 失败一致。
-    let vc = match verified_conn_for(&st, &d).await {
+    let vc = match verified_conn_for_until(&st, &d, Some(deadline)).await {
         Ok(v) => v,
         Err(e) => {
             audit(
@@ -2029,6 +2793,11 @@ async fn invoke(
         }
     };
 
+    // 仅测试：在「连接已验证」之后、真正用快照执行 SQL 之前触发，用来模拟
+    // 「验证通过后管理员又改了连接配置」，断言本次请求仍用已验证的那份快照。
+    #[cfg(test)]
+    test_hooks::run_after_verify().await;
+
     // 缓存身份 = 接口定义 + 连接配置摘要 + SHOW GRANTS 摘要 + 结构化完整参数。
     let ck = cache_key(
         &d,
@@ -2046,6 +2815,7 @@ async fn invoke(
                 o.insert("cached".into(), json!(true));
                 o.insert("compute_ms".into(), compute);
                 o.insert("ms".into(), json!(t0.elapsed().as_millis() as i64));
+                o.insert("cache".into(), json!("hit"));
             }
             audit(
                 &st,
@@ -2064,21 +2834,75 @@ async fn invoke(
         }
     }
 
-    match run_api_with_conn(&d, &p, &vc.conn.cfg).await {
+    match run_api_with_conn_until(&d, &p, &vc.conn.cfg, deadline).await {
         Ok((cols, rows, truncated)) => {
-            let body = json!({
+            let limits = result_limits();
+            let policy = cache_policy();
+            // `cache` 状态对外可见，便于调用方/看板区分：未启用、已缓存、因超单条上限未缓存。
+            let initial_cache = if d.cache_secs > 0 {
+                "stored"
+            } else {
+                "disabled"
+            };
+            let mut body = json!({
                 "ok": true,
                 "api": d.name,
                 "at": now_iso(),
                 "cached": false,
+                "cache": initial_cache,
                 "ms": t0.elapsed().as_millis() as i64,
                 "rows": rows.len(),
                 "truncated": truncated,
                 "columns": cols,
                 "data": rows,
             });
+            // P1-06：序列化后再做一次硬校验（流式预算已按同样的转义口径估算，这里是最终闸门）。
+            let mut serialized = serde_json::to_vec(&body)
+                .map_err(|e| ApiError::internal(format!("响应序列化失败：{e}")))?;
+            if serialized.len() > limits.max_response_bytes {
+                return Err(response_too_large(
+                    limits.max_response_bytes,
+                    serialized.len(),
+                ));
+            }
             if d.cache_secs > 0 {
-                cache_put(ck, Duration::from_secs(d.cache_secs as u64), body.clone());
+                let ttl = Duration::from_secs(d.cache_secs as u64);
+                match cache_decision(d.cache_secs, ck.len(), serialized.len(), policy) {
+                    CacheDecision::Store => {
+                        match cache_insert(ck.clone(), ttl, body.clone(), Some(serialized.len())) {
+                            CachePut::Stored => {}
+                            CachePut::SkippedOversize => {
+                                // 理论上 decision=Store 不会走到；保守处理成明确状态。
+                                body["cache"] = json!("skipped_too_large");
+                                serialized = serde_json::to_vec(&body).map_err(|e| {
+                                    ApiError::internal(format!("响应序列化失败：{e}"))
+                                })?;
+                                if serialized.len() > limits.max_response_bytes {
+                                    return Err(response_too_large(
+                                        limits.max_response_bytes,
+                                        serialized.len(),
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                    CacheDecision::SkippedOversize => {
+                        // 单条（key + 序列化响应）超过 max_entry_bytes / max_total_bytes：
+                        // 不缓存，但照常返回本次结果，并明确标 `cache: "skipped_too_large"`。
+                        // put 对同尺寸条目只计 oversize_skips、不会分配或存储。
+                        let _ = cache_insert(ck.clone(), ttl, Value::Null, Some(serialized.len()));
+                        body["cache"] = json!("skipped_too_large");
+                        serialized = serde_json::to_vec(&body)
+                            .map_err(|e| ApiError::internal(format!("响应序列化失败：{e}")))?;
+                        if serialized.len() > limits.max_response_bytes {
+                            return Err(response_too_large(
+                                limits.max_response_bytes,
+                                serialized.len(),
+                            ));
+                        }
+                    }
+                    CacheDecision::Disabled => {}
+                }
             }
             audit(
                 &st,
@@ -2279,12 +3103,151 @@ async fn openapi(State(st): State<AppState>, headers: HeaderMap) -> ApiResult<Js
     })))
 }
 
+/// 仅测试编译的钩子（生产构建不存在）：让 P1-05 的「请求内连接快照」与 P2-01 的「统一 deadline」
+/// 能在没有真实 Doris/MySQL 的测试环境里做端到端验证。
+///
+/// - `set_grants(port, ..)`：`SHOW GRANTS` 不再连库，返回模拟结果 / 模拟失败 / 模拟慢查询；
+/// - `set_query(port, ..)`：用户 SQL 按「快照里的端口」返回模拟结果 / 失败 / 慢查询；
+/// - `record_target`：记录 `stream_query_bounded` 实际要连的上游端口，用来断言用的是哪份快照；
+/// - `set_after_verify(..)`：`invoke` 在 `verified_conn_for_until` 成功后、执行 SQL 前触发一次，
+///   测试用它模拟「验证通过后管理员改了连接配置」。
+#[cfg(test)]
+mod test_hooks {
+    use super::*;
+    use std::collections::HashMap;
+    use std::pin::Pin;
+
+    pub(super) type HookFut = Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
+    type Hook = Box<dyn FnOnce() -> HookFut + Send>;
+
+    #[derive(Clone)]
+    pub(super) enum MockGrants {
+        Rows(Vec<Vec<String>>),
+        Fail(String),
+        Sleep(Duration),
+    }
+
+    #[derive(Clone)]
+    pub(super) enum MockQuery {
+        Rows(Vec<String>, Vec<Vec<String>>, bool),
+        Fail(String),
+        Sleep(Duration),
+    }
+
+    static GRANTS: OnceLock<Mutex<HashMap<u16, MockGrants>>> = OnceLock::new();
+    static QUERIES: OnceLock<Mutex<HashMap<u16, MockQuery>>> = OnceLock::new();
+    static TARGETS: OnceLock<Mutex<Vec<u16>>> = OnceLock::new();
+    static AFTER_VERIFY: OnceLock<Mutex<Option<Hook>>> = OnceLock::new();
+
+    fn grants_map() -> &'static Mutex<HashMap<u16, MockGrants>> {
+        GRANTS.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+    fn queries_map() -> &'static Mutex<HashMap<u16, MockQuery>> {
+        QUERIES.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+    fn targets_list() -> &'static Mutex<Vec<u16>> {
+        TARGETS.get_or_init(|| Mutex::new(Vec::new()))
+    }
+    fn after_verify_slot() -> &'static Mutex<Option<Hook>> {
+        AFTER_VERIFY.get_or_init(|| Mutex::new(None))
+    }
+
+    pub(super) fn reset() {
+        grants_map()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        queries_map()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        targets_list()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        *after_verify_slot()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    pub(super) fn set_grants(port: u16, m: MockGrants) {
+        grants_map()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(port, m);
+    }
+
+    pub(super) fn set_query(port: u16, m: MockQuery) {
+        queries_map()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(port, m);
+    }
+
+    pub(super) fn grants_for(port: u16) -> Option<MockGrants> {
+        grants_map()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&port)
+            .cloned()
+    }
+
+    pub(super) fn query_for(port: u16) -> Option<MockQuery> {
+        queries_map()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&port)
+            .cloned()
+    }
+
+    pub(super) fn record_target(port: u16) {
+        targets_list()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(port);
+    }
+
+    pub(super) fn targets() -> Vec<u16> {
+        targets_list()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    pub(super) fn set_after_verify<F, Fut>(f: F)
+    where
+        F: FnOnce() -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = ()> + Send + 'static,
+    {
+        *after_verify_slot()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(Box::new(move || Box::pin(f())));
+    }
+
+    pub(super) async fn run_after_verify() {
+        let hook = after_verify_slot()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        if let Some(h) = hook {
+            h().await;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// P1-06/P2-01 的缓存统计与模拟 MySQL hook 是进程级全局状态，并行用例会互相 reset/串缓存；
+    /// 本模块所有测试用同一把异步锁串行执行。生产代码不使用这把锁。
+    static TEST_SERIAL: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
+    fn serial() -> &'static tokio::sync::Mutex<()> {
+        TEST_SERIAL.get_or_init(|| tokio::sync::Mutex::new(()))
+    }
 
-    #[test]
-    fn bind_params_quotes_and_escapes() {
+    #[tokio::test]
+    async fn bind_params_quotes_and_escapes() {
+        let _serial = serial().lock().await;
         let mut m = HashMap::new();
         m.insert("since".to_string(), "20260101".to_string());
         m.insert("who".to_string(), "O'Brien".to_string());
@@ -2306,22 +3269,25 @@ mod tests {
             .contains(":nope"));
     }
 
-    #[test]
-    fn filter_wrap_escapes_ident_and_value() {
+    #[tokio::test]
+    async fn filter_wrap_escapes_ident_and_value() {
+        let _serial = serial().lock().await;
         let got = filter_wrap("select * from t", "AREA", "O'Reilly");
         assert!(got.contains("`AREA` = 'O''Reilly'"), "{got}");
         assert!(got.starts_with("select * from (\nselect * from t\n) _d2x_filter"));
     }
 
-    #[test]
-    fn method_is_get_or_post_only() {
+    #[tokio::test]
+    async fn method_is_get_or_post_only() {
+        let _serial = serial().lock().await;
         assert_eq!(method_of(&None), "GET");
         assert_eq!(method_of(&Some("post".into())), "POST");
         assert_eq!(method_of(&Some(" DELETE ".into())), "GET");
     }
 
-    #[test]
-    fn readonly_guard_rejects_writes() {
+    #[tokio::test]
+    async fn readonly_guard_rejects_writes() {
+        let _serial = serial().lock().await;
         assert!(sql_readonly("select 1").is_ok());
         assert!(sql_readonly("  WITH t AS (select 1) select * from t").is_ok());
         assert!(sql_readonly("delete from x").is_err());
@@ -2329,16 +3295,18 @@ mod tests {
         assert!(sql_readonly("").is_err());
     }
 
-    #[test]
-    fn limit_is_pushed_down() {
+    #[tokio::test]
+    async fn limit_is_pushed_down() {
+        let _serial = serial().lock().await;
         let s = wrap_sql("select * from t;", 100);
         assert!(s.contains("LIMIT 101"), "{s}");
         assert!(!s.contains(';'), "{s}");
         assert!(s.starts_with("SELECT * FROM ("), "{s}");
     }
 
-    #[test]
-    fn placeholders_must_be_declared_or_builtin() {
+    #[tokio::test]
+    async fn placeholders_must_be_declared_or_builtin() {
+        let _serial = serial().lock().await;
         let declared = vec!["docs".to_string()];
         assert!(check_placeholders("where a=:docs and b=':yesterday'", &declared).is_ok());
         assert!(check_placeholders("where d >= :yesterday", &declared).is_ok());
@@ -2347,8 +3315,9 @@ mod tests {
         assert!(check_placeholders("where a=:docz", &declared).is_err());
     }
 
-    #[test]
-    fn names_are_path_safe() {
+    #[tokio::test]
+    async fn names_are_path_safe() {
+        let _serial = serial().lock().await;
         assert!(name_ok("sales_by_dept"));
         assert!(name_ok("bill-2026"));
         assert!(!name_ok("a b"));
@@ -2356,14 +3325,16 @@ mod tests {
         assert!(!name_ok(""));
     }
 
-    #[test]
-    fn hash_is_stable() {
+    #[tokio::test]
+    async fn hash_is_stable() {
+        let _serial = serial().lock().await;
         assert_eq!(sha_hex("abc").len(), 64);
         assert_eq!(sha_hex("abc"), sha_hex("abc"));
         assert!(!ct_eq(&sha_hex("abc"), &sha_hex("abd")));
     }
-    #[test]
-    fn cache_respects_its_own_ttl() {
+    #[tokio::test]
+    async fn cache_respects_its_own_ttl() {
+        let _serial = serial().lock().await;
         // 写一条 1 毫秒的、一条 1 小时的，1 毫秒那条必须自己过期掉，
         // 不能被「全局 3600 秒」续命（2026-11-16 修的就是这个）
         cache_put(
@@ -2405,8 +3376,9 @@ mod tests {
     }
 
     /// 第三轮复审 P1：缓存 key 必须是结构化身份，不能因 `= ; ,` 等分隔符造成参数碰撞。
-    #[test]
-    fn cache_key_is_structured_and_delimiters_cannot_collide() {
+    #[tokio::test]
+    async fn cache_key_is_structured_and_delimiters_cannot_collide() {
+        let _serial = serial().lock().await;
         let d = cache_test_api();
         let mut a: Params = Params::new();
         a.insert("a".into(), vec!["1;b=2".into()]);
@@ -2446,8 +3418,9 @@ mod tests {
 
     /// 第三轮复审 P1：SQL / updated_at / 参数 schema / max_rows 或 SHOW GRANTS 变化后，
     /// 旧缓存 key 不再命中（旧条目仍在内存，但不会被读出来）。
-    #[test]
-    fn cache_identity_changes_when_api_definition_or_grants_change() {
+    #[tokio::test]
+    async fn cache_identity_changes_when_api_definition_or_grants_change() {
+        let _serial = serial().lock().await;
         let d = cache_test_api();
         let p: Params = Params::new();
         let base = cache_key(&d, &p, 1, "unit-conn", "unit-grants-a");
@@ -2495,8 +3468,9 @@ mod tests {
 
     /// 第三轮复审 P1：连接 id / 连接配置摘要变化后旧缓存不得命中；
     /// 显式 conn_id 与默认解析出的连接 id 都参与身份。
-    #[test]
-    fn cache_identity_changes_when_connection_changes() {
+    #[tokio::test]
+    async fn cache_identity_changes_when_connection_changes() {
+        let _serial = serial().lock().await;
         let d = cache_test_api();
         let p: Params = Params::new();
         let base = cache_key(&d, &p, 1, "unit-conn-a", "unit-grants");
@@ -2527,6 +3501,7 @@ mod tests {
     /// `/open/{name}` 必须在读缓存之前就拒绝（400），响应里不能出现旧结果哨兵。
     #[tokio::test]
     async fn disabling_readonly_rejects_even_when_cached_entry_exists() {
+        let _serial = serial().lock().await;
         let env = TestEnv::new(true).await;
         let _ = crate::crypto::init(env.db_path.to_str().unwrap());
         let st = &env.st;
@@ -2739,7 +3714,9 @@ mod tests {
         };
         let resp = app.clone().oneshot(req).await.unwrap();
         let status = resp.status();
-        let bytes = axum::body::to_bytes(resp.into_body(), 4 << 20)
+        // 4MiB 的旧上限读不下 P1-06 的 4.5MB 超单条缓存预算但未超响应预算用例；
+        // 单次响应预算默认 8MiB，测试读取上限留到 16MiB，超预算用例仍由路由返回 413。
+        let bytes = axum::body::to_bytes(resp.into_body(), 16 << 20)
             .await
             .unwrap();
         (status, String::from_utf8_lossy(&bytes).to_string())
@@ -2783,8 +3760,9 @@ mod tests {
         .last_insert_rowid()
     }
 
-    #[test]
-    fn elevated_scope_gate_is_conservative() {
+    #[tokio::test]
+    async fn elevated_scope_gate_is_conservative() {
+        let _serial = serial().lock().await;
         assert_eq!(
             scope_tokens(" mcp , open:a ,, mcp:write "),
             vec!["mcp", "open:a", "mcp:write"]
@@ -2832,6 +3810,7 @@ mod tests {
 
     #[tokio::test]
     async fn keys_management_is_admin_only_and_plaintext_only_on_create() {
+        let _serial = serial().lock().await;
         let env = TestEnv::new(true).await;
         let st = &env.st;
         let (_admin_id, admin_tok) = add_session_user(st, "admin_keys", "admin").await;
@@ -3063,6 +4042,7 @@ mod tests {
     /// DATA-02：连接管理 API 持久化 `data_readonly`；旧客户端不传该字段时保持旧值，新建默认 false。
     #[tokio::test]
     async fn connection_data_readonly_roundtrips_through_api() {
+        let _serial = serial().lock().await;
         let env = TestEnv::new(false).await;
         let st = &env.st;
         // 连接 API 会把密码加密入库：测试进程里初始化一次密钥（与启动流程一致）。
@@ -3261,6 +4241,7 @@ mod tests {
 
     #[tokio::test]
     async fn dataapi_management_and_try_are_admin_only() {
+        let _serial = serial().lock().await;
         let env = TestEnv::new(true).await;
         let st = &env.st;
         let (_admin_id, admin_tok) = add_session_user(st, "admin_apis", "admin").await;
@@ -3514,6 +4495,7 @@ mod tests {
 
     #[tokio::test]
     async fn open_catalog_and_openapi_require_catalog_scope() {
+        let _serial = serial().lock().await;
         let env = TestEnv::new(true).await;
         let st = &env.st;
         let (_admin_id, admin_tok) = add_session_user(st, "admin_open", "admin").await;
@@ -3673,6 +4655,7 @@ mod tests {
 
     #[tokio::test]
     async fn auth_off_keeps_local_management_open() {
+        let _serial = serial().lock().await;
         let env = TestEnv::new(false).await;
         let st = &env.st;
 
@@ -3732,6 +4715,7 @@ mod tests {
     /// 直接测 `conn_for`（真正建立源库连接前的唯一入口），不依赖真实 Doris。
     #[tokio::test]
     async fn dataapi_requires_connection_marked_readonly() {
+        let _serial = serial().lock().await;
         let env = TestEnv::new(false).await;
         let _ = crate::crypto::init(env.db_path.to_str().unwrap());
         let st = &env.st;
@@ -3856,8 +4840,9 @@ mod tests {
     }
 
     /// DATA-02：只读账号的 SHOW GRANTS 解析——只读权限放行，任何写/管理权限 fail-closed。
-    #[test]
-    fn readonly_grants_parser_accepts_only_read_privileges() {
+    #[tokio::test]
+    async fn readonly_grants_parser_accepts_only_read_privileges() {
+        let _serial = serial().lock().await;
         let row = |s: &str| vec![s.to_string()];
         assert!(parse_readonly_grants(&[row("GRANT USAGE ON *.* TO 'ro'@'%'")]).is_ok());
         assert!(
@@ -3900,6 +4885,7 @@ mod tests {
     /// DATA-02：API Key 生命周期审计——同一事务记录元数据、只管理员可读、不落明文/哈希。
     #[tokio::test]
     async fn api_key_lifecycle_is_audited_without_secrets() {
+        let _serial = serial().lock().await;
         let env = TestEnv::new(true).await;
         let st = &env.st;
         let (_admin_id, admin_token) = add_session_user(st, "audit_admin", "admin").await;
@@ -4085,6 +5071,1357 @@ mod tests {
         assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}");
         assert!(bad.contains("key_id"), "{bad}");
 
+        env.cleanup();
+    }
+
+    // ———————————————— P1-05 / P1-06 / P2-01 / P2-02 集中整改回归 ————————————————
+
+    /// 插入一条只读连接；只读口令走与生产一致的 `crypto::encrypt` 加密存储。
+    async fn insert_ro_conn(
+        st: &AppState,
+        name: &str,
+        kind: &str,
+        port: u16,
+        ro_user: &str,
+        ro_pass: &str,
+        data_readonly: bool,
+    ) -> i64 {
+        let ts = now_iso();
+        let ro_enc = crate::crypto::encrypt(ro_pass).unwrap();
+        sqlx::query(
+            "INSERT INTO conn (name, kind, host, port, username, password, created_at, updated_at, \
+             data_readonly, data_ro_username, data_ro_password) \
+             VALUES (?, ?, '127.0.0.1', ?, 'main_user', 'main-secret', ?, ?, ?, ?, ?)",
+        )
+        .bind(name)
+        .bind(kind)
+        .bind(port as i64)
+        .bind(&ts)
+        .bind(&ts)
+        .bind(if data_readonly { 1i64 } else { 0i64 })
+        .bind(ro_user)
+        .bind(&ro_enc)
+        .execute(&st.db)
+        .await
+        .unwrap()
+        .last_insert_rowid()
+    }
+
+    /// 插入一条 Data API 定义（参数为空；其余字段显式给，便于测超时/缓存/方法/启用）。
+    #[allow(clippy::too_many_arguments)]
+    async fn insert_api_ex(
+        st: &AppState,
+        name: &str,
+        sql: &str,
+        conn_id: i64,
+        timeout_secs: i64,
+        cache_secs: i64,
+        enabled: bool,
+        method: &str,
+    ) -> i64 {
+        let ts = now_iso();
+        sqlx::query(
+            "INSERT INTO data_api (name, title, sql, params, method, columns, conn_id, max_rows, \
+             timeout_secs, cache_secs, enabled, created_at, updated_at) \
+             VALUES (?, ?, ?, '[]', ?, '[]', ?, 100, ?, ?, ?, ?, ?)",
+        )
+        .bind(name)
+        .bind(name)
+        .bind(sql)
+        .bind(method)
+        .bind(conn_id)
+        .bind(timeout_secs)
+        .bind(cache_secs)
+        .bind(if enabled { 1i64 } else { 0i64 })
+        .bind(&ts)
+        .bind(&ts)
+        .execute(&st.db)
+        .await
+        .unwrap()
+        .last_insert_rowid()
+    }
+
+    async fn audit_rows(st: &AppState) -> Vec<(String, String, i64, String)> {
+        sqlx::query(
+            "SELECT api, key_name, status, COALESCE(error, '') AS error FROM api_call ORDER BY id",
+        )
+        .fetch_all(&st.db)
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r.get::<String, _>("api"),
+                r.get::<String, _>("key_name"),
+                r.get::<i64, _>("status"),
+                r.get::<String, _>("error"),
+            )
+        })
+        .collect()
+    }
+
+    fn valid_ro_grants() -> Vec<Vec<String>> {
+        vec![vec!["GRANT SELECT ON `db`.* TO 'ro_reader'@'%'".to_string()]]
+    }
+
+    #[tokio::test]
+    async fn p1_06_json_escaped_len_matches_serde_json() {
+        let _serial = serial().lock().await;
+        for s in [
+            "",
+            "hello",
+            "a\"b",
+            "a\\b",
+            "line\nbreak",
+            "tab\there",
+            "ctrl\u{1}",
+            "back\u{8}",
+            "form\u{c}",
+            "中文",
+            "emoji😀",
+            "\u{7f}",
+            "mix \"\\\n\u{1}\u{1f} 中文 😀",
+        ] {
+            let ser = serde_json::to_string(s).unwrap();
+            assert_eq!(
+                json_escaped_len(s),
+                ser.len() - 2,
+                "string={s:?} serde={ser}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn p1_06_result_budget_enforces_columns_field_rows_and_response() {
+        let _serial = serial().lock().await;
+        // 1) 列数上限在构造预算时（任何行读取前）就生效。
+        let cols5: Vec<String> = (0..5).map(|i| format!("c{i}")).collect();
+        let limits = ResultLimits {
+            max_columns: 3,
+            max_field_bytes: 8,
+            max_response_bytes: 1 << 20,
+        };
+        let e = ResultBudget::new(limits, 100, &cols5).unwrap_err();
+        assert_eq!(e.status, StatusCode::PAYLOAD_TOO_LARGE);
+        assert!(e.message.contains("列数上限"), "{}", e.message);
+
+        // 2) 单字段上限：原始 Bytes 在转成 String 之前就按字节长度拒绝（大 LOB 不复制）。
+        let cols = vec!["blob".to_string()];
+        let limits = ResultLimits {
+            max_columns: 128,
+            max_field_bytes: 8,
+            max_response_bytes: 1 << 20,
+        };
+        let mut b = ResultBudget::new(limits, 100, &cols).unwrap();
+        let big = mysql_async::Value::Bytes(vec![b'x'; 9]);
+        let e = b.accept_row(&cols, 1, |_| Some(&big)).unwrap_err();
+        assert_eq!(e.status, StatusCode::PAYLOAD_TOO_LARGE);
+        assert!(
+            e.message.contains("单字段上限") && e.message.contains("`blob`"),
+            "{}",
+            e.message
+        );
+        assert!(e.message.contains("第 1 行"), "{}", e.message);
+        assert_eq!(b.rows, 0);
+        // 转换后的文本长度也要检查：9 字节 > 8 被拒，正好 8 字节接受。
+        let num = mysql_async::Value::Bytes(b"123456789".to_vec());
+        let e = b.accept_row(&cols, 1, |_| Some(&num)).unwrap_err();
+        assert!(e.message.contains("单字段上限"), "{}", e.message);
+        let okv = mysql_async::Value::Bytes(b"12345678".to_vec());
+        let row = b.accept_row(&cols, 1, |_| Some(&okv)).unwrap().unwrap();
+        assert_eq!(row, vec!["12345678".to_string()]);
+        assert_eq!(b.rows, 1);
+
+        // 3) 行数到达 max_rows 后不再接受（Ok(None)，由调用方标 truncated），且不读取字段。
+        let limits1 = ResultLimits {
+            max_columns: 128,
+            max_field_bytes: 64,
+            max_response_bytes: 1 << 20,
+        };
+        let mut b1 = ResultBudget::new(limits1, 1, &cols).unwrap();
+        let v = mysql_async::Value::Bytes(b"ok".to_vec());
+        assert!(b1.accept_row(&cols, 1, |_| Some(&v)).unwrap().is_some());
+        assert!(b1
+            .accept_row(&cols, 2, |_| panic!("超过 max_rows 后不应转换字段"))
+            .unwrap()
+            .is_none());
+        assert_eq!(b1.rows, 1);
+
+        // 4) 总响应预算：envelope + columns 已占 1031 字节；再放一个 70 字节无转义字段
+        //    （row_used = 2 + 70 + 2 = 74）→ 1105 > 1100 被拒；空结果本身的 1031 能放下。
+        let cols1 = vec!["a".to_string()];
+        let too_small = ResultLimits {
+            max_columns: 128,
+            max_field_bytes: 1024,
+            max_response_bytes: 1000,
+        };
+        let e = ResultBudget::new(too_small, 100, &cols1).unwrap_err();
+        assert!(e.message.contains("单次响应上限"), "{}", e.message);
+        let limits2 = ResultLimits {
+            max_columns: 128,
+            max_field_bytes: 1024,
+            max_response_bytes: 1100,
+        };
+        let mut b2 = ResultBudget::new(limits2, 100, &cols1).unwrap();
+        let v70 = mysql_async::Value::Bytes(vec![b'a'; 70]);
+        let e = b2.accept_row(&cols1, 1, |_| Some(&v70)).unwrap_err();
+        assert_eq!(e.status, StatusCode::PAYLOAD_TOO_LARGE);
+        assert!(e.message.contains("单次响应上限"), "{}", e.message);
+        assert_eq!(b2.rows, 0, "超预算的行不能计入结果");
+        let v20 = mysql_async::Value::Bytes(vec![b'a'; 20]);
+        let row2 = b2.accept_row(&cols1, 1, |_| Some(&v20)).unwrap().unwrap();
+        assert_eq!(row2, vec!["a".repeat(20)]);
+        assert_eq!(b2.rows, 1);
+    }
+
+    #[tokio::test]
+    async fn p1_06_cache_evicts_lru_unexpired_and_enforces_entry_and_byte_limits() {
+        let _serial = serial().lock().await;
+        // 1) 条目数上限 + LRU：k1 被访问后，最久未使用的是 k2（未过期），必须淘汰它。
+        let policy = CachePolicy {
+            max_entries: 3,
+            max_total_bytes: 2000,
+            max_entry_bytes: 1024,
+        };
+        let mut c = ResultCache::new(policy);
+        let val = |s: &str| json!({"data": [[s]]});
+        assert_eq!(
+            c.put("k1".into(), Duration::from_secs(60), val("one"), None),
+            CachePut::Stored
+        );
+        assert_eq!(
+            c.put("k2".into(), Duration::from_secs(60), val("two"), None),
+            CachePut::Stored
+        );
+        assert_eq!(
+            c.put("k3".into(), Duration::from_secs(60), val("three"), None),
+            CachePut::Stored
+        );
+        assert!(c.get("k1").is_some());
+        assert_eq!(
+            c.put("k4".into(), Duration::from_secs(60), val("four"), None),
+            CachePut::Stored
+        );
+        assert_eq!(c.entries.len(), 3, "不得超过 max_entries");
+        assert!(!c.entries.contains_key("k2"), "最久未使用的 k2 应被淘汰");
+        assert!(c.entries.contains_key("k1"), "刚被访问的 k1 不应被淘汰");
+        assert!(c.entries.contains_key("k3"));
+        assert!(c.entries.contains_key("k4"));
+        assert_eq!(c.counters.evictions, 1, "应淘汰一个未过期条目");
+        assert_eq!(c.counters.expired, 0, "没有条目过期");
+        assert_eq!(
+            c.total_bytes,
+            c.entries.values().map(|e| e.bytes).sum::<usize>(),
+            "total_bytes 必须与条目字节之和一致"
+        );
+        let st = c.stats();
+        for key in [
+            "entries",
+            "bytes",
+            "max_entries",
+            "max_total_bytes",
+            "max_entry_bytes",
+            "hits",
+            "misses",
+            "evictions",
+            "oversize_skips",
+            "expired",
+            "stores",
+        ] {
+            assert!(st[key].is_number(), "stats.{key} 应是数字: {st}");
+        }
+        assert_eq!(st["entries"], json!(3));
+        assert_eq!(st["evictions"], json!(1));
+        assert_eq!(st["hits"], json!(1));
+        assert_eq!(st["stores"], json!(4));
+
+        // 2) 总字节上限：即使条目数远未到上限，也要按 LRU 淘汰到放得下，且永不超 max_total_bytes。
+        let policy = CachePolicy {
+            max_entries: 100,
+            max_total_bytes: 900,
+            max_entry_bytes: 600,
+        };
+        let big_val = |tag: &str| json!({"tag": tag, "pad": "x".repeat(300)});
+        let mut c = ResultCache::new(policy);
+        for k in ["a1", "a2", "a3", "a4", "a5"] {
+            let _ = c.put(k.into(), Duration::from_secs(60), big_val(k), None);
+            assert!(
+                c.total_bytes <= policy.max_total_bytes,
+                "写入 {k} 后 total_bytes={} 超上限",
+                c.total_bytes
+            );
+            assert!(c.entries.len() <= policy.max_entries);
+            assert_eq!(
+                c.total_bytes,
+                c.entries.values().map(|e| e.bytes).sum::<usize>()
+            );
+        }
+        assert!(
+            c.counters.evictions >= 1,
+            "字节上限应触发淘汰: {:?}",
+            c.counters
+        );
+        assert!(
+            c.entries.len() <= 3,
+            "900 字节预算最多放 3 条 ~312B 条目: {}",
+            c.entries.len()
+        );
+        assert!(c.entries.contains_key("a5"), "最新写入的 a5 应在");
+        assert!(!c.entries.contains_key("a1"), "最旧的 a1 应已被淘汰");
+
+        // 3) 单条超 max_entry_bytes：不缓存，只计 oversize_skips，不占条目/字节。
+        let policy = CachePolicy {
+            max_entries: 10,
+            max_total_bytes: 1000,
+            max_entry_bytes: 200,
+        };
+        let mut c = ResultCache::new(policy);
+        let huge = json!({"pad": "x".repeat(300)});
+        assert_eq!(
+            c.put("huge".into(), Duration::from_secs(60), huge, None),
+            CachePut::SkippedOversize
+        );
+        assert!(c.entries.is_empty());
+        assert_eq!(c.total_bytes, 0);
+        assert_eq!(c.counters.oversize_skips, 1);
+        assert_eq!(c.counters.stores, 0);
+
+        // 4) 过期条目在写入前清理，计 expired 而不是 evictions（即使 max_entries=1）。
+        let policy = CachePolicy {
+            max_entries: 1,
+            max_total_bytes: 1000,
+            max_entry_bytes: 500,
+        };
+        let mut c = ResultCache::new(policy);
+        assert_eq!(
+            c.put("e1".into(), Duration::from_millis(1), val("old"), None),
+            CachePut::Stored
+        );
+        std::thread::sleep(Duration::from_millis(20));
+        assert_eq!(
+            c.put("e2".into(), Duration::from_secs(60), val("new"), None),
+            CachePut::Stored
+        );
+        assert_eq!(c.entries.len(), 1);
+        assert!(c.entries.contains_key("e2"));
+        assert_eq!(c.counters.expired, 1, "过期条目应计 expired");
+        assert_eq!(c.counters.evictions, 0, "过期清理不是淘汰未过期条目");
+
+        // 5) 写前决策：TTL<=0 不缓存；超单条/超总量判 SkippedOversize；边界值可存。
+        let policy = CachePolicy {
+            max_entries: 2,
+            max_total_bytes: 100,
+            max_entry_bytes: 60,
+        };
+        assert_eq!(cache_decision(0, 10, 10, policy), CacheDecision::Disabled);
+        assert_eq!(cache_decision(-5, 10, 10, policy), CacheDecision::Disabled);
+        assert_eq!(cache_decision(10, 10, 50, policy), CacheDecision::Store);
+        assert_eq!(cache_decision(10, 10, 10, policy), CacheDecision::Store);
+        assert_eq!(
+            cache_decision(10, 10, 51, policy),
+            CacheDecision::SkippedOversize
+        );
+        assert_eq!(
+            cache_decision(10, 90, 11, policy),
+            CacheDecision::SkippedOversize
+        );
+        assert_eq!(
+            cache_decision(10, 1, 100, policy),
+            CacheDecision::SkippedOversize
+        );
+    }
+
+    #[tokio::test]
+    async fn p1_06_concurrent_cache_writers_never_exceed_limits() {
+        let _serial = serial().lock().await;
+        let policy = CachePolicy {
+            max_entries: 16,
+            max_total_bytes: 4096,
+            max_entry_bytes: 1024,
+        };
+        let cache = Arc::new(Mutex::new(ResultCache::new(policy)));
+        let mut handles = Vec::new();
+        for t in 0..8 {
+            let cache = Arc::clone(&cache);
+            handles.push(std::thread::spawn(move || {
+                for i in 0..100 {
+                    let key = format!("t{t}-k{i}");
+                    let pad = "x".repeat(40 + (i * 37) % 220);
+                    let v = json!({"t": t, "i": i, "pad": pad});
+                    let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
+                    let _ = c.put(key.clone(), Duration::from_secs(60), v, None);
+                    if i % 7 == 0 {
+                        let _ = c.get(&key);
+                    }
+                    assert!(c.entries.len() <= policy.max_entries);
+                    assert!(c.total_bytes <= policy.max_total_bytes);
+                    assert_eq!(
+                        c.total_bytes,
+                        c.entries.values().map(|e| e.bytes).sum::<usize>()
+                    );
+                }
+            }));
+        }
+        for h in handles {
+            h.join().expect("并发写缓存线程不应 panic");
+        }
+        let c = cache.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(c.entries.len() <= policy.max_entries);
+        assert!(c.total_bytes <= policy.max_total_bytes);
+        assert_eq!(
+            c.total_bytes,
+            c.entries.values().map(|e| e.bytes).sum::<usize>()
+        );
+        assert_eq!(c.counters.stores, 800, "所有小值都应被接受（之后被淘汰）");
+        assert_eq!(c.counters.oversize_skips, 0);
+        assert!(c.counters.evictions >= 800 - policy.max_entries as u64);
+    }
+
+    /// P1-05：显式连接的 kind 校验 + 默认连接选择：都只读 `conn` 一次并用同一行构造 ConnCfg。
+    #[tokio::test]
+    async fn p1_05_connection_snapshot_rejects_hana_and_uses_verified_row_only() {
+        let _serial = serial().lock().await;
+        test_hooks::reset();
+        let env = TestEnv::new(true).await;
+        let _ = crate::crypto::init(env.db_path.to_str().unwrap());
+        let st = &env.st;
+
+        // 显式连接指向 HANA：明确 400 拒绝，不尝试连库。
+        let hana = insert_ro_conn(st, "hana-ro", "hana", 39015, "ro_h", "ro-h-secret", true).await;
+        let d_hana = ApiDef {
+            conn_id: hana,
+            ..cache_test_api()
+        };
+        let e = resolve_conn_for(st, &d_hana)
+            .await
+            .expect_err("HANA 必须被拒绝");
+        assert_eq!(e.status, StatusCode::BAD_REQUEST, "{}", e.message);
+        assert!(
+            e.message.contains("不支持 Data API") && e.message.contains("hana"),
+            "拒绝原因应说清 kind 不受支持: {}",
+            e.message
+        );
+
+        // 默认连接选择（conn_id=0）：一条 SQL 排序选出「只读凭据齐全的 Doris」。
+        // hana 的 id 更小；若默认选择不过滤 kind 或不优先只读齐全，就会选错。
+        let not_ro =
+            insert_ro_conn(st, "doris-not-ro", "doris", 19011, "ro_x", "ro-x", false).await;
+        let no_creds = insert_ro_conn(st, "doris-no-creds", "doris", 19013, "", "", true).await;
+        let doris_ro = insert_ro_conn(
+            st,
+            "doris-ro",
+            "doris",
+            19012,
+            "ro_reader",
+            "ro-secret",
+            true,
+        )
+        .await;
+        let d_default = ApiDef {
+            conn_id: 0,
+            ..cache_test_api()
+        };
+        let cfg = resolve_conn_for(st, &d_default)
+            .await
+            .expect("默认应选中只读凭据齐全的 Doris");
+        assert_eq!(cfg.id, doris_ro, "默认连接应跳过 HANA 与只读不完整的 Doris");
+        assert_eq!(cfg.cfg.kind, "doris");
+        assert_eq!(cfg.cfg.host, "127.0.0.1");
+        assert_eq!(cfg.cfg.port, 19012, "端口必须来自被验证的同一行快照");
+        assert_eq!(
+            cfg.cfg.username, "ro_reader",
+            "必须使用专属只读账号，而不是主账号"
+        );
+        assert_eq!(cfg.cfg.password, "ro-secret", "只读口令必须是解密后的明文");
+        assert_ne!(cfg.cfg.username, "main_user");
+        // 密文只读口令不得被当作明文口令使用。
+        assert!(!cfg.cfg.password.contains("enc:v1") && cfg.cfg.password != "ro-x");
+
+        // 显式连接：未勾选只读开关 / 勾了但没配凭据，都必须 fail-closed。
+        let d_not_ro = ApiDef {
+            conn_id: not_ro,
+            ..cache_test_api()
+        };
+        let e = resolve_conn_for(st, &d_not_ro)
+            .await
+            .expect_err("data_readonly=0 必须拒绝");
+        assert_eq!(e.status, StatusCode::BAD_REQUEST, "{}", e.message);
+        assert!(
+            e.message.contains("未标记为「Data API 只读连接」"),
+            "{}",
+            e.message
+        );
+        assert!(
+            !e.message.contains("main-secret"),
+            "不得泄漏主账号口令: {}",
+            e.message
+        );
+        let d_no_creds = ApiDef {
+            conn_id: no_creds,
+            ..cache_test_api()
+        };
+        let e = resolve_conn_for(st, &d_no_creds)
+            .await
+            .expect_err("缺只读凭据必须拒绝");
+        assert_eq!(e.status, StatusCode::BAD_REQUEST, "{}", e.message);
+        assert!(e.message.contains("没有配置专属只读账号"), "{}", e.message);
+
+        // 默认连接没有任何可用 Doris 时：400，不误选 HANA。
+        let env2 = TestEnv::new(true).await;
+        let _ = crate::crypto::init(env2.db_path.to_str().unwrap());
+        let st2 = &env2.st;
+        insert_ro_conn(st2, "only-hana", "hana", 39016, "ro_h", "ro-h-secret", true).await;
+        let e = resolve_conn_for(
+            st2,
+            &ApiDef {
+                conn_id: 0,
+                ..cache_test_api()
+            },
+        )
+        .await
+        .expect_err("没有 Doris 连接时必须拒绝");
+        assert_eq!(e.status, StatusCode::BAD_REQUEST, "{}", e.message);
+        assert!(e.message.contains("没有 Doris 连接"), "{}", e.message);
+
+        test_hooks::reset();
+        env.cleanup();
+        env2.cleanup();
+    }
+
+    /// P1-05 快照语义（HTTP 级）：连接验证通过后管理员改了连接配置，
+    /// 本次请求仍用「验证时那一行」构造的 ConnCfg；下一次请求才用新配置。
+    #[tokio::test]
+    async fn p1_05_request_snapshot_is_stable_and_next_request_uses_new_config() {
+        let _serial = serial().lock().await;
+        test_hooks::reset();
+        let env = TestEnv::new(true).await;
+        let _ = crate::crypto::init(env.db_path.to_str().unwrap());
+        let st = &env.st;
+        let conn_id = insert_ro_conn(
+            st,
+            "snap-doris",
+            "doris",
+            19001,
+            "ro_reader",
+            "ro-secret",
+            true,
+        )
+        .await;
+        insert_api_ex(st, "snap_api", "select 1 as x", conn_id, 5, 0, true, "GET").await;
+        let (_, key) = insert_api_key(st, "snap-key", "snap_api").await;
+        let auth = format!("Bearer {key}");
+
+        test_hooks::set_grants(19001, test_hooks::MockGrants::Rows(valid_ro_grants()));
+        test_hooks::set_query(
+            19001,
+            test_hooks::MockQuery::Rows(vec!["x".into()], vec![vec!["OLD-SNAPSHOT".into()]], false),
+        );
+        // 验证通过后、执行用户 SQL 前，用另一条 SQLite 连接把连接改成 19002 + 新只读口令。
+        let db_path = env.db_path.clone();
+        let new_enc = crate::crypto::encrypt("new-secret").unwrap();
+        test_hooks::set_after_verify(move || {
+            let db_path = db_path.clone();
+            let new_enc = new_enc.clone();
+            async move {
+                let pool = sqlx::SqlitePool::connect_with(
+                    sqlx::sqlite::SqliteConnectOptions::new().filename(&db_path),
+                )
+                .await
+                .unwrap();
+                sqlx::query(
+                    "UPDATE conn SET port = 19002, data_ro_password = ? WHERE name = 'snap-doris'",
+                )
+                .bind(&new_enc)
+                .execute(&pool)
+                .await
+                .unwrap();
+                pool.close().await;
+            }
+        });
+
+        let (s1, b1) = http(
+            st,
+            "GET",
+            "/open/snap_api",
+            &[("authorization", auth.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s1, StatusCode::OK, "{b1}");
+        let j1 = parse_json(&b1);
+        assert_eq!(j1["data"][0][0], "OLD-SNAPSHOT", "{b1}");
+        assert_eq!(
+            test_hooks::targets(),
+            vec![19001],
+            "本次请求必须用「连接验证时」那份快照（19001），不能验证后再 load_cfg"
+        );
+
+        // 第二次请求：新配置（19002 / 新口令）生效。
+        test_hooks::set_grants(19002, test_hooks::MockGrants::Rows(valid_ro_grants()));
+        test_hooks::set_query(
+            19002,
+            test_hooks::MockQuery::Rows(vec!["x".into()], vec![vec!["NEW-SNAPSHOT".into()]], false),
+        );
+        let (s2, b2) = http(
+            st,
+            "GET",
+            "/open/snap_api",
+            &[("authorization", auth.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s2, StatusCode::OK, "{b2}");
+        let j2 = parse_json(&b2);
+        assert_eq!(j2["data"][0][0], "NEW-SNAPSHOT", "{b2}");
+        assert_eq!(
+            test_hooks::targets(),
+            vec![19001, 19002],
+            "下一次请求必须读取并使用新配置"
+        );
+
+        test_hooks::reset();
+        env.cleanup();
+    }
+
+    /// P1-06 + P2-01 观测兼容：`/api/dataapis/calls` 增加 `cache` 统计对象；非管理员仍 403。
+    #[tokio::test]
+    async fn p1_06_cache_stats_are_exposed_on_admin_calls_endpoint() {
+        let _serial = serial().lock().await;
+        test_hooks::reset();
+        let env = TestEnv::new(true).await;
+        let _ = crate::crypto::init(env.db_path.to_str().unwrap());
+        let st = &env.st;
+        let conn_id = insert_ro_conn(
+            st,
+            "stat-doris",
+            "doris",
+            19141,
+            "ro_reader",
+            "ro-secret",
+            true,
+        )
+        .await;
+        insert_api_ex(st, "stat_api", "select 1 as x", conn_id, 5, 60, true, "GET").await;
+        let (_, key) = insert_api_key(st, "stat-key", "stat_api").await;
+        let auth = format!("Bearer {key}");
+        test_hooks::set_grants(19141, test_hooks::MockGrants::Rows(valid_ro_grants()));
+        test_hooks::set_query(
+            19141,
+            test_hooks::MockQuery::Rows(vec!["x".into()], vec![vec!["STAT-OK".into()]], false),
+        );
+        let before = cache_stats();
+
+        let (s, b) = http(
+            st,
+            "GET",
+            "/open/stat_api",
+            &[("authorization", auth.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        let (s, b2) = http(
+            st,
+            "GET",
+            "/open/stat_api",
+            &[("authorization", auth.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{b2}");
+        assert_eq!(parse_json(&b2)["cache"], "hit", "{b2}");
+
+        let (_, admin_tok) = add_session_user(st, "cache-admin", "admin").await;
+        let admin_cookie = cookie(&admin_tok);
+        let admin_h = [("cookie", admin_cookie.as_str())];
+        let (s, b) = http(st, "GET", "/api/dataapis/calls", &admin_h, None).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        let j = parse_json(&b);
+        let c = &j["cache"];
+        for k in [
+            "entries",
+            "bytes",
+            "max_entries",
+            "max_total_bytes",
+            "max_entry_bytes",
+            "hits",
+            "misses",
+            "evictions",
+            "oversize_skips",
+            "expired",
+            "stores",
+        ] {
+            assert!(c[k].is_number(), "calls.cache.{k} 应存在且为数字: {b}");
+        }
+        assert_eq!(c["max_entries"], json!(cache_policy().max_entries));
+        assert_eq!(c["max_entry_bytes"], json!(cache_policy().max_entry_bytes));
+        assert_eq!(c["max_total_bytes"], json!(cache_policy().max_total_bytes));
+        assert!(c["hits"].as_u64().unwrap() > before["hits"].as_u64().unwrap());
+        assert!(c["stores"].as_u64().unwrap() > before["stores"].as_u64().unwrap());
+        assert!(c["entries"].as_u64().unwrap() >= 1);
+
+        // 非管理员（viewer）仍然看不到调用审计/缓存观测。
+        let (_, viewer_tok) = add_session_user(st, "cache-viewer", "viewer").await;
+        let viewer_cookie = cookie(&viewer_tok);
+        let viewer_h = [("cookie", viewer_cookie.as_str())];
+        let (s, b) = http(st, "GET", "/api/dataapis/calls", &viewer_h, None).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "viewer 不得查看 calls: {b}");
+
+        test_hooks::reset();
+        env.cleanup();
+    }
+
+    /// P2-01：SHOW GRANTS 与用户 SQL 共用一个 deadline；超时 504，连接/DB 故障 5xx，且 fail-closed。
+    #[tokio::test]
+    async fn p2_01_grants_and_user_sql_share_deadline_and_failures_are_fail_closed() {
+        let _serial = serial().lock().await;
+        test_hooks::reset();
+        let env = TestEnv::new(true).await;
+        let _ = crate::crypto::init(env.db_path.to_str().unwrap());
+        let st = &env.st;
+        let conn_id = insert_ro_conn(
+            st,
+            "dl-grants-doris",
+            "doris",
+            19101,
+            "ro_reader",
+            "ro-secret",
+            true,
+        )
+        .await;
+        insert_api_ex(st, "dl_grants", "select 1 as x", conn_id, 1, 0, true, "GET").await;
+        let (_, key) = insert_api_key(st, "dl-key", "dl_grants,dl_query").await;
+        let auth = format!("Bearer {key}");
+
+        // 1) SHOW GRANTS 卡住：整体 1s 超时 → 504，且根本不会去执行用户 SQL。
+        test_hooks::set_grants(
+            19101,
+            test_hooks::MockGrants::Sleep(Duration::from_millis(3000)),
+        );
+        let t = Instant::now();
+        let (s, b) = http(
+            st,
+            "GET",
+            "/open/dl_grants",
+            &[("authorization", auth.as_str())],
+            None,
+        )
+        .await;
+        let elapsed = t.elapsed();
+        assert_eq!(s, StatusCode::GATEWAY_TIMEOUT, "{b}");
+        assert!(b.contains("SHOW GRANTS") && b.contains("超时"), "{b}");
+        assert!(
+            elapsed < Duration::from_millis(1600),
+            "SHOW GRANTS 阶段必须按 deadline 截断，实际 {elapsed:?}"
+        );
+        assert!(
+            test_hooks::targets().is_empty(),
+            "权限校验超时后不得再执行用户 SQL"
+        );
+        let rows = audit_rows(st).await;
+        let last = rows.last().expect("超时也要写审计");
+        assert_eq!((last.0.as_str(), last.2), ("dl_grants", 504), "{:?}", last);
+
+        // 2) 统一 deadline：SHOW GRANTS 花 700ms 后，用户 SQL 只剩余 ~300ms —— 不能各拿 1s。
+        let conn2 = insert_ro_conn(
+            st,
+            "dl-shared-doris",
+            "doris",
+            19102,
+            "ro_reader",
+            "ro-secret",
+            true,
+        )
+        .await;
+        insert_api_ex(st, "dl_query", "select 1 as x", conn2, 1, 0, true, "GET").await;
+        test_hooks::set_grants(
+            19102,
+            test_hooks::MockGrants::Sleep(Duration::from_millis(700)),
+        );
+        test_hooks::set_query(
+            19102,
+            test_hooks::MockQuery::Sleep(Duration::from_millis(2000)),
+        );
+        let t = Instant::now();
+        let (s, b) = http(
+            st,
+            "GET",
+            "/open/dl_query",
+            &[("authorization", auth.as_str())],
+            None,
+        )
+        .await;
+        let elapsed = t.elapsed();
+        assert_eq!(s, StatusCode::GATEWAY_TIMEOUT, "{b}");
+        assert!(
+            b.contains("查询超过 1 秒") && b.contains("已放弃"),
+            "用户 SQL 超时必须 504：{b}"
+        );
+        assert!(
+            elapsed < Duration::from_millis(1600),
+            "grants(700ms)+query 必须共享同一个 1s deadline，实际 {elapsed:?}"
+        );
+        assert_eq!(
+            test_hooks::targets(),
+            vec![19102],
+            "SHOW GRANTS 通过后应真的执行用户 SQL"
+        );
+        let rows = audit_rows(st).await;
+        let last = rows.last().expect("超时也要写审计");
+        assert_eq!((last.0.as_str(), last.2), ("dl_query", 504), "{:?}", last);
+
+        // 3) 失败 fail-closed：先放一个「若走缓存就会命中」的未过期旧结果哨兵，然后依次制造
+        //    SHOW GRANTS 失败（502）、只读账号权限不足（403）、用户 SQL 失败（500）。
+        //    三种情况都绝不能返回哨兵。
+        let mut d = load_api(
+            st,
+            sqlx::query_scalar::<_, i64>("SELECT id FROM data_api WHERE name = 'dl_query'")
+                .fetch_one(&st.db)
+                .await
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+        d.cache_secs = 60;
+        let p: Params = Params::new();
+        // 用「验证成功时的 grants 指纹」算旧缓存 key，并写入旧结果；为了让真实请求在验证成功后
+        // 命中它，先临时把 api 的 cache_secs 改成 60（与 cache_key 身份一致）。实际 DB 里也改。
+        sqlx::query("UPDATE data_api SET cache_secs = 60 WHERE name = 'dl_query'")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let d_db = load_api(st, d.id).await.unwrap();
+        let conn = resolve_conn_for(st, &d_db).await.unwrap();
+        let grants_fp = grants_outcome("ro_reader", Ok(valid_ro_grants())).unwrap();
+        let old_key = cache_key(&d_db, &p, conn.id, &conn.fingerprint, &grants_fp);
+        cache_put(
+            old_key.clone(),
+            Duration::from_secs(3600),
+            json!({"ok": true, "cached": false, "rows": 1, "data": [["STALE-LEAK"]]}),
+        );
+        assert!(cache_get(&old_key).is_some(), "旧缓存哨兵应已写入");
+
+        test_hooks::set_grants(
+            19102,
+            test_hooks::MockGrants::Fail("connection refused".into()),
+        );
+        let (s, b) = http(
+            st,
+            "GET",
+            "/open/dl_query",
+            &[("authorization", auth.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::BAD_GATEWAY, "{b}");
+        assert!(b.contains("SHOW GRANTS") && b.contains("无法确认"), "{b}");
+        assert!(
+            !b.contains("STALE-LEAK"),
+            "SHOW GRANTS 失败必须 fail-closed，不得回退旧缓存：{b}"
+        );
+
+        test_hooks::set_grants(
+            19102,
+            test_hooks::MockGrants::Rows(vec![vec![
+                "GRANT ALL PRIVILEGES ON *.* TO 'ro_reader'@'%'".to_string(),
+            ]]),
+        );
+        let (s, b) = http(
+            st,
+            "GET",
+            "/open/dl_query",
+            &[("authorization", auth.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{b}");
+        assert!(b.contains("权限校验失败"), "{b}");
+        assert!(
+            !b.contains("STALE-LEAK"),
+            "权限不足必须 fail-closed，不得回退旧缓存：{b}"
+        );
+
+        // 用户 SQL 只有在缓存未命中时才会执行：先移除哨兵，才能走到「SQL 失败」分支；
+        // 哨兵仍在时按 TTL 合法命中缓存属于既有语义，不是失败回退。
+        let _ = cache()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entries
+            .remove(&old_key);
+        test_hooks::set_grants(19102, test_hooks::MockGrants::Rows(valid_ro_grants()));
+        test_hooks::set_query(19102, test_hooks::MockQuery::Fail("db down".into()));
+        let (s, b) = http(
+            st,
+            "GET",
+            "/open/dl_query",
+            &[("authorization", auth.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::INTERNAL_SERVER_ERROR, "{b}");
+        assert!(b.contains("查询失败"), "{b}");
+        assert!(
+            !b.contains("STALE-LEAK"),
+            "用户 SQL 失败必须 fail-closed，不得回退旧缓存：{b}"
+        );
+
+        // 清理哨兵后验证正常路径：首次存入、第二次命中。
+        let _ = cache()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entries
+            .remove(&old_key);
+        test_hooks::set_query(
+            19102,
+            test_hooks::MockQuery::Rows(vec!["x".into()], vec![vec!["FRESH".into()]], false),
+        );
+        let (s, b1) = http(
+            st,
+            "GET",
+            "/open/dl_query",
+            &[("authorization", auth.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{b1}");
+        let j1 = parse_json(&b1);
+        assert_eq!(j1["cached"], false, "{b1}");
+        assert_eq!(j1["cache"], "stored", "{b1}");
+        assert_eq!(j1["data"][0][0], "FRESH", "{b1}");
+        let (s, b2) = http(
+            st,
+            "GET",
+            "/open/dl_query",
+            &[("authorization", auth.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{b2}");
+        let j2 = parse_json(&b2);
+        assert_eq!(j2["cached"], true, "{b2}");
+        assert_eq!(j2["cache"], "hit", "{b2}");
+        assert_eq!(j2["data"][0][0], "FRESH", "{b2}");
+
+        test_hooks::reset();
+        env.cleanup();
+    }
+
+    /// P2-01：连接解析本身也受 deadline 约束（过期立即 504，带可诊断消息）。
+    #[tokio::test]
+    async fn p2_01_connection_resolution_uses_the_same_deadline() {
+        let _serial = serial().lock().await;
+        let env = TestEnv::new(true).await;
+        let _ = crate::crypto::init(env.db_path.to_str().unwrap());
+        let st = &env.st;
+        let conn_id = insert_ro_conn(
+            st,
+            "dl-resolve-doris",
+            "doris",
+            19021,
+            "ro_reader",
+            "ro-secret",
+            true,
+        )
+        .await;
+        let d = ApiDef {
+            conn_id,
+            ..cache_test_api()
+        };
+        let e = resolve_conn_for_until(st, &d, Some(Deadline::in_duration(Duration::ZERO)))
+            .await
+            .expect_err("deadline 已过期必须超时");
+        assert_eq!(e.status, StatusCode::GATEWAY_TIMEOUT, "{}", e.message);
+        assert!(
+            e.message.contains("连接解析") && e.message.contains("超时"),
+            "{}",
+            e.message
+        );
+        test_hooks::reset();
+        env.cleanup();
+    }
+
+    /// P1-06：超单条缓存上限的响应照常返回、`cache: "skipped_too_large"`、不占缓存；
+    /// 超单次响应预算的响应 413 且从不入缓存。
+    #[tokio::test]
+    async fn p1_06_oversize_result_is_not_cached_and_reports_status() {
+        let _serial = serial().lock().await;
+        test_hooks::reset();
+        let env = TestEnv::new(true).await;
+        let _ = crate::crypto::init(env.db_path.to_str().unwrap());
+        let st = &env.st;
+        let conn_id = insert_ro_conn(
+            st,
+            "big-doris",
+            "doris",
+            19121,
+            "ro_reader",
+            "ro-secret",
+            true,
+        )
+        .await;
+        insert_api_ex(st, "big_api", "select 1 as x", conn_id, 10, 60, true, "GET").await;
+        let (_, key) = insert_api_key(st, "big-key", "big_api").await;
+        let auth = format!("Bearer {key}");
+        test_hooks::set_grants(19121, test_hooks::MockGrants::Rows(valid_ro_grants()));
+        let policy = cache_policy();
+        let resp_budget = result_limits().max_response_bytes;
+        assert!(
+            policy.max_entry_bytes < 4_500_000 && resp_budget > 4_500_000,
+            "默认预算应满足 4.5MB 场景: entry={} response={}",
+            policy.max_entry_bytes,
+            resp_budget
+        );
+
+        // 5 行 × 900_000 字节 ≈ 4.5MB：超过单条缓存上限 4MiB，但低于单次响应上限 8MiB。
+        let big = "x".repeat(900_000);
+        let rows: Vec<Vec<String>> = (0..5).map(|_| vec![big.clone()]).collect();
+        test_hooks::set_query(
+            19121,
+            test_hooks::MockQuery::Rows(vec!["x".into()], rows, false),
+        );
+
+        let before = cache_stats();
+        let before_skip = before["oversize_skips"].as_u64().unwrap();
+        let before_entries = before["entries"].as_u64().unwrap();
+        for round in 1..=2 {
+            let (s, b) = http(
+                st,
+                "GET",
+                "/open/big_api",
+                &[("authorization", auth.as_str())],
+                None,
+            )
+            .await;
+            assert_eq!(
+                s,
+                StatusCode::OK,
+                "第 {round} 次应照常返回（只是不缓存）: status={s}"
+            );
+            let j = parse_json(&b);
+            assert_eq!(
+                j["cached"], false,
+                "超单条上限不得缓存，第 {round} 次: {}",
+                j["cache"]
+            );
+            assert_eq!(j["cache"], "skipped_too_large", "cache={}", j["cache"]);
+            assert_eq!(j["rows"], 5, "rows");
+        }
+        let after = cache_stats();
+        assert_eq!(
+            after["oversize_skips"].as_u64().unwrap(),
+            before_skip + 2,
+            "两次超限都应计 oversize_skips: {after}"
+        );
+        assert_eq!(
+            after["entries"].as_u64().unwrap(),
+            before_entries,
+            "超限响应不得占缓存条目: {after}"
+        );
+
+        // 9 行 × 1_000_000 字节 = 9MB > 8MiB 单次响应上限 → 413、错误响应很小、不入缓存。
+        let huge = "y".repeat(1_000_000);
+        let huge_rows: Vec<Vec<String>> = (0..9).map(|_| vec![huge.clone()]).collect();
+        test_hooks::set_query(
+            19131,
+            test_hooks::MockQuery::Rows(vec!["x".into()], huge_rows.clone(), false),
+        );
+        let conn2 = insert_ro_conn(
+            st,
+            "huge-doris",
+            "doris",
+            19131,
+            "ro_reader",
+            "ro-secret",
+            true,
+        )
+        .await;
+        insert_api_ex(st, "huge_api", "select 1 as x", conn2, 10, 600, true, "GET").await;
+        let (_, key2) = insert_api_key(st, "huge-key", "huge_api").await;
+        let auth2 = format!("Bearer {key2}");
+        test_hooks::set_grants(19131, test_hooks::MockGrants::Rows(valid_ro_grants()));
+        let before_entries = cache_stats()["entries"].as_u64().unwrap();
+        let preview = |s: &str| s.chars().take(160).collect::<String>();
+        let (s, b) = http(
+            st,
+            "GET",
+            "/open/huge_api",
+            &[("authorization", auth2.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::PAYLOAD_TOO_LARGE, "{}", preview(&b));
+        assert!(b.contains("单次响应上限"), "{}", preview(&b));
+        assert_eq!(
+            cache_stats()["entries"].as_u64().unwrap(),
+            before_entries,
+            "超响应预算不得入缓存"
+        );
+        // 再请求一次仍是 413（而非命中缓存）；错误响应不得回显大结果。
+        let (s, b) = http(
+            st,
+            "GET",
+            "/open/huge_api",
+            &[("authorization", auth2.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::PAYLOAD_TOO_LARGE, "{}", preview(&b));
+        assert!(b.len() < 4096, "错误响应不应回显大结果: len={}", b.len());
+
+        test_hooks::reset();
+        env.cleanup();
+    }
+
+    /// P2-02：invoke 先校验 API Key（存在/停用/配额/权限）再解析与暴露任何接口信息；
+    /// 不存在/停用/越权对外统一 403 同一句话，内部审计保留真实原因，不泄漏 SQL/schema/定义。
+    #[tokio::test]
+    async fn p2_02_invoke_authenticates_before_revealing_api_and_denials_are_uniform() {
+        let _serial = serial().lock().await;
+        test_hooks::reset();
+        let env = TestEnv::new(true).await;
+        let _ = crate::crypto::init(env.db_path.to_str().unwrap());
+        let st = &env.st;
+        // 故意不配任何可连的源库：只要请求越过了「鉴权 + 接口解析」就会变成 400「没有 Doris 连接」，
+        // 断言 401/403/429 即可证明所有拒绝都发生在解析定义/连源库之前。
+        let secret_sql = "SELECT 'SQL-SECRET-TOKEN' AS x";
+        insert_api_ex(st, "enabled_api", secret_sql, 0, 5, 0, true, "GET").await;
+        insert_api_ex(st, "disabled_api", secret_sql, 0, 5, 0, false, "GET").await;
+        insert_api_ex(st, "post_only", secret_sql, 0, 5, 0, true, "POST").await;
+        insert_api_ex(st, "secret_api", secret_sql, 0, 5, 0, true, "GET").await;
+
+        let (_, scoped_key) = insert_api_key(st, "scoped-key", "enabled_api").await;
+        let (_, all_key) = insert_api_key(st, "all-key", "").await;
+        let (disabled_key_id, disabled_key) = insert_api_key(st, "disabled-key", "").await;
+        sqlx::query("UPDATE api_key SET enabled = 0 WHERE id = ?")
+            .bind(disabled_key_id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let (quota_key_id, quota_key) = insert_api_key(st, "quota-key", "").await;
+        sqlx::query("UPDATE api_key SET quota_per_day = 1 WHERE id = ?")
+            .bind(quota_key_id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let bearer = |k: &str| format!("Bearer {k}");
+        let no_leak = |body: &str| {
+            !body.contains("secret_api")
+                && !body.contains("enabled_api")
+                && !body.contains("disabled_api")
+                && !body.contains("SQL-SECRET-TOKEN")
+                && !body.contains("\"sql\"")
+                && !body.contains("\"columns\"")
+                && !body.contains("只接受")
+        };
+
+        // 1) 无 Key / 无效 Key：401；不暴露接口是否存在，也不写 api_call（防匿名刷审计表）。
+        let (s, b) = http(st, "GET", "/open/secret_api", &[], None).await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED, "{b}");
+        assert!(no_leak(&b), "401 不得泄漏定义/SQL: {b}");
+        let bogus = bearer(&format!("d2x_{}", "0".repeat(48)));
+        let (s1, b1) = http(
+            st,
+            "GET",
+            "/open/secret_api",
+            &[("authorization", bogus.as_str())],
+            None,
+        )
+        .await;
+        let (s2, b2) = http(
+            st,
+            "GET",
+            "/open/no_such_api_zzz",
+            &[("authorization", bogus.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(
+            (s1, s2),
+            (StatusCode::UNAUTHORIZED, StatusCode::UNAUTHORIZED)
+        );
+        assert_eq!(
+            b1, b2,
+            "无效 Key 下，存在与不存在的接口必须是完全相同的 401"
+        );
+        assert!(no_leak(&b1), "{b1}");
+        assert!(
+            audit_rows(st).await.is_empty(),
+            "未通过 Key 校验不应写 api_call"
+        );
+
+        // 2) 停用 Key：接口是否存在都同一 403「密钥已停用」，不泄漏定义/方法/SQL。
+        let dis = bearer(&disabled_key);
+        let (s1, b1) = http(
+            st,
+            "GET",
+            "/open/enabled_api",
+            &[("authorization", dis.as_str())],
+            None,
+        )
+        .await;
+        let (s2, b2) = http(
+            st,
+            "GET",
+            "/open/no_such_api_zzz",
+            &[("authorization", dis.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!((s1, s2), (StatusCode::FORBIDDEN, StatusCode::FORBIDDEN));
+        assert_eq!(b1, b2, "停用 Key 的 403 口径必须与接口是否存在无关");
+        assert!(b1.contains("密钥已停用"), "{b1}");
+        assert!(no_leak(&b1), "{b1}");
+        assert!(
+            audit_rows(st).await.is_empty(),
+            "停用 Key 在接口解析前被拒，不写 api_call"
+        );
+
+        // 3) 越权 scope：统一 403 口径（与「不存在」完全一致），内部审计保留 [scope]。
+        let sc = bearer(&scoped_key);
+        let (s, b_scope) = http(
+            st,
+            "GET",
+            "/open/secret_api",
+            &[("authorization", sc.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{b_scope}");
+        assert_eq!(
+            b_scope, "{\"error\":\"接口不存在或无权访问\"}",
+            "越权必须用统一口径: {b_scope}"
+        );
+        let (s, b_nf) = http(
+            st,
+            "GET",
+            "/open/no_such_api_zzz",
+            &[("authorization", sc.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(
+            (s, b_nf.as_str()),
+            (StatusCode::FORBIDDEN, b_scope.as_str())
+        );
+        let rows = audit_rows(st).await;
+        assert!(
+            rows.iter()
+                .any(|(api, key, status, err)| api == "secret_api"
+                    && key == "scoped-key"
+                    && *status == 403
+                    && err.contains("[scope]")),
+            "内部审计应保留越权真实原因: {:?}",
+            rows
+        );
+
+        // 4) 有全部 scope 的 Key 调不存在接口：同样统一 403（不是 404）；内部审计 [not_found]。
+        let ak = bearer(&all_key);
+        let before = audit_rows(st).await.len();
+        let (s, b) = http(
+            st,
+            "GET",
+            "/open/no_such_api_zzz",
+            &[("authorization", ak.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{b}");
+        assert_eq!(b, b_scope, "不存在接口对外必须与越权同一口径");
+        let rows = audit_rows(st).await;
+        assert_eq!(rows.len(), before + 1);
+        let last = rows.last().unwrap();
+        assert_eq!(
+            (last.0.as_str(), last.1.as_str(), last.2),
+            ("no_such_api_zzz", "all-key", 403)
+        );
+        assert!(
+            last.3.contains("[not_found]"),
+            "内部审计应保留不存在原因: {:?}",
+            last
+        );
+        assert!(no_leak(&b), "{b}");
+
+        // 5) 停用接口：GET / POST 都是统一 403；不得先用 405「只接受 POST」暴露方法/定义。
+        let (s_get, b_get) = http(
+            st,
+            "GET",
+            "/open/disabled_api",
+            &[("authorization", ak.as_str())],
+            None,
+        )
+        .await;
+        let (s_post, b_post) = http(
+            st,
+            "POST",
+            "/open/disabled_api",
+            &[("authorization", ak.as_str())],
+            Some("{}"),
+        )
+        .await;
+        assert_eq!(s_get, StatusCode::FORBIDDEN, "{b_get}");
+        assert_eq!(s_post, StatusCode::FORBIDDEN, "{b_post}");
+        assert_eq!(b_get, b_scope, "停用接口对外与不存在/越权同口径：{b_get}");
+        assert_eq!(b_post, b_scope, "{b_post}");
+        let rows = audit_rows(st).await;
+        let d_rows: Vec<_> = rows.iter().filter(|r| r.0 == "disabled_api").collect();
+        assert_eq!(d_rows.len(), 2, "GET/POST 各应写一条内部审计");
+        assert!(
+            d_rows
+                .iter()
+                .all(|r| r.2 == 403 && r.3.contains("[disabled]")),
+            "{:?}",
+            d_rows
+        );
+
+        // 6) 只有通过认证 + scope + enabled 后，才暴露方法不匹配（保留既有 405 语义）。
+        let (s, b) = http(
+            st,
+            "GET",
+            "/open/post_only",
+            &[("authorization", ak.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(
+            s,
+            StatusCode::METHOD_NOT_ALLOWED,
+            "已授权接口的方法不匹配仍应 405：{b}"
+        );
+        assert!(b.contains("只接受 POST"), "{b}");
+
+        // 7) 配额在接口解析前校验：超当日配额 429；用掉配额的那次即使接口不存在也不暴露并照常审计。
+        let qk = bearer(&quota_key);
+        let before = audit_rows(st).await.len();
+        let (s, b) = http(
+            st,
+            "GET",
+            "/open/no_such_api_zzz",
+            &[("authorization", qk.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{b}");
+        assert_eq!(b, b_scope, "{b}");
+        let (s, b) = http(
+            st,
+            "GET",
+            "/open/enabled_api",
+            &[("authorization", qk.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::TOO_MANY_REQUESTS, "{b}");
+        assert!(b.contains("超过当日配额"), "{b}");
+        assert!(no_leak(&b), "429 不得泄漏接口信息: {b}");
+        let rows = audit_rows(st).await;
+        assert_eq!(
+            rows.len(),
+            before + 1,
+            "429 发生在接口解析前，不写 api_call：{:?}",
+            &rows[before..]
+        );
+
+        test_hooks::reset();
         env.cleanup();
     }
 }

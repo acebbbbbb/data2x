@@ -6,14 +6,17 @@ After=network-online.target d2x.network
 PartOf=d2x.target
 
 [Container]
-Image=docker.io/library/data2x:0.7.1
+Image=docker.io/library/data2x:latest
 ContainerName=d2x-dataapi
 Network=d2x.network
 Volume=/data/data2x:/data:Z
+User=10001:10001
 Environment=TZ=Asia/Shanghai
 Environment=DATA2X_SERVICE=dataapi
 Environment=DATA2X_ADDR=0.0.0.0:8793
 Environment=DATA2X_DB=/data/data2x.db
+# 非 control/all 角色；即使这里改成 on，entrypoint 也会拒绝并打印 cron disabled role=dataapi。
+Environment=DATA2X_ENABLE_CRON=auto
 EnvironmentFile=/etc/data2x/internal.env
 # 对外接口要被外部系统访问。默认只发布到回环，前面挂 Caddy/Nginx 做 TLS 与限流；
 # 真要让局域网直接访问，改成 PublishPort=8793:8793（并在 firewalld 放行）。

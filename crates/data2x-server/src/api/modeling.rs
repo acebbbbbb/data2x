@@ -40,6 +40,8 @@ struct InitIn {
 
 /// 初始化项目：建目录、写 `dbt_project.yml`、按 Doris 连接写 `profiles.yml`。
 async fn init(State(st): State<AppState>, Json(inp): Json<InitIn>) -> ApiResult<Json<m::Status>> {
+    // P1-09：只有 all / modeling 角色进程才允许建目录、读取/写 profiles.yml。
+    m::require_modeling_role(&st.cfg.role)?;
     let dir = m::ensure_project(&st).api_err()?;
     let id = match inp.conn_id {
         Some(i) => i,
@@ -50,14 +52,21 @@ async fn init(State(st): State<AppState>, Json(inp): Json<InitIn>) -> ApiResult<
             .ok_or_else(|| ApiError::bad_request("还没有 Doris 连接，先去「连接管理」建一个"))?
             .get::<i64, _>("id"),
     };
-    let conn = load_cfg(&st.db, id).await?;
     let schema = inp
         .schema
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "d2x_dwd".to_string());
-    m::write_profiles(&dir, &conn, &schema).api_err()?;
-    tracing::info!("建模台初始化：doris 连接 #{id}，输出库 {schema}");
+    // P1-09：profiles.yml 只写 dbt 专用/只读账号（DATA2X_DBT_USER/PASSWORD 或 data_readonly=1 的
+    // data_ro_*），绝不写同步主账号；缺凭据/写失败返回明确错误，不留半成品。
+    let (_, creds, schema) = m::write_profile_for_conn(&st.db, id, &dir, Some(&schema))
+        .await
+        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    tracing::info!(
+        "建模台初始化：doris 连接 #{id}，输出库 {schema}，dbt 账号 `{}`（来源 {}）",
+        creds.username,
+        creds.source.as_str()
+    );
     Ok(Json(m::status(&st)))
 }
 
@@ -387,6 +396,8 @@ async fn start_build(
     State(st): State<AppState>,
     Json(inp): Json<BuildIn>,
 ) -> ApiResult<Json<m::Build>> {
+    // P1-09：dbt run 会读取 profiles.yml，非 all / modeling 角色直接 403。
+    m::require_modeling_role(&st.cfg.role)?;
     let cmd = inp.cmd.unwrap_or_else(|| "run".to_string());
     let b = m::start_build(&st, cmd.trim(), inp.select.trim())?;
     Ok(Json(b))

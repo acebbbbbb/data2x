@@ -2,6 +2,14 @@
 
 > 2026-12-03 首次部署验证通过：容器 healthy、4 条连接（HANA/Doris）实测连通、页面 200。
 
+> **第四轮增量（2026-12-16，上线前必读）**：容器已改非 root（UID/GID `10001:10001`），升级时需对现有卷
+> `/data/data2x`（及拆分部署的 `/data/dbt`、`/data/backups`）执行 `chown -R 10001:10001`；
+> HANA/MySQL TLS 默认 `verify-full`，需配置受信 CA/主机名；反向代理后登录审计/限流需设 `DATA2X_TRUSTED_PROXIES`，
+> 非同源前端需设 `DATA2X_CORS_ORIGINS`；建模需 `DATA2X_DBT_USER/PASSWORD`（不得用同步主账号）。
+> 完整迁移/回滚、新环境变量与拆分部署见 [`deploy-hardening.md`](./deploy-hardening.md)；本轮统一报告见
+> [`audit/DATA2X_REMEDIATION_REPORT.md`](./audit/DATA2X_REMEDIATION_REPORT.md) §11。镜像已 clean-context 构建
+> （`sha256:941eba65…d75d9a`）并通过 31 项 secret 扫描与 124 项容器自测，**尚未在 140.59 实机升级/验证**。
+
 ## 目标机现状
 
 | 项 | 值 |

@@ -342,7 +342,9 @@ pub async fn probe(
     let sql = format!("SELECT {sel} FROM \"{}\".\"{}\"", q.schema, q.table);
 
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<(u64, u64, f64)> {
-        let c = hdbconnect::Connection::new(cfg.url_hana().as_str())?;
+        // P2-06：与同步/元数据读取共用同一套 HANA TLS 构造（默认 verify-full，拒绝明文降级）
+        let (params, _tls) = crate::meta::hana::connect_params(&cfg)?;
+        let c = hdbconnect::Connection::new(params)?;
         let t0 = Instant::now();
         let mut rs = c.query(sql.as_str())?;
         let mut rows: u64 = 0;

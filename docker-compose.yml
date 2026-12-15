@@ -8,6 +8,8 @@ services:
     image: data2x:latest
     container_name: data2x
     restart: unless-stopped
+    # P2-10：镜像默认 USER 10001:10001（非 root），这里显式写出来方便 docker inspect 核对。
+    user: "10001:10001"
     ports:
       # 8787:8787 = 局域网可访问（同事直接开 http://<本机IP>:8787）
       # 只给本机用就改成 127.0.0.1:8787:8787 —— 实测这样写别的机器一定连不上
@@ -18,11 +20,17 @@ services:
       #   .d2xkey   —— 连接密码的加密密钥，丢了所有密码都解不开，必须跟 .db 一起备份
       #   runs/     —— 每次运行的过程日志
       #   dbt/      —— 建模台的 dbt 工程（首次 init 自动生成）
+      #   backups/  —— /api/system/backup 生成的备份
       #   verify-*.log / refresh_snaps-*.log —— 两条例行任务的日志
+      # 单体模式一个容器同时是 control/executor/notify/dataapi/modeling：db、.d2xkey、logs、
+      # dbt、backups 都在这个卷里，属于同一信任域（见 docs/deploy-hardening.md）。
       - data2x-data:/data
-      # 想「开箱就是现有那套连接和任务」：把备份目录放进 /seed（含 data2x.db 和 .d2xkey），
-      # 首次启动会自动灌进去；已有 data2x.db 时不会覆盖。
-      # - ./data:/seed:ro
+      # P2-11 首次启动种子导入（原子、fail-closed）：把含 data2x.db 的目录只读挂到 /seed；
+      # 加密库必须同时提供 .d2xkey（32 字节），缺 key 会拒绝导入且不会生成新 key 覆盖。
+      # 可选 sha256sum 清单（data2x.db / .d2xkey）用 DATA2X_SEED_MANIFEST 指定，
+      # DATA2X_SEED_REQUIRE_MANIFEST=1 时没有清单即拒绝。目标 /data/data2x.db 已存在时永不覆盖。
+      # 详细规则见 docs/deploy-hardening.md §4；默认不挂载种子目录。
+      # - ./seed:/seed:ro
     environment:
       TZ: Asia/Shanghai
       # 下面这些镜像里已经有默认值，列出来是为了方便改
@@ -40,9 +48,28 @@ services:
       # 未配置且未开启开发模式时进程会拒绝启动（fail-closed），不会用默认值放行。
       DATA2X_INTERNAL_TOKEN: "${DATA2X_INTERNAL_TOKEN:-}"
       DATA2X_DEV_MODE: "${DATA2X_DEV_MODE:-0}"
+      # 首次建号/弱口令修复用；留空表示不注入（首次启动会随机生成并只打印一次）。
+      DATA2X_ADMIN_PASSWORD: "${DATA2X_ADMIN_PASSWORD:-}"
       # DATA-02：默认开启登录 Cookie 的 Secure 标记（生产必须经 HTTPS 访问）。
       # 仅本机 HTTP 开发使用：docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
       DATA2X_COOKIE_SECURE: "${DATA2X_COOKIE_SECURE:-on}"
+      # P1-02：auto（默认）= 本容器是 all/control 时启动容器内 data2x-scheduler；
+      # on = 仅 all/control 接受（非 control 即使 on 也拒绝并记 cron disabled role=...）；
+      # off = 彻底关闭容器内调度器（手工触发运行不受影响）。
+      DATA2X_ENABLE_CRON: "${DATA2X_ENABLE_CRON:-auto}"
+      # P2-11 种子导入（见上）；不在仓库/镜像里放任何真实种子。
+      DATA2X_SEED_MANIFEST: "${DATA2X_SEED_MANIFEST:-}"
+      DATA2X_SEED_REQUIRE_MANIFEST: "${DATA2X_SEED_REQUIRE_MANIFEST:-0}"
+      # P1-10：cron 里 verify_sync.py / refresh_snaps.py / refresh_table.py 的 Doris 连接参数
+      # 全部来自环境变量（镜像不再内置内网主机/账号/口令）。未配置时到点任务会以清晰错误
+      # 退出，不影响主服务。生产建议用 root-only env 文件或编排 secret 注入，不要提交 .env。
+      DATA2X_DORIS_HOST: "${DATA2X_DORIS_HOST:-}"
+      DATA2X_DORIS_PORT: "${DATA2X_DORIS_PORT:-9030}"
+      DATA2X_DORIS_USER: "${DATA2X_DORIS_USER:-}"
+      DATA2X_DORIS_PASSWORD: "${DATA2X_DORIS_PASSWORD:-}"
+      DATA2X_DORIS_DB: "${DATA2X_DORIS_DB:-SAPDATA}"
+      # 对账脚本登录平台用（二选一）：DATA2X_USER/DATA2X_PASSWORD，或只读挂载
+      # /data/.verify_creds.json（0600、属主 10001）。均不配置时到点任务会明确报登录失败。
     healthcheck:
       # 镜像里没装 curl/wget，用 bash 的 /dev/tcp 自己探 HTTP
       test:
@@ -60,3 +87,6 @@ services:
 
 volumes:
   data2x-data:
+    # 说明：这里没有显式 name:，Docker Compose 会生成 `<project>_data2x-data`（默认项目名
+    # 取自目录名，通常是 data2x_data2x-data）。拆分配置用的是固定名 data2x-data，两者不同！
+    # 从单体切拆分/或反过来之前，请按 docs/deploy-hardening.md §6 核对 `docker volume ls` 并迁移。
