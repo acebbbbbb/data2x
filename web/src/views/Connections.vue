@@ -15,6 +15,8 @@ const blank = () => ({
   name: '', kind: 'hana', host: '', port: 30015, database: '', username: '', password: '', remark: '',
   // Doris 目标端安全配置（DATA-01/SEC-04）：默认 HTTPS + 校验证书；明文 HTTP 必须显式选择。
   doris_scheme: 'https', doris_tls_verify: true, doris_be_hosts: '', doris_ca_pem: '',
+  // DATA-02：Data API 只读边界 = 启用开关 + 独立只读凭据（不复用同步主账号）。
+  data_readonly: false, data_ro_username: '', data_ro_password: '',
 })
 const form = reactive(blank())
 
@@ -46,6 +48,9 @@ function openEdit(c: Connection) {
     doris_tls_verify: c.doris_tls_verify ?? true,
     doris_be_hosts: c.doris_be_hosts ?? '',
     doris_ca_pem: c.doris_ca_pem ?? '',
+    data_readonly: c.data_readonly ?? false,
+    data_ro_username: c.data_ro_username ?? '',
+    data_ro_password: '',
   })
   show.value = true
 }
@@ -61,6 +66,9 @@ async function save() {
       // 空串 = 显式清空（PUT 里 null/缺省表示“不修改”，所以这里必须发空串）。
       doris_be_hosts: form.doris_be_hosts || '',
       doris_ca_pem: form.doris_ca_pem || '',
+      data_ro_username: form.data_ro_username.trim(),
+      // 空口令 = 不修改已保存口令；没有用户名时一并清空口令。
+      data_ro_password: form.data_ro_username.trim() ? (form.data_ro_password || undefined) : '',
     }
     if (editing.value) await api.conns.update(editing.value.id, body)
     else await api.conns.create(body)
@@ -125,13 +133,15 @@ const dorisRisk = computed(() => {
               <div class="small muted">{{ kindMeta[c.kind]?.label }} · {{ c.host }}:{{ c.port }}</div>
             </div>
             <span class="tag">{{ c.database || '—' }}</span>
+            <span v-if="c.data_readonly" class="tag" title="Data API 只使用该连接的专属只读账号；同步任务仍用主账号">Data API 只读</span>
+            <span v-if="c.data_readonly && !c.data_ro_username" class="pill err" title="已勾选启用但缺少专属只读账号；Data API 会拒绝此连接">缺只读凭据</span>
             <span v-if="c.kind === 'doris' && c.doris_scheme === 'http'" class="pill err" title="该连接显式使用明文 HTTP 做 Stream Load">HTTP 明文</span>
             <span v-else-if="c.kind === 'doris' && c.doris_tls_verify === false" class="pill warn" title="该连接关闭了 HTTPS 证书校验（仅限开发）">不校验证书</span>
           </div>
 
           <div class="small muted" style="margin:10px 0 12px; min-height:16px">
             <span v-if="testMsg[c.id]" :style="{ color: testMsg[c.id].ok ? 'var(--ok-ink)' : 'var(--err-ink)' }">{{ testMsg[c.id].text }}</span>
-            <span v-else>{{ c.username }}{{ c.remark ? ' · ' + c.remark : '' }}</span>
+            <span v-else>{{ c.username }}{{ c.data_readonly ? ` · 只读账号 ${c.data_ro_username || '未配置'}` : '' }}{{ c.remark ? ' · ' + c.remark : '' }}</span>
           </div>
 
           <div class="row" style="gap:6px">
@@ -178,6 +188,21 @@ const dorisRisk = computed(() => {
           <label class="field"><span>用户名</span><input class="input" v-model="form.username" /></label>
           <label class="field"><span>密码</span><input class="input" type="password" v-model="form.password" :placeholder="editing ? '留空表示不修改' : ''" /></label>
           <label class="field"><span>备注</span><input class="input" v-model="form.remark" placeholder="可选" /></label>
+        </div>
+        <div class="row" style="margin-top:14px; gap:10px; align-items:flex-start; padding:10px 12px; border-radius:14px; background:var(--bg-soft, rgba(127,127,127,.08))">
+          <input id="conn-data-readonly" type="checkbox" v-model="form.data_readonly" style="margin-top:3px" />
+          <label for="conn-data-readonly" class="grow" style="cursor:pointer">
+            <span style="font-weight:600">启用 Data API 只读访问（使用下方专属只读账号）</span>
+            <div class="small muted" style="margin-top:3px">Data API（<span class="mono">/open</span>、试跑、MCP 只读）只会使用带此标记且配置了独立只读凭据的连接，未勾选或缺少只读凭据一律拒绝（HTTP 400）。同步任务仍用上面的主账号/密码，不受影响。只读边界最终由数据库权限兜底：执行前会校验该只读账号的 <span class="mono">SHOW GRANTS</span>，出现任何写/管理权限即拒绝。</div>
+          </label>
+        </div>
+        <div v-if="form.data_readonly" class="col" style="margin-top:12px; gap:10px">
+          <div class="small muted">Data API 专属只读数据库账号（与同步主账号分开；请先在数据库侧创建只授予 SELECT / SHOW VIEW 的账号）</div>
+          <div class="grid grid-2">
+            <label class="field"><span>只读用户名</span><input class="input" v-model="form.data_ro_username" autocomplete="off" placeholder="如 data2x_ro" /></label>
+            <label class="field"><span>只读密码</span><input class="input" type="password" v-model="form.data_ro_password" autocomplete="new-password" :placeholder="editing?.has_data_ro_password ? '已保存，留空表示不修改' : '请输入只读账号密码'" /></label>
+          </div>
+          <div class="small muted">只读账号复用本连接的主机、端口与默认库。若不使用 Data API，请不要勾选上面的启用项。</div>
         </div>
         <div v-if="form.kind === 'doris'" class="col" style="margin-top:14px; gap:10px">
           <div class="small muted">Doris Stream Load 传输安全</div>

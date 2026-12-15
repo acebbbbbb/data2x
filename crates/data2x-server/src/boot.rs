@@ -119,6 +119,23 @@ pub async fn init(role: &str, spawn_scheduler: bool) -> anyhow::Result<AppState>
             "[{role}] DATA2X_DEV_MODE=1 且未配置 DATA2X_INTERNAL_TOKEN：已生成本次进程专属的一次性内部令牌（重启即失效，仅限本机单进程开发）"
         );
     }
+    // DATA-02：生产（认证开启、非显式开发模式）却没开 Secure Cookie 时，启动日志必须
+    // 醒目告警。默认 compose / quadlet 已设 DATA2X_COOKIE_SECURE=on；本地 HTTP 开发用
+    // docker-compose.dev.yml（同时设 DATA2X_DEV_MODE=1），不要在生产手工关掉。
+    let dev_mode = crate::internal_auth::parse_dev_mode(
+        std::env::var(crate::internal_auth::ENV_DEV_MODE)
+            .ok()
+            .as_deref(),
+    )
+    .unwrap_or(false);
+    if let Some(w) = insecure_cookie_warning(
+        role,
+        settings.auth_on,
+        dev_mode,
+        crate::api::auth::cookie_secure_enabled(),
+    ) {
+        tracing::warn!("{w}");
+    }
 
     let pool = crate::db::open(&db_path).await?;
     tracing::info!("[{role}] sqlite: {db_path}");
@@ -162,6 +179,28 @@ pub async fn init(role: &str, spawn_scheduler: bool) -> anyhow::Result<AppState>
         crate::engine::backfill::resume_all(state.clone()).await;
     }
     Ok(state)
+}
+
+/// 返回「登录 Cookie 未带 Secure 且处于生产模式」的告警文案；无风险时返回 None。
+/// 单独抽出便于单测；本地开发模式（`DATA2X_DEV_MODE=1`）明确豁免。
+pub fn insecure_cookie_warning(
+    role: &str,
+    auth_on: bool,
+    dev_mode: bool,
+    cookie_secure: bool,
+) -> Option<String> {
+    // 只有会签发登录 Cookie 的进程（单体 all / 控制面 control）才需要该告警；
+    // dataapi / executor 不提供浏览器登录，不应在生产日志里刷无关警告。
+    if !matches!(role, "all" | "control") {
+        return None;
+    }
+    if auth_on && !dev_mode && !cookie_secure {
+        Some(format!(
+            "[{role}] DATA2X_COOKIE_SECURE 未开启：登录 Cookie 不会带 Secure 标记，生产环境必须经 HTTPS 访问并设置 DATA2X_COOKIE_SECURE=on（默认 docker-compose.yml 与 quadlet 的 control 单元已开启）；仅本地 HTTP 开发请用 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d（或拆分模式叠加 docker-compose.split.dev.yml）"
+        ))
+    } else {
+        None
+    }
 }
 
 /// 起 HTTP 服务。`web_dir` 为 Some 时挂静态资源（控制面/单体才需要）。
@@ -244,4 +283,33 @@ pub async fn reconcile_orphan_runs(pool: &sqlx::SqlitePool) -> anyhow::Result<()
         tracing::warn!("已收尾上次遗留的运行：{n} 条运行、{m} 张表标记为中断");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::insecure_cookie_warning;
+
+    #[test]
+    fn production_without_secure_cookie_warns_without_leaking_secrets() {
+        let w = insecure_cookie_warning("control", true, false, false)
+            .expect("生产模式关闭 Secure Cookie 必须告警");
+        assert!(w.contains("DATA2X_COOKIE_SECURE"), "{w}");
+        assert!(w.contains("HTTPS"), "{w}");
+        assert!(w.contains("docker-compose.dev.yml"), "{w}");
+
+        // 开启 Secure、本地开发模式、认证关闭都不应误报。
+        assert!(insecure_cookie_warning("control", true, false, true).is_none());
+        assert!(insecure_cookie_warning("control", true, true, false).is_none());
+        assert!(insecure_cookie_warning("control", false, false, false).is_none());
+        // 第二轮复审：不签发登录 Cookie 的 dataapi / executor 进程不应刷这条告警。
+        for role in ["all", "control"] {
+            assert!(insecure_cookie_warning(role, true, false, false).is_some());
+        }
+        for role in ["dataapi", "executor", "notify", "modeling"] {
+            assert!(
+                insecure_cookie_warning(role, true, false, false).is_none(),
+                "{role} 不提供浏览器登录，不应告警"
+            );
+        }
+    }
 }

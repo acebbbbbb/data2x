@@ -10,7 +10,7 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { announce } from '../lib/live'
-import { api, fmtNum, fmtTime, type DataApiCall, type DataApiDef, type DataApiKey, type DataApiRun } from '../api'
+import { api, fmtNum, fmtTime, type DataApiCall, type DataApiDef, type DataApiKey, type DataApiRun, type KeyAudit } from '../api'
 import { customPlaceholders, guessColumns, guessType, scanPlaceholders } from '../lib/sqlmeta'
 
 type ParamRow = { name: string; type: string; required: boolean; default: string; desc: string }
@@ -46,6 +46,8 @@ const tryVals = ref<Record<string, string>>({})
 const runRes = ref<DataApiRun | null>(null)
 const calls = ref<DataApiCall[]>([])
 const keys = ref<DataApiKey[]>([])
+/** DATA-02：API Key 生命周期审计（签发/改权限/启停/删除，仅元数据） */
+const keyAudit = ref<KeyAudit[]>([])
 /** v0.9.0：当日用量。优先用 /api/keys 返回的 used_today；缺这个字段时按 key 拉 /usage 兜底 */
 const keyUsage = ref<Record<number, { used: number; quota: number }>>({})
 const shownKey = ref('')
@@ -157,14 +159,16 @@ watch(
 
 async function refresh() {
   try {
-    const [apis, callList, keyList] = await Promise.all([
+    const [apis, callList, keyList, auditList] = await Promise.all([
       api.dataapi.list(),
       api.dataapi.calls(30),
       api.dataapi.keys(),
+      api.dataapi.keyAudit(30),
     ])
     list.value = apis
     calls.value = callList
     keys.value = keyList
+    keyAudit.value = auditList
     err.value = ''
     void fillUsage(keyList)
   } catch (e: any) {
@@ -485,6 +489,12 @@ function quotaCls(k: DataApiKey): string {
   return p >= 100 ? 'err' : p >= 80 ? 'warn' : 'ok'
 }
 
+/** 审计展示辅助：不把 null 误显示成「全部」，空串才代表旧语义的「全部接口」。 */
+const auditOpLabel: Record<string, string> = { create: '签发', update: '修改', enable: '启用', disable: '停用', delete: '删除' }
+function auditOp(op: string): string { return auditOpLabel[op] ?? op }
+function auditScope(scope: string | null): string { return scope === null ? '—' : (scope === '' ? '全部' : scope) }
+function auditEnabled(v: boolean | null): string { return v === null ? '—' : (v ? '启用' : '停用') }
+
 function statusText(c: DataApiCall) {
   if (c.status === 200) return '成功'
   if (c.status === 400) return '参数错'
@@ -553,6 +563,35 @@ onMounted(refresh)
           </tr>
         </tbody>
       </table>
+      <div class="row" style="margin:18px 0 8px; gap:8px">
+        <div>
+          <div style="font-weight:600">密钥生命周期审计 · 最近 30 条</div>
+          <div class="small muted">签发、修改允许接口、启停、删除都在同一事务里落库；只记元数据，不记明文、前缀或哈希。</div>
+        </div>
+      </div>
+      <table class="tbl" v-if="keyAudit.length">
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>操作者</th>
+            <th>操作</th>
+            <th>密钥</th>
+            <th>允许接口（旧 → 新）</th>
+            <th>状态（旧 → 新）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="a in keyAudit" :key="a.id">
+            <td class="mini">{{ fmtTime(a.at) }}</td>
+            <td class="mini">{{ a.actor }}</td>
+            <td><span class="tag">{{ auditOp(a.operation) }}</span></td>
+            <td class="mini">{{ a.key_name || ('#' + a.key_id) }}</td>
+            <td class="mono mini">{{ auditScope(a.old_scope) }} → {{ auditScope(a.new_scope) }}</td>
+            <td class="mini">{{ auditEnabled(a.old_enabled) }} → {{ auditEnabled(a.new_enabled) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div v-else class="small muted" style="padding:6px 0 2px">暂无审计记录。</div>
     </section>
 
     <div v-if="editing" class="overlay" v-sheet @click.self="closeEditor">

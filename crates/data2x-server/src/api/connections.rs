@@ -25,6 +25,12 @@ pub struct ConnOut {
     pub doris_tls_verify: bool,
     pub doris_be_hosts: Option<String>,
     pub doris_ca_pem: Option<String>,
+    /// DATA-02：勾选后才允许被 Data API 使用；Data API 实际使用下面的专属只读账号，
+    /// 同步任务仍使用 `username/password`。
+    pub data_readonly: bool,
+    pub data_ro_username: Option<String>,
+    /// 只读账号口令是否已保存（口令不回显）。
+    pub has_data_ro_password: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -49,6 +55,15 @@ pub struct ConnIn {
     pub doris_be_hosts: Option<String>,
     #[serde(default)]
     pub doris_ca_pem: Option<String>,
+    /// DATA-02。`None`（旧客户端不传）= 保持现有；新建时默认 false（未声明只读）。
+    #[serde(default)]
+    pub data_readonly: Option<bool>,
+    /// DATA-02 第二轮：Data API 专用只读账号。`None` = 保持现有；`Some("")` = 清空。
+    #[serde(default)]
+    pub data_ro_username: Option<String>,
+    /// 只读账号口令。`None` = 保持现有；`Some("")` = 清空；`Some(非空)` = 更新（加密存储）。
+    #[serde(default)]
+    pub data_ro_password: Option<String>,
 }
 
 fn row_to_out(r: &sqlx::sqlite::SqliteRow) -> ConnOut {
@@ -72,6 +87,28 @@ fn row_to_out(r: &sqlx::sqlite::SqliteRow) -> ConnOut {
             .unwrap_or(true),
         doris_be_hosts: r.get("doris_be_hosts"),
         doris_ca_pem: r.get("doris_ca_pem"),
+        data_readonly: r
+            .get::<Option<i64>, _>("data_readonly")
+            .map(|v| v != 0)
+            .unwrap_or(false),
+        data_ro_username: r.get("data_ro_username"),
+        has_data_ro_password: r
+            .get::<Option<String>, _>("data_ro_password")
+            .map(|s| !s.is_empty())
+            .unwrap_or(false),
+    }
+}
+
+fn norm_ro_username(v: Option<&str>) -> Option<String> {
+    v.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+fn enc_ro_password(v: Option<&str>) -> ApiResult<Option<String>> {
+    match v {
+        Some(p) if !p.is_empty() => Ok(Some(crate::crypto::encrypt(p).api_err()?)),
+        _ => Ok(None),
     }
 }
 
@@ -175,10 +212,13 @@ async fn create(State(st): State<AppState>, Json(inp): Json<ConnIn>) -> ApiResul
         Some(s) => norm_ca_pem(s)?,
         None => None,
     };
+    let ro_username = norm_ro_username(inp.data_ro_username.as_deref());
+    let ro_password = enc_ro_password(inp.data_ro_password.as_deref())?;
     let res = sqlx::query(
         "INSERT INTO conn (name, kind, host, port, database, username, password, options, remark, \
-         doris_scheme, doris_tls_verify, doris_be_hosts, doris_ca_pem, created_at, updated_at) \
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+         doris_scheme, doris_tls_verify, doris_be_hosts, doris_ca_pem, data_readonly, \
+         data_ro_username, data_ro_password, created_at, updated_at) \
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     )
     .bind(&inp.name)
     .bind(&inp.kind)
@@ -193,6 +233,13 @@ async fn create(State(st): State<AppState>, Json(inp): Json<ConnIn>) -> ApiResul
     .bind(if verify { 1i64 } else { 0i64 })
     .bind(&be_hosts)
     .bind(&ca_pem)
+    .bind(if inp.data_readonly.unwrap_or(false) {
+        1i64
+    } else {
+        0i64
+    })
+    .bind(&ro_username)
+    .bind(&ro_password)
     .bind(&ts)
     .bind(&ts)
     .execute(&st.db)
@@ -219,7 +266,8 @@ async fn update(
 ) -> ApiResult<Json<ConnOut>> {
     let ts = now();
     let existing = sqlx::query(
-        "SELECT password, doris_scheme, doris_tls_verify, doris_be_hosts, doris_ca_pem FROM conn WHERE id = ?",
+        "SELECT password, doris_scheme, doris_tls_verify, doris_be_hosts, doris_ca_pem, data_readonly, \
+         data_ro_username, data_ro_password FROM conn WHERE id = ?",
     )
         .bind(id)
         .fetch_optional(&st.db)
@@ -251,13 +299,32 @@ async fn update(
         Some(s) => norm_ca_pem(s)?,
         None => existing.get("doris_ca_pem"),
     };
+    let data_readonly = match inp.data_readonly {
+        Some(v) => v,
+        None => existing
+            .get::<Option<i64>, _>("data_readonly")
+            .map(|v| v != 0)
+            .unwrap_or(false),
+    };
+    let ro_username = match inp.data_ro_username.as_deref() {
+        Some(s) => norm_ro_username(Some(s)),
+        None => existing.get::<Option<String>, _>("data_ro_username"),
+    };
+    let ro_password = match inp.data_ro_password.as_deref() {
+        Some("") => None,
+        Some(p) => Some(crate::crypto::encrypt(p).api_err()?),
+        None => existing.get::<Option<String>, _>("data_ro_password"),
+    };
     sqlx::query(
         "UPDATE conn SET name=?, kind=?, host=?, port=?, database=?, username=?, password=?, options=?, remark=?, \
-         doris_scheme=?, doris_tls_verify=?, doris_be_hosts=?, doris_ca_pem=?, updated_at=? WHERE id=?",
+         doris_scheme=?, doris_tls_verify=?, doris_be_hosts=?, doris_ca_pem=?, data_readonly=?, \
+         data_ro_username=?, data_ro_password=?, updated_at=? WHERE id=?",
     )
     .bind(&inp.name).bind(&inp.kind).bind(&inp.host).bind(inp.port as i64)
     .bind(&inp.database).bind(&inp.username).bind(&pwd).bind(&inp.options).bind(&inp.remark)
     .bind(&scheme).bind(if verify { 1i64 } else { 0i64 }).bind(&be_hosts).bind(&ca_pem)
+    .bind(if data_readonly { 1i64 } else { 0i64 })
+    .bind(&ro_username).bind(&ro_password)
     .bind(&ts).bind(id)
     .execute(&st.db).await.api_err()?;
     get_one(State(st), Path(id)).await

@@ -10,7 +10,7 @@
 - 全局守卫 `api::auth::guard` 不再「只验登录」。它在确认会话后，按
   `(HTTP 方法, axum MatchedPath)` 查显式策略表并判定角色；**未登记的 `/api/*` 路由默认
   拒绝（fail-closed），匿名访问未登记路由也是 403，admin 也不例外**。
-- 全仓源码共 **133 处路由注册调用**、展开为 **177 条 `(方法, 路径)`**；策略表 177 条
+- 全仓源码共 **134 处路由注册调用**、展开为 **178 条 `(方法, 路径)`**；策略表 178 条
   一一对应：
   | 访问级别 | 条数 | 含义 |
   | --- | ---: | --- |
@@ -18,7 +18,7 @@
   | `SelfOnly` | 4 | 任何已登记角色（admin/editor/viewer）都可访问，但 handler 只作用于会话本人 |
   | `Editor` | 14 | 仅 admin、editor；任务/运行元数据的只读 GET |
   | `Member` | 3 | admin/editor/viewer 均可进入 handler，由 handler 按**表级授权**再判定（指标） |
-  | `Admin` | 140 | 仅 admin；其余全部写操作、凭据/配置/管理接口 |
+  | `Admin` | 141 | 仅 admin；其余全部写操作、凭据/配置/管理接口（第二轮新增 `GET /api/keys/audit`） |
 - 角色**不在**前端或路由前缀里做判断：`editor` 只能走显式白名单；`viewer` 只有个人接口
   与指标入口（需 `perm` 命中）；数据库里出现任何未登记的角色值（如旧数据 `root`）只能
   访问 `Public`，其余一律 403。
@@ -33,7 +33,7 @@
 
 | 角色 | 定位 | 通用能力 |
 | --- | --- | --- |
-| `admin` | 管理员 | 策略表内**全部 177 条**已登记路由；`admin` 不受表级 `perm` 与列脱敏约束 |
+| `admin` | 管理员 | 策略表内**全部 178 条**已登记路由；`admin` 不受表级 `perm` 与列脱敏约束 |
 | `editor` | 内部可信操作者（只读元数据） | 14 条 Editor 只读元数据 + 3 条 Member 指标入口（表级 `can_read` 默认放行读）+ 4 条 SelfOnly |
 | `viewer` | 只读/外部账号 | 4 条 SelfOnly + 3 条 Member 指标入口（**必须** `perm` 命中 read 才可读，写永远不可）+ Public |
 | 其它/未登记角色 | 非法或旧数据 | 仅 Public；所有 `/api/*` 的 SelfOnly/Editor/Member/Admin 一律 403 |
@@ -70,7 +70,7 @@
 | GET | `/api/chains/{id}/runs` | 任务链的运行 |
 
 选择依据：只放「任务/运行元数据读取」，且是纯 GET、无副作用、响应里不含凭据/密钥/内部
-配置。**特意保持 admin-only** 的相邻接口（不逐一列举全部 140 条，完整表见附录）：
+配置。**特意保持 admin-only** 的相邻接口（不逐一列举全部 141 条，完整表见附录）：
 
 - 凭据与密钥类：`/api/users*`、`/api/perms*`（除 `perms/me`）、`/api/connections*`、
   `/api/keys*`、`/api/dataapis*`（API Key 管理、试用）、`/api/notify/*`（通道配置含
@@ -211,13 +211,21 @@ let app = app
   只需在 `authz::role_allows` 调整并补测试，不要在 metrics.rs 另写一份。
 - viewer 对指标入口的访问：`GET /api/metrics` 即使无任何 `perm` 也返回 200 + 空列表
   （入口可进，数据被过滤）；对单个指标的 `sql`/`query` 在查库前 403。
+- **第二轮复审补充（连接级）**：指标现在只绑定 **一条** Doris 连接：`doris_conn_id` 取
+  `SELECT id FROM conn WHERE kind='doris' ORDER BY id LIMIT 1`（`api/metrics.rs:429-434`）；
+  `list` / `query` / `generate_sql` / `preview` 共用同一解析结果。表级授权 `ensure_table_read`
+  与列脱敏 `masks_for_metric` 都带 `conn_id` 查询（`authz.rs` 的全局 `conn_id=0 OR conn_id=?`
+  语义保留）；`query_metric` 用同一 `conn_id` 再 `load_cfg` 执行，不再出现「鉴权用 id=0、
+  执行用默认 Doris」的跨连接错配。admin 仍跳过表级校验与脱敏；多 Doris 连接时其他连接上的
+  指标不会自动映射到对应连接，这是已知边界（见整改报告 §7）。
 
 ## 5. 关键行为变更清单（相对整改前）
 
 1. `api/auth.rs::guard`：从「只验登录/白名单，仅 probe 提前挡 viewer」改为「认证 + 策略表角色
    授权 + 未登记默认 403 + DB 错误 500 不放行」；`AUTH=off` 保持全放行；`/open*`、`/mcp`、
    `/internal/*`、`/metrics` 不再走 session。
-2. 新增 `api/policy.rs`（177 条显式表 + `classify`/`allows` + 5 个单测含源码对账）。
+2. 新增 `api/policy.rs`（178 条显式表 + `classify`/`allows` + 5 个单测含源码对账；
+   第二轮新增 `GET /api/keys/audit` 为 Admin）。
 3. `api/auth.rs`：`user_of` 返回 `anyhow::Result<Option<User>>`；`require_admin` 改走统一
    `current_user`（401/403/500）；`/api/auth/*` 与 `/api/users*` 全部复用它。
 4. `api/overview.rs`：非 admin 的 `st_url` 置空。
@@ -273,10 +281,10 @@ let app = app
 
 本轮（2026-12-15，当前文件状态）已实测：
 - `cargo test -p data2x-server --lib api::policy` → **5 passed / 0 failed**：
-  `role_matrix_is_closed`、`table_shape_and_uniqueness`（177 条、无重复、字节序排序、非
+   `role_matrix_is_closed`、`table_shape_and_uniqueness`（178 条、无重复、字节序排序、非
   `/api` 必为 Public）、`editor_and_member_whitelists_are_exact`（14 / 3 / 4 条精确集合）、
   `sensitive_routes_stay_admin_only`（逐条敏感路由为 Admin 且编码/尾斜杠/未知路径
-  `classify → None`）、`source_routes_match_policy_table`（133 调用 / 177 对，双向差集为空）。
+   `classify → None`）、`source_routes_match_policy_table`（134 调用 / 178 对，双向差集为空）。
 - `cargo test -p data2x-server --lib api::auth` → **10 passed / 0 failed**：
   角色矩阵（admin/editor/viewer/未登记角色/匿名/伪造 token/Cookie 会话/未登记 403/错误
   JSON 形状）、AUTH=off 旁路、真实路由（admin 200、editor 元数据 200 且 `st_url=""`、
@@ -291,7 +299,7 @@ let app = app
 > 备注：本轮实测数字来自 2026-12-15 17:20–17:28 的本机 `cargo test`；`api::metrics` 新测
 > 与 `crate::auth`/`crate::authz` 模块的最终结果以 lead 汇总的整合日志为准。
 
-## 附录 A：完整路由策略表（177 条，自动生成）
+## 附录 A：完整路由策略表（178 条，自动生成）
 
 > 由 `api/policy.rs::ROUTES` 解析生成，按访问级别分组（同组内保持表内顺序）；代码表为准。
 
@@ -302,7 +310,7 @@ let app = app
 | `SelfOnly` | 4 |
 | `Editor` | 14 |
 | `Member` | 3 |
-| `Admin` | 140 |
+| `Admin` | 141 |
 
 ### Public（16 条）
 
@@ -361,7 +369,7 @@ let app = app
 | `POST` | `/api/metrics/{id}/query` |
 | `GET` | `/api/metrics/{id}/sql` |
 
-### Admin（140 条）
+### Admin（141 条）
 
 | 方法 | 路由（MatchedPath pattern） |
 | --- | --- |
@@ -434,6 +442,7 @@ let app = app
 | `POST` | `/api/jobs/{id}/run-downstream` |
 | `GET` | `/api/keys` |
 | `POST` | `/api/keys` |
+| `GET` | `/api/keys/audit` |
 | `PUT` | `/api/keys/{id}` |
 | `DELETE` | `/api/keys/{id}` |
 | `GET` | `/api/keys/{id}/usage` |

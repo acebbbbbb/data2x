@@ -40,6 +40,9 @@ services:
       # 未配置且未开启开发模式时进程会拒绝启动（fail-closed），不会用默认值放行。
       DATA2X_INTERNAL_TOKEN: "${DATA2X_INTERNAL_TOKEN:-}"
       DATA2X_DEV_MODE: "${DATA2X_DEV_MODE:-0}"
+      # DATA-02：默认开启登录 Cookie 的 Secure 标记（生产必须经 HTTPS 访问）。
+      # 仅本机 HTTP 开发使用：docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+      DATA2X_COOKIE_SECURE: "${DATA2X_COOKIE_SECURE:-on}"
     healthcheck:
       # 镜像里没装 curl/wget，用 bash 的 /dev/tcp 自己探 HTTP
       test:

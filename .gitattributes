@@ -1,3 +1,6 @@
 # 该文件在上游仓库中本来就是 CRLF；SEC-02 只改了其中 16 行，保留原行尾约定，
 # 避免整文件换行改写造成噪音。cr-at-eol 让 `git diff --check` 不把行尾 CR 误报为尾随空格。
 crates/data2x-server/src/api/perms.rs whitespace=cr-at-eol
+
+# DataApi.vue 上游同样以 CRLF 入库；第二轮只做局部修改，保留原行尾，避免整文件换行噪音。
+web/src/views/DataApi.vue whitespace=cr-at-eol

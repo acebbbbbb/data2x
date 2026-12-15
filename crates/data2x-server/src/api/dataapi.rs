@@ -49,6 +49,7 @@ pub fn routes() -> Router<AppState> {
             axum::routing::put(update_key).delete(remove_key),
         )
         .route("/api/keys/{id}/usage", get(key_usage))
+        .route("/api/keys/audit", get(key_audit))
         // —— 对外面 ——
         .route("/open", get(catalog))
         .route("/open/openapi.json", get(openapi))
@@ -693,6 +694,100 @@ fn ct_eq(a: &str, b: &str) -> bool {
     acc == 0
 }
 
+/// DATA-02：Key 生命周期审计用的快照。只含元数据，绝不含完整 Key / prefix / hash。
+#[derive(Debug, Clone)]
+struct KeySnapshot {
+    id: i64,
+    name: String,
+    apis: String,
+    enabled: bool,
+    per_minute: i64,
+    qps: f64,
+    quota_per_day: i64,
+    expires_at: Option<String>,
+}
+
+impl KeySnapshot {
+    /// 审计载荷：所有可改元数据（不含 id 之外的任何密钥材料）。
+    fn meta(&self) -> Value {
+        json!({
+            "name": self.name,
+            "apis": self.apis,
+            "enabled": self.enabled,
+            "per_minute": self.per_minute,
+            "qps": self.qps,
+            "quota_per_day": self.quota_per_day,
+            "expires_at": self.expires_at,
+        })
+    }
+}
+
+async fn key_snapshot(
+    conn: &mut sqlx::SqliteConnection,
+    id: i64,
+) -> ApiResult<Option<KeySnapshot>> {
+    let row = sqlx::query(
+        "SELECT id, name, apis, enabled, per_minute, qps, quota_per_day, expires_at \
+         FROM api_key WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await
+    .api_err()?;
+    Ok(row.map(|r| KeySnapshot {
+        id: r.get("id"),
+        name: r.get("name"),
+        apis: r.get("apis"),
+        enabled: r.get::<i64, _>("enabled") != 0,
+        per_minute: r.get("per_minute"),
+        qps: r.get("qps"),
+        quota_per_day: r.get("quota_per_day"),
+        expires_at: r.get("expires_at"),
+    }))
+}
+
+/// 写一条管理操作审计。必须在调用方的同一个事务里执行：审计写失败则操作回滚。
+async fn key_audit_write(
+    conn: &mut sqlx::SqliteConnection,
+    actor: Option<&crate::auth::User>,
+    operation: &str,
+    old: Option<&KeySnapshot>,
+    new: Option<&KeySnapshot>,
+) -> ApiResult<()> {
+    let target = new
+        .or(old)
+        .ok_or_else(|| ApiError::internal("审计缺少 Key 快照"))?;
+    let (actor_id, actor_name): (Option<i64>, &str) = match actor {
+        Some(u) => (Some(u.id), u.username.as_str()),
+        None => (None, "local"),
+    };
+    let old_enabled = old.map(|k| if k.enabled { 1i64 } else { 0i64 });
+    let new_enabled = new.map(|k| if k.enabled { 1i64 } else { 0i64 });
+    let old_meta = old.map(|k| k.meta().to_string());
+    let new_meta = new.map(|k| k.meta().to_string());
+    sqlx::query(
+        "INSERT INTO api_key_audit \
+         (at, actor_id, actor, operation, key_id, key_name, old_scope, new_scope, old_enabled, new_enabled, old_meta, new_meta) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(now_iso())
+    .bind(actor_id)
+    .bind(actor_name)
+    .bind(operation)
+    .bind(target.id)
+    .bind(&target.name)
+    .bind(old.map(|k| k.apis.as_str()))
+    .bind(new.map(|k| k.apis.as_str()))
+    .bind(old_enabled)
+    .bind(new_enabled)
+    .bind(&old_meta)
+    .bind(&new_meta)
+    .execute(conn)
+    .await
+    .api_err()?;
+    Ok(())
+}
+
 async fn keys(State(st): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
     crate::api::auth::require_admin(&st, &headers).await?;
     let rows = sqlx::query(
@@ -748,7 +843,7 @@ async fn create_key(
     headers: HeaderMap,
     Json(input): Json<KeyIn>,
 ) -> ApiResult<Json<Value>> {
-    crate::api::auth::require_admin(&st, &headers).await?;
+    let actor = crate::api::auth::require_admin_actor(&st, &headers).await?;
     // 纵深第二道闸：即使入口检查以后被误删或放宽，非 admin 也不能签发高权限 scope。
     ensure_scope_grant(&st, &headers, input.apis.trim()).await?;
     if input.name.trim().is_empty() {
@@ -759,7 +854,8 @@ async fn create_key(
     let prefix = body.chars().take(8).collect::<String>();
     let hash = sha_hex(&full);
     let ts = now_iso();
-    sqlx::query(
+    let mut tx = st.db.begin().await.api_err()?;
+    let res = sqlx::query(
         "INSERT INTO api_key (name, prefix, hash, apis, per_minute, qps, quota_per_day, expires_at, enabled, created_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
     )
@@ -772,9 +868,27 @@ async fn create_key(
     .bind(input.quota_per_day.unwrap_or(0).clamp(0, 100_000_000))
     .bind(input.expires_at.filter(|s| !s.trim().is_empty()))
     .bind(&ts)
-    .execute(&st.db)
+    .execute(&mut *tx)
     .await
-    .api_err()?;
+    ;
+    let res = match res {
+        Ok(r) => r,
+        Err(e) => {
+            let msg = e.to_string();
+            if msg.contains("UNIQUE") {
+                return Err(ApiError::bad_request(format!(
+                    "密钥名称 {} 已被占用",
+                    input.name.trim()
+                )));
+            }
+            return Err(ApiError::internal(msg));
+        }
+    };
+    let new = key_snapshot(&mut tx, res.last_insert_rowid())
+        .await?
+        .ok_or_else(|| ApiError::internal("新建 Key 后读不到快照"))?;
+    key_audit_write(&mut tx, actor.as_ref(), "create", None, Some(&new)).await?;
+    tx.commit().await.api_err()?;
     // 明文只在这里出现一次
     Ok(Json(json!({ "ok": true, "key": full, "prefix": prefix })))
 }
@@ -798,7 +912,7 @@ async fn update_key(
     headers: HeaderMap,
     Json(input): Json<KeyPatch>,
 ) -> ApiResult<Json<Value>> {
-    crate::api::auth::require_admin(&st, &headers).await?;
+    let actor = crate::api::auth::require_admin_actor(&st, &headers).await?;
     // 改 scope（含扩成 * / mcp:write、改成空串=全部允许）也要过签发闸门；
     // enabled / expires_at / 配额等其它字段的修改已由上面的 require_admin 统一挡住。
     if let Some(apis) = &input.apis {
@@ -829,6 +943,10 @@ async fn update_key(
     if sets.is_empty() {
         return Err(ApiError::bad_request("没有要改的字段"));
     }
+    let mut tx = st.db.begin().await.api_err()?;
+    let old = key_snapshot(&mut tx, id)
+        .await?
+        .ok_or_else(|| ApiError::not_found("密钥不存在"))?;
     let sql = format!("UPDATE api_key SET {} WHERE id = ?", sets.join(", "));
     let mut q = sqlx::query(&sql);
     if let Some(v) = &input.name {
@@ -859,10 +977,30 @@ async fn update_key(
     if let Some(v) = input.enabled {
         q = q.bind(if v { 1i64 } else { 0i64 });
     }
-    let n = q.bind(id).execute(&st.db).await.api_err()?.rows_affected();
+    let n = q
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .api_err()?
+        .rows_affected();
     if n == 0 {
         return Err(ApiError::not_found("密钥不存在"));
     }
+    let new = key_snapshot(&mut tx, id)
+        .await?
+        .ok_or_else(|| ApiError::internal("更新 Key 后读不到快照"))?;
+    // 只有启停状态变化（其余元数据不变）时记为 enable/disable，其余记为 update。
+    let operation = if old.enabled != new.enabled && old.name == new.name && old.apis == new.apis {
+        if new.enabled {
+            "enable"
+        } else {
+            "disable"
+        }
+    } else {
+        "update"
+    };
+    key_audit_write(&mut tx, actor.as_ref(), operation, Some(&old), Some(&new)).await?;
+    tx.commit().await.api_err()?;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -917,13 +1055,83 @@ async fn remove_key(
     Path(id): Path<i64>,
     headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
-    crate::api::auth::require_admin(&st, &headers).await?;
+    let actor = crate::api::auth::require_admin_actor(&st, &headers).await?;
+    let mut tx = st.db.begin().await.api_err()?;
+    let Some(old) = key_snapshot(&mut tx, id).await? else {
+        // 与历史行为保持一致：删除不存在的 Key 仍是幂等成功，但没有发生删除就不写审计。
+        return Ok(Json(json!({ "ok": true })));
+    };
     sqlx::query("DELETE FROM api_key WHERE id = ?")
         .bind(id)
-        .execute(&st.db)
+        .execute(&mut *tx)
         .await
         .api_err()?;
+    key_audit_write(&mut tx, actor.as_ref(), "delete", Some(&old), None).await?;
+    tx.commit().await.api_err()?;
     Ok(Json(json!({ "ok": true })))
+}
+
+/// DATA-02：管理员查看 API Key 生命周期审计。默认最近 100 条，可用 `key_id` / `limit` 过滤。
+async fn key_audit(
+    State(st): State<AppState>,
+    RawQuery(raw): RawQuery,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    crate::api::auth::require_admin(&st, &headers).await?;
+    let q = parse_query(raw);
+    let find = |key: &str| q.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+    let limit: i64 = find("limit")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(100)
+        .clamp(1, 500);
+    let key_id: Option<i64> = match find("key_id") {
+        Some(v) => Some(
+            v.parse()
+                .map_err(|_| ApiError::bad_request("key_id 必须是整数"))?,
+        ),
+        None => None,
+    };
+    let rows = if let Some(kid) = key_id {
+        sqlx::query(
+            "SELECT id, at, actor_id, actor, operation, key_id, key_name, old_scope, new_scope, old_enabled, new_enabled, old_meta, new_meta \
+             FROM api_key_audit WHERE key_id = ? ORDER BY id DESC LIMIT ?",
+        )
+        .bind(kid)
+        .bind(limit)
+        .fetch_all(&st.db)
+        .await
+        .api_err()?
+    } else {
+        sqlx::query(
+            "SELECT id, at, actor_id, actor, operation, key_id, key_name, old_scope, new_scope, old_enabled, new_enabled, old_meta, new_meta \
+             FROM api_key_audit ORDER BY id DESC LIMIT ?",
+        )
+        .bind(limit)
+        .fetch_all(&st.db)
+        .await
+        .api_err()?
+    };
+    let items: Vec<Value> = rows
+        .iter()
+        .map(|r| {
+            json!({
+                "id": r.get::<i64, _>("id"),
+                "at": r.get::<String, _>("at"),
+                "actor_id": r.get::<Option<i64>, _>("actor_id"),
+                "actor": r.get::<String, _>("actor"),
+                "operation": r.get::<String, _>("operation"),
+                "key_id": r.get::<i64, _>("key_id"),
+                "key_name": r.get::<Option<String>, _>("key_name"),
+                "old_scope": r.get::<Option<String>, _>("old_scope"),
+                "new_scope": r.get::<Option<String>, _>("new_scope"),
+                "old_enabled": r.get::<Option<i64>, _>("old_enabled").map(|v| v != 0),
+                "new_enabled": r.get::<Option<i64>, _>("new_enabled").map(|v| v != 0),
+                "old_meta": r.get::<Option<String>, _>("old_meta").and_then(|s| serde_json::from_str::<Value>(&s).ok()),
+                "new_meta": r.get::<Option<String>, _>("new_meta").and_then(|s| serde_json::from_str::<Value>(&s).ok()),
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "items": items })))
 }
 
 /// 校验通过的密钥身份。`/open/*` 和 MCP 共用同一张 api_key 表。
@@ -1170,17 +1378,180 @@ fn wrap_sql(sql: &str, max_rows: i64) -> String {
 }
 
 async fn conn_for(st: &AppState, d: &ApiDef) -> ApiResult<ConnCfg> {
-    let id = if d.conn_id > 0 {
-        d.conn_id
-    } else {
-        sqlx::query("SELECT id FROM conn WHERE kind = 'doris' ORDER BY id LIMIT 1")
+    // DATA-02：Data API 的只读边界必须是「独立凭据 + 数据库权限」，不能靠同一连接行
+    // 的自证布尔值或 SQL 语法黑名单。管理员为连接填写专属只读账号
+    // （data_ro_username / data_ro_password，后者加密存储）并勾选 data_readonly；
+    // 这里只使用专属只读凭据构造源库连接配置，绝不复用同步任务的主账号。
+    // 真正执行前 `run_sql` 还会用 `SHOW GRANTS` 校验该账号没有任何写/管理权限。
+    // `data_readonly=0` 或缺少只读凭据一律 fail-closed 拒绝。
+    let (id, readonly) = if d.conn_id > 0 {
+        let row = sqlx::query("SELECT data_readonly FROM conn WHERE id = ?")
+            .bind(d.conn_id)
             .fetch_optional(&st.db)
             .await
             .api_err()?
-            .map(|r| r.get::<i64, _>("id"))
-            .ok_or_else(|| ApiError::bad_request("没有 Doris 连接，先在连接管理里配一个"))?
+            .ok_or_else(|| ApiError::not_found(format!("连接 {} 不存在", d.conn_id)))?;
+        (
+            d.conn_id,
+            row.get::<Option<i64>, _>("data_readonly")
+                .map(|v| v != 0)
+                .unwrap_or(false),
+        )
+    } else {
+        // 未显式指定连接时优先选择「已启用且配置了只读凭据」的 Doris 连接；
+        // 不能简单取 id 最小的 Doris 连接（往往就是可写的 Demo 同步连接）。
+        let eligible = sqlx::query(
+            "SELECT id FROM conn WHERE kind = 'doris' AND data_readonly = 1 \
+             AND TRIM(COALESCE(data_ro_username, '')) <> '' AND COALESCE(data_ro_password, '') <> '' \
+             ORDER BY id LIMIT 1",
+        )
+        .fetch_optional(&st.db)
+        .await
+        .api_err()?;
+        if let Some(row) = eligible {
+            (row.get::<i64, _>("id"), true)
+        } else {
+            // 没有可用的只读连接时仍回落到第一条 Doris 连接，以便给出具体的拒绝原因。
+            let row = sqlx::query(
+                "SELECT id, data_readonly FROM conn WHERE kind = 'doris' ORDER BY id LIMIT 1",
+            )
+            .fetch_optional(&st.db)
+            .await
+            .api_err()?
+            .ok_or_else(|| ApiError::bad_request("没有 Doris 连接，先在连接管理里配一个"))?;
+            (
+                row.get::<i64, _>("id"),
+                row.get::<Option<i64>, _>("data_readonly")
+                    .map(|v| v != 0)
+                    .unwrap_or(false),
+            )
+        }
     };
-    crate::api::connections::load_cfg(&st.db, id).await
+    if !readonly {
+        return Err(ApiError::bad_request(format!(
+            "连接 #{id} 未标记为「Data API 只读连接」，已拒绝。请为 Data API 配置使用只读数据库账号的连接，并在连接管理里勾选「Data API 只读连接」并填写专属只读账号；写库请走同步任务。"
+        )));
+    }
+    let row = sqlx::query("SELECT data_ro_username, data_ro_password FROM conn WHERE id = ?")
+        .bind(id)
+        .fetch_one(&st.db)
+        .await
+        .api_err()?;
+    let ro_username = row
+        .get::<Option<String>, _>("data_ro_username")
+        .unwrap_or_default();
+    let ro_password = row
+        .get::<Option<String>, _>("data_ro_password")
+        .unwrap_or_default();
+    if ro_username.trim().is_empty() || ro_password.is_empty() {
+        return Err(ApiError::bad_request(format!(
+            "连接 #{id} 已标记为「Data API 只读连接」，但没有配置专属只读账号（只读用户名/只读密码）。请在连接管理里填写只读数据库账号；Data API 不会复用同步任务的主账号。"
+        )));
+    }
+    let mut cfg = crate::api::connections::load_cfg(&st.db, id).await?;
+    cfg.username = ro_username.trim().to_string();
+    cfg.password = crate::crypto::decrypt(&ro_password);
+    Ok(cfg)
+}
+
+/// 允许出现在只读账号 `SHOW GRANTS` 里的权限（其余一律拒绝，fail-closed）。
+/// 注意不要把 `GRANT` 本身当禁词：每一条授权都以 `GRANT` 开头。
+fn readonly_grant_privilege_allowed(raw: &str) -> bool {
+    let p = raw.trim();
+    if p.is_empty() {
+        return true;
+    }
+    // 列级授权如 `SELECT (col1, col2)`：只看括号前的权限名。
+    let head = p.split('(').next().unwrap_or(p).trim().to_ascii_uppercase();
+    // MySQL：SELECT / USAGE / SHOW VIEW / SHOW DATABASES；
+    // Apache Doris：SELECT_PRIV / USAGE_PRIV（`SHOW GRANTS` 用 *_PRIV 后缀）。两组都是只读权限名。
+    matches!(
+        head.as_str(),
+        "USAGE" | "USAGE_PRIV" | "SELECT" | "SELECT_PRIV" | "SHOW VIEW" | "SHOW DATABASES"
+    )
+}
+
+/// 按**括号深度 0** 的逗号切分权限列表：列级授权 `SELECT (a, b)` 里的逗号不能当权限分隔符。
+fn split_grant_privileges(privs: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut depth = 0i32;
+    let mut start = 0usize;
+    for (i, ch) in privs.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth == 0 => {
+                out.push(&privs[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&privs[start..]);
+    out
+}
+
+/// 解析 `SHOW GRANTS` 返回行：只接受只读权限（SELECT / SHOW VIEW 等）。
+/// 每条授权行的格式为 `GRANT <priv>[, <priv>...] ON ... TO ... [WITH GRANT OPTION]`；
+/// 任何无法识别的权限（ALL、INSERT、CREATE、角色授权等）都视为不可验证并拒绝。
+fn parse_readonly_grants(rows: &[Vec<String>]) -> Result<(), String> {
+    let mut checked = 0usize;
+    for row in rows {
+        let line = row
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if line.is_empty() {
+            continue;
+        }
+        let upper = line.to_ascii_uppercase();
+        if upper.contains("WITH GRANT OPTION") {
+            return Err(format!("只读账号拥有 GRANT OPTION（{}）", line));
+        }
+        let first = upper.split_whitespace().next().unwrap_or("");
+        if first != "GRANT" {
+            return Err(format!("无法识别的授权行（{}）", line));
+        }
+        let after_grant = upper.trim_start_matches("GRANT").trim();
+        let privs = after_grant.split(" ON ").next().unwrap_or("");
+        if privs.is_empty() {
+            return Err(format!("无法解析的授权行（{}）", line));
+        }
+        let parts = split_grant_privileges(privs);
+        // 括号不配平（如 `SELECT (a, b`）说明授权文本异常，不能按只读放行。
+        if privs.chars().filter(|c| *c == '(').count()
+            != privs.chars().filter(|c| *c == ')').count()
+        {
+            return Err(format!("无法解析的授权行（{}）", line));
+        }
+        for p in parts {
+            if !readonly_grant_privilege_allowed(p) {
+                return Err(format!("只读账号拥有非只读权限 `{}`（{}）", p.trim(), line));
+            }
+        }
+        checked += 1;
+    }
+    if checked == 0 {
+        return Err("SHOW GRANTS 没有返回任何授权信息，无法确认只读权限".into());
+    }
+    Ok(())
+}
+
+/// DATA-02：执行 Data API 查询前，用只读账号自身执行 `SHOW GRANTS` 并核对权限。
+/// MySQL / Doris 都支持当前用户执行 `SHOW GRANTS`；失败或出现任何写/管理权限即拒绝。
+async fn verify_readonly_account(cfg: &ConnCfg) -> Result<(), String> {
+    let (_cols, rows) = crate::meta::mysql::query_once(cfg, "SHOW GRANTS")
+        .await
+        .map_err(|e| {
+            format!(
+                "无法确认 Data API 只读账号 {} 的数据库权限（SHOW GRANTS 失败）：{e:#}",
+                cfg.username
+            )
+        })?;
+    parse_readonly_grants(&rows)
+        .map_err(|e| format!("Data API 只读账号 {} 权限校验失败：{e}", cfg.username))
 }
 
 /// 把 `:name` 换成带引号的字面量。数据接口的 SQL 来自界面，没有走引擎那套
@@ -1285,10 +1656,18 @@ async fn run_sql(
     // 对外入口（admin 试跑 / `/open` 已过 API Key 鉴权 / 缓存命中之外）才会走到这里：
     // `conn_for` 在此处才建立源库连接；`wrap_sql` 把 `LIMIT max_rows+1` 下推，
     // `timeout` 覆盖连接 + 查询，超时映射为 504、连接/查询错误映射为 4xx/5xx。
-    // 超时后源端可能仍在执行；真正的只读保障仍是数据库只读账号（SEC-03 边界）。
+    // 超时后源端可能仍在执行；真正的只读保障是独立只读账号 + SHOW GRANTS 校验
+    // （SEC-03 / DATA-02 边界）。
     let wrapped = wrap_sql(sql, d.max_rows);
     let cfg = conn_for(st, d).await?;
-    let fut = crate::meta::mysql::query_once(&cfg, &wrapped);
+    let fut = async {
+        verify_readonly_account(&cfg)
+            .await
+            .map_err(ApiError::bad_request)?;
+        crate::meta::mysql::query_once(&cfg, &wrapped)
+            .await
+            .map_err(|e| ApiError::internal(format!("查询失败：{e:#}")))
+    };
     let got = tokio::time::timeout(Duration::from_secs(d.timeout_secs as u64), fut).await;
     let (cols, mut rows) = match got {
         Err(_) => {
@@ -1297,7 +1676,7 @@ async fn run_sql(
                 format!("查询超过 {} 秒还没返回，已放弃", d.timeout_secs),
             ))
         }
-        Ok(Err(e)) => return Err(ApiError::internal(format!("查询失败：{e:#}"))),
+        Ok(Err(e)) => return Err(e),
         Ok(Ok(v)) => v,
     };
     let truncated = rows.len() as i64 > d.max_rows;
@@ -1976,6 +2355,18 @@ mod tests {
         headers: &[(&str, &str)],
         body: Option<&str>,
     ) -> (StatusCode, String) {
+        let app = Router::new().merge(routes()).with_state(st.clone());
+        http_app(&app, method, uri, headers, body).await
+    }
+
+    /// 与 `http` 相同，但发往调用方已合并好的 Router（用于同时挂 connections 等路由）。
+    async fn http_app(
+        app: &Router,
+        method: &str,
+        uri: &str,
+        headers: &[(&str, &str)],
+        body: Option<&str>,
+    ) -> (StatusCode, String) {
         let mut b = Request::builder().method(method).uri(uri);
         for (k, v) in headers {
             b = b.header(*k, *v);
@@ -1987,8 +2378,7 @@ mod tests {
                 .unwrap(),
             None => b.body(Body::empty()).unwrap(),
         };
-        let app = Router::new().merge(routes()).with_state(st.clone());
-        let resp = app.oneshot(req).await.unwrap();
+        let resp = app.clone().oneshot(req).await.unwrap();
         let status = resp.status();
         let bytes = axum::body::to_bytes(resp.into_body(), 4 << 20)
             .await
@@ -2307,6 +2697,205 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(gone, 0);
+
+        env.cleanup();
+    }
+
+    /// DATA-02：连接管理 API 持久化 `data_readonly`；旧客户端不传该字段时保持旧值，新建默认 false。
+    #[tokio::test]
+    async fn connection_data_readonly_roundtrips_through_api() {
+        let env = TestEnv::new(false).await;
+        let st = &env.st;
+        // 连接 API 会把密码加密入库：测试进程里初始化一次密钥（与启动流程一致）。
+        let _ = crate::crypto::init(env.db_path.to_str().unwrap());
+        let app = Router::new()
+            .merge(routes())
+            .merge(crate::api::connections::routes())
+            .with_state(st.clone());
+        let body = |name: &str, ro: Option<bool>| {
+            let mut v = serde_json::json!({
+                "name": name, "kind": "doris", "host": "127.0.0.1", "port": 9030,
+                "database": null, "username": "ro_user", "password": "pw",
+                "options": null, "remark": null
+            });
+            if let Some(ro) = ro {
+                v["data_readonly"] = serde_json::json!(ro);
+            }
+            v.to_string()
+        };
+        // 第二轮：带专属只读账号的请求体（旧客户端不传 data_ro_*，应保持旧值）。
+        let body_with_ro = |name: &str, ro: Option<bool>| {
+            let mut v: serde_json::Value = serde_json::from_str(&body(name, ro)).unwrap();
+            v["data_ro_username"] = serde_json::json!("ro_user");
+            v["data_ro_password"] = serde_json::json!("ro-pw");
+            v.to_string()
+        };
+
+        // 旧客户端新建（不传 data_readonly）：默认 false。
+        let (s, legacy) = http_app(
+            &app,
+            "POST",
+            "/api/connections",
+            &[],
+            Some(&body("legacy", None)),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "legacy create: {legacy}");
+        let legacy_json = parse_json(&legacy);
+        let legacy_id = legacy_json["id"].as_i64().unwrap();
+        assert_eq!(
+            legacy_json["data_readonly"].as_bool(),
+            Some(false),
+            "{legacy}"
+        );
+        assert!(legacy_json["data_ro_username"].is_null(), "{legacy}");
+        assert_eq!(
+            legacy_json["has_data_ro_password"].as_bool(),
+            Some(false),
+            "{legacy}"
+        );
+
+        // 新客户端新建并勾选只读：返回 true，且 GET 列表/详情持久化。
+        let (s, created) = http_app(
+            &app,
+            "POST",
+            "/api/connections",
+            &[],
+            Some(&body_with_ro("ro-doris", Some(true))),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "create ro: {created}");
+        let cj = parse_json(&created);
+        let ro_id = cj["id"].as_i64().unwrap();
+        assert_eq!(cj["data_readonly"].as_bool(), Some(true), "{created}");
+        assert_eq!(
+            cj["data_ro_username"].as_str(),
+            Some("ro_user"),
+            "{created}"
+        );
+        assert_eq!(
+            cj["has_data_ro_password"].as_bool(),
+            Some(true),
+            "{created}"
+        );
+        assert!(
+            cj.get("data_ro_password").is_none(),
+            "只读口令不得回显: {created}"
+        );
+
+        let (s, list) = http_app(&app, "GET", "/api/connections", &[], None).await;
+        assert_eq!(s, StatusCode::OK, "list: {list}");
+        let arr = parse_json(&list);
+        let ro_item = arr
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"].as_i64() == Some(ro_id))
+            .unwrap();
+        assert_eq!(ro_item["data_readonly"].as_bool(), Some(true), "{list}");
+        assert_eq!(
+            ro_item["data_ro_username"].as_str(),
+            Some("ro_user"),
+            "{list}"
+        );
+        assert_eq!(
+            ro_item["has_data_ro_password"].as_bool(),
+            Some(true),
+            "{list}"
+        );
+        let legacy_item = arr
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"].as_i64() == Some(legacy_id))
+            .unwrap();
+        assert_eq!(
+            legacy_item["data_readonly"].as_bool(),
+            Some(false),
+            "{list}"
+        );
+
+        // 旧客户端 PUT（不传 data_readonly）：保持 true，不被覆盖成 false。
+        let (s, updated) = http_app(
+            &app,
+            "PUT",
+            &format!("/api/connections/{ro_id}"),
+            &[],
+            Some(&body("ro-doris-renamed", None)),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "update legacy: {updated}");
+        assert_eq!(
+            parse_json(&updated)["data_readonly"].as_bool(),
+            Some(true),
+            "{updated}"
+        );
+        assert_eq!(
+            parse_json(&updated)["name"].as_str(),
+            Some("ro-doris-renamed")
+        );
+        // 旧客户端不传 data_ro_*：只读账号与口令保持，不被清空。
+        assert_eq!(
+            parse_json(&updated)["data_ro_username"].as_str(),
+            Some("ro_user"),
+            "{updated}"
+        );
+        assert_eq!(
+            parse_json(&updated)["has_data_ro_password"].as_bool(),
+            Some(true),
+            "{updated}"
+        );
+
+        // 新版显式清空只读口令（用户名保留）：has_data_ro_password=false；
+        // 再传空用户名则一并清空。
+        let mut clear_pw: serde_json::Value =
+            serde_json::from_str(&body_with_ro("ro-doris-renamed", Some(true))).unwrap();
+        clear_pw["data_ro_password"] = serde_json::json!("");
+        let (s, updated) = http_app(
+            &app,
+            "PUT",
+            &format!("/api/connections/{ro_id}"),
+            &[],
+            Some(&clear_pw.to_string()),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "clear ro pw: {updated}");
+        assert_eq!(
+            parse_json(&updated)["has_data_ro_password"].as_bool(),
+            Some(false),
+            "{updated}"
+        );
+        assert_eq!(
+            parse_json(&updated)["data_ro_username"].as_str(),
+            Some("ro_user"),
+            "{updated}"
+        );
+        // 恢复口令，供后续断言 false 时仍保留凭据。
+        let (s, _restored) = http_app(
+            &app,
+            "PUT",
+            &format!("/api/connections/{ro_id}"),
+            &[],
+            Some(&body_with_ro("ro-doris-renamed", Some(true))),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+
+        // 显式取消勾选：改为 false。
+        let (s, updated) = http_app(
+            &app,
+            "PUT",
+            &format!("/api/connections/{ro_id}"),
+            &[],
+            Some(&body("ro-doris-renamed", Some(false))),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "update false: {updated}");
+        assert_eq!(
+            parse_json(&updated)["data_readonly"].as_bool(),
+            Some(false),
+            "{updated}"
+        );
 
         env.cleanup();
     }
@@ -2776,6 +3365,366 @@ mod tests {
             "auth off 时 select 1 应走到 conn_for 报无 Doris 连接: {resp}"
         );
         assert!(resp.contains("没有 Doris 连接"), "{resp}");
+
+        env.cleanup();
+    }
+
+    /// DATA-02：Data API 只允许使用显式标记为只读的连接（默认拒绝）。
+    /// 直接测 `conn_for`（真正建立源库连接前的唯一入口），不依赖真实 Doris。
+    #[tokio::test]
+    async fn dataapi_requires_connection_marked_readonly() {
+        let env = TestEnv::new(false).await;
+        let _ = crate::crypto::init(env.db_path.to_str().unwrap());
+        let st = &env.st;
+        let ts = now_iso();
+        let api_id = insert_data_api(st, "ro_probe").await;
+        let load = |id: i64| {
+            let st = st.clone();
+            async move { load_api(&st, id).await.unwrap() }
+        };
+
+        // 没有任何连接：沿用原有 400 文案。
+        let d = load(api_id).await;
+        let e = conn_for(st, &d).await.expect_err("无连接必须拒绝");
+        assert_eq!(e.status, StatusCode::BAD_REQUEST);
+        assert!(e.message.contains("没有 Doris 连接"), "{}", e.message);
+
+        // 有一条 Doris 连接但未标记只读：默认连接与显式 conn_id 都必须拒绝。
+        let conn_id = sqlx::query(
+            "INSERT INTO conn (name, kind, host, port, username, password, created_at, updated_at) \
+             VALUES ('rw-doris','doris','127.0.0.1',9030,'u','p',?,?)",
+        )
+        .bind(&ts)
+        .bind(&ts)
+        .execute(&st.db)
+        .await
+        .unwrap()
+        .last_insert_rowid();
+        let e = conn_for(st, &d)
+            .await
+            .expect_err("未标记只读的默认连接必须拒绝");
+        assert_eq!(e.status, StatusCode::BAD_REQUEST);
+        assert!(
+            e.message.contains("未标记为「Data API 只读连接」"),
+            "{}",
+            e.message
+        );
+        assert!(
+            e.message.contains(&format!("#{conn_id}")),
+            "文案应指出连接 id: {}",
+            e.message
+        );
+
+        sqlx::query("UPDATE data_api SET conn_id = ? WHERE id = ?")
+            .bind(conn_id)
+            .bind(api_id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let d = load(api_id).await;
+        let e = conn_for(st, &d)
+            .await
+            .expect_err("显式指向未标记只读连接必须拒绝");
+        assert_eq!(e.status, StatusCode::BAD_REQUEST);
+        assert!(
+            e.message.contains("未标记为「Data API 只读连接」"),
+            "{}",
+            e.message
+        );
+
+        // 显式 conn_id 指向不存在的连接：404，不能静默回退到别的 Doris 连接。
+        sqlx::query("UPDATE data_api SET conn_id = 999999 WHERE id = ?")
+            .bind(api_id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let d = load(api_id).await;
+        let e = conn_for(st, &d)
+            .await
+            .expect_err("不存在的显式连接必须 404");
+        assert_eq!(e.status, StatusCode::NOT_FOUND, "{}", e.message);
+        assert!(e.message.contains("不存在"), "{}", e.message);
+
+        // 仅标记只读但未配置专属只读账号：仍然拒绝，且绝不能回退到同步主账号。
+        sqlx::query("UPDATE conn SET data_readonly = 1 WHERE id = ?")
+            .bind(conn_id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE data_api SET conn_id = 0 WHERE id = ?")
+            .bind(api_id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let d = load(api_id).await;
+        let e = conn_for(st, &d)
+            .await
+            .expect_err("只标记只读、未配置只读凭据必须拒绝");
+        assert_eq!(e.status, StatusCode::BAD_REQUEST);
+        assert!(e.message.contains("没有配置专属只读账号"), "{}", e.message);
+
+        // 配置独立只读凭据后放行：conn_for 返回的必须是只读凭据，而不是主账号。
+        let ro_enc = crate::crypto::encrypt("ro-secret").unwrap();
+        sqlx::query("UPDATE conn SET data_ro_username = ?, data_ro_password = ? WHERE id = ?")
+            .bind("ro_reader")
+            .bind(&ro_enc)
+            .bind(conn_id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let cfg = conn_for(st, &d).await.expect("配置只读凭据后应放行");
+        assert_eq!(cfg.host, "127.0.0.1");
+        assert_eq!(cfg.port, 9030);
+        assert_eq!(cfg.username, "ro_reader", "Data API 必须使用独立只读账号");
+        assert_eq!(cfg.password, "ro-secret");
+        let sync_cfg = crate::api::connections::load_cfg(&st.db, conn_id)
+            .await
+            .unwrap();
+        assert_eq!(sync_cfg.username, "u", "同步任务主账号不受影响");
+        assert_eq!(sync_cfg.password, "p");
+
+        // 显式 conn_id 指向已标记只读的连接也放行。
+        sqlx::query("UPDATE data_api SET conn_id = ? WHERE id = ?")
+            .bind(conn_id)
+            .bind(api_id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let d = load(api_id).await;
+        assert_eq!(conn_for(st, &d).await.unwrap().host, "127.0.0.1");
+
+        env.cleanup();
+    }
+
+    /// DATA-02：只读账号的 SHOW GRANTS 解析——只读权限放行，任何写/管理权限 fail-closed。
+    #[test]
+    fn readonly_grants_parser_accepts_only_read_privileges() {
+        let row = |s: &str| vec![s.to_string()];
+        assert!(parse_readonly_grants(&[row("GRANT USAGE ON *.* TO 'ro'@'%'")]).is_ok());
+        assert!(
+            parse_readonly_grants(&[row("GRANT SELECT, SHOW VIEW ON `db`.* TO 'ro'@'%'")]).is_ok()
+        );
+        assert!(parse_readonly_grants(&[row(
+            "GRANT SELECT (`id`, `name`) ON `db`.`t` TO 'ro'@'%'"
+        )])
+        .is_ok());
+        // Apache Doris 的 SHOW GRANTS 用 *_PRIV 后缀；只读账号应放行。
+        assert!(parse_readonly_grants(&[row("GRANT SELECT_PRIV ON `db`.* TO 'ro'@'%'")]).is_ok());
+        assert!(
+            parse_readonly_grants(&[row("GRANT USAGE_PRIV ON RESOURCE 'spark0' TO 'ro'@'%'")])
+                .is_ok()
+        );
+        for bad in [
+            "GRANT ALL PRIVILEGES ON *.* TO 'ro'@'%'",
+            "GRANT SELECT, INSERT ON db.* TO 'ro'@'%'",
+            "GRANT SELECT_PRIV, LOAD_PRIV ON db.* TO 'ro'@'%'",
+            "GRANT SELECT, UPDATE ON db.* TO 'ro'@'%'",
+            "GRANT SELECT, DELETE ON db.* TO 'ro'@'%'",
+            "GRANT SELECT, CREATE ON db.* TO 'ro'@'%'",
+            "GRANT SELECT ON db.* TO 'ro'@'%' WITH GRANT OPTION",
+            "GRANT `read_role` TO 'ro'@'%'",
+            "not a grant row",
+        ] {
+            assert!(parse_readonly_grants(&[row(bad)]).is_err(), "应拒绝: {bad}");
+        }
+        assert!(parse_readonly_grants(&[]).is_err(), "空结果不能当作只读");
+        assert!(parse_readonly_grants(&[vec!["".into()]]).is_err());
+        // 多条授权合并检查：任意一条有写权限都拒绝。
+        assert!(parse_readonly_grants(&[
+            row("GRANT USAGE ON *.* TO 'ro'@'%'"),
+            row("GRANT SELECT ON db.* TO 'ro'@'%'"),
+            row("GRANT DROP ON db.* TO 'ro'@'%'"),
+        ])
+        .is_err());
+    }
+
+    /// DATA-02：API Key 生命周期审计——同一事务记录元数据、只管理员可读、不落明文/哈希。
+    #[tokio::test]
+    async fn api_key_lifecycle_is_audited_without_secrets() {
+        let env = TestEnv::new(true).await;
+        let st = &env.st;
+        let (_admin_id, admin_token) = add_session_user(st, "audit_admin", "admin").await;
+        let (_editor_id, editor_token) = add_session_user(st, "audit_editor", "editor").await;
+        let admin_cookie = cookie(&admin_token);
+        let editor_cookie = cookie(&editor_token);
+        let admin_h = [("cookie", admin_cookie.as_str())];
+        let editor_h = [("cookie", editor_cookie.as_str())];
+
+        let body =
+            r#"{"name":"audit-key","apis":"open:a","per_minute":60,"qps":0,"quota_per_day":0}"#;
+        let (s, created) = http(st, "POST", "/api/keys", &admin_h, Some(body)).await;
+        assert_eq!(s, StatusCode::OK, "create: {created}");
+        let created_json = parse_json(&created);
+        let full = created_json["key"].as_str().unwrap().to_string();
+        let prefix = created_json["prefix"].as_str().unwrap().to_string();
+        assert!(full.starts_with("d2x_"));
+        let id: i64 = sqlx::query_scalar("SELECT id FROM api_key WHERE name = 'audit-key'")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let hash: String = sqlx::query_scalar("SELECT hash FROM api_key WHERE id = ?")
+            .bind(id)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+
+        // 停用 → 启用 → 改 allowed apis → 删除，覆盖五类操作。
+        for (method, uri, payload, expect) in [
+            (
+                "PUT",
+                format!("/api/keys/{id}"),
+                r#"{"enabled":false}"#,
+                StatusCode::OK,
+            ),
+            (
+                "PUT",
+                format!("/api/keys/{id}"),
+                r#"{"enabled":true}"#,
+                StatusCode::OK,
+            ),
+            (
+                "PUT",
+                format!("/api/keys/{id}"),
+                r#"{"apis":"open:a,open:b","per_minute":120,"qps":5.5,"quota_per_day":1000,"expires_at":"2030-01-01T00:00:00Z"}"#,
+                StatusCode::OK,
+            ),
+            ("DELETE", format!("/api/keys/{id}"), "", StatusCode::OK),
+        ] {
+            let b = if payload.is_empty() {
+                None
+            } else {
+                Some(payload)
+            };
+            let (s, resp) = http(st, method, &uri, &admin_h, b).await;
+            assert_eq!(s, expect, "{method} {uri}: {resp}");
+        }
+        // 再次删除不存在 key：幂等成功，但不新增审计。
+        let (s, _) = http(st, "DELETE", &format!("/api/keys/{id}"), &admin_h, None).await;
+        assert_eq!(s, StatusCode::OK);
+
+        // 非管理员读取审计：403（不能靠审计接口旁路看别人的 Key 元数据）。
+        let (s, resp) = http(st, "GET", "/api/keys/audit", &editor_h, None).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "editor 读取审计: {resp}");
+        // 未登录：401。
+        let (s, _) = http(st, "GET", "/api/keys/audit", &[], None).await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED);
+
+        let (s, audit_body) = http(st, "GET", "/api/keys/audit?limit=50", &admin_h, None).await;
+        assert_eq!(s, StatusCode::OK, "audit: {audit_body}");
+        let items = parse_json(&audit_body)["items"].as_array().unwrap().clone();
+        let ops: Vec<&str> = items
+            .iter()
+            .map(|i| i["operation"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ops,
+            vec!["delete", "update", "enable", "disable", "create"],
+            "{audit_body}"
+        );
+        for i in &items {
+            assert_eq!(i["actor"].as_str(), Some("audit_admin"), "{i}");
+            assert_eq!(i["key_id"].as_i64(), Some(id), "{i}");
+            assert_eq!(i["key_name"].as_str(), Some("audit-key"), "{i}");
+        }
+        let create = &items[4];
+        assert!(create["old_scope"].is_null(), "{create}");
+        assert_eq!(create["new_scope"].as_str(), Some("open:a"), "{create}");
+        assert!(create["old_enabled"].is_null(), "{create}");
+        assert_eq!(create["new_enabled"].as_bool(), Some(true), "{create}");
+        let disable = &items[3];
+        assert_eq!(disable["old_scope"].as_str(), Some("open:a"), "{disable}");
+        assert_eq!(disable["new_scope"].as_str(), Some("open:a"), "{disable}");
+        assert_eq!(disable["old_enabled"].as_bool(), Some(true), "{disable}");
+        assert_eq!(disable["new_enabled"].as_bool(), Some(false), "{disable}");
+        let update = &items[1];
+        assert_eq!(update["old_scope"].as_str(), Some("open:a"), "{update}");
+        assert_eq!(
+            update["new_scope"].as_str(),
+            Some("open:a,open:b"),
+            "{update}"
+        );
+        assert_eq!(update["old_enabled"].as_bool(), Some(true), "{update}");
+        assert_eq!(update["new_enabled"].as_bool(), Some(true), "{update}");
+        // 第二轮复审：审计必须能还原配额、限速、有效期等所有可改元数据（而不只是 scope/enabled）。
+        let old_meta = &update["old_meta"];
+        assert_eq!(old_meta["name"].as_str(), Some("audit-key"), "{update}");
+        assert_eq!(old_meta["apis"].as_str(), Some("open:a"), "{update}");
+        assert_eq!(old_meta["per_minute"].as_i64(), Some(60), "{update}");
+        assert_eq!(old_meta["qps"].as_f64(), Some(0.0), "{update}");
+        assert_eq!(old_meta["quota_per_day"].as_i64(), Some(0), "{update}");
+        assert!(old_meta["expires_at"].is_null(), "{update}");
+        let new_meta = &update["new_meta"];
+        assert_eq!(new_meta["name"].as_str(), Some("audit-key"), "{update}");
+        assert_eq!(new_meta["apis"].as_str(), Some("open:a,open:b"), "{update}");
+        assert_eq!(new_meta["per_minute"].as_i64(), Some(120), "{update}");
+        assert_eq!(new_meta["qps"].as_f64(), Some(5.5), "{update}");
+        assert_eq!(new_meta["quota_per_day"].as_i64(), Some(1000), "{update}");
+        assert_eq!(
+            new_meta["expires_at"].as_str(),
+            Some("2030-01-01T00:00:00Z"),
+            "{update}"
+        );
+        assert_eq!(new_meta["enabled"].as_bool(), Some(true), "{update}");
+        assert!(create["old_meta"].is_null(), "{create}");
+        assert_eq!(
+            create["new_meta"]["per_minute"].as_i64(),
+            Some(60),
+            "{create}"
+        );
+        let delete = &items[0];
+        assert!(delete["new_meta"].is_null(), "{delete}");
+        assert_eq!(
+            delete["old_scope"].as_str(),
+            Some("open:a,open:b"),
+            "{delete}"
+        );
+        assert!(delete["new_scope"].is_null(), "{delete}");
+        assert_eq!(delete["old_enabled"].as_bool(), Some(true), "{delete}");
+        assert!(delete["new_enabled"].is_null(), "{delete}");
+
+        // 审计响应与数据库行都不得含明文 key、前缀或哈希。
+        assert!(!audit_body.contains(&full), "审计泄漏明文 key");
+        assert!(!audit_body.contains(&prefix), "审计泄漏前缀");
+        assert!(!audit_body.contains(&hash), "审计泄漏哈希");
+        let rows = sqlx::query(
+            "SELECT key_name, old_scope, new_scope, actor, operation, old_meta, new_meta \
+             FROM api_key_audit ORDER BY id",
+        )
+        .fetch_all(&st.db)
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 5);
+        for r in &rows {
+            let joined = format!(
+                "{}|{}|{}|{}|{}|{}|{}",
+                r.get::<Option<String>, _>("key_name").unwrap_or_default(),
+                r.get::<Option<String>, _>("old_scope").unwrap_or_default(),
+                r.get::<Option<String>, _>("new_scope").unwrap_or_default(),
+                r.get::<String, _>("actor"),
+                r.get::<String, _>("operation"),
+                r.get::<Option<String>, _>("old_meta").unwrap_or_default(),
+                r.get::<Option<String>, _>("new_meta").unwrap_or_default(),
+            );
+            assert!(
+                !joined.contains(&full) && !joined.contains(&hash),
+                "审计行泄漏密钥材料: {joined}"
+            );
+        }
+        // key_id 过滤只返回该 key 的记录；limit 被夹在 1..500。
+        let (s, filtered) = http(
+            st,
+            "GET",
+            &format!("/api/keys/audit?key_id={id}&limit=2"),
+            &admin_h,
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{filtered}");
+        assert_eq!(parse_json(&filtered)["items"].as_array().unwrap().len(), 2);
+        // 非法 key_id 不再静默当作「无过滤」返回全部审计，而是明确 400。
+        let (s, bad) = http(st, "GET", "/api/keys/audit?key_id=abc", &admin_h, None).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}");
+        assert!(bad.contains("key_id"), "{bad}");
 
         env.cleanup();
     }

@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS conn (
     doris_tls_verify  INTEGER NOT NULL DEFAULT 1,
     doris_be_hosts    TEXT,
     doris_ca_pem      TEXT,
+    -- DATA-02：数据 API 只读边界。`data_readonly=1` 只是启用开关；真正访问源库时
+    -- 必须使用下面的专属只读凭据（`data_ro_*`），绝不复用同步任务的主账号。
+    -- 默认 0（fail-closed）：旧连接升级后必须由管理员在连接管理里重新确认。
+    data_readonly     INTEGER NOT NULL DEFAULT 0,
+    data_ro_username  TEXT,
+    data_ro_password  TEXT,                   -- 加密存储，同 password
     created_at  TEXT    NOT NULL,
     updated_at  TEXT    NOT NULL
 );
@@ -177,6 +183,29 @@ CREATE TABLE IF NOT EXISTS api_key (
 );
 
 CREATE INDEX IF NOT EXISTS idx_api_key_prefix ON api_key(prefix);
+
+-- API Key 生命周期审计（DATA-02）：签发 / 改权限或配额 / 启用 / 停用 / 删除。
+-- 只记录元数据，绝不记录完整 Key、前缀或 hash。
+CREATE TABLE IF NOT EXISTS api_key_audit (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    at          TEXT    NOT NULL,
+    actor_id    INTEGER,
+    actor       TEXT    NOT NULL,
+    operation   TEXT    NOT NULL,             -- create | update | enable | disable | delete
+    key_id      INTEGER NOT NULL,
+    key_name    TEXT,
+    old_scope   TEXT,
+    new_scope   TEXT,
+    old_enabled INTEGER,
+    new_enabled INTEGER,
+    -- 第二轮复审补充：完整元数据快照（JSON：name/apis/per_minute/qps/quota_per_day/expires_at/enabled），
+    -- 覆盖配额、限速、过期时间等所有可改字段；同样不含密钥材料。
+    old_meta    TEXT,
+    new_meta    TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_api_key_audit_at ON api_key_audit(at DESC);
+CREATE INDEX IF NOT EXISTS idx_api_key_audit_key ON api_key_audit(key_id);
 
 -- 每次对外调用都留痕：谁、调了哪个接口、多久、几行、什么结果
 CREATE TABLE IF NOT EXISTS api_call (
@@ -551,7 +580,7 @@ CREATE INDEX IF NOT EXISTS idx_reconcile_job ON reconcile_log(job_id, ts);
 
 /// 老库升级：缺列就补上（SQLite 没有 ADD COLUMN IF NOT EXISTS）
 async fn ensure_columns(pool: &SqlitePool) -> anyhow::Result<()> {
-    let adds: [(&str, &str, &str); 28] = [
+    let adds: [(&str, &str, &str); 33] = [
         ("job", "verify_rows", "INTEGER NOT NULL DEFAULT 0"),
         ("job", "notify", "TEXT"),
         ("job", "truncate_before", "INTEGER NOT NULL DEFAULT 0"),
@@ -595,6 +624,14 @@ async fn ensure_columns(pool: &SqlitePool) -> anyhow::Result<()> {
         ("conn", "doris_tls_verify", "INTEGER NOT NULL DEFAULT 1"),
         ("conn", "doris_be_hosts", "TEXT"),
         ("conn", "doris_ca_pem", "TEXT"),
+        // DATA-02：Data API 只读连接标记（旧连接默认 0 = 未声明，需管理员确认）
+        ("conn", "data_readonly", "INTEGER NOT NULL DEFAULT 0"),
+        // DATA-02 第二轮：Data API 专用只读账号（独立于同步任务使用的主账号）。
+        ("conn", "data_ro_username", "TEXT"),
+        ("conn", "data_ro_password", "TEXT"),
+        // DATA-02 第二轮复审：Key 审计补全完整元数据快照（限速、配额、有效期等）。
+        ("api_key_audit", "old_meta", "TEXT"),
+        ("api_key_audit", "new_meta", "TEXT"),
     ];
     for (table, col, ddl) in adds {
         let exists: i64 = sqlx::query_scalar(&format!(

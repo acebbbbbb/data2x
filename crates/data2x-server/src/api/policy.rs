@@ -170,6 +170,7 @@ pub const ROUTES: &[(&str, &str, Access)] = &[
     ("POST", "/api/jobs/{id}/run-downstream", Access::Admin),
     ("GET", "/api/keys", Access::Admin),
     ("POST", "/api/keys", Access::Admin),
+    ("GET", "/api/keys/audit", Access::Admin),
     ("PUT", "/api/keys/{id}", Access::Admin),
     ("DELETE", "/api/keys/{id}", Access::Admin),
     ("GET", "/api/keys/{id}/usage", Access::Admin),
@@ -267,7 +268,7 @@ pub const ROUTES: &[(&str, &str, Access)] = &[
 
 /// 按 `MatchedPath` + HTTP 方法查策略。未登记返回 `None`（调用方必须拒绝）。
 ///
-/// 线性扫描 177 条：字符串相等比较在每次请求里是纳秒级，没必要为此引入哈希表或
+/// 线性扫描 178 条：字符串相等比较在每次请求里是纳秒级，没必要为此引入哈希表或
 /// 运行时初始化；保持 `const` 表还能让完整性测试直接与源码对账。
 pub fn classify(method: &Method, matched_path: &str) -> Option<Access> {
     let method = method.as_str();
@@ -381,7 +382,7 @@ mod tests {
             }
             prev = Some((m, p));
         }
-        assert_eq!(ROUTES.len(), 177, "policy table row count");
+        assert_eq!(ROUTES.len(), 178, "policy table row count");
         // 旧守卫对非 /api 路径一律放行；进入策略表的非 /api 路由只能是 Public。
         for (m, p, a) in ROUTES {
             if !p.starts_with("/api/") {
@@ -522,6 +523,7 @@ mod tests {
             // 对外接口 / API Key / 通知渠道（含密钥）
             ("GET", "/api/keys"),
             ("POST", "/api/keys"),
+            ("GET", "/api/keys/audit"),
             ("PUT", "/api/keys/{id}"),
             ("DELETE", "/api/keys/{id}"),
             ("GET", "/api/keys/{id}/usage"),
@@ -747,10 +749,10 @@ mod tests {
             "策略表有但源码已无此路由（陈旧条目，请删除）：{stale_in_policy:?}"
         );
         assert_eq!(
-            calls, 133,
+            calls, 134,
             "`.route(` call sites changed: update policy review"
         );
-        assert_eq!(from_src.len(), 177, "(method, path) pair count");
+        assert_eq!(from_src.len(), 178, "(method, path) pair count");
         assert_eq!(ROUTES.len(), from_src.len());
 
         // 访问级别分布（任何变动都应在评审里可见）。
@@ -759,6 +761,6 @@ mod tests {
         assert_eq!(count(Access::SelfOnly), 4);
         assert_eq!(count(Access::Editor), 14);
         assert_eq!(count(Access::Member), 3);
-        assert_eq!(count(Access::Admin), 140);
+        assert_eq!(count(Access::Admin), 141);
     }
 }

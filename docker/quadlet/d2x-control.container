@@ -21,6 +21,8 @@ Environment=DATA2X_NOTIFY_URL=http://d2x-notify:8792
 Environment=DATA2X_MAX_RUNS=3
 # SEC-01：五个服务从同一份 root-only 环境文件读取高熵内部令牌（见 README，不再写死在 unit 里）
 EnvironmentFile=/etc/data2x/internal.env
+# DATA-02：生产默认要求登录 Cookie 带 Secure（控制面在 8787 对外，前面应挂 HTTPS 反向代理）
+Environment=DATA2X_COOKIE_SECURE=on
 Environment=DATA2X_DEPS=executor=http://d2x-executor:8791,notify=http://d2x-notify:8792,dataapi=http://d2x-dataapi:8793,modeling=http://d2x-modeling:8794
 PublishPort=8787:8787
 HealthCmd=bash -c 'exec 3<>/dev/tcp/127.0.0.1/8787 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'

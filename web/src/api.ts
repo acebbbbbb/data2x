@@ -18,6 +18,12 @@ export interface Connection {
   doris_be_hosts?: string | null
   /** Doris 目标端：额外信任的 CA 证书 PEM（仅 HTTPS）。 */
   doris_ca_pem?: string | null
+  /** DATA-02：启用 Data API 只读访问；必须同时配置 data_ro_username / 只读口令。 */
+  data_readonly?: boolean | null
+  /** DATA-02：Data API 专属只读账号（与同步主账号分开）。 */
+  data_ro_username?: string | null
+  /** 只读口令是否已保存（口令不回显）。 */
+  has_data_ro_password?: boolean | null
   remark?: string | null
   created_at: string
 }
@@ -316,6 +322,20 @@ export type KeyUsage = {
   key_id: number
   quota_per_day: number
   days: { day: string; used: number }[]
+}
+/** DATA-02：API Key 生命周期审计（只含元数据，不含明文/前缀/hash）。 */
+export type KeyAudit = {
+  id: number
+  at: string
+  actor_id: number | null
+  actor: string
+  operation: 'create' | 'update' | 'enable' | 'disable' | 'delete' | string
+  key_id: number
+  key_name: string | null
+  old_scope: string | null
+  new_scope: string | null
+  old_enabled: boolean | null
+  new_enabled: boolean | null
 }
 export type DataApiCall = {
   id: number
@@ -741,6 +761,8 @@ export const api = {
     removeKey: (id: number) => req(`/api/keys/${id}`, { method: 'DELETE' }),
     /** v0.9.0：近 N 天用量（缺的天补 0），用于列表里的当日耗量与配额条 */
     keyUsage: (id: number, days = 7) => req<KeyUsage>(`/api/keys/${id}/usage?days=${days}`),
+    /** DATA-02：API Key 生命周期审计（管理员） */
+    keyAudit: (limit = 30) => req<{ items: KeyAudit[] }>(`/api/keys/audit?limit=${limit}`).then(r => r.items),
   },
 
   /* ---------------- v0.9.0 可观测 ---------------- */
