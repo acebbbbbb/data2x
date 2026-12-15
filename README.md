@@ -23,7 +23,7 @@ $env:DATA2X_INTERNAL_TOKEN = '<openssl rand -hex 32 的输出>'
 ```
 
 首次运行会在 `data/data2x.db` 建库，并在「连接管理」里录入 HANA / Doris 的地址与密码。
-首次启动会创建管理员 `admin`（仅在用户表为空时创建）：初始口令取 `DATA2X_ADMIN_PASSWORD`；未设置且认证开启时随机生成并**只在本次启动日志里打印一次**（不再有生产默认 `admin/admin`）；登录后请立即在「用户」里改成 ≥12 字符的新口令。
+首次启动会创建管理员 `admin`（仅在用户表为空时创建）：初始口令取 `DATA2X_ADMIN_PASSWORD`；显式设置时必须通过强口令校验（≥12 字符、非弱口令/非账号名/非连续序列，首尾空白忽略），不合规直接拒绝启动且不建号；未设置且认证开启时随机生成并**只在本次启动日志里打印一次**（不再有生产默认 `admin/admin`）；登录后请立即在「用户」里改成 ≥12 字符的新口令。
 
 ## 目录
 
@@ -158,6 +158,7 @@ HANA / MySQL ──读取线程──► CSV（0x01 分隔，8MB 一块）──
 | GET/POST | `/api/keys` | 调用密钥列表 / 新建（**仅管理员**；明文只在创建响应返回一次） |
 | PUT/DELETE | `/api/keys/{id}` | 改（scope / 启停 / 有效期 / 配额）/ 删（**仅管理员**） |
 | GET | `/api/keys/{id}/usage` | 单把密钥的用量（**仅管理员**） |
+| GET | `/api/keys/audit` | API Key 生命周期审计（**仅管理员**；`?key_id=&limit=`，`key_id` 非整数返回 400；记录创建/修改/启停/删除的前后 scope、启停与完整元数据，不含明文/前缀/哈希） |
 | GET | `/open` | 接口目录（**要 API Key 且 `apis` 含 `_catalog`**；空 `apis` 视为全部允许） |
 | GET | `/open/openapi.json` | OpenAPI 3.0 描述（**同 `/open`：要 `_catalog` scope**） |
 | GET | `/open/{name}` | **对外数据接口**（`Authorization: Bearer <key>`，`apis` 要含该接口名） |
@@ -226,14 +227,22 @@ curl -H "Authorization: Bearer d2x_xxxxxxxx" \
   `mcp:write`、`*`、空串等高权限 / 敏感 scope 只能由管理员签发或修改（普通用户即使绕过集中策略直接
   打 handler 也会 403），普通用户任何 `/api/keys*` 请求都 403。MCP 的 `scope_ok` 仍在服务端独立校验，
   写工具必须 `mcp:write` 或 `*`。
-- **只读 SQL 的两道防线**：`test` / `try` / 对外调用仍只允许 `select` / `with` 开头且不含分号，
-  仍保留 `max_rows`（默认 1000、上限 10000，多取 1 行判断 `truncated`）与 `timeout_secs`
-  （默认 20、上限 60，超时映射 **504**）。但这只是**语法前缀检查，不是完整只读保证**
-  （如 `SELECT ... INTO`、部分数据库的 `WITH ... DELETE`、带副作用的函数仍可能写库）：
-  生产请给 Data API / `/open` 使用的 Doris 连接配**只读 DB 账号**，不要把高权限账号用于对外接口；
-  以后若要向非管理员开放接口定义或 SQL 试跑，还需补 AST 级只读校验与表级授权。
-- **回归**：`cargo test -p data2x-server dataapi::tests --locked`（路由级 401 / 403 / 200、
-  高权限 scope 闸门、空 scope 老语义、`auth off` 放行、SQL 校验与连接层边界不变）。
+- **Data API 只读边界（专属只读凭据 + SHOW GRANTS 校验）**：连接管理新增「启用 Data API 只读访问」与
+  **独立只读用户名/口令**（`data_ro_username` / `data_ro_password`，口令加密存储、接口不回显，
+  只回 `has_data_ro_password`）。Data API 的 `/open`、试跑、`try_run` 与 `test_run` 只使用这组只读凭据；
+  同步/任务仍用主账号，互不影响。未启用、或启用但未配置只读账号/口令 → **400**（旧连接 fail-closed）。
+  每次执行 SQL 前先以该只读账号执行 `SHOW GRANTS`：只允许 `SELECT`/`SELECT_PRIV`、`SHOW VIEW`、
+  `SHOW DATABASES`、`USAGE`/`USAGE_PRIV`；出现任何写/管理权限、`WITH GRANT OPTION`、角色授权、
+  无法解析或查询失败一律拒绝（不会执行用户 SQL）。`sql_readonly`（`select`/`with` 开头、无分号）与
+  `max_rows`（默认 1000、上限 10000，多取 1 行判断 `truncated`）、`timeout_secs`（默认 20、上限 60，
+  超时 **504**）继续保留。这仍是**应用层声明 + 数据库权限校验**，不是 SQL AST 沙箱：上线前仍须在
+  数据库侧创建只授予只读权限的账号，并用真实 MySQL/Doris 验证 `SHOW GRANTS` 输出格式。
+- **API Key 生命周期审计**：创建、修改 scope/配额/限速/有效期/名称、启用/停用、删除都会在**同一 SQLite 事务**
+  内写 `api_key_audit`（失败随事务回滚）；记录操作者、key 不可变 id、名称快照、前后 `scope`/`enabled`
+  与完整可变元数据 JSON（`per_minute`/`qps`/`quota_per_day`/`expires_at`），不记录明文/前缀/哈希。
+  `GET /api/keys/audit` 仅管理员；`key_id` 非整数严格返回 400。
+- **回归**：`cargo test -p data2x-server --lib api::dataapi::tests`；本轮补齐只读凭据轮转/清空、默认连接回退、
+  SHOW GRANTS 白名单/黑名单解析（含 MySQL 列级授权与 Doris `*_PRIV`）、Key 审计载荷与 `key_id` 校验等。
 
 ### 实测（2026-11-16，Doris 4.0.8 单 BE）
 
@@ -797,7 +806,7 @@ DAG 血缘对本项目「任务之间没有依赖」的拓扑也没有信息量�
 | `DATA2X_DEV_MODE` | `0` | 仅本机单进程开发：显式 `1`/`true` 且未配置内部令牌时生成进程级一次性令牌（重启即换，启动 WARN）。拆分角色（control/executor/notify/dataapi/modeling）或配置了下游地址时无效，仍必须显式共享令牌 |
 | `DATA2X_AUTH` | `on` | 登录鉴权总开关；`off` 仅限内网联调/迁移，生产禁止（关闭后任何能访问端口的人都拥有管理员能力） |
 | `DATA2X_SESSION_HOURS` | `168` | 登录会话有效期（小时），夹到 `1..2160`；DB 过期时间与 Cookie `Max-Age` 使用同一夹紧后的值 |
-| `DATA2X_COOKIE_SECURE` | `off` | Cookie `Secure` 属性：`on`/`1`/`true` 开启，其它值/缺省关闭；开启后登录、会话续期对应 Cookie 与登出清 Cookie 都带 `Secure`。应用不读取 `X-Forwarded-Proto`（避免客户端伪造），HTTPS 部署（TLS 反代）请显式设为 `on`；纯 HTTP 内网保持 `off` |
+| `DATA2X_COOKIE_SECURE` | 裸二进制 `off`；仓库内生产 `docker-compose.yml` / `docker-compose.split.yml` 与 quadlet `d2x-control` **默认 `on`**；`docker-compose.dev.yml` 显式 `off` + `DEV_MODE=1` | Cookie `Secure` 属性：`on`/`1`/`true` 开启，其它值/缺省关闭；开启后登录、会话续期对应 Cookie 与登出清 Cookie 都带 `Secure`。应用不读取 `X-Forwarded-Proto`（避免客户端伪造）。HTTPS 生产用仓库模板即可；自建部署请显式设为 `on`；纯 HTTP 本地开发用 dev compose 或裸二进制保持 `off`。仅签发 Cookie 的 `all`/`control` 角色在未开启时打 WARN 告警 |
 | `DATA2X_ENGINE` | `native` | 同步引擎：`native`（直连）或 `seatunnel`（旧通路） |
 | `DATA2X_DB` | `data/data2x.db` | SQLite 路径 |
 | `DATA2X_WEB` | `web/dist` | 前端静态目录 |
@@ -828,7 +837,7 @@ DAG 血缘对本项目「任务之间没有依赖」的拓扑也没有信息量�
 - 只允许本机访问时，启动前设 `DATA2X_ADDR=127.0.0.1:8787`。
 - 注意：平台已有登录会话与 RBAC（`admin` / `editor` / `viewer`，见「登录、用户与权限」），但服务默认仍监听
   `0.0.0.0:8787` 且没有内置 TLS。只在可信内网使用；要跨网段/暴露到更大范围，请前置 Caddy/Nginx 终止 TLS，
-  并显式设置 `DATA2X_COOKIE_SECURE=on`（`Secure` 只作用于 Cookie；反代转发头不被采信用于放宽鉴权），
+  并确认 `DATA2X_COOKIE_SECURE=on`（仓库生产 compose/quadlet 已默认 `on`，自建部署需显式设置；`Secure` 只作用于 Cookie；反代转发头不被采信用于放宽鉴权），
   并**不要**用 `DATA2X_AUTH=off` 作为权限问题的解决办法（关闭后等同于匿名管理员）。
 - 通过 `http://IP:8787` 打开时不是安全上下文，浏览器不给用 `navigator.clipboard`，
   所以「复制」按钮做了 `execCommand` 兜底。
@@ -3042,9 +3051,11 @@ Doris 恢复后重跑同一条命令即可补齐。
 
 ### 1. 登录与用户（当前实现；2026-12-15 安全整改后已取代 v0.8 旧描述）
 
-- 首次启动且用户表为空时创建管理员 `admin`：初始口令优先取 `DATA2X_ADMIN_PASSWORD`；未设置且
-  认证开启时随机生成 20 位 hex **只在本次启动日志（WARN）打印一次**；只有 `DATA2X_AUTH=off`
-  的本地兜底才是 `admin/admin`。首次登录后请立刻改密，生产禁止保留默认口令。
+- 首次启动且用户表为空时创建管理员 `admin`：初始口令优先取 `DATA2X_ADMIN_PASSWORD`；**显式设置时先做
+  强口令校验**（trim 后 12–256 字符、按新设口令规则校验；弱口令/占位值会直接拒绝启动且不建号）；
+  未设置且认证开启时随机生成 20 位 hex **只在本次启动日志（WARN）打印一次**；只有 `DATA2X_AUTH=off`
+  的本地兜底才是 `admin/admin`。拆分部署首次启动并发调用 `ensure_admin` 幂等（`ON CONFLICT DO NOTHING`，
+  只保留一个 admin；未入库的随机口令不打印）。首次登录后请立刻改密，生产禁止保留默认口令。
 - 口令存储：PBKDF2-HMAC-SHA256，10 万次迭代，格式 `pbkdf2-sha256$<迭代>$<盐 hex>$<摘要 hex>`。
   新设口令（新建用户、改密、管理员重置）必须 **12–256 个字符**，且不含常见弱口令片段、不是
   纯重复/周期重复、不含 4 位连续升/降序字母数字、不含账号名（≥3 字符）；口令明文不写日志、
@@ -3056,14 +3067,16 @@ Doris 恢复后重跑同一条命令即可补齐。
 - 会话：登录后发 `d2x_session` Cookie（`HttpOnly; SameSite=Lax; Path=/`，默认 168 小时，
   `DATA2X_SESSION_HOURS` 与服务端 `expires_at` 共享 clamp **1–2160** 小时）+ 同值 token，
   也接受 `Authorization: Bearer <token>`（脚本/DataAPI 调用用）；会话存 SQLite，重启不掉线。
-  `DATA2X_COOKIE_SECURE=on|1|true` 时登录/续期 Cookie 与登出清 Cookie 均带 `Secure`；默认 `off`，
-  不读取 `X-Forwarded-Proto`，HTTPS 反代部署请显式开启（详见部署文档）。
+  `DATA2X_COOKIE_SECURE=on|1|true` 时登录/续期 Cookie 与登出清 Cookie 均带 `Secure`；裸二进制默认 `off`，
+  仓库内生产 `docker-compose.yml` / `docker-compose.split.yml` 与 quadlet control 已默认 `on`，
+  `docker-compose.dev.yml` 显式 `off`；不读取 `X-Forwarded-Proto`，自建 HTTPS 反代部署请显式开启
+  （详见部署文档）。
 - **集中授权（默认拒绝）**：`api::auth::guard` 用 `MatchedPath`（不是原始 URI）查
-  `api::policy` 的 177 条 `(method, path)` 策略并校验角色；未登记的 `/api` 路由连 admin 也 **403**，
+  `api::policy` 的 178 条 `(method, path)` 策略并校验角色；未登记的 `/api` 路由连 admin 也 **403**，
   未登录返回 401 且不泄露路由是否存在。非 `/api` 的 `/open/*`、`/mcp`、`/internal/*`、`/metrics`
   走各自机制。角色矩阵：`admin` 全部；`editor` 可读任务/运行/概览/链路等 14 条只读 GET
   （写操作仍 admin）；`viewer` 只能访问自助接口与 `/api/metrics` 三条（handler 内再按表级授权
-  与列脱敏判定）；`admin` 独占用户/连接/密钥/DataAPI/通知/备份/模型等 140 条敏感接口。
+  与列脱敏判定）；`admin` 独占用户/连接/密钥/DataAPI/通知/备份/模型等 141 条敏感接口。
   关键写接口 handler 内仍保留 `require_admin` 作为第二道闸（双闸）。
 - 环境变量：`DATA2X_AUTH=off` **整体旁路认证与角色授权**（仅本机开发/迁移期，生产禁用），
   `DATA2X_SESSION_HOURS` 改有效期，`DATA2X_COOKIE_SECURE` 控 Secure。完整矩阵与威胁模型见
@@ -3145,7 +3158,7 @@ Doris 恢复后重跑同一条命令即可补齐。
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `DATA2X_AUTH` | `on` | `off/0/false/no` 关闭登录校验 |
-| `DATA2X_ADMIN_PASSWORD` | 空 | 首次启动建 admin 账号时的初始口令；不设且认证开启则随机生成并只在日志打印一次 |
+| `DATA2X_ADMIN_PASSWORD` | 空 | 首次启动建 admin 账号时的初始口令；显式设置必须通过强口令校验（不合规拒绝启动）；不设且认证开启则随机生成并只在日志打印一次 |
 | `DATA2X_SESSION_HOURS` | `168` | 会话有效期（小时） |
 | `DATA2X_READERS` | `4` | 整表同步的并发读线程数（1–8） |
 | `DATA2X_SPOOL` | `on` | `0` 关闭落盘缓冲 |
@@ -3157,6 +3170,7 @@ Doris 恢复后重跑同一条命令即可补齐。
 - 老库升级是自动的：`db::init` 建新表，`ensure_columns` 给 `job` 补两列，不用手工迁移。
 - 首次建号：认证开启时若没设 `DATA2X_ADMIN_PASSWORD`，会自动生成随机口令并只在启动日志里打印一次
   （`data/logs/*.log`）；登录后请立刻改密：`POST /api/auth/password` 或界面右上角。
+  若显式设置了弱 `DATA2X_ADMIN_PASSWORD`，首次启动会校验失败退出（先改成强口令再启动）。
 - 老库已有账号时 `ensure_admin` 不会重置口令；升级前就存在 `admin/admin` 的库，仍需手工改密。
 - 如果前端还没重新构建（`web/dist` 是旧的），页面上不会出现登录框，但后端已经在拦——
   这时所有 API 都会 401。先 `cd web && npm run build` 再打镜像。

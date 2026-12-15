@@ -32,6 +32,9 @@ x-common: &common
     # 必填：五个容器共用同一份高熵随机值；缺失时 compose 直接报错，不再提供固定默认值。
     #   export DATA2X_INTERNAL_TOKEN="$(openssl rand -hex 32)"
     DATA2X_INTERNAL_TOKEN: "${DATA2X_INTERNAL_TOKEN:?请先 export DATA2X_INTERNAL_TOKEN（openssl rand -hex 32），五个服务必须一致}"
+    # DATA-02：登录 Cookie 默认带 Secure（生产 HTTPS）。拆分模式本地 HTTP 开发请叠加
+    # docker-compose.split.dev.yml，不要在生产手工关掉。
+    DATA2X_COOKIE_SECURE: "${DATA2X_COOKIE_SECURE:-on}"
   logging:
     driver: json-file
     options:

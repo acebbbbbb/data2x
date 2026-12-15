@@ -177,3 +177,38 @@ cd web && npm run build                  # 前端有改动时；同时记录 pac
 - [x] SEC-06 登录限流、密码策略、Cookie 加固完成/边界写明（limiter 15min/5 次、密码 12–256、Cookie Secure 显式；见报告 §8）
 - [x] 相关测试通过；未执行项如实记录；无无关重构；报告与部署/migration 文档完成
 - [x] `cargo fmt --check` exit 0；`cargo check --workspace --locked` exit 0；`cargo test --workspace --locked` exit 0（252+6×0+4=256 passed, 0 failed）；`cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` exit 0；`git diff --check` exit 0（`.gitattributes` 放行既有 CRLF 后）；`web npm run build` exit 0
+
+---
+
+## 9. 第二轮复审整改记录（2026-12-15 晚，用户复审后追加）
+
+> 用户复审首轮交付后提出 6 项问题（指标连接级脱敏 P1、Data API 只读边界 P1、初始管理员口令 P2、API Key 生命周期审计 P2、生产 Cookie Secure 默认 P2、任务分组子任务 ID 校验 P2），并明确「继续，改完后同步到 GitHub」。范围与证据以 `DATA2X_REMEDIATION_REPORT.md` §9 为准；下列为计划层面的记录与勾选。
+
+### 9.1 方案与落点
+
+1. **指标连接级脱敏**：`api/metrics.rs` 新增 `doris_conn_id()`（`SELECT id FROM conn WHERE kind='doris' ORDER BY id LIMIT 1`）；`list`/`query_metric`/`generate_sql`/`preview` 共用同一 `conn_id` 调 `ensure_table_read`/`masks_for_metric`；mask 读取失败 500 且不执行查询；admin 不查 mask；不新增 schema，多 Doris 连接仍是已知边界。
+2. **Data API 只读边界**：首版只加 `data_readonly` 标记，内部复审判为 BLOCKER（`conn_for` 仍取主账号 → 自证式标记）；最终改为 **专属只读凭据**：`conn.data_ro_username`/`conn.data_ro_password`（加密、只写不回显、`has_data_ro_password`），`data_readonly` 为启用开关；`conn_for` 只返回只读账号配置，`load_cfg`/同步任务仍用主账号；每次执行前用只读账号执行 `SHOW GRANTS`，白名单 `SELECT`/`SELECT_PRIV`/`SHOW VIEW`/`SHOW DATABASES`/`USAGE`/`USAGE_PRIV`，任何写/管理/`WITH GRANT OPTION`/角色/未知授权/解析失败一律拒绝（fail-closed）；`sql_readonly` 前缀校验保留。非 SQL AST 沙箱，未连真实 MySQL/Doris 验证 `SHOW GRANTS` 输出。
+3. **初始管理员口令**：`validate_initial_admin_password`（`ensure_admin`/`ensure_admin_with_password`）先 trim 再走 `validate_new_password`；弱值返回错误使启动失败且不写 `app_user`；`INSERT ... ON CONFLICT(username) DO NOTHING` 并发幂等，未入库的随机口令不打印。
+4. **API Key 生命周期审计**：`db.rs` 新增 `api_key_audit` 表+3 索引；创建/更新（含启停、scope、配额、限速、有效期、名称）/删除在同一 SQLite 事务写审计；记录 actor_id/actor、operation、key_id/key_name、old/new_scope、old/new_enabled、`old_meta`/`new_meta`（name/apis/enabled/per_minute/qps/quota_per_day/expires_at）；不存明文 Key/prefix/hash；`GET /api/keys/audit?key_id=&limit=` 仅 admin，`key_id` 非整数 400；`policy.rs` 178 条（Admin 141）；DataApi.vue 审计入口。
+5. **Cookie Secure**：生产 `docker-compose.yml`/`docker-compose.split.yml` 默认 `${DATA2X_COOKIE_SECURE:-on}`，quadlet control 显式 `on`；`boot::insecure_cookie_warning` 仅在 `all`/`control` 且 auth on、非 dev、未开 Secure 时 WARN；新增 `docker-compose.dev.yml`/`docker-compose.split.dev.yml`（仅 localhost + `DATA2X_DEV_MODE=1` + Cookie Secure off，禁止生产叠加）；裸二进制默认仍 off。
+6. **任务分组 ID 校验**：`api/jobs.rs::assign_children` 预取全量任务/用户归属，校验 ID 正整数、存在、同作用域、去重、自引用、禁止子任务嵌套（含新建组的成员）；`create`/`update`/`create_group`/`set_children` 全路径校验；不改事务原子性。
+
+### 9.2 第二轮完成定义核对
+
+- [x] 第二轮①指标连接级脱敏/列掩码：`metrics` 8 条通过（连接级权限/掩码/跨连接隔离/兼容 conn 0）
+- [x] 第二轮②Data API 只读边界：专属只读凭据 + `SHOW GRANTS` 白名单；`dataapi` 18 条通过（含 parser 正反例）；残余边界见报告 §7
+- [x] 第二轮③初始管理员强口令：`auth::tests` 35 条通过（含弱值拒绝不落库、trim、并发幂等）
+- [x] 第二轮④API Key 生命周期审计：`api_key_audit`+`old_meta`/`new_meta`+`GET /api/keys/audit`（Admin）；`dataapi` 审计用例通过；`policy` 5 条对账 178 条
+- [x] 第二轮⑤生产 Cookie Secure：compose/split/quadlet/dev compose；`boot` 1 条（角色过滤）；README/部署/安全文档同步
+- [x] 第二轮⑥任务分组全量 ID 校验：`jobs` 12 条（含自引用/不存在/重复/非法/嵌套/`create_group`）
+- [x] 内部复审 BLOCKER / SHOULD-FIX / NIT 全部收口（见报告 §9 第 7 项）
+- [x] 全量 `cargo test --workspace --locked`：lib **261 passed** + `tests/sec01_startup.rs` **4 passed** = **265 passed / 0 failed / 0 ignored**（第二轮收口后重新实测；`round2_final2_test.log`）
+- [x] `cargo fmt --check`、`cargo check --workspace --locked`、`cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`、`web npm run build`、`git diff --check` 全部 exit 0（第二轮收口后复跑；报告 §1）
+- [x] 文档同步：README、`docs/security-rbac.md`、`docs/security-auth-hardening.md`、`docs/deploy-140.59.md`、本计划、整改报告
+- [x] 提交并推送 GitHub `main`（用户明确要求；SHA 见交付消息）
+
+### 9.3 变更文件（第二轮新增/修改，相对首轮提交 09987c2）
+
+`api/metrics.rs`、`api/dataapi.rs`、`api/connections.rs`、`db.rs`、`auth.rs`、`boot.rs`、`api/jobs.rs`、`api/policy.rs`、`docker-compose.yml`、`docker-compose.split.yml`、`docker/quadlet/d2x-control.container`、`docker-compose.dev.yml`（新）、`docker-compose.split.dev.yml`（新）、`web/src/api.ts`、`web/src/views/Connections.vue`、`web/src/views/DataApi.vue`、`README.md`、`docs/security-rbac.md`、`docs/security-auth-hardening.md`、`docs/deploy-140.59.md`、`docs/audit/DATA2X_REMEDIATION_PLAN.md`、`docs/audit/DATA2X_REMEDIATION_REPORT.md`。
+
+**边界重申**：未连接任何真实生产环境/真实 MySQL/Doris；`SHOW GRANTS` 解析仅以单元测试文本 fixture 验证；真实账号权限仍须按 `docs/deploy-140.59.md` 配置并核对。详见报告 §7。

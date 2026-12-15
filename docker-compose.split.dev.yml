@@ -1,0 +1,10 @@
+# 拆分模式本地 HTTP 开发覆盖（DATA-02）：
+#   docker compose -f docker-compose.split.yml -f docker-compose.split.dev.yml up -d
+#
+# 仅用于浏览器经 http://localhost:8787 访问的本地开发；生产不要叠加本文件。
+# 控制面负责签发登录 Cookie，因此只需关闭 control 的 Secure 标记；
+# 其它四个服务不接触登录 Cookie。
+services:
+  control:
+    environment:
+      DATA2X_COOKIE_SECURE: "off"

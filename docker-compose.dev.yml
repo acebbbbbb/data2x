@@ -1,0 +1,12 @@
+# 本地 HTTP 开发覆盖（DATA-02）：
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+# 生产/公网请只用 docker-compose.yml：默认 DATA2X_COOKIE_SECURE=on。
+# 只有在浏览器通过 http://localhost 访问时才叠加本文件：关闭 Cookie Secure，
+# 并显式进入开发模式（允许未配置内部令牌时生成本次进程一次性令牌）。
+# 不要把这组环境变量带到公网部署。
+services:
+  data2x:
+    environment:
+      DATA2X_DEV_MODE: "1"
+      DATA2X_COOKIE_SECURE: "off"

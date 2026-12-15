@@ -638,14 +638,47 @@ async fn assign_children(
     parent: i64,
     ids: &[i64],
 ) -> ApiResult<()> {
-    sqlx::query("UPDATE job SET parent_id = NULL WHERE parent_id = ?")
-        .bind(parent)
-        .execute(&mut *conn)
-        .await
-        .api_err()?;
-    for cid in ids {
-        if *cid == parent {
-            continue;
+    // 第二轮复审 P2：旧实现先清空旧子任务，再边遍历边校验；`cid == parent` 直接
+    // `continue`、不存在的 ID / 0 / 负数被静默忽略、UPDATE 也不看 rows_affected，调用方
+    // 以为改成功实际没改。这里改为「先全量校验，全部通过后才动数据」：
+    //   - 父任务必须存在，且自身不能是别的总任务的子任务（只允许一层：总任务 -> 子任务）；
+    //   - 子任务 ID 不允许重复、不允许等于 parent（自引用）、必须存在；
+    //   - 子任务自己不能已经有子任务（否则会变成两层嵌套）。
+    // 任一校验失败都在任何 UPDATE 之前返回 400；外层事务随后回滚。
+    let parent_parent: Option<Option<i64>> =
+        sqlx::query_scalar("SELECT parent_id FROM job WHERE id = ?")
+            .bind(parent)
+            .fetch_optional(&mut *conn)
+            .await
+            .api_err()?;
+    let Some(parent_parent) = parent_parent else {
+        return Err(ApiError::bad_request(format!("任务 #{parent} 不存在")));
+    };
+    if parent_parent.is_some() {
+        return Err(ApiError::bad_request(format!(
+            "任务 #{parent} 自己是其他总任务的子任务，不能再挂子任务（只允许一层分组）"
+        )));
+    }
+    let mut seen = std::collections::HashSet::with_capacity(ids.len());
+    for &cid in ids {
+        if cid == parent {
+            return Err(ApiError::bad_request(format!(
+                "任务 #{parent} 不能作为自己的子任务"
+            )));
+        }
+        if !seen.insert(cid) {
+            return Err(ApiError::bad_request(format!(
+                "子任务 #{cid} 重复出现，请去掉重复项"
+            )));
+        }
+        let child: Option<Option<i64>> =
+            sqlx::query_scalar("SELECT parent_id FROM job WHERE id = ?")
+                .bind(cid)
+                .fetch_optional(&mut *conn)
+                .await
+                .api_err()?;
+        if child.is_none() {
+            return Err(ApiError::bad_request(format!("子任务 #{cid} 不存在")));
         }
         let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM job WHERE parent_id = ?")
             .bind(cid)
@@ -657,13 +690,24 @@ async fn assign_children(
                 "任务 #{cid} 自己是一个总任务，不能再挂到别的总任务下面"
             )));
         }
-        sqlx::query("UPDATE job SET parent_id = ?, updated_at = ? WHERE id = ?")
+    }
+    // 全部校验通过后才执行变更；仍按旧语义「整体替换」该父任务的子任务集合。
+    sqlx::query("UPDATE job SET parent_id = NULL WHERE parent_id = ?")
+        .bind(parent)
+        .execute(&mut *conn)
+        .await
+        .api_err()?;
+    for &cid in ids {
+        let res = sqlx::query("UPDATE job SET parent_id = ?, updated_at = ? WHERE id = ?")
             .bind(parent)
             .bind(now())
             .bind(cid)
             .execute(&mut *conn)
             .await
             .api_err()?;
+        if res.rows_affected() != 1 {
+            return Err(ApiError::bad_request(format!("子任务 #{cid} 不存在")));
+        }
     }
     Ok(())
 }
@@ -678,7 +722,8 @@ async fn create_group(
     if name.is_empty() {
         return Err(ApiError::bad_request("总任务要有名字"));
     }
-    let ids: Vec<i64> = inp.ids.into_iter().filter(|&x| x > 0).collect();
+    // 不在这里静默过滤 <=0：非法 ID 交给 assign_children 统一报 400（复审 P2）。
+    let ids: Vec<i64> = inp.ids;
     let mut tx = st.db.begin().await.api_err()?;
     // 连接信息继承第一个子任务，保证编辑页/建表语句这些按钮点开不会因为空值报错
     let (src, dst, tdb) = if let Some(fid) = ids.first().copied() {
@@ -743,7 +788,8 @@ async fn set_children(
     if exists == 0 {
         return Err(ApiError::not_found("任务不存在"));
     }
-    let ids: Vec<i64> = inp.ids.into_iter().filter(|&x| x > 0).collect();
+    // 不在这里静默过滤 <=0：非法 ID 交给 assign_children 统一报 400（复审 P2）。
+    let ids: Vec<i64> = inp.ids;
     assign_children(&mut tx, id, &ids).await?;
     tx.commit().await.api_err()?;
     Ok(Json(load_job(&st.db, id).await?))
@@ -1922,19 +1968,119 @@ mod tests {
         assert_eq!(load_job(&st.db, b.id).await.unwrap().parent_id, Some(g1.id));
         assert_eq!(load_job(&st.db, c.id).await.unwrap().parent_id, Some(g2.id));
         assert_eq!(load_job(&st.db, d.id).await.unwrap().parent_id, Some(g2.id));
-        // 正常整体替换 + 忽略 <=0 / parent 自身（既有选择语义）
-        let _ = set_children(
+        // ---- 第二轮复审 P2：非法子任务 ID 必须报错，且不得改动任何既有关系 ----
+        // 先只验证「自引用」单独出现：不能靠后面的 0/-3/重复掩盖。
+        let err = set_children(
             State(st.clone()),
             Path(g1.id),
             Json(ChildrenIn {
-                ids: vec![c.id, g1.id, 0, -3, c.id],
+                ids: vec![a.id, g1.id],
             }),
         )
         .await
-        .expect("set_children 应成功");
+        .expect_err("自引用应 400");
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+        assert!(err.message.contains("自己"), "{}", err.message);
+        let err = set_children(
+            State(st.clone()),
+            Path(g1.id),
+            Json(ChildrenIn {
+                ids: vec![a.id, 999_999],
+            }),
+        )
+        .await
+        .expect_err("不存在的子任务应 400");
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+        assert!(err.message.contains("999999"), "{}", err.message);
+        let err = set_children(
+            State(st.clone()),
+            Path(g1.id),
+            Json(ChildrenIn {
+                ids: vec![a.id, a.id],
+            }),
+        )
+        .await
+        .expect_err("重复子任务应 400");
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+        assert!(err.message.contains("重复"), "{}", err.message);
+        for bad in [0i64, -3i64] {
+            let err = set_children(
+                State(st.clone()),
+                Path(g1.id),
+                Json(ChildrenIn {
+                    ids: vec![a.id, bad],
+                }),
+            )
+            .await
+            .expect_err("非法 ID 应 400");
+            assert_eq!(err.status, StatusCode::BAD_REQUEST);
+            assert!(err.message.contains("不存在"), "{}", err.message);
+        }
+        // 父任务自己已是别人的子任务（A 挂在 G1 下）→ 不能再给 A 挂子任务。
+        let err = set_children(
+            State(st.clone()),
+            Path(a.id),
+            Json(ChildrenIn { ids: vec![c.id] }),
+        )
+        .await
+        .expect_err("子任务不能再当父任务");
+        assert_eq!(err.status, StatusCode::BAD_REQUEST, "{}", err.message);
+        assert!(
+            err.message.contains("其他总任务的子任务"),
+            "{}",
+            err.message
+        );
+        // 所有失败调用之后，原关系必须原封不动（校验在清空之前完成）。
+        assert_eq!(load_job(&st.db, a.id).await.unwrap().parent_id, Some(g1.id));
+        assert_eq!(load_job(&st.db, b.id).await.unwrap().parent_id, Some(g1.id));
+        assert_eq!(load_job(&st.db, c.id).await.unwrap().parent_id, Some(g2.id));
+        assert_eq!(load_job(&st.db, d.id).await.unwrap().parent_id, Some(g2.id));
+        // create_group 同样不能静默吞掉非法 ID：失败后新组不能残留、旧关系不变。
+        for (label, bad_ids) in [
+            ("zero", vec![a.id, 0]),
+            ("negative", vec![a.id, -3]),
+            ("missing", vec![a.id, 999_999]),
+            ("duplicate", vec![a.id, a.id]),
+            ("nested-group", vec![a.id, g2.id]),
+        ] {
+            let err = create_group(
+                State(st.clone()),
+                Json(GroupIn {
+                    name: format!("g-bad-{label}"),
+                    ids: bad_ids,
+                }),
+            )
+            .await
+            .expect_err("create_group 非法子任务应 400");
+            assert_eq!(
+                err.status,
+                StatusCode::BAD_REQUEST,
+                "{label}: {}",
+                err.message
+            );
+            let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM job WHERE name = ?")
+                .bind(format!("g-bad-{label}"))
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+            assert_eq!(left, 0, "{label}: 失败的新总任务不能残留");
+        }
+        assert_eq!(load_job(&st.db, a.id).await.unwrap().parent_id, Some(g1.id));
+        assert_eq!(load_job(&st.db, b.id).await.unwrap().parent_id, Some(g1.id));
+        assert_eq!(load_job(&st.db, c.id).await.unwrap().parent_id, Some(g2.id));
+        assert_eq!(load_job(&st.db, d.id).await.unwrap().parent_id, Some(g2.id));
+        // 正常整体替换：只把 C 挂到 G1；A/B 被摘出，D 留在 G2。
+        let _ = set_children(
+            State(st.clone()),
+            Path(g1.id),
+            Json(ChildrenIn { ids: vec![c.id] }),
+        )
+        .await
+        .expect("set_children 合法替换应成功");
         assert_eq!(load_job(&st.db, c.id).await.unwrap().parent_id, Some(g1.id));
         assert_eq!(load_job(&st.db, a.id).await.unwrap().parent_id, None);
         assert_eq!(load_job(&st.db, b.id).await.unwrap().parent_id, None);
+        assert_eq!(load_job(&st.db, d.id).await.unwrap().parent_id, Some(g2.id));
         // 带自有表清单的父任务 P：先挂 C，再验证 remove 的原子性
         let p = create_ok(
             &st,

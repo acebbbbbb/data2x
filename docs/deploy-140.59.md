@@ -147,9 +147,34 @@ podman exec data2x bash /data/selftest_cron_notify.sh
    精确匹配接口名）。历史 Key 的 `apis` 为空 = 全部允许，仍可访问 `/open` 与 openapi；只配了接口名、
    或只配了 `*` 的 Key 访问 `/open` / openapi 会 403——需要管理员补 `_catalog`，或另发一把 `_catalog`
    Key 给生成客户端的调用方。`*` 只在 MCP 里是全权通配符，不是 `/open` 的通配符。
-3. **只读 DB 账号（强烈建议）**：Data API 的 SQL 校验只是 `select` / `with` 前缀 + 不许分号，不能覆盖
-   `SELECT ... INTO`、部分库的 `WITH ... DELETE`、带副作用的函数等。请给 `/open` 使用的 Doris 连接配
-   **只读账号**（只授所需库表的 `SELECT`），不要把高权限账号用于对外接口。
+3. **Data API 专属只读账号（第二轮起必须，代码强制）**：
+   - **不要复用同步主账号**：Data API 只使用连接管理里单独填写的只读账号，主账号继续给同步任务使用。
+     在「连接管理 → 编辑连接」勾选 **启用 Data API 只读访问**，填写 **只读用户名** 与 **只读密码** 并保存
+     （口令加密存储、只写不回显；接口只返回 `has_data_ro_password`；编辑时留空=不修改）。旧连接默认
+     `data_readonly=0` / 无只读凭据，Data API 会返回 **400** 且不建连、不执行。
+   - `conn_id=0` 时优先取「已启用且只读凭据完整」的最小 id Doris 连接；若没有任何可用只读连接，则回落
+     第一条 Doris 并返回明确的未启用/缺凭据错误。多 Doris 连接请显式传 `conn_id` 或确认首条连接。
+   - **每次执行前的 `SHOW GRANTS` 校验**：应用用只读账号本身执行 `SHOW GRANTS`，仅放行
+     `SELECT` / `SELECT_PRIV`（Doris）、`SHOW VIEW`、`SHOW DATABASES`、`USAGE` / `USAGE_PRIV`；
+     出现任何写/管理权限、`WITH GRANT OPTION`、角色/未知授权、空结果或解析失败一律拒绝（fail-closed）。
+     因此只读账号**只能**授所需库表的查询权限，不要附带任何写权限、管理权限或角色。
+   - 参考授权（口令用强口令；具体语法按你的 Doris/MySQL 版本调整）：
+
+     ```sql
+     CREATE USER 'd2x_ro'@'%' IDENTIFIED BY '<强口令>';
+     GRANT SELECT ON `<业务库>`.* TO 'd2x_ro'@'%';
+     -- 在应用将要连接的账号/主机上确认：
+     SHOW GRANTS FOR 'd2x_ro'@'%';
+     ```
+
+   - `sql_readonly`（`select`/`with` 前缀 + 无分号）仍保留，但只是辅助校验，**不是 SQL AST 沙箱**，
+     不能覆盖 `SELECT ... INTO`、部分库的 `WITH ... DELETE`、带副作用的函数等；不要把高权限账号用于对外接口。
+   - **未连真实 MySQL/Doris 验证**：`SHOW GRANTS` 解析目前仅通过单元测试的文本 fixture 验证（MySQL 列级
+     `SELECT`、Doris `SELECT_PRIV`/`USAGE_PRIV` 等）。首次上线请实际执行一次只读查询并查看后端日志/响应；
+     若真实数据库的只读授权文本含白名单之外的权限名被 fail-closed 拒绝，按实际 `SHOW GRANTS` 输出补充
+     `api/dataapi.rs::readonly_grant_privilege_allowed` 白名单及 `readonly_grants_parser_accepts_only_read_privileges` 测试。
+   - **API Key 审计**：`GET /api/keys/audit?key_id=&limit=`（仅 admin）可查创建/修改/启停/删除记录
+     （只含元数据与 `old_meta`/`new_meta`，不含明文 Key/hash）；它是应用层审计，不是防篡改日志。
 4. **发布后自检**（把 `<host>` / `<key>` 换成实际值）：
 
 ```bash
@@ -172,4 +197,12 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer <接口 key>"
 ```bash
 podman exec data2x sqlite3 /data/data2x/data2x.db \
   "SELECT id, name, prefix, apis, enabled FROM api_key;"
+```
+
+检查 Data API 只读边界是否生效（管理面需 admin 会话）：
+
+```bash
+# 旧连接未启用只读/缺只读凭据时，/open/<接口名> 应报 400（不执行 SQL），在连接管理补全后重试
+# 查看审计（需要 admin Cookie；未登录 401、非 admin 403）
+curl -s -o /dev/null -w '%{http_code}\n' "http://<host>:8787/api/keys/audit"
 ```

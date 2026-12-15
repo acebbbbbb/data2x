@@ -7,13 +7,28 @@
 | 整改日期 | 2026-12-15（Asia/Shanghai） |
 | 工程 | `data2x`：Rust workspace（`data2x-server` v0.12.9，套件 1.100.0 工具链：`rustc 1.100.0` / `cargo 1.100.0`）+ `web/` Vue 3（Node `v26.12.1`） |
 | 阶段 A 计划 | [`docs/audit/DATA2X_REMEDIATION_PLAN.md`](DATA2X_REMEDIATION_PLAN.md)（先落盘，再按用户「按照文件改，改好测试后没有问题后同步到Github」继续实施） |
-| 结论 | SEC-01～SEC-06、DATA-01、DATA-02 **8 项全部修复**；全量测试、clippy、fmt、前端构建通过；**未连接/未改动任何生产环境**。残余风险与未执行验证见第 7 节，不能把本报告理解为「系统已绝对安全」 |
+| 结论 | 首轮 SEC-01～SEC-06、DATA-01、DATA-02 **8 项** + 第二轮复审提出的 **6 项**（指标连接级脱敏、Data API 只读边界、初始管理员强口令、API Key 生命周期审计、Cookie Secure 生产默认、任务分组全量校验）全部修复；第二轮全量测试、clippy、fmt、前端构建通过；**未连接/未改动任何生产环境**。残余风险与未执行验证见第 7 节，不能把本报告理解为「系统已绝对安全」 |
 
 > 本报告与整改代码位于同一个提交。`2fdb88f1b73f` 是整改前的基线，也是实际审计和修改的起点；整改提交的 SHA 见推送后的 `git log -1` / 交付消息。
 
 ---
 
 ## 1. 验证总览（实测）
+
+### 第二轮复审 + 内部复审 BLOCKER 收口后最终实测（2026-12-15 20:46；当前交付状态）
+
+| 检查 | 结果 | 证据（`data/_testtmp/`） |
+|---|---|---|
+| `cargo fmt --all -- --check` | **exit 0**（3.5s） | `round2_final2_gate.log` |
+| `cargo check --workspace --locked` | **exit 0**（55.2s） | `round2_final2_gate.log` |
+| `cargo test --workspace --locked` | **exit 0**（443s 墙钟）；lib **261 passed / 0 failed / 0 ignored**（220.12s）；6 个 bin 0 tests；`tests/sec01_startup.rs` **4 passed**（1.37s）；Doc-tests 0。合计 **265 passed / 0 failed** | `round2_final2_test.log` |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | **exit 0**（76.1s） | `round2_final2_gate.log` |
+| `npm run build`（`web/`） | **exit 0**（26.1s；vite build 17.25s，95 modules） | `round2_final2_gate.log` |
+| `git diff --check` | **exit 0**（提交前复跑） | 见交付消息 |
+
+第二轮变更后的领域用例数（均在全量运行中通过；`round2_final2_test.log`）：`api::metrics` **8**（原 1）、`api::dataapi` **18**（原 14）、`api::policy` **5（178 条矩阵，Admin 141）**、`auth::tests` **35**（原 12）、`boot` **1**（新增）、`api::jobs` **12**；其余同首轮。新增覆盖：连接级指标脱敏/列掩码/跨连接隔离、Data API 专属只读凭据（`conn_for` 不返回主账号）+ 未启用/缺凭据 400 + `SHOW GRANTS` 白名单 parser 正反例、审计凭据字段不回显、初始弱口令拒绝启动且不写库、初始管理员并发首启幂等、API Key 生命周期审计（普通用户 403 / admin 200 / `old_meta`/`new_meta` 完整元数据 / 不含明文与哈希）、`insecure_cookie_warning`（仅 `all`/`control`）、`assign_children` 全量校验。
+
+### 首轮整改后实测（历史，2026-12-15 17:42–17:51）
 
 工作目录：`data2x/`。Windows 上把 `TMP`/`TEMP`/`TMPDIR` 指向 `data/_testtmp`（`engine::backup` 等测试需要可写临时目录；这是沙箱环境问题，与代码无关），`CARGO_NET_OFFLINE=true`。以下日志位于 `data/_testtmp/`（被 `.gitignore` 忽略、未提交）：
 
@@ -83,10 +98,10 @@
 **根因**：`api/auth.rs::guard` 只校验「有会话」，没有按路由×角色做策略；各 handler 默认按管理员能力设计，editor/viewer 可调用任务、连接、用户、权限、系统、指标写等管理面。
 
 **改动**：
-- 新增 [`src/api/policy.rs`](../../crates/data2x-server/src/api/policy.rs)：`Access::{Public, SelfOnly, Editor, Member, Admin}`（:42）；`ROUTES: &[(method, MatchedPath, Access)]`（:72）共 **177 条**；`classify`（:272）按 HTTP 方法 + axum `MatchedPath`（**不是原始 URI**）精确匹配；`allows`（:287）只认精确小写角色 `admin`/`editor`/`viewer`，其他字符串（`Admin`、`root`、带空格、空串）一律拒绝；未登记路由返回 `None` → 403（fail-closed）。测试扫描全部 `.route(` 调用做双向对账：漏登记/陈旧登记都会失败。
+- 新增 [`src/api/policy.rs`](../../crates/data2x-server/src/api/policy.rs)：`Access::{Public, SelfOnly, Editor, Member, Admin}`（:42）；`ROUTES: &[(method, MatchedPath, Access)]`（:72）共 **178 条**（第二轮新增 `GET /api/keys/audit`）；`classify`（:272）按 HTTP 方法 + axum `MatchedPath`（**不是原始 URI**）精确匹配；`allows`（:287）只认精确小写角色 `admin`/`editor`/`viewer`，其他字符串（`Admin`、`root`、带空格、空串）一律拒绝；未登记路由返回 `None` → 403（fail-closed）。测试扫描全部 `.route(` 调用做双向对账：漏登记/陈旧登记都会失败。
 - `guard`（[`src/api/auth.rs`](../../crates/data2x-server/src/api/auth.rs:164)，在 `boot.rs:189` 以 `layer` 挂载于路由匹配之后）：`/api/*` 必须命中策略；`Public` 放行；其余查会话（查询 DB 失败 → 500，不当作匿名）；角色不允许 → 403 + 告警日志；无会话/过期 → 401。非 `/api` 的 `/open/*`、`/mcp`、`/internal/*`、`/metrics`、静态资源由各自机制处理。
-- **分布（docs/security-rbac.md 附录 A 为逐条矩阵）**：Public 16、SelfOnly 4、Editor 14、Member 3、Admin 140（合计 177 = 133 个 `.route` 调用按方法/路径展开并去重后的规则数）。
-  - **admin-only（140）**：所有用户/权限/系统/密钥/连接/探测/数据 API/物化视图写/指标写/告警策略/质量写/血缘写/通知/任务设计等高危面。`/api/keys*` 全组 admin-only；`*`、`mcp:write` 或空 `apis` 的 Key 只有 admin 可以签发/修改（非 admin 在路由层与 `ensure_scope_issuable` 双层拒绝；见 SEC-03/05）。
+- **分布（docs/security-rbac.md 附录 A 为逐条矩阵）**：Public 16、SelfOnly 4、Editor 14、Member 3、Admin 141（合计 178 = 134 个 `.route` 调用按方法/路径展开并去重后的规则数）。
+  - **admin-only（141）**：所有用户/权限/系统/密钥/连接/探测/数据 API/物化视图写/指标写/告警策略/质量写/血缘写/通知/任务设计等高危面。`/api/keys*`（含 `GET /api/keys/audit`）全组 admin-only；`*`、`mcp:write` 或空 `apis` 的 Key 只有 admin 可以签发/修改（非 admin 在路由层与 `ensure_scope_issuable` 双层拒绝；见 SEC-03/05）。
   - **editor 额外白名单（14）**：任务、运行、链路、增量、对账等设计/执行只读与任务写相关端点（以 `policy.rs` 表为准）；editor 不能再管理连接、用户、权限、系统、指标定义写入等。
   - **Member（3）**：`POST /api/metrics/query` 等表级授权读端点——任意已登录角色可到达 handler，但 handler 仍执行 `can_read` / 列脱敏（见 [`api/metrics.rs`](../../crates/data2x-server/src/api/metrics.rs:390) 与 :1020 新测试）。
   - **SelfOnly（4）**：`/api/auth/me`、`/api/auth/password` 等本人接口。
@@ -102,7 +117,7 @@
 - 新增用户/改密/重置口令统一走密码策略（SEC-06），旧弱口令账号仍可登录但下次改密会被强制新规则（不强制过期）。
 - 无角色的未知字符串账号按拒绝处理；数据库里手工写入的异常角色不再被当作管理员。
 
-**测试**：`api::policy::tests::*` 5（177 条对账、`allows` 矩阵、敏感路由抽样、editor/member 精确集合、Admin/Editor/Member 边界）；`api::auth::tests::*` 10（`router_role_matrix` 走真实路由表：admin 全通、editor 14 条白名单逐条 200/非 403、member 仅 3 条、viewer 越权 403、未登记 403、AUTH=off 旁路、overview 隐藏 `st_url`）；`authz::tests::*` 4（表级仍生效）；`api::metrics::tests::metrics_are_table_authorized_and_writes_are_admin_only`；`api::dataapi::tests::*` 14（管理面 admin-only）；`api::mcp::tests::*` 7（scope 边界）。逐路由清单见 [`docs/security-rbac.md`](../security-rbac.md)。
+**测试**：`api::policy::tests::*` 5（178 条对账、`allows` 矩阵、敏感路由抽样、editor/member 精确集合、Admin/Editor/Member 边界）；`api::auth::tests::*` 10（`router_role_matrix` 走真实路由表：admin 全通、editor 14 条白名单逐条 200/非 403、member 仅 3 条、viewer 越权 403、未登记 403、AUTH=off 旁路、overview 隐藏 `st_url`）；`authz::tests::*` 4（表级仍生效）；`api::metrics::tests::*` 8；`api::dataapi::tests::*` 18（管理面 admin-only、只读凭据边界、Key 审计）；`api::mcp::tests::*` 7（scope 边界）。逐路由清单见 [`docs/security-rbac.md`](../security-rbac.md)。
 
 ---
 
@@ -115,9 +130,9 @@
 - `list/one/create/update/remove/calls/keys/create_key/update_key/key_usage/remove_key` 全部第一行 `require_admin`（约 :746 起）。
 - `ensure_scope_issuable`（:391）：把 `*`、`mcp:write`（忽略大小写）以及空/空白/纯逗号（历史「全部允许」语义）视为高权限 scope，**仅 admin 可签发**；`create_key`/`update_key` 先 `require_admin`（非 admin 一律 403），并在 `:753`/`:805` 再调用 `ensure_scope_grant`（:403）复核，不能通过修改绕过。
 - `mcp.rs::scope_ok` + 新测试 `scope_ok_edge_cases_stay_read_only`（:943）：空、空白、纯逗号、`mcp:read` 等不允许写；写 scope 必须显式 `mcp:write`。
-- **SQL 只读边界（如实）**：`sql_readonly` 仍是「语句必须以只读关键字开头 + 禁止分号多语句」的前缀校验（见 `sql_readonly`），不是 SQL AST 级沙箱。**必须给 Data API 配置只读数据库账号**；部署文档 [`docs/deploy-140.59.md:138`](../deploy-140.59.md) 给出账号权限、上线检查、`curl` 四态验证与查 Key scope 的 SQL。OpenAPI `/open/openapi.json` 与 `/open/{name}` 使用同一套 scope 授权（SEC-05）。
+- **SQL 只读边界（第二轮复审 + BLOCKER 收口后更新）**：Data API 只用连接上配置的**专属只读凭据**（`data_ro_username`/`data_ro_password`，加密存储、只写不回显），`data_readonly` 未启用或缺只读凭据返回 400 且不建连、不执行；每次执行前用只读账号执行 `SHOW GRANTS` 并按白名单（`SELECT`/`SELECT_PRIV`、`SHOW VIEW`、`SHOW DATABASES`、`USAGE`/`USAGE_PRIV`）校验，任何写/管理/`WITH GRANT OPTION`/角色/未知授权或解析失败一律拒绝；同步任务/`load_cfg` 仍用主账号，不受该开关限制。`sql_readonly`（前缀/分号）仍保留但只是辅助，不是 SQL AST 沙箱；未连真实 MySQL/Doris 验证 `SHOW GRANTS` 实际输出。详细见第 9 节第 2 项与 [`docs/deploy-140.59.md`](../deploy-140.59.md)。OpenAPI `/open/openapi.json` 与 `/open/{name}` 使用同一套 scope 授权（SEC-05）。
 
-**测试**：`api::dataapi::tests::*` 14 passed：普通用户调用 `test_run`/`try_run`/管理接口 403 且无副作用；admin 可管理；Key scope 越权签发/扩权被拒；`/open` + `_catalog` scope 正反例；`open_catalog_and_openapi_require_catalog_scope`（:2568）；`api::mcp::tests::*` 7 passed。未做真实 Doris 集成（见第 7 节）。
+**测试**：`api::dataapi::tests::*` 18 passed：普通用户调用 `test_run`/`try_run`/管理接口 403 且无副作用；admin 可管理；Key scope 越权签发/扩权被拒；`/open` + `_catalog` scope 正反例；`open_catalog_and_openapi_require_catalog_scope`；Data API 只读凭据边界与 `SHOW GRANTS` parser 正反例；`api::mcp::tests::*` 7 passed。未做真实 MySQL/Doris 集成（见第 7 节）。
 
 ---
 
@@ -158,7 +173,7 @@
 - 原先匿名可访问 `/open/openapi.json`、或任何 Key 不校验 scope 也能拿到的，现在会 401/403（fail-closed）。现有非空 `apis` 的 Key 必须显式包含 `_catalog` 才能取目录/OpenAPI；`*` Key 不覆盖 `/open*`；只有遗留空 `apis` Key（仅 admin 可签发）仍可访问全部，需审计并轮换。调用具体数据 API 的既有 `apis` 配置不受影响。
 - `_catalog` 是保留 scope 名；admin 可以签发/修改 `*`、`mcp:write` 与空 `apis`（后两者是历史/高权限语义），普通用户不能签发或扩大任何 Key。
 
-**测试**：`api::dataapi::tests::*` 14 passed，含 `open_catalog_and_openapi_require_catalog_scope`（:2568）：无 Key/错 Key/Cookie → 401；仅 `open_probe` scope → 403；有 `_catalog` → 200；`*` Key 访问 `/open*` → 403；空 `apis` 遗留 Key → 200 且具体 API 可达；`/open/{name}` 对未授权 API 仍 403；`/mcp` 边界由 `mcp` 7 条覆盖。
+**测试**：`api::dataapi::tests::*` 18 passed，含 `open_catalog_and_openapi_require_catalog_scope`：无 Key/错 Key/Cookie → 401；仅 `open_probe` scope → 403；有 `_catalog` → 200；`*` Key 访问 `/open*` → 403；空 `apis` 遗留 Key → 200 且具体 API 可达；`/open/{name}` 对未授权 API 仍 403；`/mcp` 边界由 `mcp` 7 条覆盖。
 
 ---
 
@@ -169,16 +184,16 @@
 - **统一错误**：不存在/口令错误统一 401 `账号或口令不对`；仅「口令正确但账号被停用」返回 403 `这个账号已被停用`（`login` :382 起，先验密再判停用，避免用 403/401 差异枚举停用账号）；空/畸形 JSON 走既有 400；登录响应不回显口令/hash。
 - **密码策略**（`auth.rs::validate_new_password` :401）：长度 **12–256 个字符**；拒绝常见弱口令片段（`password`、`123456`、`qwerty`、`admin`、`letmein`、`welcome`、`iloveyou`、`p@ssw0rd` 等，见 `WEAK_FRAGMENTS`）；拒绝 1–4 字符片段周期重复（`aaaaaaaaaaaa`、`abcabc...`）；拒绝 4 位连续升/降序字母数字（`1234`、`abcd`、`9876`）；账号名 ≥3 字符时拒绝包含账号名（大小写不敏感）。应用于**新建用户、管理员重置口令、本人改密**（`api/auth.rs:523/580/623`）；错误文案不含口令。
 - **Cookie 加固**（`api/auth.rs:338-363`）：`HttpOnly`、`SameSite=Lax`、`Path=/`；`Max-Age` 与 DB 会话 TTL 使用同一个 `clamp_session_hours`（1..=2160 小时，`auth.rs:239`）。**`Secure` 只由显式 `DATA2X_COOKIE_SECURE=on|1|true` 开启，默认关**——因为常见部署在反向代理终止 TLS、后端走 HTTP，自动按 `X-Forwarded-Proto` 判断可被伪造或误配；生产在 HTTPS 入口（或反代终止 TLS 且已知安全）时应显式开启。不提供 `TRUST_PROXY`。`logout` 清除 Cookie 时使用同样的 Secure 配置。
-- **初始管理员口令**（`auth.rs::ensure_admin` :169）：认证开启时不再使用 `admin/admin`。`DATA2X_ADMIN_PASSWORD` 优先；未设置则首启生成 20 位随机 hex 口令，只在本次启动日志显示一次，并提示尽快修改。`DATA2X_AUTH=off` 本地联调模式才回退固定 `admin/admin`（启动警告；生产禁止）。
+- **初始管理员口令**（`auth.rs::ensure_admin` :169）：认证开启时不再使用 `admin/admin`。`DATA2X_ADMIN_PASSWORD` 优先（先 trim 再校验/哈希），且第二轮起**必须通过 `validate_new_password("admin", pw)` 强口令校验**（12–256 字符、非常见弱口令/重复/连续序列/含账号名），不合规 `ensure_admin` 直接返回错误阻止启动、不落库；未设置则首启生成 20 位随机 hex 口令，只在本次启动日志显示一次。并发首启使用 `INSERT ... ON CONFLICT(username) DO NOTHING`，只有一个管理员生效、未入库的随机口令不打印。`DATA2X_AUTH=off` 本地联调模式才回退固定 `admin/admin`（启动警告；生产禁止）。
 - 文档：`docs/security-auth-hardening.md`（策略参数、限流表、Cookie、反代注意、残余风险与回归）；README 配置表与安全章节。
 
 **行为变化/运维注意**：
 - 连续输错 5 次会被锁 15 分钟；脚本/自动化登录请使用 API Key 或避免失败重试；锁定状态在进程重启后清空。
 - 旧账号的弱口令仍可登录（不强制改密/不使会话失效）；新设口令必须满足新策略。
 - 新装或删除 `DATA2X_ADMIN_PASSWORD` 后首次启动，管理员口令在日志中；运维需立即改密并清理日志访问权限。**不要**在已初始化过的库上依赖重新生成口令（不会重置已有 admin）。
-- 生产 HTTPS 务必设 `DATA2X_COOKIE_SECURE=on`；否则浏览器会随 HTTP 发送 Cookie（本地 `http://127.0.0.1` 能登录但不应在生产裸 HTTP 使用）。
+- 生产 HTTPS 必须启用 Secure Cookie：生产 `docker-compose.yml`/`docker-compose.split.yml` 与 quadlet 已默认 `DATA2X_COOKIE_SECURE=on`；直接运行裸二进制时该变量仍默认关，非 dev 且 auth on 且未开启时，仅会签发 Cookie 的 `all`/`control` 角色启动 WARN（dataapi/executor/modeling/notify 不误报）；本地 HTTP 开发用 `docker-compose.dev.yml`（仅本机）显式关闭。
 
-**测试**：`api::auth::tests::*` 10 passed（限流 5 次锁定 15 分钟与 429/Retry-After、成功清零、key 规范化与 IP 隔离、不读 XFF、Cookie Secure 仅显式、统一错误不暴露停用账号、角色矩阵）；`auth::tests::*` 12 passed（随机初始口令、环境变量优先、仅 AUTH=off 回退、口令策略正反例、TTL clamp、PBKDF2 RFC 向量）；`api::auth` 的限流相关测试组内串行避免全局状态互相干扰。
+**测试**：`api::auth::tests::*` 10 passed（限流 5 次锁定 15 分钟与 429/Retry-After、成功清零、key 规范化与 IP 隔离、不读 XFF、Cookie Secure 仅显式、统一错误不暴露停用账号、角色矩阵）；`auth::tests::*` 第二轮 **35 passed**（随机初始口令、环境变量优先、仅 AUTH=off 回退、口令策略正反例、TTL clamp、PBKDF2 RFC 向量，以及初始管理员强口令：合规可用/trim、弱值拒绝且不落库、未设时随机、并发首启幂等）；`boot::...` 1 passed（insecure_cookie_warning 条件矩阵 + 仅 `all`/`control` 告警角色过滤）；`api::auth` 的限流相关测试组内串行避免全局状态互相干扰。
 
 ---
 
@@ -209,13 +224,15 @@
 
 **测试**：`api::jobs::tests::*` **12 passed**：`create_persists_job_and_all_tables_in_one_transaction`（:1327）；`create_rejects_late_invalid_extra_col_without_orphan_job`（:1364）；`create_rolls_back_job_when_a_child_insert_fails`（:1395，故障注入子插入失败）；`update_replaces_tables_and_preserves_legacy_delete_before`（:1430）；`update_late_invalid_extra_col_leaves_job_and_tables_untouched`（:1490）；`update_rolls_back_main_and_old_tables_when_new_table_insert_fails`（:1533）；`validate_tables_enforces_link_completeness_and_references`（:1569）等 12 条（含删除/分组/子任务回滚与并发场景）。
 
+**第二轮复审补充**：`assign_children`（`set_children`/`create_group` 共用）改为全量校验——父任务必须存在且自身不能是别的任务的子任务（只允许一层分组）、子任务必须存在、不得重复、不得自引用、子任务自己不能已有子任务，任何非法 ID 返回 400 并整体回滚；`create_group`/`set_children` 不再静默丢弃 `<=0` 的 ID。新增单测覆盖自引用/不存在/重复/非法 ID/子任务嵌套/create_group 非法子任务。
+
 ---
 
-## 3. 权限矩阵摘要（100% 逐路由清单见 `docs/security-rbac.md` 附录 A）
+## 3. 权限矩阵摘要（100% 逐路由清单见 `docs/security-rbac.md` 附录 A；第二轮后 178 条）
 
-| 角色 | 能力（按 177 条策略） |
+| 角色 | 能力（按 178 条策略） |
 |---|---|
-| `admin` | 全部已登记路由；唯一可管理用户/权限/系统/连接/密钥/数据 API/指标写入/物化视图写入等 140 条 Admin 路由；唯一可签发 `*`/`mcp:write`/空 `apis` API Key 的角色（审计与最小权限仍必须） |
+| `admin` | 全部已登记路由；唯一可管理用户/权限/系统/连接/密钥/数据 API/指标写入/物化视图写入等 141 条 Admin 路由（第二轮新增 `GET /api/keys/audit`）；唯一可签发 `*`/`mcp:write`/空 `apis` API Key 的角色（审计与最小权限仍必须） |
 | `editor` | admin 权限中仅 **14 条** Editor 白名单（任务/运行/链路等设计执行相关，见 policy.rs）；另可访问 SelfOnly 4 + Member 3；无连接/用户/密钥/数据 API/指标写权限 |
 | `viewer` | SelfOnly 4（本人） + Member 3（表级授权读，如 metrics query）；其余 403 |
 | 任意未登录 | 仅 Public 16（登录/探活/引导等；`/open/*`、`/mcp` 走 API Key；`/internal/*` 走内部令牌；`/metrics` 保持公开） |
@@ -224,16 +241,18 @@
 
 > 注：`/metrics`、`/api/health*`、`/api/health/deps`、`/api/boot`、`/api/auth/login` 等 Public 规则是既有对外/前端行为，本次**未**额外收紧；如果部署面向公网，请按第 7 节网络边界建议自行用反代/IP 白名单限制 `/metrics` 与 `/api/health/deps`。
 
+> 第二轮后策略表为 **178 条**：Public 16 / SelfOnly 4 / Editor 14 / Member 3 / Admin 141；`.route(` 调用 134 处（`api::policy` 对账测试校验）。新增的 `GET /api/keys/audit` 归入 Admin。`api::metrics` 的 `GET /api/metrics`、`POST /api/metrics/{id}/query`、`GET /api/metrics/{id}/sql` 仍为 Member，但 handler 内按「该指标所属 Doris 连接」的 `conn_id` 做表级/列级授权（不再是全局 `conn_id=0`）。
+
 ---
 
 ## 4. 数据库/配置迁移影响
 
-1. **SQLite 自动迁移**：`db.rs::ensure_columns` 启动时幂等补列；本次新增 `conn` 表 4 列（`doris_scheme` 默认 `https`、`doris_tls_verify` 默认 1、`doris_be_hosts`、`doris_ca_pem`）。无独立迁移文件/无降级迁移；旧库启动即迁移，旧程序兼容新列。迁移前按惯例备份 `data/data2x.db`；旧版回滚只读旧列，Doris 会回到明文 HTTP（风险自担）。
+1. **SQLite 自动迁移**：`db.rs::ensure_columns` 启动时幂等补列；首轮新增 `conn` 表 4 列（`doris_scheme` 默认 `https`、`doris_tls_verify` 默认 1、`doris_be_hosts`、`doris_ca_pem`）；第二轮再增 `conn.data_readonly INTEGER NOT NULL DEFAULT 0`（旧连接默认未启用 → Data API 拒绝）、`conn.data_ro_username TEXT`、`conn.data_ro_password TEXT`（专属只读凭据，口令加密存储，旧连接均为 NULL → 需 admin 在连接管理启用并补全凭据），以及新表 `api_key_audit`（`CREATE TABLE IF NOT EXISTS` + 三个索引 + `old_meta`/`new_meta` TEXT；只存 Key 元数据，不存明文/prefix/哈希）。无独立迁移文件/无降级迁移；旧库启动即迁移，旧程序兼容新列。迁移前按惯例备份 `data/data2x.db`；旧版回滚只读旧列，Doris 会回到明文 HTTP（风险自担）；`data_ro_password` 以本机 `data/.key` 加密，备份/迁移需连同该密钥文件。
 2. **环境变量**（新增/变更）：
    - `DATA2X_INTERNAL_TOKEN`：不再有默认值；生产/拆分必须配置 ≥32 字节高熵值，所有服务一致。
    - `DATA2X_DEV_MODE=1`：仅本机单体开发允许生成一次性令牌；生产禁止。非法值启动失败。
-   - `DATA2X_COOKIE_SECURE=on|1|true`（默认关）：HTTPS 生产显式开启。
-   - `DATA2X_ADMIN_PASSWORD`：可选首启管理员口令（优先于随机生成）；仅首次库为空生效。
+   - `DATA2X_COOKIE_SECURE=on|1|true`：裸二进制默认仍为关；第二轮起生产 `docker-compose.yml`/`docker-compose.split.yml` 与 quadlet 默认 `on`，非 dev + auth on + 未开启时 `boot` 启动 WARN；本地 HTTP 开发用 `docker-compose.dev.yml`（仅 localhost）显式 `off`。
+   - `DATA2X_ADMIN_PASSWORD`：可选首启管理员口令（优先于随机生成）；第二轮起**必须满足 `validate_new_password` 强口令策略**，弱值使启动失败且不建号；仅首次库为空生效。
    - 旧有 `DATA2X_AUTH=off`、`DATA2X_SESSION_HOURS`（现 clamp 1..2160）、`DATA2X_ROLE`、`DATA2X_EXECUTOR_URL`/`DATA2X_NOTIFY_URL`/`DATA2X_DEPS` 继续有效；下游地址会触发「必须显式内部令牌」判定。
 3. **Spool**：升级后旧格式目录全部按 stale 丢弃重灌；不需要手工迁移，但需磁盘空间与重灌时间；不要手动伪造 `.sig`（必须 v2:sha256 64hex）。
 4. **任务数据**：旧脏任务在更新时可能被新校验拒绝；合法数据不受影响。
@@ -253,6 +272,7 @@
 - **DATA-01**：`engine/native.rs`（`spool_sig:450`、`spool_sig_with_encoding:455`、`spool_key:1051`）；`engine/spool.rs`（`is_current_sig:58`、`open_for:112`）；`engine/runner.rs`、`engine/source.rs`（配合）；`docs/native-engine.md`、`docs/spool-recovery.md`。
 - **DATA-02**：`api/jobs.rs`（+1167/−45：`ident_ok:212`、`validate_tables:241`、`save_tables`、`create:524`、`update:561`、`remove:596`、`begin` 事务在 :533/:571/:600/:682/:737；tests:1327+）。
 - **其他**：`.gitattributes`（新，仅为 `api/perms.rs` 既有 CRLF 行尾设置 `whitespace=cr-at-eol`，避免整文件换行改写）；`docs/audit/DATA2X_REMEDIATION_PLAN.md`、本报告。
+- **第二轮复审 6 项 + 内部复审 BLOCKER 收口（2026-12-15 晚）**：`api/metrics.rs`（`doris_conn_id`、`masks_for_metric`、`ensure_table_read` 连接级化）；`api/dataapi.rs`（`conn_for` 只读凭据拦截、`verify_readonly_account`/`parse_readonly_grants`/`split_grant_privileges` SHOW GRANTS 白名单校验、`api_key_audit` 的 Transaction 写入与 `old_meta`/`new_meta`、`key_audit` handler、18 条测试）、`api/connections.rs`（`data_readonly`+`data_ro_username`/`data_ro_password` 加密存储与不回显、`has_data_ro_password`）、`db.rs`（`conn.data_readonly`/`data_ro_username`/`data_ro_password`、`api_key_audit` 表含 `old_meta`/`new_meta`、审计写入）、`auth.rs`（`validate_initial_admin_password`、`ensure_admin_with_password`、trim、`ON CONFLICT DO NOTHING` 并发幂等、35 条 tests）、`boot.rs`（`insecure_cookie_warning` 仅 `all`/`control`）、`api/jobs.rs`（`assign_children` 全量校验）、`api/policy.rs`（178 条）、`docker-compose.yml`/`docker-compose.split.yml`/`docker/quadlet/d2x-control.container`/`docker-compose.dev.yml`/`docker-compose.split.dev.yml`、`web/src/views/Connections.vue`/`web/src/views/DataApi.vue`/`web/src/api.ts`、README 与 docs 同步。
 
 ---
 
@@ -292,6 +312,15 @@
 - 前端只做了 `vite build`，未做权限相关的 UI 隐藏/交互 E2E；原有页面在 editor/viewer 新权限下可能出现 403 提示，需实际点检。
 - 注释/文档规模大，关键结论以代码与测试为准；`docs/security-rbac.md` 附录是生成式清单，若后续新增路由，`api::policy` 对账测试会失败提醒更新策略表。
 
+**第二轮复审后新增/变化的残余风险（必读）**：
+- **Data API 只读边界 = 专属只读凭据 + 执行前 `SHOW GRANTS` 白名单校验，仍不是 SQL AST 沙箱**：Data API 只使用 `data_ro_username`/`data_ro_password`（加密存储、只写不回显），主账号（`load_cfg`）不被 Data API 使用；`data_readonly` 未启用或缺只读凭据 → 400 且不建连。每次执行前用只读账号执行 `SHOW GRANTS`，仅放行 `SELECT`/`SELECT_PRIV`（Doris）、`SHOW VIEW`、`SHOW DATABASES`、`USAGE`/`USAGE_PRIV`；出现任何写/管理权限、`WITH GRANT OPTION`、角色/未知授权或解析失败一律拒绝。**未连真实 MySQL/Doris 验证 `SHOW GRANTS` 的实际输出格式、权限命名与账号隔离**；若真实数据库授权文本含未列入白名单的只读权限会被 fail-closed 拒绝（按实际输出补白名单）。同步/任务仍用主账号、不受 `data_readonly` 限制；`conn_id=0` 优先取已启用且只读凭据完整的最小 id Doris 连接，否则回落首条 Doris 并给出未启用/缺凭据错误；多 Doris 连接时请确认首条或显式传 `conn_id`。
+- **指标仍只绑定 id 最小的 Doris 连接**：`doris_conn_id` 取 `SELECT id FROM conn WHERE kind='doris' ORDER BY id LIMIT 1`；多 Doris 连接时其他连接上的指标不会自动映射到对应连接。表级/列级权限现在按该 `conn_id` 生效；admin 跳过 mask。
+- **API Key 审计不是防篡改日志**：`api_key_audit` 由应用层在同一 SQLite 事务写入；DB 管理员/拿到数据库文件者可删改；只记元数据（不记明文/prefix/hash；含 `old_meta`/`new_meta` 的 name/apis/enabled/per_minute/qps/quota_per_day/expires_at 快照），无独立导出/告警/保留期清理。`GET /api/keys/audit` 仅 admin；`key_id` 非整数 400。
+- **初始管理员口令**：`DATA2X_ADMIN_PASSWORD` 仅在首次空库创建管理员时生效；已初始化库改该变量不会重置已有 admin；弱值只在首次启动阻断；未设 env 时随机口令仍会在首启日志打印一次，需首次登录后立即改密。
+- **Cookie Secure**：裸二进制默认仍为 off；生产默认 on 依赖仓库提供的 compose/quadlet，若自行编写启动脚本务必显式设置；启动 WARN 不能阻止错误部署；本地开发必须用 dev compose，不能在生产叠加 `data2x.dev` 文件。
+- **任务分组收紧**：`assign_children` 的全量校验会让历史上含非法/不存在/重复子 ID 的分组更新失败（400），需先清理脏分组；`create_group`/`set_children` 不再静默丢弃 `<=0` ID。
+- 第二轮未做真实生产只读账号越权测试（含真实 `SHOW GRANTS` 输出/权限语义）、多 Doris 连接场景与浏览器 E2E；所有验证仍是本机 SQLite + 单元/集成测试。
+
 **上线/回滚建议**：先在预发备份 → 配置 `DATA2X_INTERNAL_TOKEN`（全服务一致）、`DATA2X_COOKIE_SECURE=on`（HTTPS 入口）、`DATA2X_AUTH=on`；迁移旧连接为 HTTPS（或明确接受 http 风险）；清理/轮换旧 API Key 与过期 spool；用只读 DB 账号运行数据 API；重点验证登录（含 5 次错误锁定与管理员随机口令）、editor/viewer 越权 403、`/open/openapi.json` 无 Key 401、Doris HTTPS 导入、任务更新/断点重灌。回滚代码可保留新列（旧程序兼容），但会退回旧安全行为（明文 Doris、无策略限制等），仅应作为紧急止损并同步评估风险。
 
 ---
@@ -301,14 +330,83 @@
 | 完成定义 | 状态 | 证据 |
 |---|---|---|
 | SEC-01 无固定默认令牌，缺失/弱配置 fail-closed | 完成 | `internal_auth` 10、`api::internal` 3、`sec01_startup` 4；compose/quadlet/dev.ps1/README |
-| SEC-02 全路由经核实授权；普通用户无管理能力；不能创建/扩大 MCP 写 Key | 完成 | `policy` 5（177 条对账）、`api::auth` 10、`authz` 4、`metrics` 1、`dataapi` 14、`mcp` 7；`docs/security-rbac.md` |
-| SEC-03 SQL 测试/预览不能绕过表级授权，fail-closed | 完成 | `dataapi` 14（test_run/try_run 前置 require_admin；`sql_readonly` 仅前缀边界已写入文档，需只读 DB 账号） |
+| SEC-02 全路由经核实授权；普通用户无管理能力；不能创建/扩大 MCP 写 Key | 完成 | `policy` 5（178 条对账，Admin 141）、`api::auth` 10、`authz` 4、`metrics` 8、`dataapi` 18、`mcp` 7；`docs/security-rbac.md` |
+| SEC-03 SQL 测试/预览不能绕过表级授权，fail-closed | 完成 | `dataapi` 18（含首轮 14 条安全用例；第二轮 Data API 专属只读凭据 + `SHOW GRANTS` 白名单）；`test_run`/`try_run` 前置 require_admin；`sql_readonly` 仅辅助边界 |
 | DATA-01 源/目标连接身份变化使旧 Spool 失效 | 完成 | `spool` 10、`native` 14；`docs/spool-recovery.md`/`native-engine.md` |
 | DATA-02 任务主记录与表清单事务原子 | 完成 | `jobs` 12（含故障注入回滚） |
 | SEC-04 Doris HTTPS 证书校验 + 重定向不泄露凭据 | 完成 | `doris` 17；fixtures；前端字段；迁移列 |
-| SEC-05 OpenAPI 公开策略明确且有测试 | 完成 | `dataapi` 14 含 `open_catalog_and_openapi_require_catalog_scope`；`docs/mcp.md`/`deploy-140.59.md` |
-| SEC-06 登录限流、密码策略、Cookie 加固完成/边界写明 | 完成 | `api::auth` 10、`auth` 12；`docs/security-auth-hardening.md`；边界见第 7 节 |
+| SEC-05 OpenAPI 公开策略明确且有测试 | 完成 | `dataapi` 18 含 `open_catalog_and_openapi_require_catalog_scope`；`docs/mcp.md`/`deploy-140.59.md` |
+| SEC-06 登录限流、密码策略、Cookie 加固完成/边界写明 | 完成 | `api::auth` 10、`auth` 35、`boot` 1；`docs/security-auth-hardening.md`；边界见第 7 节 |
+| 第二轮①：指标查询/列表/SQL 按连接级授权与列脱敏 | 完成 | `metrics` 8；`docs/security-rbac.md`、README 指标章节 |
+| 第二轮②：Data API 专属只读凭据 + 执行前 `SHOW GRANTS` 校验（只有只读权限才执行） | 完成 | `dataapi` 18 含只读凭据拒绝/放行 + SHOW GRANTS parser 正反例；`conn.data_ro_*` 与前端；`deploy-140.59.md`；未真库验证见第 7 节 |
+| 第二轮③：初始管理员弱口令拒绝启动且不落库（含 trim、并发幂等） | 完成 | `auth` 35；`boot` 启动链；README/安全文档 |
+| 第二轮④：API Key 创建/更新/启停/删除生命周期审计（含完整元数据快照） | 完成 | `api_key_audit` 表（含 `old_meta`/`new_meta`）+ `GET /api/keys/audit`（Admin）+ `dataapi` 18 中审计用例；policy 178 条 |
+| 第二轮⑤：生产 Cookie Secure 默认 on + 仅 `all`/`control` 启动告警 + 本地 dev 覆盖 | 完成 | compose/quadlet；`boot` 1；README/部署文档 |
+| 第二轮⑥：任务分组 `assign_children` 全量 ID 校验 | 完成 | `jobs` 12 含新增用例；README DATA-02 |
 | 相关测试通过；未执行项如实记录；无无关重构；报告与部署/migration 文档完成 | 完成（未执行真实环境验证已列第 7 节） | 第 1 节全量结果 + 第 7 节 |
-| `cargo fmt --check`、`cargo check --workspace --locked`、`cargo test --workspace --locked`、`cargo clippy ... -D warnings`、`git diff --check` | **全部通过**（实测 exit 0；见第 1 节） | `final_*.log` 与 17:51 fmt/diff 复跑 |
+| `cargo fmt --check`、`cargo check --workspace --locked`、`cargo test --workspace --locked`（261+4=265 passed）、`cargo clippy ... -D warnings`、`npm run build`、`git diff --check` | **全部通过**（实测 exit 0；见第 1 节最终表） | `round2_final2_*.log` 与提交前 diff 复跑 |
+
+---
+
+## 9. 第二轮复审整改（6 项，2026-12-15 晚）
+
+第二轮由用户复审首轮交付后提出 6 项 P1/P2 问题；全部在本轮修复并补测；提交前内部复审判定第 2 项为 BLOCKER，随后完成专属只读凭据与 `SHOW GRANTS` 校验收口。最终全量结果见第 1 节「第二轮复审 + 内部复审 BLOCKER 收口后最终实测」：lib **261** + `sec01_startup` **4** = **265 passed / 0 failed**，`cargo check`/`clippy -D warnings`/`fmt --check`/`npm run build` 全部 exit 0。
+
+### 1) P1 指标查询的脱敏/表级授权未按真实连接生效
+
+- **根因**：`api/metrics.rs` 的 `ensure_table_read` 与 `masks_for` 调用传的是全局 `conn_id=0`，即只认 `conn_id=0` 的 perm/column_mask；实际 Doris 指标运行在 `id` 不小于 1 的 `conn` 上，导致普通用户要么被错拒、要么绕过针对真实连接的表级/列级策略（列脱敏形同虚设）。
+- **修复**：新增 `doris_conn_id(&st)` 解析（`SELECT id FROM conn WHERE kind='doris' ORDER BY id LIMIT 1`）；`list`、`query_metric`、`generate_sql`/`preview` 全部用同一 `conn_id` 做 `ensure_table_read` 与 `masks_for_metric`；mask 解析失败返回 500 且不执行查询，admin 不查 mask。
+- **测试**：`api::metrics::tests::*` 8 条通过：连接级表权限（有/无）、列掩码按真实 conn 生效、全局 `conn_id=0` 种子兼容、跨连接隔离（其他连接授权不影响该连接）、写操作 admin-only 等。
+- **残余边界**：指标模块仍只绑定 id 最小的 Doris 连接（见第 7 节）；多 Doris 连接若要按指标选择连接，需要后续 schema 变更（本轮未做）。
+
+### 2) P1 Data API 使用可写账号，只读仅靠 SQL 前缀
+
+- **根因**：Data API 复用可写同步连接，`sql_readonly` 只是「首关键字 + 无分号」前缀校验，可被注释/多语句/存储过程等绕过。首版整改只加了 `data_readonly` 布尔标记，`conn_for` 仍 `load_cfg` 取同一组主账号——属于「自证式标记」：管理员在可写连接上勾选只读后，Data API 仍拿可写账号执行；若把主账号换成只读账号，同步任务又会坏。内部复审据此判为 **BLOCKER**，已二次收口。
+- **最终修复（专属只读凭据 + 数据库权限校验）**：
+  - `conn` 表新增 `data_ro_username TEXT`、`data_ro_password TEXT`（加密存储）；`data_readonly` 作为启用开关（旧连接默认 0 → fail-closed）。连接 API/UI 支持「启用 Data API 只读访问」+ 独立只读用户名/口令；口令只写不回显，响应仅回 `has_data_ro_password`；编辑时留空=不修改，清空用户名或显式传空口令可清除。同步任务/`load_cfg` 仍使用主账号，不受影响。
+  - `api/dataapi.rs::conn_for` 只返回**只读凭据**配置：`cfg.username = data_ro_username`、`cfg.password = decrypt(data_ro_password)`。未启用、或启用但缺只读用户名/口令 → **400**，不建连、不执行。`conn_id>0` 校验指定连接；`conn_id=0` 优先取「已启用且只读凭据完整」的最小 id Doris 连接，否则回落第一条 Doris 以保留明确错误文案（未启用/缺凭据仍拒）。
+  - **每次执行前用只读账号自身执行 `SHOW GRANTS` 校验实际权限**（`verify_readonly_account` → `parse_readonly_grants`）：只允许 `SELECT` / `SELECT_PRIV`（Doris）、`SHOW VIEW`、`SHOW DATABASES`、`USAGE` / `USAGE_PRIV`；`GRANT` 头必须以 `GRANT` 开始、以深度 0 逗号切分权限（正确支持列级 `SELECT (a, b)`）；任何写/管理权限、`WITH GRANT OPTION`、角色/未知授权、空结果、文本异常或查询失败一律拒绝（fail-closed），不会执行用户 SQL。`SHOW GRANTS` 在 `run_sql` 的同一超时预算内执行，超时 504。
+  - `sql_readonly`（`select`/`with` 开头、无分号）、`max_rows`、`timeout_secs` 继续保留。前端 `Connections.vue` 增加只读账号/口令字段、说明与「缺只读凭据」标记；`DataApi.vue` 提示跳转连接管理；`api.ts` 类型同步。
+- **测试**：`api::dataapi::tests::*` **18 passed**：`dataapi_requires_connection_marked_readonly` 覆盖未启用/缺凭据 400、配置只读凭据后 `conn_for` 返回 `ro_reader/ro-secret` 而非主账号 `u/p`、`load_cfg` 仍为主账号；`connection_data_readonly_roundtrips_through_api` 覆盖只读字段创建/不回显口令/旧客户端不传保持/口令留空保持/显式空清空；`readonly_grants_parser_accepts_only_read_privileges` 覆盖 MySQL 列级 SELECT、Doris `SELECT_PRIV`/`USAGE_PRIV` 放行，以及 ALL/INSERT/LOAD_PRIV/WITH GRANT OPTION/角色授权/空集等拒绝。原有 14 条安全/业务测试全过。
+- **残余边界**：只读边界是「独立只读凭据 + 每次执行前 SHOW GRANTS 校验」，不是 SQL AST 沙箱；`SHOW GRANTS` 的输出解析只在单元测试用文本 fixture 验证，**未连真实 MySQL/Doris 验证其实际输出格式与权限语义**（第 7 节）；数据库账号的权限由 DB 管理员授予，若只读账号被授予了未列入白名单的自定义权限会拒绝（fail-closed，可能需要按实际授权补充白名单）。
+
+### 3) P2 初始管理员口令可绕过新口令策略
+
+- **根因**：`DATA2X_ADMIN_PASSWORD` 只在 `ensure_admin` 中直接哈希落库，没有走 `validate_new_password`；运维可以设置弱口令作为初始管理员。
+- **修复**：新增 `auth::validate_initial_admin_password`，`ensure_admin`（测试用 `ensure_admin_with_password`）在写库前校验显式 env 口令（账号名 `admin`；先 trim 再校验/哈希）；不合规返回 anyhow 错误使启动失败，且**不写入 app_user**；未设 env 的随机 20 位 hex 生成与 auth off 的本地兜底保持原语义。`ensure_admin` 返回 `anyhow::Result` 由 `boot::init` 传播。内部复审后补充：`INSERT ... ON CONFLICT(username) DO NOTHING` 并发幂等，未入库的随机口令不打印。
+- **测试**：`auth::tests::*` **35 passed**（原 12 + 初始口令与并发：合规/trim 可用、弱值拒绝且无管理员行、未设时随机、并发首启仅一个 admin）。
+- **行为变化**：已初始化库改该 env 不重置已有 admin；弱值只在首次建号时阻断启动。
+
+### 4) P2 API Key 生命周期无审计
+
+- **根因**：`/api/keys` 的创建、修改、启停、删除没有任何操作记录，密钥泄露/越权签发无法追溯。
+- **修复**：`db.rs` 新增 `api_key_audit` 表与 3 个索引；`api/dataapi.rs` 在创建/更新（含启停、改 scope/配额/限速/有效期/名称）/删除的**同一 SQLite 事务**内写审计（操作失败/回滚则审计也不落）；记录 actor_id/actor/operation/key_id/key_name/old_scope/new_scope/old_enabled/new_enabled，并新增 `old_meta`/`new_meta` JSON 快照（name/apis/enabled/per_minute/qps/quota_per_day/expires_at）；只存元数据不存完整 Key/prefix/hash；新增 `GET /api/keys/audit?key_id=&limit=`（默认 100，限制 1..500），仅 admin，`key_id` 非整数严格 400（不再静默当作无过滤）；路由加入 `policy.rs`（Admin，178 条）。前端 DataApi.vue 增加审计入口/列表。
+- **测试**：`api::dataapi::tests::*` 18 条含 `api_key_lifecycle_is_audited_without_secrets`：未登录 401、普通用户 403、admin 200；创建/改（含配额/限速/有效期）/启停/删均有记录；断言 `old_meta`/`new_meta` 各字段与 `key_id=abc` → 400；响应与 DB 均不含明文 Key/哈希；policy 对账覆盖新路由。
+- **残余边界**：审计不是防篡改日志，无独立告警/导出/保留期（第 7 节）。
+
+### 5) P2 生产默认未开启 Secure Cookie
+
+- **根因**：`DATA2X_COOKIE_SECURE` 默认关；生产 compose/quadlet 未显式设 on，部署者容易忘记导致 Cookie 经 HTTP 发送。
+- **修复**：生产 `docker-compose.yml`、`docker-compose.split.yml` 默认 `${DATA2X_COOKIE_SECURE:-on}`，quadlet control 显式 `Environment=DATA2X_COOKIE_SECURE=on`；`boot.rs` 新增 `insecure_cookie_warning(role, auth_on, dev_mode, cookie_secure)`，仅对会签发 Cookie 的 `all`/`control` 角色在非 dev、auth on、未开 Secure 时启动 WARN（dataapi/executor/modeling/notify 不误报）；新增仅本机开发用 `docker-compose.dev.yml`/`docker-compose.split.dev.yml`（`DATA2X_DEV_MODE=1` + `DATA2X_COOKIE_SECURE=off`，localhost 限定，禁止生产叠加）；README/部署文档同步。
+- **测试**：`boot` 单测 1 条覆盖 auth on/off、dev、cookie secure 组合与 `all`/`control` vs 其它角色；`api::auth` 10 条既有 Cookie 属性测试继续通过；全量 check/test/clippy 通过。
+- **残余边界**：裸二进制默认仍 off；自行写启动脚本必须显式设置（第 7 节）。
+
+### 6) P2 任务分组子任务 ID 校验不严谨
+
+- **根因**：`assign_children` 对传入子任务 ID 校验不完整，非法/不存在/重复/自引用/嵌套可能被静默过滤或写入错误关联；`create_group`/`set_children` 还会吞掉 `<=0` 的 ID。
+- **修复**：`api/jobs.rs::assign_children` 统一全量校验：父任务存在且不能是别的任务的子任务（只允许一层分组）、不得自引用、每个子任务存在、不得重复、子任务自己不能已有子任务、非法 ID 返回 400；`create_group` 与 `set_children` 在事务内调用并整体回滚，不再静默过滤。
+- **测试**：`api::jobs::tests::*` **12 passed**（新增自引用/不存在/重复/非法 ID/子任务嵌套/create_group 非法子任务等）。
+- **残余边界**：历史脏分组需清理后更新（第 7 节）。
+
+### 7) 内部复审 BLOCKER 收口：Data API 专属只读凭据 + SHOW GRANTS + 审计载荷（2026-12-15 20:xx）
+
+第二轮整改提交前由内部复审（`round2-reviewer`）复核，结论：其余 5 项成立，第 2 项 Data API 只读边界「只实现自证式标记」为唯一 BLOCKER；另有 2 条 SHOULD-FIX（审计载荷缺配额/限速/有效期；`ensure_admin` 并发首启竞态）与 3 条 NIT（`key_id` 解析、Cookie 告警误报、env 口令未 trim）。全部 BLOCKER/SHOULD-FIX 与 NIT 已修复：
+
+- Data API：见上面第 2 项最终修复（`data_ro_username`/`data_ro_password`、`conn_for` 仅用只读凭据、每次执行前 `SHOW GRANTS` 白名单校验）；迁移 `db.rs` 的 `conn` 新增两列 + `api_key_audit` 新增 `old_meta`/`new_meta`。
+- Key 审计：补齐完整可变元数据快照（第 4 项）；`key_id` 非整数 → 400。
+- 管理员首启：env trim、强校验、`ON CONFLICT DO NOTHING` 幂等 + 并发测试（第 3 项）。
+- Cookie 告警：仅 `all`/`control` 角色告警（第 5 项）；boot 测试覆盖。
+- 前端：`Connections.vue` 增加只读账号/口令输入与「缺只读凭据」标记；`api.ts` 类型同步；`npm run build` 通过。
+- 最终全量结果：lib **261 passed** + `sec01_startup` **4 passed** = **265 passed / 0 failed**；check/clippy/fmt/web build 全部 exit 0（第 1 节）。
 
 *报告结束。*

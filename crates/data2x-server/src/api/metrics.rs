@@ -15,6 +15,7 @@ use crate::api::connections::load_cfg;
 use crate::auth::User;
 use crate::db::now;
 use crate::error::{ApiError, ApiResult, ErrExt};
+use crate::meta::ConnCfg;
 use crate::state::AppState;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -392,6 +393,7 @@ async fn session_user_maybe(st: &AppState, headers: &HeaderMap) -> ApiResult<Opt
 async fn ensure_table_read(
     st: &AppState,
     user: Option<&User>,
+    conn_id: i64,
     schema: &str,
     tbl: &str,
 ) -> ApiResult<()> {
@@ -407,7 +409,7 @@ async fn ensure_table_read(
             format!("未知角色「{}」没有任何读取权限", u.role),
         ));
     }
-    if crate::authz::can_read(st, u, 0, schema, tbl).await {
+    if crate::authz::can_read(st, u, conn_id, schema, tbl).await {
         Ok(())
     } else {
         Err(ApiError::new(
@@ -417,11 +419,49 @@ async fn ensure_table_read(
     }
 }
 
+/// 指标统一使用的 Doris 连接 id（`kind='doris'` 中 id 最小的一条）。
+///
+/// 指标定义只写表名/模型名、不绑定连接，但「实际查哪条连接」必须只有一份解析结果：
+/// 列表可见性、表级授权、列脱敏、SQL 执行全部用同一个 conn_id。旧实现鉴权/脱敏固定
+/// 传 0（只认全局规则），而 `run_query` 用真实 Doris 连接，导致具体连接上的 `perm` 与
+/// `column_mask` 永远不生效（第二轮复审 P1）。无 Doris 连接时返回 `None`，调用方以
+/// 0 作为「仅全局规则」的鉴权上下文，并在真正执行前给出 400。
+async fn doris_conn_id(st: &AppState) -> ApiResult<Option<i64>> {
+    sqlx::query_scalar("SELECT id FROM conn WHERE kind = 'doris' ORDER BY id LIMIT 1")
+        .fetch_optional(&st.db)
+        .await
+        .api_err()
+}
+
+/// 取非 admin 用户的列脱敏规则。admin 不受列脱敏约束（也不查表，配置损坏不影响管理员）；
+/// 其他角色必须按实际 Doris 连接查，失败时 500 且不执行查询（fail-closed）。
+async fn masks_for_metric(
+    st: &AppState,
+    user: Option<&User>,
+    conn_id: i64,
+    schema: &str,
+    tbl: &str,
+) -> ApiResult<std::collections::HashMap<String, String>> {
+    if user.map(|u| u.role.as_str()) == Some("admin") {
+        return Ok(std::collections::HashMap::new());
+    }
+    crate::authz::masks_for(st, conn_id, schema, tbl)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, conn_id, schema = %schema, tbl = %tbl, "查询列脱敏配置失败，拒绝执行指标查询");
+            ApiError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "读取列脱敏配置失败，已拒绝本次查询",
+            )
+        })
+}
+
 async fn list(
     State(st): State<AppState>,
     headers: HeaderMap,
 ) -> ApiResult<Json<serde_json::Value>> {
     let user = session_user_maybe(&st, &headers).await?;
+    let conn_id = doris_conn_id(&st).await?.unwrap_or(0);
     let rows = sqlx::query("SELECT * FROM metric ORDER BY id DESC")
         .fetch_all(&st.db)
         .await
@@ -436,7 +476,7 @@ async fn list(
             let mut visible = Vec::with_capacity(items.len());
             for m in items {
                 let (schema, tbl) = model_parts(&m.model);
-                if crate::authz::can_read(&st, u, 0, &schema, &tbl).await {
+                if crate::authz::can_read(&st, u, conn_id, &schema, &tbl).await {
                     visible.push(m);
                 }
             }
@@ -544,24 +584,15 @@ async fn remove(
 
 // ———————————————————————————— 查询 / 试算 ————————————————————————————
 
-/// 找第一条 Doris 连接并执行 SQL。
+/// 用调用方已经解析好的 Doris 连接执行 SQL。
 ///
-/// 与 `api/mv.rs`、`api/compare.rs` 同一条取连接规则：`kind='doris'` 里 id 最小的那条。
-/// 指标定义里只写表名/模型名、不绑定连接 id——换一条 Doris 连接（迁移/灾备）时
-/// 指标不用跟着改。
-async fn run_query(st: &AppState, sql: &str) -> ApiResult<(Vec<String>, Vec<Vec<String>>, u64)> {
-    let conn_id: i64 =
-        sqlx::query_scalar("SELECT id FROM conn WHERE kind = 'doris' ORDER BY id LIMIT 1")
-            .fetch_optional(&st.db)
-            .await
-            .api_err()?
-            .ok_or_else(|| ApiError::bad_request("还没有 Doris 连接，先去「连接管理」建一个"))?;
-    let cfg = load_cfg(&st.db, conn_id).await?;
-
+/// `cfg` 必须来自 [`doris_conn_id`] 的同一个 id（调用方先鉴权/脱敏再 `load_cfg`），
+/// 不在这里二次解析连接，避免「按 A 连接鉴权、按 B 连接查数」的 TOCTOU 不一致。
+async fn run_query(cfg: &ConnCfg, sql: &str) -> ApiResult<(Vec<String>, Vec<Vec<String>>, u64)> {
     let t0 = Instant::now();
     // 走 `meta::mysql::query_once`：单连接、一次执行同时拿列名和行。
     // 诊断接口那套 `query_rows_cols` 会把同一条聚合 SQL 跑两遍，指标查询不能这么浪费。
-    let got = tokio::time::timeout(QUERY_TIMEOUT, crate::meta::mysql::query_once(&cfg, sql)).await;
+    let got = tokio::time::timeout(QUERY_TIMEOUT, crate::meta::mysql::query_once(cfg, sql)).await;
     let (columns, rows) = match got {
         Err(_) => {
             return Err(ApiError::new(
@@ -595,27 +626,23 @@ async fn query_metric(
     // viewer 没有这张表的 read 授权就 403；命中 column_mask 的列在结果里打码。
     // 授权必须在 build/run SQL 之前判定，否则未授权用户也能靠报错/耗时探测口径。
     let (schema, tbl) = model_parts(&m.model);
-    ensure_table_read(&st, user.as_ref(), &schema, &tbl).await?;
+    let target_id = doris_conn_id(&st).await?;
+    let auth_conn_id = target_id.unwrap_or(0);
+    ensure_table_read(&st, user.as_ref(), auth_conn_id, &schema, &tbl).await?;
 
     // 先取脱敏配置、成功后才查数：`masks_for` 失败时返回 500 并且**不执行查询**，
     // 不能退化成「空 masks = 不脱敏」（旧实现会那样裸奔）。admin 不受列脱敏约束，
     // 不必查配置，也不会因为配置表坏了而影响管理员。
-    let masks = if user.as_ref().map(|u| u.role.as_str()) == Some("admin") {
-        std::collections::HashMap::new()
-    } else {
-        crate::authz::masks_for(&st, 0, &schema, &tbl)
-            .await
-            .map_err(|e| {
-                tracing::error!(error = %e, schema = %schema, tbl = %tbl, "查询列脱敏配置失败，拒绝执行指标查询");
-                ApiError::new(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "读取列脱敏配置失败，已拒绝本次查询",
-                )
-            })?
-    };
+    let masks = masks_for_metric(&st, user.as_ref(), auth_conn_id, &schema, &tbl).await?;
 
+    let Some(conn_id) = target_id else {
+        return Err(ApiError::bad_request(
+            "还没有 Doris 连接，先去「连接管理」建一个",
+        ));
+    };
+    let cfg = load_cfg(&st.db, conn_id).await?;
     let sql = build_sql(&m, &dims, from, to, &inp.filters);
-    let (columns, rows, ms) = run_query(&st, &sql).await?;
+    let (columns, rows, ms) = run_query(&cfg, &sql).await?;
     let rows = mask_rows(columns.as_slice(), rows, &masks);
     Ok(Json(QueryOut {
         sql,
@@ -676,7 +703,8 @@ async fn generate_sql(
     // 看 SQL 等于看到表名/列名/口径，和查询同口径鉴权：无表级 read 的 viewer
     // 不能靠「只生成不执行」的接口绕过。
     let (schema, tbl) = model_parts(&m.model);
-    ensure_table_read(&st, user.as_ref(), &schema, &tbl).await?;
+    let auth_conn_id = doris_conn_id(&st).await?.unwrap_or(0);
+    ensure_table_read(&st, user.as_ref(), auth_conn_id, &schema, &tbl).await?;
     let (dims, from, to) = parse_sql_query(raw);
     validate(&m, &dims, &from, &to).map_err(ApiError::bad_request)?;
     // GET 只带维度/时间；固定过滤由 build_sql 从 m.filters 里补
@@ -771,8 +799,14 @@ async fn preview(
     };
     validate(&tmp, &dims, from, to).map_err(ApiError::bad_request)?;
 
+    let Some(conn_id) = doris_conn_id(&st).await? else {
+        return Err(ApiError::bad_request(
+            "还没有 Doris 连接，先去「连接管理」建一个",
+        ));
+    };
+    let cfg = load_cfg(&st.db, conn_id).await?;
     let sql = build_sql(&tmp, &dims, from, to, &inp.filters);
-    let (columns, rows, ms) = run_query(&st, &sql).await?;
+    let (columns, rows, ms) = run_query(&cfg, &sql).await?;
     Ok(Json(QueryOut {
         sql,
         columns,
@@ -1255,6 +1289,213 @@ mod tests {
         .await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "admin 不依赖 column_mask: {b}");
         assert!(b.contains("Doris 连接"), "{b}");
+
+        cleanup_db(&path);
+    }
+
+    /// 第二轮复审 P1：指标查询的授权、列脱敏、执行必须绑定同一条真实 Doris 连接。
+    ///
+    /// 这里构造一条非 Doris 连接（id=1）和一条 Doris 连接（id=2），证明：
+    /// - 全局 `perm` / 全局 `column_mask`（conn_id=0）继续生效；
+    /// - 具体 Doris 连接（id=2）上的 `perm` / `column_mask` 真正生效；
+    /// - 同一列同时有全局与连接级脱敏时，连接级规则覆盖全局；
+    /// - 其它连接（id=1）上的 `perm` 不会给实际 Doris 连接（id=2）放行。
+    #[tokio::test]
+    async fn metrics_use_the_resolved_doris_connection_for_perms_and_masks() {
+        let (st, path) = auth_state().await;
+        let ts = crate::db::now();
+        // 先用一条 mysql 连接占掉 id=1，确保实现不是碰巧写死「第一条连接」或 id=1。
+        sqlx::query(
+            "INSERT INTO conn (name, kind, host, port, username, password, created_at, updated_at) \
+             VALUES ('legacy-mysql','mysql','127.0.0.1',3306,'u','p',?,?)",
+        )
+        .bind(&ts)
+        .bind(&ts)
+        .execute(&st.db)
+        .await
+        .unwrap();
+        let doris_id = sqlx::query(
+            "INSERT INTO conn (name, kind, host, port, username, password, created_at, updated_at) \
+             VALUES ('metrics-doris','doris','127.0.0.1',1,'u','p',?,?)",
+        )
+        .bind(&ts)
+        .bind(&ts)
+        .execute(&st.db)
+        .await
+        .unwrap()
+        .last_insert_rowid();
+        assert_eq!(doris_id, 2);
+        assert_eq!(
+            doris_conn_id(&st).await.unwrap(),
+            Some(doris_id),
+            "必须解析到 id 最小的 Doris 连接，而不是任意连接"
+        );
+
+        let (_admin_id, t_admin) = add_metric_user(&st, "m2_admin", "admin").await;
+        let (viewer_global_id, t_global) = add_metric_user(&st, "m2_global", "viewer").await;
+        let (viewer_conn_id, t_conn) = add_metric_user(&st, "m2_conn", "viewer").await;
+        let (viewer_other_id, t_other) = add_metric_user(&st, "m2_other", "viewer").await;
+        let app = metric_router(&st);
+
+        // 建指标 warehouses.t1
+        let (s, b) = auth_call(
+            &app,
+            Method::POST,
+            "/api/metrics",
+            Some(&t_admin),
+            Some(&json!({"name":"m2_conn_metric","model":"warehouses.t1","expr":"COUNT(*)","dims":[],"date_col":""}).to_string()),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "admin create: {b}");
+        let mid: i64 = serde_json::from_str::<serde_json::Value>(&b).unwrap()["id"]
+            .as_i64()
+            .unwrap();
+
+        // viewer_global：只有全局 perm(conn_id=0)；viewer_conn：只有实际 Doris 连接 perm；
+        // viewer_other：只有另一条连接（id=1）的 perm。
+        for (uid, cid) in [
+            (viewer_global_id, 0i64),
+            (viewer_conn_id, doris_id),
+            (viewer_other_id, 1i64),
+        ] {
+            sqlx::query(
+                "INSERT INTO perm (user_id, conn_id, schema, tbl, action) VALUES (?,?,'warehouses','t1','read')",
+            )
+            .bind(uid)
+            .bind(cid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        }
+
+        // 列表可见性：全局规则仍生效；实际连接上的规则也生效；其它连接的规则不放行。
+        let names = |b: &str| -> Vec<String> {
+            serde_json::from_str::<serde_json::Value>(b).unwrap()["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|m| m["name"].as_str().unwrap().to_string())
+                .collect()
+        };
+        for (tok, label, should_see) in [
+            (&t_global, "全局 perm", true),
+            (&t_conn, "实际 Doris 连接 perm", true),
+            (&t_other, "其它连接 perm", false),
+        ] {
+            let (s, b) = auth_call(&app, Method::GET, "/api/metrics", Some(tok), None).await;
+            assert_eq!(s, StatusCode::OK, "{label}: {b}");
+            let got = names(&b);
+            assert_eq!(
+                got.contains(&"m2_conn_metric".to_string()),
+                should_see,
+                "{label} 可见性不符: {b}"
+            );
+        }
+
+        // 查询鉴权：其它连接 perm → 403；全局 / 实际连接 perm → 通过授权与脱敏，
+        // 到达执行阶段（测试连接 127.0.0.1:1 拒绝连接 → 500「指标查询失败」）。
+        let query = format!("/api/metrics/{mid}/query");
+        let (s, b) = auth_call(&app, Method::POST, &query, Some(&t_other), Some("{}")).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "其它连接 perm 不应放行: {b}");
+        for (tok, label) in [(&t_global, "全局 perm"), (&t_conn, "实际 Doris 连接 perm")] {
+            let (s, b) = auth_call(&app, Method::POST, &query, Some(tok), Some("{}")).await;
+            assert_eq!(
+                s,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "{label} 应通过鉴权并到执行阶段: {b}"
+            );
+            assert!(b.contains("指标查询失败"), "{label}: {b}");
+        }
+
+        let viewer_conn = User {
+            id: viewer_conn_id,
+            username: "m2_conn".into(),
+            role: "viewer".into(),
+            enabled: true,
+        };
+        let cols = vec!["NETWR".to_string()];
+        let raw = vec![vec!["12345".to_string()]];
+
+        // ① 只有全局脱敏（conn_id=0）：解析到实际 Doris 连接后仍必须打码。
+        sqlx::query(
+            "INSERT INTO column_mask (conn_id, schema, tbl, column, mask) VALUES (0,'warehouses','t1','NETWR','full')",
+        )
+        .execute(&st.db)
+        .await
+        .unwrap();
+        let masks = masks_for_metric(&st, Some(&viewer_conn), doris_id, "warehouses", "t1")
+            .await
+            .unwrap();
+        assert_eq!(masks.get("NETWR").map(String::as_str), Some("full"));
+        assert_eq!(
+            mask_rows(&cols, raw.clone(), &masks),
+            vec![vec!["***".to_string()]]
+        );
+
+        // ② 只有指定 Doris 连接上的脱敏规则：必须生效。
+        sqlx::query("DELETE FROM column_mask")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO column_mask (conn_id, schema, tbl, column, mask) VALUES (?,'warehouses','t1','NETWR','amount')",
+        )
+        .bind(doris_id)
+        .execute(&st.db)
+        .await
+        .unwrap();
+        let masks = masks_for_metric(&st, Some(&viewer_conn), doris_id, "warehouses", "t1")
+            .await
+            .unwrap();
+        assert_eq!(masks.get("NETWR").map(String::as_str), Some("amount"));
+        assert_eq!(
+            mask_rows(&cols, raw.clone(), &masks),
+            vec![vec!["0".to_string()]]
+        );
+        // 同一套配置按另一条连接（id=1）查，不应命中 id=2 的规则。
+        let other_masks = masks_for_metric(&st, Some(&viewer_conn), 1, "warehouses", "t1")
+            .await
+            .unwrap();
+        assert!(
+            other_masks.is_empty(),
+            "连接级规则不能串到别的连接: {other_masks:?}"
+        );
+
+        // ③ 全局 + 指定连接同时配置：指定连接规则覆盖全局。
+        sqlx::query(
+            "INSERT INTO column_mask (conn_id, schema, tbl, column, mask) VALUES (0,'warehouses','t1','NETWR','full')",
+        )
+        .execute(&st.db)
+        .await
+        .unwrap();
+        let masks = masks_for_metric(&st, Some(&viewer_conn), doris_id, "warehouses", "t1")
+            .await
+            .unwrap();
+        assert_eq!(
+            masks.get("NETWR").map(String::as_str),
+            Some("amount"),
+            "连接级规则应覆盖全局规则: {masks:?}"
+        );
+        assert_eq!(
+            mask_rows(&cols, raw.clone(), &masks),
+            vec![vec!["0".to_string()]]
+        );
+
+        // admin 保持豁免：不查脱敏规则，原样返回。
+        let admin = User {
+            id: _admin_id,
+            username: "m2_admin".into(),
+            role: "admin".into(),
+            enabled: true,
+        };
+        let admin_masks = masks_for_metric(&st, Some(&admin), doris_id, "warehouses", "t1")
+            .await
+            .unwrap();
+        assert!(admin_masks.is_empty());
+        assert_eq!(
+            mask_rows(&cols, raw, &admin_masks),
+            vec![vec!["12345".to_string()]]
+        );
 
         cleanup_db(&path);
     }

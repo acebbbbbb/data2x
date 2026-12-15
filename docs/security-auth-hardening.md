@@ -94,11 +94,14 @@
   存量用户锁在门外。**只约束「新设」**：创建账号、本人改密、管理员重置口令。
 - **管理员创建账号/重置口令**时同样执行校验（管理员不能把别人口令设成弱口令）；
   错误为 400 并带具体原因，属于管理员可接受的反馈，不泄露任何口令。
-- **初始管理员口令**由 `boot → ensure_admin` 产生，不经过本策略：优先级
-  `DATA2X_ADMIN_PASSWORD`（不打印到日志）> 开启认证且首次建号时随机生成 20 位
-  并在启动日志中 **warn 打印一次**（仅当次启动；之后不再出现）> 认证关闭的本地
-  兜底 `admin/admin`。生产必须设置环境变量或在首次登录后立即改密；该「一次性
-  打印的初始口令」是首启引导所需，不能把日志长期外泄。
+- **初始管理员口令（第二轮复审后已收口）**：`boot → ensure_admin` 在 `app_user` 为空时建号，
+  优先级 `DATA2X_ADMIN_PASSWORD` > 开启认证时随机生成 20 位 hex（只在启动日志 **warn 打印一次**）
+  > 认证关闭的本地兜底 `admin/admin`。**显式设置 `DATA2X_ADMIN_PASSWORD` 时必须先通过强口令校验**：
+  值先 trim（首尾空白/换行忽略），再按 §2 同一规则校验（12–256 字符、非弱口令片段、非周期重复、
+  非 4 位连续序列、不含账号名）；不合规时 `ensure_admin` 返回错误、进程拒绝启动，**不哈希、不落库、
+  不创建弱口令 admin**。已初始化库不会用 env 重置 admin。未设 env 的随机口令仍只在首次成功入库时
+  打印一次；并发首次启动用 `INSERT ... ON CONFLICT(username) DO NOTHING`，只有一个 admin 生效，
+  未入库的随机口令不打印。生产请显式注入强 `DATA2X_ADMIN_PASSWORD` 或首启后立即改密。
 - 哈希仍为 PBKDF2-HMAC-SHA256（`ITERS = 100_000`，每口令随机盐，存于
   `app_user.password_hash`）；校验时迭代次数从存储值读取。
 
@@ -114,12 +117,18 @@
   `HttpOnly` 防 JS 读；`SameSite=Lax` 降低跨站请求携带风险。
 - **Secure 显式配置**：`cookie_secure_enabled()` **只** 认环境变量
   `DATA2X_COOKIE_SECURE` 的值（trim 后小写）为 `on` / `1` / `true` 时开启；
-  未设置或其它任何值（`off`/`0`/`false`/空）均关闭，**默认关闭**。
+  未设置或其它任何值（`off`/`0`/`false`/空）均关闭；**裸二进制默认关闭**，但仓库内生产
+  `docker-compose.yml` / `docker-compose.split.yml` 与 quadlet `d2x-control` 显式默认 **`on`**，
+  `docker-compose.dev.yml` 显式 `off` + `DATA2X_DEV_MODE=1`（仅本机 HTTP 开发）。
   **绝不根据 `X-Forwarded-Proto`、`Forwarded` 或请求 scheme 自动判断**——这些头
   客户端可伪造，自动信任会导致要么误把 HTTP 站点标成 Secure 而丢 Cookie、要么被
   用来探测/降级。反向代理终止 TLS 的部署，由运维显式设 `DATA2X_COOKIE_SECURE=on`；
-  纯 HTTP 本地联调保持默认 `off`，否则浏览器不会回传 Secure Cookie（登录后像没
-  登录上）。
+  纯 HTTP 本地联调使用 dev compose 或裸二进制 `off`，否则浏览器不会回传 Secure Cookie
+  （登录后像没登录上）。
+- **启动告警（第二轮补充）**：`boot::insecure_cookie_warning` 只在会签发登录 Cookie 的角色
+  `all` / `control` 且 `auth_on && !dev_mode && !cookie_secure` 时返回 WARN；`dataapi` / `executor` /
+  `modeling` / `notify` 等不提供浏览器登录的进程不再误报。文案已说明仓库内生产 compose 与
+  quadlet control 默认开启。
 - **TTL 唯一收敛点**：`auth::clamp_session_hours(hours) = hours.clamp(1, 2160)`
   （`SESSION_HOURS_MIN = 1`，`SESSION_HOURS_MAX = 24 * 90 = 2160`）。
   `create_session` 的 `expires_at = now + clamp(hours)`；Cookie 的 `Max-Age`
@@ -214,8 +223,10 @@ handler 复用这一语义（users、system 备份自定义文案、metrics 写�
 
 | 命令 | 结果 |
 | --- | --- |
-| `cargo test -p data2x-server --lib api::policy` | 5 passed / 0 failed |
+| `cargo test -p data2x-server --lib api::policy` | 5 passed / 0 failed（178 条矩阵） |
 | `cargo test -p data2x-server --lib api::auth` | 10 passed / 0 failed（约 313 秒：含 PBKDF2 与串行 `TEST_LOCK` 用例） |
+| `cargo test -p data2x-server --lib auth::tests`（第二轮） | **35 passed / 0 failed**（133.18s，log `round2_blocker_auth_tests.log`） |
+| `cargo test -p data2x-server --lib boot::tests`（第二轮） | **1 passed / 0 failed**（log `round2_blocker_boot_tests.log`） |
 
 覆盖点（见 `api/auth.rs::tests`、`auth.rs::tests`）：
 
@@ -236,6 +247,10 @@ handler 复用这一语义（users、system 备份自定义文案、metrics 写�
 - `auth.rs::tests`：`validate_new_password` 的正反例（短/长/弱词/重复/序列/含账号名/
   多字节/旧口令兼容）、PBKDF2 RFC 6070 向量、`ensure_admin` 初始口令来源、
   `clamp_session_hours`。
+- **第二轮新增**：`ensure_admin_with_password` 对合规 `DATA2X_ADMIN_PASSWORD`（含首尾空白/换行）
+  先 trim 后校验/哈希并可用去空白口令登录；显式弱口令被拒且不落库；并发首启
+  `ensure_admin_concurrent_first_start_is_idempotent` 只保留一个 admin 且恰一个口令生效；
+  `boot::insecure_cookie_warning` 仅对 `all`/`control` 告警。
 
 > `api::metrics` 新增端到端测试与 `crate::auth`/`crate::authz` 的最终执行结果由
 > lead 在整合后的全量 `cargo test` 日志中汇总；我按 lead 要求停止并发 cargo，
@@ -247,11 +262,12 @@ handler 复用这一语义（users、system 备份自定义文案、metrics 写�
    在线爆破；多副本/重启不共享；反代后退化为按账号。生产前置 WAF/网关按真实
    客户端 IP 限流，或需要时换成共享存储实现（不在本次范围）。
 2. **`DATA2X_AUTH=off` = 匿名管理员**：见 §7，仅限本机/隔离内网。
-3. **Cookie `Secure` 默认 off**：TLS 终止在反代时必须显式设
-   `DATA2X_COOKIE_SECURE=on`；纯 HTTP 本地调试保持 off。不要通过
-   `X-Forwarded-Proto` 自动判断。
-4. **初始管理员口令**：未设 `DATA2X_ADMIN_PASSWORD` 时首启随机口令打印一次到
-   日志；请立即改密，并保护启动日志。生产建议显式注入环境变量（不落日志）。
+3. **Cookie `Secure`**：裸二进制默认 off；仓库内生产 compose/quadlet 已默认 `on`；自建
+   TLS 终止在反代时必须显式设 `DATA2X_COOKIE_SECURE=on`；纯 HTTP 本地调试用 dev compose
+   保持 off。不要通过 `X-Forwarded-Proto` 自动判断。仅 `all`/`control` 会打印未开启告警。
+4. **初始管理员口令**：显式 `DATA2X_ADMIN_PASSWORD` 现须通过强口令校验，弱值直接拒绝启动；
+   未设时首启随机口令打印一次到日志，请立即改密并保护启动日志。生产建议显式注入强口令
+   环境变量（不落日志）。
 5. **PBKDF2 迭代 100k**：单次登录/改密约几十到几百毫秒，属可接受；配合登录限流
    可抵抗在线爆破。离线破解强度取决于迭代数与口令强度，新策略已提高最低门槛。
 6. **`CORS = Any`**（`boot.rs` 既有）：任意 Origin 可发跨域请求并读响应；会话同时
@@ -270,10 +286,10 @@ handler 复用这一语义（users、system 备份自定义文案、metrics 写�
 
 | 文件 | 改动 |
 | --- | --- |
-| `crates/data2x-server/src/auth.rs` | `find_by_name`/`session_user` 返回 `Result`（DB 错不吞）；`clamp_session_hours` 与 1..2160 常量；`validate_new_password` + 单测；`ensure_admin` 首启随机口令/环境变量/本地兜底 |
+| `crates/data2x-server/src/auth.rs` | `find_by_name`/`session_user` 返回 `Result`（DB 错不吞）；`clamp_session_hours` 与 1..2160 常量；`validate_new_password` + 单测；`ensure_admin` 首启随机口令/环境变量/本地兜底；第二轮：`validate_initial_admin_password` 强校验、env trim、`ON CONFLICT(username) DO NOTHING` 幂等并发首启（未入库随机口令不打印） |
 | `crates/data2x-server/src/api/auth.rs` | 登录限流（进程内 `OnceLock<Mutex<HashMap>>` + `ConnectInfo` 对端 IP + 规范化账号键）、统一失败文案 + 假哈希、停用先验口令、`DATA2X_COOKIE_SECURE` 显式开关、Cookie/TTL 同 clamp、`Retry-After`、DB 故障 500、守卫角色授权（见 `security-rbac.md`）、`change_password`/`create_user`/`update_user` 调 `validate_new_password`、测试模块 |
 | `crates/data2x-server/src/authz.rs` | `masks_for` 返回 `Result`（fail-closed 由调用方处理）；模块文档补充集中授权语义 |
-| `crates/data2x-server/src/boot.rs` | `into_make_service_with_connect_info::<SocketAddr>()`（限流取 TCP 对端） |
+| `crates/data2x-server/src/boot.rs` | `into_make_service_with_connect_info::<SocketAddr>()`（限流取 TCP 对端）；第二轮 `insecure_cookie_warning` 仅对 `all`/`control` 告警 |
 | `crates/data2x-server/src/error.rs` | （既有）`retry_after_ms` → `Retry-After` 头，本模块复用 |
 | `crates/data2x-server/src/state.rs` / `README.md` | 由 lead 更新：`DATA2X_SESSION_HOURS` 默认 168、clamp 说明；`DATA2X_COOKIE_SECURE` 默认 off；`AUTH=off` 风险；初始 admin 行为 |
 

@@ -144,11 +144,18 @@ fn need_admin(u: &User) -> ApiResult<()> {
 /// 会话查询失败 500。全局 `guard` 已经按策略表挡过一次，这里是纵深第二道闸门
 /// （指标写/预览、物化视图写、备份、探针、对外接口管理等敏感 handler 都走它）。
 pub async fn require_admin(st: &AppState, h: &HeaderMap) -> ApiResult<()> {
+    require_admin_actor(st, h).await.map(|_| ())
+}
+
+/// 与 `require_admin` 同一道闸门；额外返回操作者，供管理操作审计记录「谁改的」。
+/// 本地开发关闭认证时没有操作者，返回 `None`（由审计写入方记为 `local`）。
+pub async fn require_admin_actor(st: &AppState, h: &HeaderMap) -> ApiResult<Option<User>> {
     if !st.cfg.auth_on {
-        return Ok(());
+        return Ok(None);
     }
     let u = current_user(st, h).await?;
-    need_admin(&u)
+    need_admin(&u)?;
+    Ok(Some(u))
 }
 
 fn deny(status: StatusCode, message: &'static str) -> Response {

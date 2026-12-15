@@ -155,9 +155,21 @@ fn token() -> String {
 /// 场景才退回 `admin`，保证「默认 admin/admin」不再出现在任何生产初始状态里。
 fn initial_admin_password(env_pw: Option<String>, auth_on: bool) -> (String, bool, bool) {
     match env_pw.filter(|v| !v.trim().is_empty()) {
-        Some(v) => (v, true, false),
+        Some(v) => (v.trim().to_string(), true, false),
         None if auth_on => (token()[..20].to_string(), false, true),
         None => ("admin".to_string(), false, false),
+    }
+}
+
+/// 校验显式注入的 `DATA2X_ADMIN_PASSWORD`。
+///
+/// 第二轮复审 P2：旧实现只判断「非空」，`DATA2X_ADMIN_PASSWORD=admin` 或
+/// `Password12345` 会被直接哈希写库，绕过 `validate_new_password` 的新口令策略。
+/// 现在首次建号前必须先过与「新设口令」完全相同的策略；不合规直接拒绝启动。
+fn validate_initial_admin_password(env_pw: Option<&str>) -> Result<(), String> {
+    match env_pw.filter(|v| !v.trim().is_empty()) {
+        Some(v) => validate_new_password("admin", v.trim()),
+        None => Ok(()),
     }
 }
 
@@ -165,23 +177,41 @@ fn initial_admin_password(env_pw: Option<String>, auth_on: bool) -> (String, boo
 ///
 /// 口令优先级：`DATA2X_ADMIN_PASSWORD` > 首次启动随机生成（仅开启认证时）> `admin`
 /// （本地关闭认证的兜底）。随机口令只在首次建号时写进日志一次，后续启动不再出现。
-/// 生产环境要么显式设置 `DATA2X_ADMIN_PASSWORD`，要么登录后立刻改密。
+/// 生产环境要么显式设置符合口令策略的 `DATA2X_ADMIN_PASSWORD`，要么首次随机口令登录后
+/// 立刻改密；显式注入的弱口令会让启动失败，不会静默写进数据库。
 pub async fn ensure_admin(pool: &SqlitePool, auth_on: bool) -> anyhow::Result<()> {
+    ensure_admin_with_password(pool, std::env::var("DATA2X_ADMIN_PASSWORD").ok(), auth_on).await
+}
+
+/// `ensure_admin` 的实现；把环境变量值作为参数传入，便于单测验证「弱口令拒绝启动」
+/// 而不依赖进程级环境变量（测试并行时改 env 会互相污染）。
+async fn ensure_admin_with_password(
+    pool: &SqlitePool,
+    env_pw: Option<String>,
+    auth_on: bool,
+) -> anyhow::Result<()> {
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM app_user")
         .fetch_one(pool)
         .await?;
     if n > 0 {
         return Ok(());
     }
+    validate_initial_admin_password(env_pw.as_deref()).map_err(|e| {
+        anyhow::anyhow!(
+            "DATA2X_ADMIN_PASSWORD 不符合口令策略，拒绝创建管理员（请改 env 或移除后让系统生成随机口令）：{e}"
+        )
+    })?;
     // 已配置环境变量时用它（部署流水线可注入）；否则认证开启就用随机口令，
     // 避免再出现「新环境默认 admin/admin」这种可枚举凭据。
-    let env_pw = std::env::var("DATA2X_ADMIN_PASSWORD").ok();
     let (password, from_env, generated) = initial_admin_password(env_pw, auth_on);
     let now = crate::db::now();
     let h = hash_password(&password);
-    sqlx::query(
+    // 第二轮复审：先 COUNT 再 INSERT 在「多进程同时首启」时会撞 UNIQUE。
+    // 用 ON CONFLICT(username) DO NOTHING 把并发首启收敛成幂等；输掉竞态的一方
+    // 不能打印自己生成的随机口令（它没有入库）。
+    let res = sqlx::query(
         "INSERT INTO app_user (username, password_hash, role, enabled, created_at, updated_at) \
-         VALUES (?,?,?,1,?,?)",
+         VALUES (?,?,?,1,?,?) ON CONFLICT(username) DO NOTHING",
     )
     .bind("admin")
     .bind(&h)
@@ -190,6 +220,9 @@ pub async fn ensure_admin(pool: &SqlitePool, auth_on: bool) -> anyhow::Result<()
     .bind(&now)
     .execute(pool)
     .await?;
+    if res.rows_affected() == 0 {
+        return Ok(());
+    }
     if from_env {
         tracing::info!("已创建 admin 账号，初始口令取自 DATA2X_ADMIN_PASSWORD（不打印到日志）");
     } else if generated {
@@ -465,10 +498,116 @@ mod tests {
     #[test]
     fn initial_password_env_wins() {
         let (pw, from_env, generated) =
-            initial_admin_password(Some("S3cret-injected".into()), true);
-        assert_eq!(pw, "S3cret-injected");
+            initial_admin_password(Some("Tiger-Rain-2026!".into()), true);
+        assert_eq!(pw, "Tiger-Rain-2026!");
         assert!(from_env);
         assert!(!generated);
+    }
+
+    /// 第二轮复审 P2：显式注入的初始管理员口令必须过新设口令策略，弱口令直接拒绝。
+    #[test]
+    fn initial_admin_env_password_must_pass_new_password_policy() {
+        // 旧实现会接受的典型弱口令：全部必须拒绝。
+        for weak in [
+            "admin",
+            "admin123",
+            "Password12345",
+            "Ab1!",
+            "P@ssw0rd-Long!x",
+            "Tiger-Rain-2026!admin",
+            "aaaaaaaaaaaa",
+            "Tiger-Rain-1234!",
+        ] {
+            assert!(
+                validate_initial_admin_password(Some(weak)).is_err(),
+                "弱初始口令必须被拒绝: {weak}"
+            );
+        }
+        // 合规口令 / 未设置 / 空白（视为未设置，走随机）通过策略层。
+        assert!(validate_initial_admin_password(Some("Tiger-Rain-2026!")).is_ok());
+        assert!(validate_initial_admin_password(None).is_ok());
+        assert!(validate_initial_admin_password(Some("   ")).is_ok());
+        assert!(validate_initial_admin_password(Some(&format!(
+            "Tiger-Rain-2026!{}",
+            "x".repeat(250)
+        )))
+        .is_err());
+    }
+
+    /// 端到端（库级）：弱 env 时 ensure_admin 失败且不写入任何账号；合规 env 才建号。
+    #[tokio::test]
+    async fn ensure_admin_rejects_weak_env_and_creates_nothing() {
+        let path = std::env::temp_dir().join(format!(
+            "d2x-auth-admin-{}-{}.db",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let pool = crate::db::open(path.to_str().unwrap()).await.unwrap();
+        let err = ensure_admin_with_password(&pool, Some("admin".into()), true)
+            .await
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("DATA2X_ADMIN_PASSWORD")
+                && err.to_string().contains("口令策略"),
+            "拒绝原因应指向口令策略: {err}"
+        );
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM app_user")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 0, "弱口令被拒后不得留下半成品 admin 账号");
+
+        // 合规 env：成功建号，且能用该口令登录校验通过。
+        // 第二轮复审：环境变量值首尾的空白/换行会被 trim 后再校验与入库。
+        ensure_admin_with_password(&pool, Some("  Tiger-Rain-2026!\n".into()), true)
+            .await
+            .unwrap();
+        let (user, hash) = find_by_name(&pool, "admin").await.unwrap().unwrap();
+        assert_eq!(user.role, "admin");
+        assert!(verify_password("Tiger-Rain-2026!", &hash));
+        pool.close().await;
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(format!("{}-wal", path.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", path.display()));
+    }
+
+    /// 第二轮复审：多任务同时首启时，COUNT→INSERT 竞态只能留下一个 admin，
+    /// 且两边都返回成功（幂等），不会因 UNIQUE 冲突让其中一个启动失败。
+    #[tokio::test]
+    async fn ensure_admin_concurrent_first_start_is_idempotent() {
+        let path = std::env::temp_dir().join(format!(
+            "d2x-auth-admin-race-{}-{}.db",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let pool = crate::db::open(path.to_str().unwrap()).await.unwrap();
+        let a = ensure_admin_with_password(&pool, Some("Tiger-Rain-2026!".into()), true);
+        let b = ensure_admin_with_password(&pool, Some("Other-Strong-2026!".into()), true);
+        let (ra, rb) = tokio::join!(a, b);
+        assert!(ra.is_ok(), "首发任务不应因竞态失败: {ra:?}");
+        assert!(rb.is_ok(), "后发任务不应因竞态失败: {rb:?}");
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM app_user WHERE username = 'admin'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 1, "并发首启只应创建一个 admin");
+        #[allow(unused_mut)]
+        let (user, hash) = find_by_name(&pool, "admin").await.unwrap().unwrap();
+        assert_eq!(user.role, "admin");
+        // 两个合规口令里必有且仅有一个生效。
+        let used_first = verify_password("Tiger-Rain-2026!", &hash);
+        let used_second = verify_password("Other-Strong-2026!", &hash);
+        assert!(used_first ^ used_second, "必须恰好一个口令生效");
+        pool.close().await;
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(format!("{}-wal", path.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", path.display()));
     }
 
     #[test]
