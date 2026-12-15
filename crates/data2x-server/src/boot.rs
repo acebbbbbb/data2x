@@ -8,6 +8,7 @@
 
 use crate::state::{AppState, Settings};
 use axum::Router;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
@@ -87,6 +88,10 @@ fn log_name(role: &str) -> String {
 /// 执行器只负责「跑」。两个进程都起定时器就会把每个任务触发两遍——
 /// 虽然资源闸门能挡住并发，但会白白刷新 `last_run_at` 并制造一堆 SKIPPED。
 pub async fn init(role: &str, spawn_scheduler: bool) -> anyhow::Result<AppState> {
+    // SEC-01：配置校验必须先于日志、数据库、迁移等任何启动副作用。
+    // 失败信息只说明原因（缺失/过短/占位/低熵），绝不包含令牌原文。
+    let settings = Arc::new(Settings::from_env_with_role(role)?);
+
     let db_path = std::env::var("DATA2X_DB").unwrap_or_else(|_| {
         let base = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         base.join("data")
@@ -109,6 +114,11 @@ pub async fn init(role: &str, spawn_scheduler: bool) -> anyhow::Result<AppState>
         // 日志要能被 grep：ANSI 颜色码写进文件只会变成一堆 [2m [32m
         .with_ansi(false)
         .try_init();
+    if crate::internal_auth::take_ephemeral_dev_active() {
+        tracing::warn!(
+            "[{role}] DATA2X_DEV_MODE=1 且未配置 DATA2X_INTERNAL_TOKEN：已生成本次进程专属的一次性内部令牌（重启即失效，仅限本机单进程开发）"
+        );
+    }
 
     let pool = crate::db::open(&db_path).await?;
     tracing::info!("[{role}] sqlite: {db_path}");
@@ -119,12 +129,8 @@ pub async fn init(role: &str, spawn_scheduler: bool) -> anyhow::Result<AppState>
     }
     reconcile_orphan_runs(&pool).await?;
 
-    let mut settings = Settings::from_env();
-    // 环境变量优先，其次用命令行传入的角色（bin 明确自己的身份）。
-    if std::env::var("DATA2X_ROLE").is_err() {
-        settings.role = role.to_string();
-    }
-    let settings = Arc::new(settings);
+    // 角色已在 Settings::from_env_with_role 内按「环境变量优先，其次 bin 传入」解析；
+    // 内部令牌校验也已在该处完成（上面）。
     // 首次建号：认证开启时用随机口令，避免默认 admin/admin；口令只在本次启动日志里出现一次。
     crate::auth::ensure_admin(&pool, settings.auth_on).await?;
     tracing::info!(
@@ -189,7 +195,14 @@ pub async fn serve(
     let addr = std::env::var(env_key).unwrap_or_else(|_| default_addr.to_string());
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!("listening on http://{addr}（{env_key}）");
-    axum::serve(listener, app).await?;
+    // 带上 TCP 对端地址：登录限流按「对端 IP + 规范化账号」计数，不采信任何
+    // 客户端可伪造的转发头。`guard` 对没有 ConnectInfo 的请求（单元测试的
+    // 裸 oneshot 调用）退化为对端 "unknown"，仍然按账号限流。
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
 

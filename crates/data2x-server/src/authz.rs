@@ -15,6 +15,7 @@
 //! - 表级授权：`api/metrics.rs` 等业务接口在取数前调用 `can_read`，写操作调用 `can_write`；
 //! - 诊断探针：`api/probe.rs` 的六个接口已收紧为仅 admin（`require_admin`），不依赖本模块；
 //! - 新增查询入口必须二选一：接 `can_read`，或明确限定仅 admin。
+//!
 //! 这样「谁能看什么」只有一处语义，不会在多个 handler 里各写一份、最后彼此不一致。
 
 use crate::auth::User;
@@ -114,12 +115,16 @@ async fn has_perm(
 /// `conn_id=0` 的配置对所有连接生效；具体连接（conn_id>0）的配置覆盖它——
 /// 所以按 `conn_id` 升序取、后写覆盖。schema/tbl 精确匹配，不支持通配：
 /// 脱敏是「这张表的这一列」，通配很容易把不该脱的列一起打掉。
+///
+/// **失败即拒绝**：以前查库失败会返回空 map，等于「本来该脱敏的列全部裸奔」。
+/// 现在把错误交给调用方，由 `api/metrics.rs` 返回 500 并且**不执行查询**
+/// （先取脱敏配置、成功后才取数），避免「查询成功但脱敏配置没读到」的窗口。
 pub async fn masks_for(
     state: &AppState,
     conn_id: i64,
     schema: &str,
     tbl: &str,
-) -> HashMap<String, String> {
+) -> anyhow::Result<HashMap<String, String>> {
     let rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT column, mask FROM column_mask \
          WHERE (conn_id = 0 OR conn_id = ?) AND schema = ? AND tbl = ? \
@@ -129,18 +134,12 @@ pub async fn masks_for(
     .bind(schema)
     .bind(tbl)
     .fetch_all(&state.db)
-    .await
-    .unwrap_or_else(|e| {
-        // 查不到配置时返回空 = 不脱敏。这是调用方要承担的风险，所以留一条日志，
-        // 让「本来该脱敏却裸奔」在日志里可查。
-        tracing::warn!(error = %e, "查询 column_mask 失败，本表将不做脱敏");
-        Vec::new()
-    });
+    .await?;
     let mut out: HashMap<String, String> = HashMap::new();
     for (col, mask) in rows {
         out.insert(col, mask);
     }
-    out
+    Ok(out)
 }
 
 /// 给一个值打码。

@@ -20,6 +20,7 @@ pub mod modeling;
 pub mod mv;
 pub mod overview;
 pub mod perms;
+pub mod policy;
 pub mod precheck;
 pub mod probe;
 pub mod quality;

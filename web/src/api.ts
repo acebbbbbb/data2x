@@ -10,6 +10,14 @@ export interface Connection {
   database?: string | null
   username: string
   options?: string | null
+  /** Doris 目标端：Stream Load 协议。默认 https；仅显式设为 http 才允许明文。 */
+  doris_scheme?: 'https' | 'http' | string | null
+  /** Doris 目标端：是否校验 HTTPS 证书链与主机名。默认 true；仅开发自签场景可显式关闭。 */
+  doris_tls_verify?: boolean | null
+  /** Doris 目标端：307/308 Location 允许跳转的 BE 主机/IP（逗号/空格/换行分隔；FE 主机始终允许）。 */
+  doris_be_hosts?: string | null
+  /** Doris 目标端：额外信任的 CA 证书 PEM（仅 HTTPS）。 */
+  doris_ca_pem?: string | null
   remark?: string | null
   created_at: string
 }

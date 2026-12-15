@@ -38,7 +38,7 @@ SeaTunnel 在这个场景里三处结构性短板，都改不了：
 | 4 | 字段裁剪/映射 | source query + sink fields | SELECT 指定列，CSV 列序 = 目标列序 | 完成 |
 | 5 | WHERE / 切片增量 | source query 拼条件 | 复用 `conf::where_clause`，同一套条件拼进 SELECT | 完成 |
 | 6 | 类型转换 | 连接器内部 | 数值裸写、字符串加引号、NULL 写 `\N`、时间戳 ISO | 完成 |
-| 7 | 写 Doris | doris sink（JSON） | 自写 stream load（CSV/0x01 分隔、PUT、`Expect: 100-continue`、307 跟随、错误解析） | 完成 |
+| 7 | 写 Doris | doris sink（JSON） | 自写 stream load（CSV/0x01 分隔、PUT、`Expect: 100-continue`、307 跟随、错误解析）；默认 HTTPS + 校验证书链/主机名，跳转只允许 FE 主机或显式允许的 BE（见「目标端传输安全」） | 完成 |
 | 8 | 批量缓冲 | buffer-size × count | 8MB 一块，reader → 有界通道（2×N）→ uploader | 完成 |
 | 9 | 并行写 | 实际单 writer | 每表默认 4 路并发 stream load | 完成 |
 | 10 | 已写行数 | job-info metrics | 自己计数（rows_read / rows_loaded / bytes / 批次），2 秒落一次库 | 完成 |
@@ -69,7 +69,38 @@ job_table ──► native::Spec ──► Hub.start（tokio spawn_blocking）
   Doris 把整批当已提交直接丢弃，表面 800,513 行写成功、实际表里 752,509 行。
   现在 label 带毫秒时间戳，靠行数校验兜底。
 - 读端单线程（HANA 游标本来就是顺序的），读得比写得快（72k vs 48k），所以写端吃满。
-- 断点/续跑不做：整表重跑靠 Unique Key 覆盖。
+- 断点续灌：失败运行留在盘上的分片，在「同步定义签名」一致时下次重放（详见 [spool-recovery.md](spool-recovery.md)）。
+
+## 目标端传输安全（SEC-04）
+
+Doris 连接（`conn` 表，`api/connections.rs` 校验并持久化）在原有 host / port / database / username / password 之外，
+新增 4 个 Doris 专用字段；旧库由 `db::ensure_columns` 幂等 `ALTER TABLE` 补列，**旧连接默认升级为 HTTPS 且校验证书**：
+
+| 字段 | 默认 | 说明 |
+| --- | --- | --- |
+| `doris_scheme` | `https` | 仅 `https` / `http` 两值。`http` 是**显式**选择，才会发明文请求；UI 卡片标红「HTTP 明文」。 |
+| `doris_tls_verify` | `1`（开启） | 校验证书链（系统/内网 CA + webpki 根）与主机名。只有显式关闭才跳过校验，且**每次上传都打 WARN**（仅限开发自签调试）。 |
+| `doris_be_hosts` | 空 | 307/308 `Location` 允许跳转的 BE 主机 / IP 列表（逗号、空格或换行分隔）。FE 主机始终允许；未列出的 BE 一律拒绝（fail-closed）。 |
+| `doris_ca_pem` | 空 | 额外信任的 CA 证书（PEM，可多张）。保存时做 PEM 解析校验；只影响 HTTPS。 |
+
+传输实现仍保留自写的 HTTP/1.1 协议层（为了 `Expect: 100-continue` 语义完全可控），底层在裸 `TcpStream` 与 rustls `StreamOwned` 间切换；
+证书链与主机名校验由 `rustls` + `webpki-roots` 完成（未新增/升级第三方依赖版本）。行为约束：
+
+- **HTTPS 不下跳**：`https` 模式只接受 `https` 的 Location；Location 必须是无 userinfo、无控制字符、端口合法的绝对 URL。
+- **重定向白名单**：目标 host 必须等于 FE host，或在 `doris_be_hosts` 里；**未通过校验前不建立连接、不发送 `Authorization`**。
+  校验通过后只用 Location 的 scheme/host/port 重新构造自己的 PUT 请求（含 `Expect`、label、列清单、CSV body）。
+- `http` 模式仅用于显式配置的连接；日志/错误信息不回显 `Authorization`、密码或带 userinfo 的 Location 原文。
+- 错误行 URL、Doris JSON 的 `Status`/`Message`/`NumberLoadedRows`/`ExistingJobStatus` 解析、同 label 重试、`too many filtered / DATA_QUALITY_ERROR` 立即失败语义不变。
+
+连接表单（web `Connections.vue`）在类型为 Doris 时显示「Doris Stream Load 传输安全」区块：协议、证书校验、允许的 BE 主机、额外 CA；
+选择 HTTP 或关闭校验时在表单内显示醒目风险提示。**升级提示**：老版本默认走明文 HTTP，升级后旧连接默认 HTTPS；
+若目标 Doris 尚未开 HTTPS，需要在连接编辑页显式改回 HTTP（并承担明文风险）。
+
+## 断点续灌与签名（DATA-01）
+
+落盘目录 key 与 `.sig` 见 [spool-recovery.md](spool-recovery.md)。要点：签名是 `v2:sha256:<64hex>`，
+覆盖连接 ID / 端点 / 库表 / 列映射 / 派生列 / WHERE / 编码版本，**不含密码**；目录名追加原始逻辑身份的 SHA-256 摘要前 16 位防清洗碰撞。
+旧 FNV `.sig`、`fmt=2|...`、缺签名但留有分片的旧目录一律视为不可信：丢弃分片与 `slices.done` 并打 WARN（`reason=LegacySignature|MissingSignature|SignatureChanged`, `dropped=N`）。
 
 ## 验收结果
 

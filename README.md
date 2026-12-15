@@ -14,12 +14,16 @@ HANA / MySQL → Doris 的可视化同步平台。单机运行，替代原来 Do
 .\scripts\dev.ps1
 
 # 生产（前端 dist + release 二进制，后端直接托管页面）
+# SEC-01：生产必须先提供服务间内部令牌（≥32 字节高熵随机值，例如 `openssl rand -hex 32`）；
+# 缺失、过短、占位或低熵值会拒绝启动。仅本机单进程试跑可改用 `$env:DATA2X_DEV_MODE='1'`（一次性随机令牌）。
+$env:DATA2X_INTERNAL_TOKEN = '<openssl rand -hex 32 的输出>'
 .\scripts\build.ps1
 .\target\release\data2x.exe
 # 打开 http://127.0.0.1:8787
 ```
 
 首次运行会在 `data/data2x.db` 建库，并在「连接管理」里录入 HANA / Doris 的地址与密码。
+首次启动会创建管理员 `admin`（仅在用户表为空时创建）：初始口令取 `DATA2X_ADMIN_PASSWORD`；未设置且认证开启时随机生成并**只在本次启动日志里打印一次**（不再有生产默认 `admin/admin`）；登录后请立即在「用户」里改成 ≥12 字符的新口令。
 
 ## 目录
 
@@ -146,16 +150,17 @@ HANA / MySQL ──读取线程──► CSV（0x01 分隔，8MB 一块）──
 | GET/PUT/DELETE | `/api/modeling/models/{name}` | 读 / 存 / 删一个模型 |
 | GET/POST | `/api/modeling/builds` | 构建记录 / 提交一次 `dbt run\|test\|compile\|debug` |
 | GET | `/api/modeling/builds/{id}` | 某次构建的状态与日志尾部（跑着也能读） |
-| GET/POST | `/api/dataapis` | 对外数据接口列表 / 新建（一条只读 SQL = 一个接口） |
-| POST | `/api/dataapis/test` | 存之前先跑一遍 SQL（返回真实列名 / 行数 / 耗时） |
-| GET/PUT/DELETE | `/api/dataapis/{id}` | 读 / 改 / 删 |
-| POST | `/api/dataapis/{id}/try` | 试跑（不写审计、不吃配额） |
-| GET | `/api/dataapis/calls` | 调用审计（`?limit=&api=`） |
-| GET/POST | `/api/keys` | 调用密钥列表 / 新建（明文只返回一次） |
-| DELETE | `/api/keys/{id}` | 删除密钥 |
-| GET | `/open` | 接口目录（要密钥） |
-| GET | `/open/openapi.json` | OpenAPI 3.0 描述（给调用方生成客户端） |
-| GET | `/open/{name}` | **对外数据接口**（`Authorization: Bearer <key>`） |
+| GET/POST | `/api/dataapis` | 对外数据接口列表 / 新建（**仅管理员**；一条只读 SQL = 一个接口） |
+| POST | `/api/dataapis/test` | 存之前先跑一遍 SQL（**仅管理员**；返回真实列名 / 行数 / 耗时） |
+| GET/PUT/DELETE | `/api/dataapis/{id}` | 读 / 改 / 删（**仅管理员**） |
+| POST | `/api/dataapis/{id}/try` | 试跑（**仅管理员**；不写审计、不吃配额） |
+| GET | `/api/dataapis/calls` | 调用审计（**仅管理员**；`?limit=&api=`） |
+| GET/POST | `/api/keys` | 调用密钥列表 / 新建（**仅管理员**；明文只在创建响应返回一次） |
+| PUT/DELETE | `/api/keys/{id}` | 改（scope / 启停 / 有效期 / 配额）/ 删（**仅管理员**） |
+| GET | `/api/keys/{id}/usage` | 单把密钥的用量（**仅管理员**） |
+| GET | `/open` | 接口目录（**要 API Key 且 `apis` 含 `_catalog`**；空 `apis` 视为全部允许） |
+| GET | `/open/openapi.json` | OpenAPI 3.0 描述（**同 `/open`：要 `_catalog` scope**） |
+| GET | `/open/{name}` | **对外数据接口**（`Authorization: Bearer <key>`，`apis` 要含该接口名） |
 
 ## 对外数据接口（把一条 SQL 变成一个有配额的 HTTP 接口）
 
@@ -206,6 +211,30 @@ curl -H "Authorization: Bearer d2x_xxxxxxxx" \
 | `cache_secs` | 0 | 开了就按「接口 + 参数」缓存，适合给看板轮询 |
 | `per_minute`（密钥级） | 60 | 内存滑窗，进程重启清零（配额本来就是软的） |
 
+### 鉴权与安全边界（2026-12-15 安全整改）
+
+- **管理面仅管理员**：`/api/dataapis*`（定义的增删改查、`test`、`try`、`calls`）和 `/api/keys*`
+  （列表、新建、修改、删除、用量）在 handler 内先做 `require_admin`：未登录 **401**，非 admin
+  （editor / viewer）**403**；拒绝发生在 SQL 校验 / 读定义 / `conn_for` 建连接之前。
+  `DATA2X_AUTH=off` 的本地联调模式仍放行（与全局鉴权开关语义一致），生产必须开着。
+- **`/open` 与 `/open/openapi.json`**：都要 `Authorization: Bearer <Key>`（或 `X-API-Key`），
+  且 Key 的 `apis` 含 `_catalog`；无 Key **401**、没有 `_catalog` scope **403**、合法 **200**。
+  `/open/{name}` 仍只看 Key 的 `apis` 是否含该接口名。`apis` 是**逗号分隔的精确 token 匹配**，
+  **空串保留老语义 = 不限制接口名**（因此它和 `*`、`mcp:write` 一样只有管理员能签发）；
+  `*` 只在 MCP 表示全权，在 `/open` 不是通配符。会话 Cookie 不能当 API Key 访问 `/open*`。
+- **密钥与 scope**：`POST /api/keys` 是唯一返回明文的机会；列表 / 用量只回前缀等元数据，不回明文。
+  `mcp:write`、`*`、空串等高权限 / 敏感 scope 只能由管理员签发或修改（普通用户即使绕过集中策略直接
+  打 handler 也会 403），普通用户任何 `/api/keys*` 请求都 403。MCP 的 `scope_ok` 仍在服务端独立校验，
+  写工具必须 `mcp:write` 或 `*`。
+- **只读 SQL 的两道防线**：`test` / `try` / 对外调用仍只允许 `select` / `with` 开头且不含分号，
+  仍保留 `max_rows`（默认 1000、上限 10000，多取 1 行判断 `truncated`）与 `timeout_secs`
+  （默认 20、上限 60，超时映射 **504**）。但这只是**语法前缀检查，不是完整只读保证**
+  （如 `SELECT ... INTO`、部分数据库的 `WITH ... DELETE`、带副作用的函数仍可能写库）：
+  生产请给 Data API / `/open` 使用的 Doris 连接配**只读 DB 账号**，不要把高权限账号用于对外接口；
+  以后若要向非管理员开放接口定义或 SQL 试跑，还需补 AST 级只读校验与表级授权。
+- **回归**：`cargo test -p data2x-server dataapi::tests --locked`（路由级 401 / 403 / 200、
+  高权限 scope 闸门、空 scope 老语义、`auth off` 放行、SQL 校验与连接层边界不变）。
+
 ### 实测（2026-11-16，Doris 4.0.8 单 BE）
 
 - 冷查询（`ZTBI_FICO_BILLING_ALL_OPT` 1.8M 行按 AREA 聚合）：**7.0–8.9 秒**；热查询
@@ -221,8 +250,12 @@ curl -H "Authorization: Bearer d2x_xxxxxxxx" \
 自验（本机，服务在 8787）：
 
 ```bash
+# 管理接口要管理员会话：先登录拿 Cookie（admin 口令按实际部署填）
+curl -s -c cookies.txt -X POST localhost:8787/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<管理员口令>"}'
+
 # 检测 SQL 能不能跑、顺便拿列名（不落库）
-curl -s -X POST localhost:8787/api/dataapis/test -H 'Content-Type: application/json' \
+curl -s -b cookies.txt -X POST localhost:8787/api/dataapis/test -H 'Content-Type: application/json' \
   -d '{"sql":"select AREA, count(*) as cnt from warehouses.ZTBI_FICO_BILLING_ALL_OPT where FKDAT >= :since group by AREA","params":{"since":"20260101"}}'
 
 # 按列过滤（SQL 里没有占位符的那种）
@@ -267,8 +300,8 @@ curl -s -H "Authorization: Bearer d2x_xxx" "localhost:8787/open/billing_by_area?
 自己验一遍（本机，不依赖浏览器）：
 
 ```bash
-# 1) 不存，先试 SQL
-curl -s -X POST localhost:8787/api/dataapis/test \
+# 1) 不存，先试 SQL（管理员登录会话）
+curl -s -b cookies.txt -X POST localhost:8787/api/dataapis/test \
   -H 'Content-Type: application/json' \
   -d '{"sql":"select AREA, count(*) as cnt from warehouses.ZTBI_FICO_BILLING_ALL_OPT where FKDAT >= :since group by AREA","params":{"since":"20261001"},"max_rows":5}'
 
@@ -760,6 +793,11 @@ DAG 血缘对本项目「任务之间没有依赖」的拓扑也没有信息量�
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `DATA2X_ADDR` | `0.0.0.0:8787` | 监听地址；默认局域网可访问（旧版默认 `127.0.0.1`，只能本机用） |
+| `DATA2X_INTERNAL_TOKEN` | **无默认值** | 服务间内部令牌。生产/拆分部署必须显式提供 ≥32 字节、可见 ASCII、高熵随机值（如 `openssl rand -hex 32`）；五个服务必须一致；缺失/空白/过短/占位/低熵一律拒绝启动。仅本机单进程 `all` + `DATA2X_DEV_MODE=1` 时可不配置，由启动时生成一次性随机令牌 |
+| `DATA2X_DEV_MODE` | `0` | 仅本机单进程开发：显式 `1`/`true` 且未配置内部令牌时生成进程级一次性令牌（重启即换，启动 WARN）。拆分角色（control/executor/notify/dataapi/modeling）或配置了下游地址时无效，仍必须显式共享令牌 |
+| `DATA2X_AUTH` | `on` | 登录鉴权总开关；`off` 仅限内网联调/迁移，生产禁止（关闭后任何能访问端口的人都拥有管理员能力） |
+| `DATA2X_SESSION_HOURS` | `168` | 登录会话有效期（小时），夹到 `1..2160`；DB 过期时间与 Cookie `Max-Age` 使用同一夹紧后的值 |
+| `DATA2X_COOKIE_SECURE` | `off` | Cookie `Secure` 属性：`on`/`1`/`true` 开启，其它值/缺省关闭；开启后登录、会话续期对应 Cookie 与登出清 Cookie 都带 `Secure`。应用不读取 `X-Forwarded-Proto`（避免客户端伪造），HTTPS 部署（TLS 反代）请显式设为 `on`；纯 HTTP 内网保持 `off` |
 | `DATA2X_ENGINE` | `native` | 同步引擎：`native`（直连）或 `seatunnel`（旧通路） |
 | `DATA2X_DB` | `data/data2x.db` | SQLite 路径 |
 | `DATA2X_WEB` | `web/dist` | 前端静态目录 |
@@ -788,8 +826,10 @@ DAG 血缘对本项目「任务之间没有依赖」的拓扑也没有信息量�
 - 本机 Windows 防火墙三个配置文件都是关闭状态，不需要额外放行端口。如果以后开了防火墙，需要一条入站规则：
   `New-NetFirewallRule -DisplayName "Data2X 8787" -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow`
 - 只允许本机访问时，启动前设 `DATA2X_ADDR=127.0.0.1:8787`。
-- 注意：**没有登录/鉴权**，能打开页面的人就能看连接配置、改任务、触发同步。只在可信内网里用；
-  要暴露到更大范围，得先加个访问口令（还没做）。
+- 注意：平台已有登录会话与 RBAC（`admin` / `editor` / `viewer`，见「登录、用户与权限」），但服务默认仍监听
+  `0.0.0.0:8787` 且没有内置 TLS。只在可信内网使用；要跨网段/暴露到更大范围，请前置 Caddy/Nginx 终止 TLS，
+  并显式设置 `DATA2X_COOKIE_SECURE=on`（`Secure` 只作用于 Cookie；反代转发头不被采信用于放宽鉴权），
+  并**不要**用 `DATA2X_AUTH=off` 作为权限问题的解决办法（关闭后等同于匿名管理员）。
 - 通过 `http://IP:8787` 打开时不是安全上下文，浏览器不给用 `navigator.clipboard`，
   所以「复制」按钮做了 `execCommand` 兜底。
 
@@ -2942,7 +2982,8 @@ dbt 构建要起 Python 子进程、对外接口允许外部系统刷、推送�
 | 变量 | 作用 | 默认 |
 |---|---|---|
 | `DATA2X_SERVICE` | 镜像里起哪个进程（all/control/executor/notify/dataapi/modeling） | `all` |
-| `DATA2X_INTERNAL_TOKEN` | 服务间共享令牌，五个容器必须一致 | `d2x-dev-token`（生产必须改） |
+| `DATA2X_INTERNAL_TOKEN` | 服务间共享令牌，五个容器必须一致 | **无默认值**；必须显式提供 ≥32 字节高熵随机值（`openssl rand -hex 32`）；缺失/占位/过短/低熵拒绝启动 |
+| `DATA2X_DEV_MODE` | 仅本机单进程 `all` 开发用：无令牌时生成一次性随机令牌（重启即换） | `0`；拆分部署不可用 |
 | `DATA2X_EXECUTOR_URL` | 控制面把运行转给谁；空=本地执行 | 空 |
 | `DATA2X_NOTIFY_URL` | 推送转给谁；空=本地投递 | 空 |
 | `DATA2X_ADDR` | 每个进程自己的监听地址 | 各 bin 内置 |
@@ -2951,10 +2992,12 @@ dbt 构建要起 Python 子进程、对外接口允许外部系统刷、推送�
 ### 怎么跑
 
 ```bash
-# 单体（和以前一样）
-docker run -d --name data2x -p 8787:8787 -v data2x-data:/data data2x:latest
+# 单体：内部令牌必填（或仅本机开发显式 -e DATA2X_DEV_MODE=1）
+docker run -d --name data2x -p 8787:8787 -v data2x-data:/data \
+  -e DATA2X_INTERNAL_TOKEN="$(openssl rand -hex 32)" data2x:latest
 
-# 拆分（一个镜像五个容器，只有 control 映射端口）
+# 拆分（一个镜像五个容器，只有 control 映射端口）；compose 要求先导出同一份令牌
+export DATA2X_INTERNAL_TOKEN="$(openssl rand -hex 32)"
 docker compose -f docker-compose.split.yml up -d
 ```
 
@@ -2997,23 +3040,44 @@ Doris 恢复后重跑同一条命令即可补齐。
 这一版补的是「平台该有、但一直没做」的四块：**谁能用**、**怎么选同步方式**、**指标从哪来**、
 **数据对不对**。审计（谁在什么时候改了什么）按需求暂时不做。
 
-### 1. 登录与用户
+### 1. 登录与用户（当前实现；2026-12-15 安全整改后已取代 v0.8 旧描述）
 
-- 首次启动自动建一个管理员：**`admin` / `admin`**（`auth::ensure_admin`，只在用户表为空时建），
-  启动日志会 warn 提示尽快改口令。
+- 首次启动且用户表为空时创建管理员 `admin`：初始口令优先取 `DATA2X_ADMIN_PASSWORD`；未设置且
+  认证开启时随机生成 20 位 hex **只在本次启动日志（WARN）打印一次**；只有 `DATA2X_AUTH=off`
+  的本地兜底才是 `admin/admin`。首次登录后请立刻改密，生产禁止保留默认口令。
 - 口令存储：PBKDF2-HMAC-SHA256，10 万次迭代，格式 `pbkdf2-sha256$<迭代>$<盐 hex>$<摘要 hex>`。
-  为什么不是 bcrypt/argon2：两者都要新增依赖，而 PBKDF2 用现成的 `sha2` 就能实现，
-  10 万次迭代在单机上暴力破解成本足够高；存储格式里带迭代次数，以后能无痛升级。
-- 会话：登录后发 `d2x_session` Cookie（`HttpOnly; SameSite=Lax`，默认 168 小时）+ 同值 token，
-  也接受 `Authorization: Bearer <token>`（脚本/DataAPI 调用用）。会话存 SQLite，重启不掉线。
-- 中间件 `api::auth::guard`：`/api/auth/login`、`/api/health*`、`/api/internal/*`、`/open/*`
-  与所有非 `/api/` 路径（前端静态资源）放行，其余未登录一律 **401** + `{"error":"未登录或会话已过期，请重新登录"}`。
-- 角色 `admin` / `editor` / `viewer`（当前只用于用户管理接口的权限判断，业务接口尚未细分权限——
-  这点在「还没做的」里有记录）。
-- 环境变量：`DATA2X_AUTH=off` 关闭鉴权（内网联调/迁移期用），`DATA2X_SESSION_HOURS` 改有效期。
+  新设口令（新建用户、改密、管理员重置）必须 **12–256 个字符**，且不含常见弱口令片段、不是
+  纯重复/周期重复、不含 4 位连续升/降序字母数字、不含账号名（≥3 字符）；口令明文不写日志、
+  不进响应。策略只约束「新设」，老库里的 `admin/admin` 仍能登录以兼容升级，但改密必须满足新策略。
+- 登录失败统一返回 **401** `{"error":"账号或口令不对"}`（不区分账号不存在/口令错，防枚举）；
+  停用账号仅在口令正确时才返回 403 `账号已停用`。同一 TCP 对端 IP + 去空白小写账号名，
+  **15 分钟内连续失败 5 次 → 锁定 15 分钟**，之后返回 **429** + `Retry-After`（成功登录清零；
+  进程内内存计数，重启/多副本不共享；不采信 `X-Forwarded-For`/`X-Real-IP`）。
+- 会话：登录后发 `d2x_session` Cookie（`HttpOnly; SameSite=Lax; Path=/`，默认 168 小时，
+  `DATA2X_SESSION_HOURS` 与服务端 `expires_at` 共享 clamp **1–2160** 小时）+ 同值 token，
+  也接受 `Authorization: Bearer <token>`（脚本/DataAPI 调用用）；会话存 SQLite，重启不掉线。
+  `DATA2X_COOKIE_SECURE=on|1|true` 时登录/续期 Cookie 与登出清 Cookie 均带 `Secure`；默认 `off`，
+  不读取 `X-Forwarded-Proto`，HTTPS 反代部署请显式开启（详见部署文档）。
+- **集中授权（默认拒绝）**：`api::auth::guard` 用 `MatchedPath`（不是原始 URI）查
+  `api::policy` 的 177 条 `(method, path)` 策略并校验角色；未登记的 `/api` 路由连 admin 也 **403**，
+  未登录返回 401 且不泄露路由是否存在。非 `/api` 的 `/open/*`、`/mcp`、`/internal/*`、`/metrics`
+  走各自机制。角色矩阵：`admin` 全部；`editor` 可读任务/运行/概览/链路等 14 条只读 GET
+  （写操作仍 admin）；`viewer` 只能访问自助接口与 `/api/metrics` 三条（handler 内再按表级授权
+  与列脱敏判定）；`admin` 独占用户/连接/密钥/DataAPI/通知/备份/模型等 140 条敏感接口。
+  关键写接口 handler 内仍保留 `require_admin` 作为第二道闸（双闸）。
+- 环境变量：`DATA2X_AUTH=off` **整体旁路认证与角色授权**（仅本机开发/迁移期，生产禁用），
+  `DATA2X_SESSION_HOURS` 改有效期，`DATA2X_COOKIE_SECURE` 控 Secure。完整矩阵与威胁模型见
+  `docs/security-rbac.md`、`docs/security-auth-hardening.md`。
+
+> 2026-12-15 安全整改后：`/api/keys*`、`/api/dataapis*` 仅 admin（handler 内 `require_admin` +
+> 集中策略双闸）；`/open`、`/open/openapi.json` 要 API Key 且 `_catalog` scope；`/open/{name}` 仍按
+> Key 的 `apis` 精确匹配。详见上文「鉴权与安全边界」。
 
 接口：`POST /api/auth/login|logout`、`GET /api/auth/me`、`POST /api/auth/password`、
 `GET|POST /api/users`、`PUT|DELETE /api/users/{id}`。
+
+> 说明：本节以下 2026-12-05/09 的「v0.8 / v0.9」文字是当时发布记录，其中「默认 admin/admin」
+> 「角色只用于用户管理」等说法已被 2026-12-15 安全整改取代，仅作演进参考。
 
 ### 2. 增量语义：策略自动推荐 + 历史回填
 

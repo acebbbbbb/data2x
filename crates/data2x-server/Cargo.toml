@@ -31,3 +31,11 @@ rand = "0.8"
 base64 = "0.22"
 cesu8 = "1.1"
 sha2 = "0.10"
+# SEC-04：Doris Stream Load 的 HTTPS 传输。都复用 Cargo.lock 里已有的版本
+# （reqwest 的 rustls-tls 已带 rustls / webpki-roots），不新增/升级锁文件版本。
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1"
+
+[dev-dependencies]
+# 只在测试里起本地 HTTPS mock（证书/密钥用离线预生成 fixture）。
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }

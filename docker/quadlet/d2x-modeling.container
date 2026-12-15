@@ -18,7 +18,7 @@ Environment=DATA2X_DBT_DIR=/data/dbt
 Environment=DATA2X_DBT_BIN=/app/venv/bin/dbt
 Environment=PYTHONUTF8=1
 Environment=PYTHONIOENCODING=utf-8
-Environment=DATA2X_INTERNAL_TOKEN=change-me-in-production
+EnvironmentFile=/etc/data2x/internal.env
 # 只有控制面的「建模」页要调它；不给对外端口，靠 Network=d2x.network 服务间访问。
 HealthCmd=bash -c 'exec 3<>/dev/tcp/127.0.0.1/8794 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'
 HealthInterval=30s

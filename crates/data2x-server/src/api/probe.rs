@@ -240,14 +240,10 @@ pub async fn native_run(
     let spec = Spec {
         run_id: 0,
         run_table_id: 0,
+        src_conn_id: None,
+        dst_conn_id: None,
         src: src.clone(),
-        dst: DorisTarget {
-            host: dst.host.clone(),
-            port: crate::meta::doris_http_port(&dst),
-            user: dst.username.clone(),
-            password: dst.password.clone(),
-            db: db.clone(),
-        },
+        dst: DorisTarget::from_conn(&dst, db.clone()),
         src_schema: q.schema.clone(),
         src_table: q.table.clone(),
         dst_table: target.clone(),
@@ -401,14 +397,7 @@ pub async fn csv_probe(
         .clone()
         .filter(|d| !d.is_empty())
         .unwrap_or_else(|| crate::meta::DEFAULT_DORIS_DB.into());
-    let http_port = crate::meta::doris_http_port(&cfg);
-    let t = DorisTarget {
-        host: cfg.host.clone(),
-        port: http_port,
-        user: cfg.username.clone(),
-        password: cfg.password.clone(),
-        db: db.clone(),
-    };
+    let t = DorisTarget::from_conn(&cfg, db.clone());
     let style = match q.style.as_str() {
         "backslash" => QuoteStyle::Backslash,
         _ => QuoteStyle::Double,

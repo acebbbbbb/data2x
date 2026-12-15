@@ -17,6 +17,11 @@ CREATE TABLE IF NOT EXISTS conn (
     password    TEXT    NOT NULL,
     options     TEXT,                        -- json
     remark      TEXT,
+    -- SEC-04：Doris Stream Load 安全配置。旧库由 ensure_columns 追加；默认 HTTPS + 校验证书。
+    doris_scheme      TEXT    NOT NULL DEFAULT 'https',
+    doris_tls_verify  INTEGER NOT NULL DEFAULT 1,
+    doris_be_hosts    TEXT,
+    doris_ca_pem      TEXT,
     created_at  TEXT    NOT NULL,
     updated_at  TEXT    NOT NULL
 );
@@ -546,7 +551,7 @@ CREATE INDEX IF NOT EXISTS idx_reconcile_job ON reconcile_log(job_id, ts);
 
 /// 老库升级：缺列就补上（SQLite 没有 ADD COLUMN IF NOT EXISTS）
 async fn ensure_columns(pool: &SqlitePool) -> anyhow::Result<()> {
-    let adds: [(&str, &str, &str); 24] = [
+    let adds: [(&str, &str, &str); 28] = [
         ("job", "verify_rows", "INTEGER NOT NULL DEFAULT 0"),
         ("job", "notify", "TEXT"),
         ("job", "truncate_before", "INTEGER NOT NULL DEFAULT 0"),
@@ -584,6 +589,12 @@ async fn ensure_columns(pool: &SqlitePool) -> anyhow::Result<()> {
         ("job", "reconcile_after", "INTEGER NOT NULL DEFAULT 0"),
         // 自动建表开关：1 = 目标表不存在时按源字段类型建表
         ("job_table", "create_table", "INTEGER NOT NULL DEFAULT 1"),
+        // SEC-04：Doris Stream Load 传输安全。旧连接升级后默认走 HTTPS 并校验证书；
+        // 只有管理员显式选 http / 关校验才放开（UI 与日志都有醒目告警）。
+        ("conn", "doris_scheme", "TEXT NOT NULL DEFAULT 'https'"),
+        ("conn", "doris_tls_verify", "INTEGER NOT NULL DEFAULT 1"),
+        ("conn", "doris_be_hosts", "TEXT"),
+        ("conn", "doris_ca_pem", "TEXT"),
     ];
     for (table, col, ddl) in adds {
         let exists: i64 = sqlx::query_scalar(&format!(

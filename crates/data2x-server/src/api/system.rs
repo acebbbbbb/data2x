@@ -33,19 +33,33 @@ pub fn routes() -> Router<AppState> {
 
 /// 备份操作的管理员校验。
 ///
-/// 为什么不直接抄 `api::auth::need_admin`：它是私有函数，而本次改动只允许动
-/// 本文件。逻辑一样，但这里只取角色、不构造 `User`，少一次多余的鉴权负担。
-///
 /// 认证整体关闭（`auth_on=false`，本地开发 / 内网可信）时视为管理员：
 /// 这时全局守卫本身也是全部放行的，如果这里强行 401，本地点不了「立即备份」，
 /// 发布钩子（release 脚本）也会被卡住——那和「关认证」这个配置的意图矛盾。
+///
+/// 会话查询失败（DB 错）→ 500 且不放行；没有有效会话 → 401；非 admin → 403。
+/// 全局策略表已把 `/api/system/backup*` 标为 Admin-only，这里是 handler 内的
+/// 第二道闸门（纵深），并保留备份专用的错误文案。
 async fn ensure_admin(st: &AppState, headers: &HeaderMap) -> ApiResult<()> {
     if !st.cfg.auth_on {
         return Ok(());
     }
-    let user = crate::api::auth::user_of(st, headers)
-        .await
-        .ok_or_else(|| ApiError::new(StatusCode::UNAUTHORIZED, "未登录或会话已过期"))?;
+    let user = match crate::api::auth::user_of(st, headers).await {
+        Ok(Some(u)) => u,
+        Ok(None) => {
+            return Err(ApiError::new(
+                StatusCode::UNAUTHORIZED,
+                "未登录或会话已过期",
+            ))
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "备份接口查询会话失败，拒绝请求");
+            return Err(ApiError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "会话校验失败，请稍后重试",
+            ));
+        }
+    };
     if user.role != "admin" {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "只有管理员能备份"));
     }

@@ -740,6 +740,8 @@ pub async fn execute(
         // TRUNCATE 会把那部分抹掉，重跑只重放没 ack 的 part，最终行数少一截。
         let spool_state = if truncate_before && mode != "slice" {
             crate::engine::native::spool_dir_for(
+                Some(src_id),
+                Some(dst_id),
                 &ri.src_schema,
                 &ri.src_table,
                 &ri.dst_db,
@@ -829,6 +831,8 @@ pub async fn execute(
                     // 以前这里直接判失败（还给了 HANA 专用的 :docs 示例），可全量同步本来
                     // 就没有单号条件，用户勾这项就是想和目标表保持一致。
                     let spooling = crate::engine::native::spool_dir_for(
+                        Some(src_id),
+                        Some(dst_id),
                         &ri.src_schema,
                         &ri.src_table,
                         &ri.dst_db,
@@ -1716,6 +1720,8 @@ async fn native_spec(
     // 落盘目录按「源表 → 目标表」固定（不含 run_id）：进程崩了以后，下一次运行
     // 还能在这个目录里找到没 ack 的 part，重放给 Doris，不必回 HANA 重拉。
     let spool_dir = crate::engine::native::spool_dir_for(
+        Some(src_conn_id),
+        Some(dst_conn_id),
         &ri.src_schema,
         &ri.src_table,
         &ri.dst_db,
@@ -1761,6 +1767,8 @@ async fn native_spec(
     Ok(Spec {
         run_id,
         run_table_id,
+        src_conn_id: Some(src_conn_id),
+        dst_conn_id: Some(dst_conn_id),
         src,
         dst: crate::engine::doris::DorisTarget {
             host: dst.host.clone(),
@@ -1768,6 +1776,12 @@ async fn native_spec(
             user: dst.username.clone(),
             password: dst.password.clone(),
             db: ri.dst_db.clone(),
+            tls: crate::engine::doris::DorisTls::from_parts(
+                dst.doris_scheme.as_deref(),
+                dst.doris_tls_verify,
+                dst.doris_be_hosts.as_deref(),
+                dst.doris_ca_pem.as_deref(),
+            ),
         },
         src_schema: ri.src_schema.clone(),
         src_table: ri.src_table.clone(),
