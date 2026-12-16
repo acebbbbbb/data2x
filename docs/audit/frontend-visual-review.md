@@ -72,7 +72,7 @@
 | 小字号 warning | 70 条 `<12px`（均为 11px 的 `pill*` 徽标、时间戳、行内 code、统计小字等微元；无正文/表头 11px）＋ 5 条 `ellipsisWithFullValue` 记录（Runs 的行内 title）＝ audit **75 warnings**；保留为报告级提醒 |
 | 布局/材质审计（`frontend_audit`） | 70 路由：嵌套 `.view`=0、内容卡 `backdrop-filter`=0、透明内容卡=0、非主滚动=0、视口外溢=0；截图 **75 张**（70 路由 + 3 drawer-open + 2 login）+ overlays 18 张；735/735 断言过 |
 
-> 证据绑定：上述两份 JSON 均记录 `git_head`、`git_branch`、`worktree_clean`、`git_diff_binary_sha256`、`untracked_manifest_sha256`、`source_fingerprint_sha256`、`source_stable`、Node/npm/Playwright/Edge、served frontend index/assets SHA-256 与本地 `web/dist` 对比、命令 argv（口令脱敏）、`exit_code`。最终数值以 `*-final.json` 为准。
+> 证据绑定：`frontend-audit-final.json` / `frontend-behavior-final.json` / `frontend-job-safety-final.json` / `frontend-capture-final.json` / `frontend-audit-selftest.json` 均记录 `git_head`、`git_branch`、`worktree_clean`、`git_diff_binary_sha256`、`untracked_manifest_sha256`、`source_fingerprint_sha256`、`source_stable`、Node/npm/Playwright/Edge、命令 argv（口令脱敏）、`exit_code`；前三份浏览器证据另记录 served frontend index/assets SHA-256 与本地 `web/dist` 对比。`frontend-visual-metrics-final.json` 记录同一套 source 绑定字段（`git_head=68e8fd3`、`worktree_clean=false` 仅因二次补 source 元数据时评审文档/脚本尚未提交；`source_stable=true`）、命令、环境与 `exit_code`，不重复采 served frontend（由 audit-final 负责）。最终数值以 `*-final.json` 为准。
 
 ## 5. 未解决 / 仍须人工复核
 

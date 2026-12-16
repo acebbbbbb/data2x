@@ -13,11 +13,16 @@
  *   node scripts/frontend_visual_metrics.mjs --base=http://127.0.0.1:18877 \
  *        --json=docs/audit/frontend-visual-metrics-final.json
  */
-import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import {
+  loadPlaywright,
+  collectSourceState,
+  sourceReportFields,
+  collectEnvironment,
+  commandInfo,
+} from './lib/audit-meta.mjs'
 
-const require = createRequire(import.meta.url)
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
     const i = a.indexOf('=')
@@ -39,19 +44,6 @@ const ROUTES = [
   ['jobs', '/jobs'], ['runs', '/runs'], ['mv', '/mv'], ['lineage', '/lineage'], ['modeling', '/modeling'],
   ['dataapi', '/dataapi'], ['metrics', '/metric-definitions'], ['quality', '/quality'], ['notify', '/notify'], ['settings', '/settings'],
 ]
-
-function loadPlaywright() {
-  const candidates = [
-    'playwright', 'playwright-core',
-    path.join(process.env.APPDATA || '', 'npm/node_modules/@playwright/mcp/node_modules/playwright'),
-    path.join(process.env.APPDATA || '', 'npm/node_modules/playwright'),
-    path.join(process.env.APPDATA || '', 'npm/node_modules/playwright-core'),
-  ]
-  for (const c of candidates) {
-    try { return require(c) } catch { /* next */ }
-  }
-  throw new Error('找不到 playwright 模块：请 npm i -D playwright 或设置 NODE_PATH')
-}
 
 // 该函数在浏览器上下文执行；不要依赖 Node 变量。
 const collect = () => {
@@ -199,9 +191,13 @@ const collect = () => {
 }
 
 async function main() {
-  const pw = loadPlaywright()
+  const sourceStart = collectSourceState({ exclude: [OUT] })
+  const startedAt = new Date().toISOString()
+  const { pw, version: pwVersion } = loadPlaywright()
   const browser = await pw.chromium.launch({ headless: true, executablePath: existsSync(EDGE) ? EDGE : undefined, args: ['--disable-gpu', '--force-device-scale-factor=1'] })
-  const report = { generatedAt: new Date().toISOString(), base: BASE, browser: EDGE, viewports: [], summary: {} }
+  let browserVersion = null
+  try { browserVersion = browser.version() } catch { /* optional */ }
+  const report = { audit_schema: 'data2x.frontend-visual-metrics/v1', generatedAt: startedAt, started_at: startedAt, base: BASE, browser: EDGE, viewports: [], summary: {} }
   try {
     for (const vp of VIEWPORTS) {
       const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, locale: 'zh-CN', colorScheme: 'light' })
@@ -254,6 +250,15 @@ async function main() {
       return [...m.values()].sort((a, b) => a.ratio - b.ratio).slice(0, 30)
     })(),
   }
+  report.completed_at = new Date().toISOString()
+  report.exit_code = 0
+  report.command = commandInfo(process.argv)
+  report.environment = {
+    ...collectEnvironment({ version: pwVersion, module: 'playwright' }),
+    browser: { name: 'Microsoft Edge (Playwright Chromium)', executable: EDGE, version: browserVersion },
+    context: { locale: 'zh-CN', colorScheme: 'light', deviceScaleFactor: 1, viewports: VIEWPORTS.map((v) => v.name) },
+  }
+  Object.assign(report, sourceReportFields(sourceStart, collectSourceState({ exclude: [OUT] })))
   mkdirSync(path.dirname(OUT), { recursive: true })
   writeFileSync(OUT, JSON.stringify(report, null, 2))
   console.log(`visual_metrics: ${allRoutes.length} route checks; contrast bad=${report.summary.contrastBadTotal}; touch bad=${report.summary.touchBadTotal}; h1 missing=${report.summary.h1Missing.length}; h1 duplicate=${report.summary.h1Duplicate.length}; align mismatch=${report.summary.alignMismatch.length}; overflow=${report.summary.overflow.length}`)
