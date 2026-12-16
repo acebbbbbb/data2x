@@ -1,0 +1,560 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ApiHttpError, type HistoryItem } from '../../api'
+import type { PageRequest, PageResponse } from '../../lib/listPagination'
+import { useRunsHistory, type UseRunsHistoryOptions } from '../useRunsHistory'
+
+function item(
+  id: number,
+  extra: Partial<HistoryItem> = {},
+): HistoryItem {
+  return {
+    kind: 'table',
+    id,
+    job_id: id,
+    name: `task-${id}`,
+    status: 'SUCCEEDED',
+    total: 1,
+    ok: 1,
+    failed: 0,
+    started_at: '2026-12-16T10:00:00+08:00',
+    finished_at: '2026-12-16T10:00:05+08:00',
+    ...extra,
+  }
+}
+
+function page(
+  items: HistoryItem[],
+  nextCursor: string | null = null,
+  hasMore = false,
+  total: number | null = null,
+): PageResponse<HistoryItem> {
+  return { items, next_cursor: nextCursor, has_more: hasMore, total }
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function tick(ms = 0): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function setup(opts: Partial<UseRunsHistoryOptions> = {}) {
+  return useRunsHistory({
+    initialKind: 'table',
+    initialFrom: '2026-12-10',
+    initialTo: '2026-12-16',
+    ...opts,
+  })
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('useRunsHistory — cursor 首屏与加载更多', () => {
+  it('首次加载只发 1 个 cursor 请求，写入 items / has_more / total=null / 第 1 批', async () => {
+    const calls: PageRequest[] = []
+    const history = setup({
+      fetchCursor: async (params) => {
+        calls.push(params)
+        return page([item(3), item(2)], 'cur-2', true, null)
+      },
+      fetchLegacy: async () => {
+        throw new Error('legacy fetcher must not be called for a cursor response')
+      },
+    })
+    await history.loadHist()
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({
+      endpoint: 'runs-all',
+      from: '2026-12-10',
+      to: '2026-12-16',
+      kind: 'table',
+      status: 'all',
+      limit: 100,
+    })
+    expect(calls[0].cursor).toBeUndefined()
+    expect(calls[0].keyword).toBeUndefined()
+    expect('since' in calls[0]).toBe(false)
+    expect('latest' in calls[0]).toBe(false)
+
+    expect(history.histMode.value).toBe('cursor')
+    expect(history.hist.value.map((x) => x.id)).toEqual([3, 2])
+    expect(history.histLoaded.value).toBe(true)
+    expect(history.histBusy.value).toBe(false)
+    expect(history.histPages.value).toBe(1)
+    expect(history.histTotal.value).toBeNull()
+    expect(history.histCursorHasMore.value).toBe(true)
+    expect(history.histHasMore.value).toBe(true)
+    expect(history.histAllDone.value).toBe(false)
+    expect(history.histFiltered.value.map((x) => x.id)).toEqual([3, 2])
+    expect(history.histErr.value).toBe('')
+    expect(history.histNotice.value).toBe('')
+    history.dispose()
+  })
+
+  it('加载更多用 next_cursor 且复用冻结的查询条件，追加去重并保持服务端顺序', async () => {
+    const calls: PageRequest[] = []
+    const history = setup({
+      pageSize: 50,
+      fetchCursor: async (params) => {
+        calls.push(params)
+        if (calls.length === 1) return page([item(5), item(4)], 'cur-2', true, null)
+        return page([item(4), item(3), item(2)], 'cur-3', true, null)
+      },
+    })
+    await history.loadHist()
+
+    // 输入框里已经出现了新关键词，但防抖还没到点：加载更多必须继续使用已生效的旧查询，
+    // 不能用半成品输入去拼旧 cursor。
+    history.keyword.value = 'new-keyword'
+    await history.loadMoreHist()
+
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toMatchObject({
+      endpoint: 'runs-all',
+      from: '2026-12-10',
+      to: '2026-12-16',
+      kind: 'table',
+      status: 'all',
+      limit: 50,
+      cursor: 'cur-2',
+    })
+    expect(calls[1].keyword).toBeUndefined()
+    expect(history.hist.value.map((x) => x.id)).toEqual([5, 4, 3, 2])
+    expect(history.histPages.value).toBe(2)
+    expect(history.histNextCursor.value).toBe('cur-3')
+    expect(history.histCursorHasMore.value).toBe(true)
+    expect(history.histHasMore.value).toBe(true)
+    expect(history.histMoreErr.value).toBe('')
+    expect(history.histTotal.value).toBeNull()
+    history.dispose()
+  })
+
+  it('末页（has_more=false, next_cursor=null）显示已到末页；total 数字按服务端给出展示', async () => {
+    const history = setup({
+      fetchCursor: async () => page([item(1)], null, false, 17),
+    })
+    await history.loadHist()
+    expect(history.histMode.value).toBe('cursor')
+    expect(history.histTotal.value).toBe(17)
+    expect(history.histHasMore.value).toBe(false)
+    expect(history.histAllDone.value).toBe(true)
+    expect(history.histNextCursor.value).toBeNull()
+    history.dispose()
+  })
+
+  it('加载更多失败：保留旧列表与游标，重试使用同一 cursor 并成功追加', async () => {
+    const calls: PageRequest[] = []
+    const history = setup({
+      fetchCursor: async (params) => {
+        calls.push(params)
+        if (calls.length === 1) return page([item(3), item(2)], 'cur-2', true, null)
+        if (calls.length === 2) throw new Error('network down')
+        return page([item(1)], null, false, null)
+      },
+    })
+    await history.loadHist()
+    await history.loadMoreHist()
+
+    expect(history.hist.value.map((x) => x.id)).toEqual([3, 2])
+    expect(history.histNextCursor.value).toBe('cur-2')
+    expect(history.histCursorHasMore.value).toBe(true)
+    expect(history.histPages.value).toBe(1)
+    expect(history.histMoreErr.value).toContain('network down')
+    expect(history.histLoadingMore.value).toBe(false)
+    expect(history.histLoaded.value).toBe(true)
+
+    await history.loadMoreHist()
+    expect(calls[2].cursor).toBe('cur-2')
+    expect(history.hist.value.map((x) => x.id)).toEqual([3, 2, 1])
+    expect(history.histPages.value).toBe(2)
+    expect(history.histHasMore.value).toBe(false)
+    expect(history.histMoreErr.value).toBe('')
+    history.dispose()
+  })
+
+  it('首次加载失败进入错误态（保留重试），重试成功清除错误', async () => {
+    let calls = 0
+    const history = setup({
+      fetchCursor: async () => {
+        calls += 1
+        if (calls === 1) throw new Error('boom')
+        return page([item(9)], null, false, null)
+      },
+    })
+    await history.loadHist()
+    expect(history.histErr.value).toContain('boom')
+    expect(history.histLoaded.value).toBe(false)
+    expect(history.hist.value).toEqual([])
+    expect(history.histBusy.value).toBe(false)
+    expect(history.histAllDone.value).toBe(false)
+
+    await history.loadHist()
+    expect(history.histErr.value).toBe('')
+    expect(history.histLoaded.value).toBe(true)
+    expect(history.hist.value.map((x) => x.id)).toEqual([9])
+    history.dispose()
+  })
+})
+
+describe('useRunsHistory — 筛选变化重置 cursor 与竞态保护', () => {
+  it('切换状态：清空旧列表、回到第 1 页（不带 cursor）、请求带 status', async () => {
+    const calls: PageRequest[] = []
+    const second = deferred<PageResponse<HistoryItem>>()
+    const history = setup({
+      fetchCursor: (params) => {
+        calls.push(params)
+        if (calls.length === 1) return Promise.resolve(page([item(5), item(4)], 'c1', true, null))
+        return second.promise
+      },
+    })
+    await history.loadHist()
+
+    history.statusFilter.value = 'fail'
+    await tick(5)
+
+    expect(calls).toHaveLength(2)
+    expect(calls[1].status).toBe('fail')
+    expect(calls[1].cursor).toBeUndefined()
+    expect(calls[1].keyword).toBeUndefined()
+    // 新查询在途：旧列表已清空、不是「旧数据冒充新筛选结果」
+    expect(history.histBusy.value).toBe(true)
+    expect(history.histLoaded.value).toBe(false)
+    expect(history.hist.value).toEqual([])
+    expect(history.histFilterOn.value).toBe(false)
+
+    second.resolve(page([item(1, { status: 'FAILED' })], null, false, 1))
+    await vi.waitFor(() => {
+      expect(history.histLoaded.value).toBe(true)
+    })
+    expect(history.hist.value.map((x) => x.id)).toEqual([1])
+    expect(history.histPages.value).toBe(1)
+    expect(history.histAllDone.value).toBe(true)
+    expect(history.histTotal.value).toBe(1)
+    expect(history.histHasMore.value).toBe(false)
+    expect(history.histFilterOn.value).toBe(true)
+    expect(history.histFiltered.value.map((x) => x.id)).toEqual([1])
+    history.dispose()
+  })
+
+  it('关键字 240ms 防抖：输入中不请求、不显示「筛选后」；到点后带 keyword 重置请求', async () => {
+    vi.useFakeTimers()
+    const calls: PageRequest[] = []
+    const history = setup({
+      fetchCursor: async (params) => {
+        calls.push(params)
+        if (calls.length === 1) return page([item(3), item(2), item(1)], 'c1', true, null)
+        return page([item(2, { name: 'ACDOCA 订单' })], null, false, 1)
+      },
+    })
+    await history.loadHist()
+    expect(calls).toHaveLength(1)
+
+    history.keyword.value = 'ACDOCA'
+    // 还没应用：仍显示旧列表，但不得声称「筛选后 N 条」
+    expect(history.histFilterActive.value).toBe(true)
+    expect(history.histFilterOn.value).toBe(false)
+    expect(history.histFiltered.value).toHaveLength(3)
+
+    await vi.advanceTimersByTimeAsync(100)
+    expect(calls).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(140)
+    expect(calls).toHaveLength(2)
+    expect(calls[1].keyword).toBe('ACDOCA')
+    expect(calls[1].cursor).toBeUndefined()
+    expect(calls[1].status).toBe('all')
+
+    expect(history.histLoaded.value).toBe(true)
+    expect(history.hist.value.map((x) => x.id)).toEqual([2])
+    expect(history.histFilterOn.value).toBe(true)
+    expect(history.histFiltered.value.map((x) => x.id)).toEqual([2])
+    history.dispose()
+  })
+
+  it('晚到的旧响应不覆盖新筛选结果，且旧请求的 AbortSignal 被取消', async () => {
+    const resolvers: Array<(p: PageResponse<HistoryItem>) => void> = []
+    const signals: Array<AbortSignal | undefined> = []
+    const history = setup({
+      fetchCursor: (params, init) => {
+        signals.push(init.signal)
+        void params
+        return new Promise<PageResponse<HistoryItem>>((resolve) => resolvers.push(resolve))
+      },
+    })
+    const first = history.loadHist()
+    expect(resolvers).toHaveLength(1)
+
+    // 改变筛选 → 旧请求作废并 abort，新请求在途
+    history.statusFilter.value = 'fail'
+    await tick(5)
+    expect(resolvers).toHaveLength(2)
+    expect(signals[0]?.aborted).toBe(true)
+    expect(signals[1]?.aborted).toBe(false)
+
+    // 新请求先返回
+    resolvers[1](page([item(2, { status: 'FAILED' })], null, false, 1))
+    await vi.waitFor(() => expect(history.histLoaded.value).toBe(true))
+    expect(history.hist.value.map((x) => x.id)).toEqual([2])
+
+    // 旧请求晚到：即使 resolve，也不能覆盖新列表
+    resolvers[0](page([item(99)], 'stale', true, null))
+    await first
+    expect(history.hist.value.map((x) => x.id)).toEqual([2])
+    expect(history.histPages.value).toBe(1)
+    expect(history.histCursorHasMore.value).toBe(false)
+    expect(history.histLoaded.value).toBe(true)
+    history.dispose()
+  })
+
+  it('加载更多在筛选变化后晚到：不追加旧范围的记录', async () => {
+    const calls: PageRequest[] = []
+    const moreDeferred = deferred<PageResponse<HistoryItem>>()
+    const history = setup({
+      fetchCursor: (params) => {
+        calls.push(params)
+        if (calls.length === 1) return Promise.resolve(page([item(5)], 'c1', true, null))
+        if (calls.length === 2) return moreDeferred.promise
+        return Promise.resolve(page([item(7, { status: 'FAILED' })], null, false, 1))
+      },
+    })
+    await history.loadHist()
+    const more = history.loadMoreHist()
+    await tick(0)
+    expect(calls).toHaveLength(2)
+
+    history.statusFilter.value = 'fail'
+    await tick(5)
+    expect(calls).toHaveLength(3)
+    expect(calls[2].status).toBe('fail')
+    expect(calls[2].cursor).toBeUndefined()
+    await vi.waitFor(() => expect(history.hist.value.map((x) => x.id)).toEqual([7]))
+
+    // 旧加载更多此时才返回：generation 不匹配 → 丢弃
+    moreDeferred.resolve(page([item(4)], 'c2', true, null))
+    await more
+    expect(history.hist.value.map((x) => x.id)).toEqual([7])
+    expect(history.histPages.value).toBe(1)
+    expect(history.histLoadingMore.value).toBe(false)
+    history.dispose()
+  })
+
+  it('加载更多收到 400 invalid cursor：提示并自动回第一页重查', async () => {
+    const calls: PageRequest[] = []
+    const history = setup({
+      fetchCursor: async (params) => {
+        calls.push(params)
+        if (calls.length === 1) return page([item(5), item(4)], 'c1', true, null)
+        if (calls.length === 2) {
+          throw new ApiHttpError(400, '筛选条件已变化，游标失效', 'cursor_filter_mismatch', '')
+        }
+        return page([item(8), item(7)], null, false, 2)
+      },
+    })
+    await history.loadHist()
+    await history.loadMoreHist()
+    await vi.waitFor(() => {
+      expect(history.hist.value.map((x) => x.id)).toEqual([8, 7])
+    })
+    expect(calls).toHaveLength(3)
+    expect(calls[2].cursor).toBeUndefined()
+    expect(history.histPages.value).toBe(1)
+    expect(history.histNextCursor.value).toBeNull()
+    expect(history.histNotice.value).toContain('游标已失效')
+    expect(history.histMoreErr.value).toBe('')
+    history.dispose()
+  })
+})
+
+describe('useRunsHistory — 旧接口降级与 503 source_unavailable', () => {
+  it('旧后端响应（legacy:true）自动切到按天回退并明示，不把 has_more=false 当末页', async () => {
+    const cursorCalls: PageRequest[] = []
+    const legacyCalls: Array<[string, string, string, number]> = []
+    const history = setup({
+      fetchCursor: async (params) => {
+        cursorCalls.push(params)
+        return {
+          items: [],
+          next_cursor: null,
+          has_more: false,
+          total: null,
+          legacy: true,
+          from: params.from ?? undefined,
+          to: params.to ?? undefined,
+          kind: typeof params.kind === 'string' ? params.kind : undefined,
+        }
+      },
+      fetchLegacy: async (from, to, kind, limit) => {
+        legacyCalls.push([from, to, kind, limit])
+        return [
+          item(7, { status: 'FAILED', name: 'ACDOCA 失败' }),
+          item(6, { status: 'SUCCEEDED', name: 'VBAK 成功' }),
+        ]
+      },
+    })
+    await history.loadHist()
+
+    expect(cursorCalls).toHaveLength(1)
+    expect(legacyCalls).toEqual([['2026-12-10', '2026-12-16', 'table', 100]])
+    expect(history.histMode.value).toBe('legacy')
+    expect(history.histLegacyReason.value).toBe('legacy-response')
+    expect(history.histNotice.value).toContain('旧接口')
+    expect(history.histNotice.value).toContain('可能不完整')
+    expect(history.hist.value.map((x) => x.id)).toEqual([7, 6])
+    expect(history.histLoaded.value).toBe(true)
+    expect(history.histBusy.value).toBe(false)
+    expect(history.histTotal.value).toBeNull()
+    // 旧接口按天流已到底，沿用旧口径（不是新游标 has_more 的「已到末页」）
+    expect(history.histAllDone.value).toBe(true)
+
+    // 降级后筛选回到本地过滤，不再发 cursor 请求
+    history.statusFilter.value = 'fail'
+    await tick(10)
+    expect(cursorCalls).toHaveLength(1)
+    expect(legacyCalls).toHaveLength(1)
+    expect(history.histFilterOn.value).toBe(true)
+    expect(history.histFiltered.value.map((x) => x.id)).toEqual([7])
+    expect(history.histFiltered.value[0].name).toContain('ACDOCA')
+    history.dispose()
+  })
+
+  it('503 source_unavailable：错误态 + 不自动降级；显式 useLegacyFallback 才走旧接口并提示不完整', async () => {
+    const cursorCalls: PageRequest[] = []
+    const legacyCalls: Array<[string, string, string, number]> = []
+    const history = setup({
+      initialKind: 'all',
+      fetchCursor: async (params) => {
+        cursorCalls.push(params)
+        throw new ApiHttpError(503, '视图数据源不可用：Doris 连接不存在', 'source_unavailable', '')
+      },
+      fetchLegacy: async (from, to, kind, limit) => {
+        legacyCalls.push([from, to, kind, limit])
+        return [item(1), item(2)]
+      },
+    })
+    await history.loadHist()
+
+    expect(cursorCalls).toHaveLength(1)
+    expect(legacyCalls).toHaveLength(0)
+    expect(history.histMode.value).toBe('cursor')
+    expect(history.histSourceUnavailable.value).toBe(true)
+    expect(history.histErr.value).toContain('503')
+    expect(history.histErr.value).toContain('Doris 连接不存在')
+    expect(history.histLoaded.value).toBe(false)
+    expect(history.hist.value).toEqual([])
+    expect(history.histAllDone.value).toBe(false)
+    expect(history.histTotal.value).toBeNull()
+
+    // 显式降级：用户主动选择旧接口
+    history.useLegacyFallback()
+    await vi.waitFor(() => expect(history.histLoaded.value).toBe(true))
+    expect(history.histMode.value).toBe('legacy')
+    expect(history.histLegacyReason.value).toBe('source-unavailable')
+    expect(history.histNotice.value).toContain('不完整')
+    expect(history.histSourceUnavailable.value).toBe(false)
+    expect(history.histErr.value).toBe('')
+    // kind=all 的旧路径会分别查 table/view/chain 三类
+    expect(legacyCalls.map((c) => c[2]).sort()).toEqual(['chain', 'table', 'view'])
+    expect(history.histCaps.value).toEqual([])
+    expect(history.histMode.value).toBe('legacy')
+    history.dispose()
+  })
+
+  it('503 后重试仍走 cursor（不会静默切旧接口）', async () => {
+    let calls = 0
+    const history = setup({
+      initialKind: 'all',
+      fetchCursor: async () => {
+        calls += 1
+        if (calls === 1) throw new ApiHttpError(503, '视图数据源不可用', 'source_unavailable', '')
+        return page([item(1), item(2), item(3)], 'c1', true, null)
+      },
+      fetchLegacy: async () => {
+        throw new Error('legacy should only be used after explicit fallback')
+      },
+    })
+    await history.loadHist()
+    expect(history.histSourceUnavailable.value).toBe(true)
+    expect(history.histErr.value).toContain('503')
+
+    await history.loadHist()
+    expect(history.histMode.value).toBe('cursor')
+    expect(history.histSourceUnavailable.value).toBe(false)
+    expect(history.histErr.value).toBe('')
+    expect(history.histLoaded.value).toBe(true)
+    expect(history.hist.value.map((x) => x.id)).toEqual([1, 2, 3])
+    expect(history.histHasMore.value).toBe(true)
+    history.dispose()
+  })
+
+  it('加载更多遇到 503：保留已加载列表/游标，显示可重试错误并标记来源不可用', async () => {
+    let calls = 0
+    const history = setup({
+      initialKind: 'all',
+      fetchCursor: async () => {
+        calls += 1
+        if (calls === 1) return page([item(5), item(4)], 'c1', true, null)
+        throw new ApiHttpError(503, '视图数据源不可用', 'source_unavailable', '')
+      },
+    })
+    await history.loadHist()
+    await history.loadMoreHist()
+    expect(history.hist.value.map((x) => x.id)).toEqual([5, 4])
+    expect(history.histPages.value).toBe(1)
+    expect(history.histNextCursor.value).toBe('c1')
+    expect(history.histCursorHasMore.value).toBe(true)
+    expect(history.histSourceUnavailable.value).toBe(true)
+    expect(history.histMoreErr.value).toContain('503')
+    expect(history.histLoaded.value).toBe(true)
+    expect(history.histLoadingMore.value).toBe(false)
+    history.dispose()
+  })
+})
+
+describe('useRunsHistory — 静默刷新与自动暂停', () => {
+  it('已翻多批时静默刷新只挂起提示，不重置列表', async () => {
+    let calls = 0
+    const history = setup({
+      fetchCursor: async () => {
+        calls += 1
+        if (calls === 1) return page([item(3), item(2)], 'c1', true, null)
+        return page([item(1)], null, false, null)
+      },
+    })
+    await history.loadHist()
+    await history.loadMoreHist()
+    const before = history.hist.value.map((x) => x.id)
+    await history.loadHist({ silent: true })
+    expect(history.histAutoPaused.value).toBe(true)
+    expect(history.hist.value.map((x) => x.id)).toEqual(before)
+    expect(calls).toBe(2)
+    history.dispose()
+  })
+
+  it('静默刷新失败保留已加载列表（不显示错误态）', async () => {
+    let calls = 0
+    const history = setup({
+      fetchCursor: async () => {
+        calls += 1
+        if (calls === 1) return page([item(3), item(2)], 'c1', true, null)
+        throw new Error('temporary')
+      },
+    })
+    await history.loadHist()
+    await history.loadHist({ silent: true })
+    expect(history.hist.value.map((x) => x.id)).toEqual([3, 2])
+    expect(history.histLoaded.value).toBe(true)
+    expect(history.histErr.value).toBe('')
+    expect(history.histBusy.value).toBe(false)
+    history.dispose()
+  })
+})

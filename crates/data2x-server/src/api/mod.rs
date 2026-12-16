@@ -19,6 +19,7 @@ pub mod metrics;
 pub mod modeling;
 pub mod mv;
 pub mod overview;
+pub mod pagination;
 pub mod perms;
 pub mod policy;
 pub mod precheck;
@@ -28,6 +29,9 @@ pub mod reconcile;
 pub mod runs;
 pub mod stats;
 pub mod system;
+
+#[cfg(test)]
+mod pagination_tests;
 
 use crate::state::AppState;
 use axum::Router;

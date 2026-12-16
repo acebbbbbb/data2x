@@ -39,6 +39,7 @@ const sub = computed(() => {
 
 const busy = computed(() => !!formRef.value?.busy)
 const loading = computed(() => formRef.value?.loading !== false)
+const readOnly = computed(() => formRef.value?.draftEditable === false)
 
 /** 关闭弹框：走表单的未保存确认；没有脏数据时直接关闭。 */
 function requestClose() {
@@ -80,17 +81,18 @@ const running = computed(() => !!formRef.value?.running)
       <div class="jd-foot">
         <div class="jd-hint" :class="{ warn: !!liveIssue }">
           <template v-if="loading">正在读取任务配置…</template>
+          <template v-else-if="readOnly">当前标签页为只读（未持有编辑权），请先接管编辑</template>
           <template v-else-if="liveIssue">{{ liveIssue }}</template>
           <template v-else>必填项已就绪，可保存</template>
         </div>
         <div class="jd-btns">
           <button type="button" class="btn btn-ghost" :disabled="busy" @click="requestClose">取消</button>
-          <button type="button" class="btn" :disabled="busy || loading" @click="openPreview">预览配置</button>
-          <button type="button" class="btn" :disabled="busy || loading" @click="openDdl">建表语句</button>
-          <button type="button" class="btn" :disabled="busy || loading" @click="save(false)">
+          <button type="button" class="btn" :disabled="busy || loading || readOnly" @click="openPreview">预览配置</button>
+          <button type="button" class="btn" :disabled="busy || loading || readOnly" @click="openDdl">建表语句</button>
+          <button type="button" class="btn" :disabled="busy || loading || readOnly" @click="save(false)">
             {{ saving ? '保存中…' : props.job ? '保存修改' : '创建任务' }}
           </button>
-          <button type="button" class="btn btn-primary" :disabled="busy || loading" @click="save(true)">
+          <button type="button" class="btn btn-primary" :disabled="busy || loading || readOnly" @click="save(true)">
             {{ running ? '启动中…' : props.job ? '保存并试跑' : '创建并试跑' }}
           </button>
         </div>

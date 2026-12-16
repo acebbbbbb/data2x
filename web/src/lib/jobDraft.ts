@@ -20,17 +20,26 @@ import {
   type NotifyMode,
 } from './jobs'
 
-export const JOB_DRAFT_SCHEMA_VERSION = 1
+/**
+ * 草稿记录 schema v2：新增 `revision`（单调递增，写入 CAS）与 `writerTabId`（写入实例的随机 id，非敏感）。
+ * v0 / v1 仍可读并按白名单迁移到 v2；更高版本安全丢弃。
+ */
+export const JOB_DRAFT_SCHEMA_VERSION = 2
 export const JOB_DRAFT_LEGACY_SCHEMA_VERSION = 0
+export const JOB_DRAFT_V1_SCHEMA_VERSION = 1
 export const JOB_DRAFT_DB_NAME = 'd2x_job_drafts'
-export const JOB_DRAFT_DB_VERSION = 1
+/** DB v2：新增跨标签页协调租约 store（`leases`），与草稿 store 同库。 */
+export const JOB_DRAFT_DB_VERSION = 2
 export const JOB_DRAFT_STORE_NAME = 'drafts'
+export const JOB_DRAFT_LEASE_STORE_NAME = 'leases'
 /** TTL 可配置：localStorage['d2x.draftTtlMs'] 或 window.__D2X_DRAFT_TTL_MS__（毫秒，正数）。 */
 export const JOB_DRAFT_TTL_STORAGE_KEY = 'd2x.draftTtlMs'
 export const JOB_DRAFT_TTL_WINDOW_KEY = '__D2X_DRAFT_TTL_MS__'
 export const DEFAULT_JOB_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000
-/** 编辑时防抖写入间隔（毫秒）。 */
-export const JOB_DRAFT_DEBOUNCE_MS = 500
+/** 编辑时普通输入的防抖写入间隔（毫秒）；关键边界（blur / 关闭 / hidden / pagehide 等）立即 flush。 */
+export const JOB_DRAFT_DEBOUNCE_MS = 300
+/** 测试可覆盖防抖间隔：window.__D2X_DRAFT_DEBOUNCE_MS__（正数毫秒）。 */
+export const JOB_DRAFT_DEBOUNCE_WINDOW_KEY = '__D2X_DRAFT_DEBOUNCE_MS__'
 
 /** 草稿记录的保存状态。`deps-pending` = 主体已保存，仅上游依赖尚未保存。 */
 export type JobDraftSaveState = 'unsaved' | 'save-failed' | 'deps-pending'
@@ -46,6 +55,16 @@ export type JobDraftSaveState = 'unsaved' | 'save-failed' | 'deps-pending'
  * - saved       最近一次完整保存成功并已清理草稿
  */
 export type JobDraftUiState = 'none' | 'loading' | 'available' | 'conflict' | 'restored' | 'unavailable' | 'saved'
+
+/**
+ * DRAFT-02 草稿持久化状态（data-draft-persist-state）：
+ * - clean         没有待写入本机的草稿修改
+ * - dirty         有修改尚未写入本机（等待防抖 / 上一次写入失败后待重试）
+ * - saving-local  正在写入本机 IndexedDB 事务（事务 complete 前绝不显示 persisted）
+ * - persisted     当前表单快照已确认提交到 IndexedDB
+ * - storage-error 本机写入 / 清理失败（或 IDB 不可用），非阻断告警 + beforeunload 继续保护
+ */
+export type JobDraftPersistState = 'clean' | 'dirty' | 'saving-local' | 'persisted' | 'storage-error'
 
 export interface JobDraftRecord {
   /** 草稿结构版本（当前 1）。 */
@@ -71,6 +90,10 @@ export interface JobDraftRecord {
   /** 过期时间（ms）：savedAt + TTL。 */
   expiresAt: number
   saveState: JobDraftSaveState
+  /** 草稿 revision（v2）：从 1 开始单调递增；写入时在单个 readwrite 事务内校验期望值。 */
+  revision: number
+  /** 写入该 revision 的编辑实例随机 id（v2，非敏感）；旧记录 / 迁移记录为 null。 */
+  writerTabId: string | null
 }
 
 export interface JobDraftScope {
@@ -247,9 +270,14 @@ const RECORD_KEYS = [
   'savedAt',
   'expiresAt',
   'saveState',
+  'revision',
+  'writerTabId',
 ] as const
 
-const LEGACY_RECORD_KEYS = [...RECORD_KEYS, 'draft', 'upstreamIds', 'baseUpdatedAt'] as const
+/** v1 记录没有 revision / writerTabId。 */
+const V1_RECORD_KEYS = RECORD_KEYS.filter((k) => k !== 'revision' && k !== 'writerTabId')
+
+const LEGACY_RECORD_KEYS = [...V1_RECORD_KEYS, 'draft', 'upstreamIds', 'baseUpdatedAt'] as const
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -437,6 +465,19 @@ export function readDraftTtlMs(): number {
   return resolveDraftTtlMs({ windowValue, localStorageValue })
 }
 
+/** 读取防抖间隔：仅允许 window 测试覆盖（正数毫秒），否则用默认 300ms。 */
+export function readDraftDebounceMs(): number {
+  try {
+    if (typeof window !== 'undefined') {
+      const w = (window as Window & { __D2X_DRAFT_DEBOUNCE_MS__?: unknown })[JOB_DRAFT_DEBOUNCE_WINDOW_KEY]
+      if (typeof w === 'number' && Number.isFinite(w) && w > 0) return Math.trunc(w)
+    }
+  } catch {
+    /* ignore */
+  }
+  return JOB_DRAFT_DEBOUNCE_MS
+}
+
 // ── 记录解析 / 旧 schema 迁移 / 过期丢弃 ─────────────────────────────────────
 
 export interface DraftParseContext {
@@ -541,6 +582,8 @@ function migrateLegacyRecord(raw: Record<string, unknown>, ctx: DraftParseContex
     savedAt,
     expiresAt: effectiveExpiresAt(savedAt, raw.expiresAt, ctx.ttlMs),
     saveState: normalizeSaveState(raw.saveState),
+    revision: 0,
+    writerTabId: null,
   }
   return {
     status: 'ok',
@@ -555,7 +598,7 @@ function migrateLegacyRecord(raw: Record<string, unknown>, ctx: DraftParseContex
  * 解析 IDB 里读出的原始值：
  * - 非对象 / 缺字段 / key 或 userScope 不匹配 / 非法 JSON / 结构不合法 → invalid（调用方丢弃记录）
  * - schemaVersion 更高（未来版本）→ incompatible（安全丢弃，不尝试解释）
- * - v0 → 白名单迁移为 v1；过期 → expired。
+ * - v0 / v1 → 白名单迁移为 v2；过期 → expired。
  * 永不抛异常（JSON.parse 失败也被捕获），不崩溃编辑页。
  */
 export function parseStoredDraft(raw: unknown, ctx: DraftParseContext): DraftReadResult {
@@ -566,10 +609,12 @@ export function parseStoredDraft(raw: unknown, ctx: DraftParseContext): DraftRea
   const version = Math.trunc(versionRaw)
   if (version === JOB_DRAFT_LEGACY_SCHEMA_VERSION) return migrateLegacyRecord(raw, ctx)
   if (version > JOB_DRAFT_SCHEMA_VERSION) return { status: 'incompatible', reason: `schema-${version}` }
-  if (version !== JOB_DRAFT_SCHEMA_VERSION) return { status: 'invalid', reason: 'schema-version' }
+  if (version !== JOB_DRAFT_V1_SCHEMA_VERSION && version !== JOB_DRAFT_SCHEMA_VERSION) {
+    return { status: 'invalid', reason: 'schema-version' }
+  }
 
   const report: DropReport = { ignored: new Set(), sensitive: new Set() }
-  collectExtraKeys(raw, RECORD_KEYS, '', report)
+  collectExtraKeys(raw, version === JOB_DRAFT_SCHEMA_VERSION ? RECORD_KEYS : V1_RECORD_KEYS, '', report)
   if (typeof raw.draftKey !== 'string' || raw.draftKey !== ctx.draftKey) return { status: 'invalid', reason: 'draft-key-mismatch' }
   if (typeof raw.userScope !== 'string' || raw.userScope !== ctx.userScope) {
     return { status: 'invalid', reason: 'user-scope-mismatch' }
@@ -604,6 +649,17 @@ export function parseStoredDraft(raw: unknown, ctx: DraftParseContext): DraftRea
     // 缺失基线版本时用空串：编辑草稿会被判定为冲突，让用户显式选择，绝不静默覆盖。
     addReport(report, 'baseServerVersion')
   }
+  let revision = 0
+  let writerTabId: string | null = null
+  if (version === JOB_DRAFT_SCHEMA_VERSION) {
+    if (typeof raw.revision === 'number' && Number.isFinite(raw.revision) && raw.revision >= 0) {
+      revision = Math.trunc(raw.revision)
+    } else {
+      addReport(report, 'revision')
+    }
+    if (typeof raw.writerTabId === 'string' && raw.writerTabId.trim() !== '') writerTabId = raw.writerTabId.trim().slice(0, 128)
+    else if (raw.writerTabId !== null && raw.writerTabId !== undefined) addReport(report, 'writerTabId')
+  }
   const record: JobDraftRecord = {
     schemaVersion: JOB_DRAFT_SCHEMA_VERSION,
     draftKey: ctx.draftKey,
@@ -617,13 +673,15 @@ export function parseStoredDraft(raw: unknown, ctx: DraftParseContext): DraftRea
     savedAt,
     expiresAt: effectiveExpiresAt(savedAt, raw.expiresAt, ctx.ttlMs),
     saveState: normalizeSaveState(raw.saveState),
+    revision,
+    writerTabId,
   }
   return {
     status: 'ok',
     record,
     ignoredFields: [...report.ignored],
     sensitiveFields: [...report.sensitive],
-    migratedFrom: null,
+    migratedFrom: version === JOB_DRAFT_V1_SCHEMA_VERSION ? JOB_DRAFT_V1_SCHEMA_VERSION : null,
   }
 }
 
@@ -638,6 +696,10 @@ export interface BuildDraftRecordInput {
   saveState: JobDraftSaveState
   now: number
   ttlMs: number
+  /** v2：新 revision（默认 1）；调用方在 CAS 写入时传入 previous + 1。 */
+  revision?: number
+  /** v2：写入实例随机 id（非敏感）。 */
+  writerTabId?: string | null
 }
 
 /**
@@ -649,6 +711,10 @@ export function buildDraftRecord(input: BuildDraftRecordInput): JobDraftRecord {
   if (!sanitized) throw new Error('无法序列化任务草稿：表单结构无效')
   const ttl = Number.isFinite(input.ttlMs) && input.ttlMs > 0 ? Math.trunc(input.ttlMs) : DEFAULT_JOB_DRAFT_TTL_MS
   const now = Number.isFinite(input.now) ? Math.trunc(input.now) : Date.now()
+  const revision =
+    typeof input.revision === 'number' && Number.isFinite(input.revision) && input.revision > 0 ? Math.trunc(input.revision) : 1
+  const writerTabId =
+    typeof input.writerTabId === 'string' && input.writerTabId.trim() !== '' ? input.writerTabId.trim().slice(0, 128) : null
   return {
     schemaVersion: JOB_DRAFT_SCHEMA_VERSION,
     draftKey: input.scope.draftKey,
@@ -662,6 +728,8 @@ export function buildDraftRecord(input: BuildDraftRecordInput): JobDraftRecord {
     savedAt: now,
     expiresAt: now + ttl,
     saveState: input.saveState,
+    revision,
+    writerTabId,
   }
 }
 

@@ -1671,6 +1671,12 @@ async function main() {
   }
   report.limitations = buildLimitations(report.modes)
   const metrics = aggregateMetrics(report.scenarios)
+  // 先把场景级 failures/warnings 汇总进顶层数组，再派生 summary 计数。
+  // 之前 summary 在合并前计算，warnings_count/failures_count 只统计顶层数组，
+  // 漏掉所有场景级条目（round2: warnings_count=0 而 warnings.length=57）。
+  // 注意：场景级 warning 仍为 warning，不会因为汇总而改变失败判定。
+  report.failures = [...report.failures, ...report.scenarios.flatMap((s) => (s.failures || []).map((f) => ({ id: f.id, scenario: s.id, mode: s.mode, viewport: s.viewport, message: f.message })))]
+  report.warnings = [...report.warnings, ...report.scenarios.flatMap((s) => (s.warnings || []).map((w) => ({ id: w.id, scenario: s.id, mode: s.mode, viewport: s.viewport, message: w.message })))]
   report.summary = {
     total_scenarios: report.scenarios.length,
     passed: report.scenarios.filter((s) => s.ok).length,
@@ -1688,9 +1694,6 @@ async function main() {
       non_200: report.scenarios.reduce((n, s) => n + (s.diag_requests || []).filter((d) => d.status !== 200).length, 0),
     },
   }
-
-  report.failures = [...report.failures, ...report.scenarios.flatMap((s) => (s.failures || []).map((f) => ({ id: f.id, scenario: s.id, mode: s.mode, viewport: s.viewport, message: f.message })))]
-  report.warnings = [...report.warnings, ...report.scenarios.flatMap((s) => (s.warnings || []).map((w) => ({ id: w.id, scenario: s.id, mode: s.mode, viewport: s.viewport, message: w.message })))]
   report.exit_code = report.failures.length > 0 ? 1 : 0
   report.completed_at = new Date().toISOString()
   report.command = commandInfo(process.argv)

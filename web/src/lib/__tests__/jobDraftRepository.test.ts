@@ -166,14 +166,14 @@ describe('IndexedDB 草稿存取', () => {
     expect(result.status).toBe('ok')
     if (result.status !== 'ok') return
     expect(result.migratedFrom).toBe(0)
-    expect(result.record.schemaVersion).toBe(1)
+    expect(result.record.schemaVersion).toBe(2)
     expect(result.record.baseServerVersion).toBe('legacy:2026-12-01T00:00:00+08:00')
     expect(result.record.depsSnapshot).toEqual([2, 9])
     expect(JSON.stringify(result.record)).not.toMatch(/legacy-pass|legacy-token|legacy-record-pass/)
     expect(result.ignoredFields).toEqual(expect.arrayContaining(['password', 'token']))
     // 迁移结果已写回 IDB（新 schema）
     const after = (await getRawJobDraft(rec.draftKey)) as JobDraftRecord
-    expect(after.schemaVersion).toBe(1)
+    expect(after.schemaVersion).toBe(2)
     expect(after.bodySnapshot).toBe(result.record.bodySnapshot)
   })
 

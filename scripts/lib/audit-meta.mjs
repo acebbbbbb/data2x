@@ -66,6 +66,33 @@ export const EVIDENCE_OUTPUT_EXCLUDES = [
   'docs/audit/frontend-review-screenshots-remediation-final',
   'docs/audit/frontend-visual-review-remediation-final.md',
   'docs/audit/frontend-remediation-final.json',
+  // 2026-12-16 第二轮复审收尾（round3）：同样只排除证据生成物，不参与源码指纹/clean 判定。
+  'docs/audit/frontend-audit-round3-final.json',
+  'docs/audit/frontend-audit-selftest-round3-final.json',
+  'docs/audit/frontend-behavior-round3-final.json',
+  'docs/audit/frontend-job-safety-round3-final.json',
+  'docs/audit/frontend-draft-recovery-round3-final.json',
+  'docs/audit/frontend-draft-concurrency-round3-final.json',
+  'docs/audit/frontend-performance-round3-final.json',
+  'docs/audit/frontend-perf-baseline-round3-final.json',
+  'docs/audit/frontend-perf-after-round3-final.json',
+  'docs/audit/frontend-perf-after-round3-preliminary.json',
+  'docs/audit/frontend-perf-trace-round3-final.json',
+  'docs/audit/frontend-perf-traces-round3',
+  'docs/audit/frontend-perf-round3-comparison.json',
+  'docs/audit/frontend-perf-round3-comparison.md',
+  'docs/audit/frontend-perf-round3-comparison-preliminary.json',
+  'docs/audit/frontend-perf-round3-comparison-preliminary.md',
+  'docs/audit/frontend-visual-metrics-round3-final.json',
+  'docs/audit/frontend-visual-metrics-selftest-round3-final.json',
+  'docs/audit/frontend-capture-round3-final.json',
+  'docs/audit/frontend-review-round3-final.json',
+  'docs/audit/frontend-pagination-round3-final.json',
+  'docs/audit/frontend-evidence-consistency-round3-final.json',
+  'docs/audit/frontend-screenshots-round3-final',
+  'docs/audit/frontend-review-screenshots-round3-final',
+  'docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md',
+  'docs/audit/frontend-remediation-round3-final.json',
 ];
 
 export function sha256Hex(data) {
@@ -134,7 +161,10 @@ function hashFile(abs) {
  */
 export function collectSourceState(opts = {}) {
   const cwd = opts.cwd || process.cwd();
-  const exclude = (opts.exclude || [])
+  // 所有已知证据生成物永远不属于源码：即使某个脚本只传入自己的输出路径，
+  // 也不应因其它同轮证据文件（未提交）而把 clean worktree 误判成 dirty。
+  // 调用方仍可追加额外排除路径；显式传入的 exclude 与全局清单取并集。
+  const exclude = [...new Set([...(opts.exclude || []), ...EVIDENCE_OUTPUT_EXCLUDES])]
     .map((p) => {
       const n = normalizeRepoRel(p, cwd);
       if (!n) {

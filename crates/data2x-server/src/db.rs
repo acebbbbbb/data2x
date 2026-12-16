@@ -576,7 +576,7 @@ CREATE INDEX IF NOT EXISTS idx_reconcile_job ON reconcile_log(job_id, ts);
 
 /// 当前程序认识的 schema 版本。历史版本按 `schema_migration` 逐级升级；
 /// 只允许前进，不允许静默跳过或降级。
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 /// 补列失败必须带表名/列名向上报错（SQLite 没有 ADD COLUMN IF NOT EXISTS）。
 /// 用宏而不是 `async fn(&mut SqliteConnection)` 辅助函数：后者会让父 future 被 sqlx 的
@@ -777,6 +777,43 @@ async fn run_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
             .await;
             v2.map_err(|e| anyhow::anyhow!("schema 迁移版本 2（运行租约/资源租约）失败: {e:#}"))?;
         }
+
+        // ---- v3（PAGE-01/02/03）：列表 cursor 分页所需索引 ----
+        // 仅新增索引，不改任何业务过滤语义（chain_run 的 COALESCE(marked,1)=1 保持原样）。
+        // 名称/列顺序按真实 EXPLAIN QUERY PLAN 选定，证据见
+        // docs/audit/DATA2X_PAGINATION_IMPLEMENTATION.md。
+        if current < 3 {
+            let v3: anyhow::Result<()> = async {
+                sqlx::raw_sql(
+                    "CREATE INDEX IF NOT EXISTS idx_job_updated_id ON job(updated_at DESC, id DESC);
+                     CREATE INDEX IF NOT EXISTS idx_job_created_id ON job(created_at DESC, id DESC);
+                     CREATE INDEX IF NOT EXISTS idx_job_source_updated_id ON job(source_conn_id, updated_at DESC, id DESC);
+                     CREATE INDEX IF NOT EXISTS idx_job_enabled_updated_id ON job(enabled, updated_at DESC, id DESC);
+                     CREATE INDEX IF NOT EXISTS idx_job_name_nocase_id ON job(name COLLATE NOCASE, id);
+                     CREATE INDEX IF NOT EXISTS idx_job_table_job_id_id ON job_table(job_id, id);
+                     CREATE INDEX IF NOT EXISTS idx_job_table_job_mode ON job_table(job_id, load_mode);
+                     CREATE INDEX IF NOT EXISTS idx_run_job_id_id ON run(job_id, id DESC);
+                     CREATE INDEX IF NOT EXISTS idx_run_started_id ON run(started_at DESC, id DESC);
+                     CREATE INDEX IF NOT EXISTS idx_run_status_started_id ON run(status, started_at DESC, id DESC);
+                     CREATE INDEX IF NOT EXISTS idx_run_status_id ON run(status, id DESC);
+                     CREATE INDEX IF NOT EXISTS idx_chain_run_ts_id ON chain_run(ts DESC, id DESC);
+                     CREATE INDEX IF NOT EXISTS idx_chain_run_status_ts_id ON chain_run(status, ts DESC, id DESC);",
+                )
+                .execute(&mut *conn)
+                .await
+                .map_err(|e| anyhow::anyhow!("创建列表分页索引（v3）失败: {e}"))?;
+                sqlx::query(
+                    "INSERT INTO schema_migration(version, name, applied_at) VALUES (3, 'list-pagination-indexes', ?)",
+                )
+                .bind(now())
+                .execute(&mut *conn)
+                .await
+                .map_err(|e| anyhow::anyhow!("记录 schema 版本 3 失败: {e}"))?;
+                Ok(())
+            }
+            .await;
+            v3.map_err(|e| anyhow::anyhow!("schema 迁移版本 3（列表分页索引）失败: {e:#}"))?;
+        }
         Ok(())
     }
     .await;
@@ -929,7 +966,7 @@ mod tests {
             .fetch_one(&pool)
             .await
             .unwrap();
-        assert_eq!(rows, 2);
+        assert_eq!(rows, SCHEMA_VERSION);
     }
 
     fn temp_db(tag: &str) -> String {
@@ -1043,7 +1080,7 @@ mod tests {
             .fetch_one(pool)
             .await
             .unwrap();
-        assert_eq!(rows, 2, "版本记录不能重复/缺漏");
+        assert_eq!(rows, SCHEMA_VERSION, "版本记录不能重复/缺漏");
         let cols: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM pragma_table_info('run') WHERE name IN ('owner','heartbeat_at','lease_until')",
         )
