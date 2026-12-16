@@ -2,11 +2,14 @@
 import AppIcon from '../components/AppIcon.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api, type Connection } from '../api'
+import { confirmDialog, toast, toastError } from '../lib/feedback'
 
 const list = ref<Connection[]>([])
 const err = ref('')
+const actionErr = ref('')
 const show = ref(false)
 const editing = ref<Connection | null>(null)
+const formErr = ref('')
 const testing = ref<number | null>(null)
 const testMsg = ref<Record<number, { ok: boolean; text: string }>>({})
 const schemas = ref<{ conn: Connection; names: string[] } | null>(null)
@@ -37,10 +40,12 @@ onMounted(load)
 function openNew() {
   editing.value = null
   Object.assign(form, blank())
+  formErr.value = ''
   show.value = true
 }
 function openEdit(c: Connection) {
   editing.value = c
+  formErr.value = ''
   Object.assign(form, {
     name: c.name, kind: c.kind, host: c.host, port: c.port,
     database: c.database ?? '', username: c.username, password: '', remark: c.remark ?? '',
@@ -58,6 +63,7 @@ function onKind() {
   form.port = kindMeta[form.kind]?.port ?? 3306
 }
 async function save() {
+  formErr.value = ''
   try {
     const body = {
       ...form,
@@ -74,11 +80,31 @@ async function save() {
     else await api.conns.create(body)
     show.value = false
     await load()
-  } catch (e: any) { alert(e.message) }
+    toast(editing.value ? '连接已更新' : '连接已创建')
+  } catch (e: any) {
+    formErr.value = e?.message || '保存失败'
+    toastError(e, '保存失败')
+  }
 }
 async function remove(c: Connection) {
-  if (!confirm(`删除连接「${c.name}」？`)) return
-  try { await api.conns.remove(c.id); await load() } catch (e: any) { alert(e.message) }
+  const ok = await confirmDialog({
+    title: `删除连接「${c.name}」？`,
+    message: '删除后，引用该连接的任务与 Data API 只读访问将无法再使用这个数据源；此操作不可撤销。',
+    detail: '如果还有同步任务在使用它，请先把任务改到其它连接再删除。',
+    danger: true,
+    confirmText: '删除',
+    cancelText: '取消',
+  })
+  if (!ok) return
+  actionErr.value = ''
+  try {
+    await api.conns.remove(c.id)
+    await load()
+    toast(`已删除连接「${c.name}」`)
+  } catch (e: any) {
+    actionErr.value = e?.message || '删除失败'
+    toastError(e, '删除失败')
+  }
 }
 async function test(c: Connection) {
   testing.value = c.id
@@ -91,10 +117,14 @@ async function test(c: Connection) {
   } finally { testing.value = null }
 }
 async function browse(c: Connection) {
+  actionErr.value = ''
   try {
     const names = await api.conns.schemas(c.id)
     schemas.value = { conn: c, names }
-  } catch (e: any) { alert(e.message) }
+  } catch (e: any) {
+    actionErr.value = e?.message || '读取 Schema 失败'
+    toastError(e, '读取 Schema 失败')
+  }
 }
 const count = computed(() => list.value.length)
 /** 当前表单处于不安全的 Doris 传输配置（明文 HTTP 或关闭证书校验）时给出醒目提示。 */
@@ -122,12 +152,18 @@ const dorisRisk = computed(() => {
         </button>
       </div>
 
+      <div v-if="actionErr" class="notice-inline err" role="alert">
+        <span class="pill err"><span class="dot" />操作失败</span>
+        <span class="small">{{ actionErr }}</span>
+        <button type="button" class="btn btn-sm btn-ghost" @click="actionErr = ''">知道了</button>
+      </div>
+
       <div v-if="err" class="empty"><span class="pill err"><span class="dot" />{{ err }}</span></div>
 
       <div class="grid grid-3" v-else-if="list.length">
         <div v-for="c in list" :key="c.id" class="card" style="padding:16px">
           <div class="row" style="gap:9px">
-            <span class="dot-lg" :style="{ background: kindMeta[c.kind]?.color }" />
+            <span class="dot-lg" aria-hidden="true" :style="{ background: kindMeta[c.kind]?.color }" />
             <div class="grow">
               <div style="font-weight:600">{{ c.name }}</div>
               <div class="small muted">{{ kindMeta[c.kind]?.label }} · {{ c.host }}:{{ c.port }}</div>
@@ -139,7 +175,7 @@ const dorisRisk = computed(() => {
             <span v-else-if="c.kind === 'doris' && c.doris_tls_verify === false" class="pill warn" title="该连接关闭了 HTTPS 证书校验（仅限开发）">不校验证书</span>
           </div>
 
-          <div class="small muted" style="margin:10px 0 12px; min-height:16px">
+          <div class="small muted" style="margin:10px 0 12px; min-height:16px" aria-live="polite">
             <span v-if="testMsg[c.id]" :style="{ color: testMsg[c.id].ok ? 'var(--ok-ink)' : 'var(--err-ink)' }">{{ testMsg[c.id].text }}</span>
             <span v-else>{{ c.username }}{{ c.data_readonly ? ` · 只读账号 ${c.data_ro_username || '未配置'}` : '' }}{{ c.remark ? ' · ' + c.remark : '' }}</span>
           </div>
@@ -229,6 +265,7 @@ const dorisRisk = computed(() => {
           <div v-if="dorisRisk" class="pill err" role="alert" style="height:auto; white-space:normal; border-radius:14px; padding:10px 12px; align-items:flex-start; line-height:1.5">{{ dorisRisk }}</div>
           <div v-else class="small muted">FE 返回的 307/308 Location 只允许跳到 FE 主机或上面显式列出的 BE 主机/IP；HTTPS 不会降级为 HTTP，带 userinfo 的 Location 一律拒绝。连接密码只在该跳转目标通过校验后才随 PUT 发送。</div>
         </div>
+        <div v-if="formErr" class="field-err" role="alert" style="margin-top:12px">{{ formErr }}</div>
         </div>
         <div class="sheet-foot">
           <button class="btn" @click="show = false">取消</button>
@@ -258,4 +295,10 @@ const dorisRisk = computed(() => {
 
 <style scoped>
 .dot-lg { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 12px currentColor; flex: 0 0 auto; }
+.notice-inline {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px; border-radius: var(--r-md);
+  background: var(--surface-2); border: 1px solid var(--line); margin-bottom: 12px;
+}
+.notice-inline.err { border-color: rgba(220, 60, 60, 0.28); }
 </style>

@@ -14,8 +14,8 @@
  * 所以重启、换机器、多实例都不会让两边不一致。
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { announce } from '../lib/live'
 import { api, type MvTask, type MvView } from '../api'
+import { toast, toastError } from '../lib/feedback'
 
 const db = ref('SAPDATA')
 const views = ref<MvView[]>([])
@@ -23,8 +23,7 @@ const at = ref('')
 const loading = ref(false)
 const err = ref('')
 const busy = ref('')          // "name:action" 形式的行内忙碌标记
-const msg = ref('')
-let msgTimer: number | undefined
+const actionErr = ref('')
 let poll: number | undefined
 
 const histOpen = ref(false)
@@ -32,6 +31,7 @@ const histName = ref('')
 const histRows = ref<MvTask[]>([])
 const histLoading = ref(false)
 const histHours = ref(168)
+const histErr = ref('')
 
 const counts = computed(() => {
   const c = { total: views.value.length, running: 0, paused: 0, bad: 0, synced: 0 }
@@ -64,13 +64,6 @@ function everyMinutes(schedule: string): number {
   return unit === 'HOUR' ? n * 60 : unit === 'DAY' ? n * 1440 : n
 }
 
-function say(t: string) {
-  msg.value = t
-  announce(t)
-  window.clearTimeout(msgTimer)
-  msgTimer = window.setTimeout(() => (msg.value = ''), 4200)
-}
-
 async function load(quiet = false) {
   if (!quiet) loading.value = true
   err.value = ''
@@ -87,14 +80,16 @@ async function load(quiet = false) {
 
 async function act(v: MvView, kind: 'refresh' | 'pause' | 'resume', mode: 'auto' | 'complete' = 'auto') {
   busy.value = `${v.name}:${kind}`
+  actionErr.value = ''
   try {
     if (kind === 'refresh') await api.mv.refresh(v.name, db.value, mode)
     else if (kind === 'pause') await api.mv.pause(v.name, db.value)
     else await api.mv.resume(v.name, db.value)
-    say(`${v.name}：${kind === 'refresh' ? '已提交刷新' : kind === 'pause' ? '已暂停' : '已恢复'}`)
+    toast(`${v.name}：${kind === 'refresh' ? '已提交刷新' : kind === 'pause' ? '已暂停' : '已恢复'}`)
     await load(true)
   } catch (e: any) {
-    say(`${v.name}：${e?.message || e}`)
+    actionErr.value = `${v.name}：${e?.message || e}`
+    toastError(e, `${v.name}：操作失败`)
   } finally {
     busy.value = ''
   }
@@ -104,12 +99,16 @@ async function changeSchedule(v: MvView, ev: Event) {
   const mins = Number((ev.target as HTMLSelectElement).value)
   if (!mins) return
   busy.value = `${v.name}:schedule`
+  actionErr.value = ''
   try {
     const r = await api.mv.schedule(v.name, mins, db.value)
-    say(`${v.name}：调度改为 ${r.every}（Doris 原生，立即生效）`)
+    toast(`${v.name}：调度改为 ${r.every}（Doris 原生，立即生效）`)
     await load(true)
   } catch (e: any) {
-    say(`${v.name}：${e?.message || e}`)
+    actionErr.value = `${v.name}：${e?.message || e}`
+    toastError(e, `${v.name}：改调度失败`)
+    // 保存失败时把下拉框拨回后端当前值，避免界面显示一个并未生效的频率
+    try { (ev.target as HTMLSelectElement).value = String(everyMinutes(v.schedule)) } catch { /* noop */ }
   } finally {
     busy.value = ''
   }
@@ -124,11 +123,13 @@ async function openHistory(v: MvView) {
 
 async function loadHistory() {
   histLoading.value = true
+  histErr.value = ''
   try {
     const r = await api.mv.tasks(histName.value, db.value, histHours.value, 100)
     histRows.value = r.items
   } catch (e: any) {
-    say(`历史读取失败：${e?.message || e}`)
+    histErr.value = e?.message || String(e)
+    toastError(e, '历史读取失败')
   } finally {
     histLoading.value = false
   }
@@ -173,12 +174,11 @@ onMounted(() => {
 })
 onUnmounted(() => {
   if (poll) window.clearInterval(poll)
-  window.clearTimeout(msgTimer)
 })
 </script>
 
 <template>
-  <div class="view">
+  <div class="page mv-page">
     <div class="row wrap" style="gap: 10px; margin-bottom: 12px">
       <div class="grow">
         <h1 style="margin: 0">物化视图</h1>
@@ -194,8 +194,11 @@ onUnmounted(() => {
       <button class="btn" :disabled="loading" @click="load()">{{ loading ? '加载中…' : '刷新列表' }}</button>
     </div>
 
-    <div v-if="err" class="banner err small">{{ err }}</div>
-    <div v-if="msg" class="banner small">{{ msg }}</div>
+    <div v-if="err" class="banner err small" role="alert">{{ err }}</div>
+    <div v-if="actionErr" class="banner err" role="alert" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+      <span class="grow">{{ actionErr }}</span>
+      <button type="button" class="btn btn-sm btn-ghost" @click="actionErr = ''">知道了</button>
+    </div>
 
     <div class="kpis">
       <div class="card stat kpi">
@@ -259,6 +262,7 @@ onUnmounted(() => {
                   class="input input-sm"
                   :value="everyMinutes(v.schedule)"
                   :disabled="busy === `${v.name}:schedule`"
+                  :aria-label="`${v.name} 的调度频率`"
                   @change="changeSchedule(v, $event)"
                 >
                   <option v-if="!everyMinutes(v.schedule)" :value="0">手动触发</option>
@@ -276,6 +280,7 @@ onUnmounted(() => {
               <td>
                 <div class="row" style="gap: 6px; flex-wrap: nowrap">
                   <button
+                    type="button"
                     class="btn btn-sm"
                     :disabled="busy === `${v.name}:refresh`"
                     @click="act(v, 'refresh')"
@@ -284,6 +289,7 @@ onUnmounted(() => {
                   </button>
                   <button
                     v-if="(v.job_status || '').toUpperCase() === 'PAUSED'"
+                    type="button"
                     class="btn btn-sm"
                     :disabled="busy === `${v.name}:resume`"
                     @click="act(v, 'resume')"
@@ -292,13 +298,14 @@ onUnmounted(() => {
                   </button>
                   <button
                     v-else
+                    type="button"
                     class="btn btn-sm btn-ghost"
                     :disabled="busy === `${v.name}:pause`"
                     @click="act(v, 'pause')"
                   >
                     暂停
                   </button>
-                  <button class="btn btn-sm btn-ghost" @click="openHistory(v)">历史</button>
+                  <button type="button" class="btn btn-sm btn-ghost" :aria-label="`查看 ${v.name} 的刷新历史`" @click="openHistory(v)">历史</button>
                 </div>
               </td>
             </tr>
@@ -311,14 +318,15 @@ onUnmounted(() => {
     <div v-if="histOpen" class="drawer card" role="dialog" aria-label="刷新历史">
       <div class="card-head">
         <div class="card-title mono grow">{{ histName }}</div>
-        <select v-model.number="histHours" class="input input-sm" @change="loadHistory()">
+        <select v-model.number="histHours" class="input input-sm" aria-label="历史时间范围" @change="loadHistory()">
           <option :value="24">近 24 小时</option>
           <option :value="72">近 3 天</option>
           <option :value="168">近 7 天</option>
           <option :value="720">近 30 天</option>
         </select>
-        <button class="btn btn-sm" @click="histOpen = false">关闭</button>
+        <button type="button" class="btn btn-sm" @click="histOpen = false">关闭</button>
       </div>
+      <div v-if="histErr" class="banner err small" role="alert">历史读取失败：{{ histErr }}</div>
       <div v-if="histLoading" class="small muted">读取中…</div>
       <div v-else-if="!histRows.length" class="small muted">这段时间没有刷新记录。</div>
       <div v-else class="tbl-wrap small-wrap">
@@ -356,6 +364,29 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.banner {
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  background: rgba(47, 107, 255, .07);
+  border: 1px solid rgba(47, 107, 255, .16);
+  color: var(--ink-2);
+  margin-bottom: 10px;
+}
+.banner.err { background: rgba(192, 54, 44, .07); border-color: rgba(192, 54, 44, .22); color: var(--err-ink, #c0362c); }
+/* 5 张 KPI 卡横排；窄屏两列，避免把页面横向撑开 */
+.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.kpi { padding: 14px 16px; min-width: 0; }
+.kpi .v.danger { color: var(--err-ink, #c0362c); }
+.tbl-wrap { overflow-x: auto; }
+/* 表在卡片内；纵向滚动由外层 main.view 负责，表头不能吸到浮动顶栏下面 */
+.tbl th { position: static; }
+.drawer { margin-top: 14px; }
+@media (max-width: 1180px) {
+  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .input-sm {
   height: var(--ctl-h-sm);
   font-size: var(--fs-sm);

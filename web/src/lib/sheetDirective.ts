@@ -45,8 +45,11 @@ function inertAround(el: HTMLElement): Inerted[] {
     for (const sib of [...parent.children] as HTMLElement[]) {
       if (sib === cur) continue
       if (sib.tagName === 'SCRIPT' || sib.tagName === 'STYLE') continue
-      // 播报区必须留在外面：把 aria-live 一起冻住就不播报了
-      if (sib.id === 'd2x-live') continue
+      // 播报区必须留在外面：把 aria-live 一起冻住就不播报了。
+      // `#d2x-live` 是 live.ts 的 sr-only 播报节点；`.sf-toasts` 是全局
+      // FeedbackHost 的可见 toast 区（含可点的关闭按钮）。两者都要保持可用，
+      // 否则编辑弹层打开时保存失败的 toast 读不到、也点不掉。
+      if (sib.id === 'd2x-live' || sib.classList.contains('sf-toasts')) continue
       out.push({ el: sib, had: sib.hasAttribute('inert') })
       sib.setAttribute('inert', '')
     }

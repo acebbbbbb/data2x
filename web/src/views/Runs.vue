@@ -1,65 +1,99 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { fmtDur } from '../lib/format'
 import { announce } from '../lib/live'
-import { api, fmtNum, fmtTime, statusPill, type HistoryItem, type RunRow } from '../api'
+import { api, fmtNum as fmtInt, fmtTime, statusPill, type HistoryItem, type RunRow } from '../api'
+import { confirmDialog, toast, toastError } from '../lib/feedback'
+import AppIcon from '../components/AppIcon.vue'
 import CompareSheet from '../components/CompareSheet.vue'
+import HistoryDetail from '../components/HistoryDetail.vue'
+import {
+  HIST_DAY_CAP, HIST_KINDS, HIST_PAGE, HIST_STATUS_FILTERS, KIND_ICON, KIND_LABEL, KIND_SHORT,
+  durText, durTitle, errText, filterHistory, groupHistory, histClock, histDur, histDurSec, histStatus,
+  histWhat, historyKey, initialStreams, isDay, isoDay, kindLabel, mergeHistory, pullHistoryPage, triggerLabel,
+  type HistKind, type HistStatusFilter, type HistStream,
+} from '../lib/runs'
 
-const rows = ref<RunRow[]>([])
-const loading = ref(false)
-const err = ref('')
+/* ============================== 顶部概览 ============================== */
+// 今日表同步直接从前 100 条运行里数（/api/runs 没有日期筛选，也没有总数）；
+// 今日视图同步单独查 Doris 的 tasks。口径写在卡片底部，不把局部统计说成全量。
+const viewStat = ref<{ ok: number; fail: number; slow?: HistoryItem; capped: boolean; err: string }>({
+  ok: 0, fail: 0, capped: false, err: '',
+})
+const viewStatLoading = ref(false)
 
-// ---- 顶部概览：今天成功多少、失败多少、几点出的错、视图同步是否正常 ----
-// 以前这里铺了 17 张物化视图卡片，占掉两屏，真正的运行记录被挤到看不到；
-// 现在只留一行数字，明细全部交给下面的「同步历史」自己筛。
-const viewStat = ref<{ ok: number; fail: number; slow?: HistoryItem }>({ ok: 0, fail: 0 })
 async function loadViewStat() {
   const d = isoDay(new Date())
+  viewStatLoading.value = true
   try {
-    const out = await api.runs.all(d, d, 'view', 300)
-    const ok = out.items.filter(x => x.status === 'SUCCESS').length
-    const fail = out.items.filter(x => x.status === 'FAILED').length
+    const out = await api.runs.all(d, d, 'view', HIST_DAY_CAP)
+    const items = out.items
+    const ok = items.filter(x => x.status === 'SUCCESS' || x.status === 'SUCCEEDED').length
+    const fail = items.filter(x => x.status === 'FAILED').length
     let slow: HistoryItem | undefined
-    for (const x of out.items) if (!slow || (x.ms || 0) > (slow.ms || 0)) slow = x
-    viewStat.value = { ok, fail, slow: fail ? undefined : slow }
-  } catch {
-    /* Doris 连不上时不影响运行记录 */
+    for (const x of items) {
+      if (x.status !== 'SUCCESS' && x.status !== 'SUCCEEDED') continue
+      if (!slow || (x.ms || 0) > (slow.ms || 0)) slow = x
+    }
+    viewStat.value = {
+      ok, fail, slow: fail ? undefined : slow,
+      capped: items.length >= HIST_DAY_CAP,
+      err: '',
+    }
+  } catch (e) {
+    // 概览失败不遮挡下面的运行记录与历史，只在概览位置说明
+    viewStat.value = { ok: 0, fail: 0, capped: false, err: errText(e, '视图统计暂不可用') }
+  } finally {
+    viewStatLoading.value = false
   }
 }
 
-// ---- 同步历史：表同步 / 视图同步 / 变更队列，按时间段筛 ----
-function isoDay(d: Date) {
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
-function isoClock(d: Date) {
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${p(d.getHours())}:${p(d.getMinutes())}`
-}
-type Kind = 'all' | 'table' | 'view' | 'chain'
-const histKind = ref<Kind>('all')
+/* ============================== 同步历史 ============================== */
+const histKind = ref<HistKind>('all')
 const histFrom = ref(isoDay(new Date(Date.now() - 6 * 86400000)))
 const histTo = ref(isoDay(new Date()))
 const hist = ref<HistoryItem[]>([])
 const histBusy = ref(false)
+const histLoadingMore = ref(false)
 const histLoaded = ref(false)
+const histErr = ref('')
+const histMoreErr = ref('')
+const histPages = ref(0)
+const histStreams = ref<HistStream[]>([])
+const histCaps = ref<string[]>([])
+/** 首次加载成功后冻结的查询范围：加载更多 / 静默刷新都以它为准，不受输入框里改到一半的值影响 */
+const histFrom0 = ref('')
+const histTo0 = ref('')
+/** 有运行状态变化，但列表正被翻阅（已翻多批或正在加载更多）→ 暂停自动刷新，提示手动刷新 */
+const histAutoPaused = ref(false)
+/** 状态 / 关键字筛选（仅作用于已加载记录，接口没有对应参数） */
+const keyword = ref('')
+const statusFilter = ref<HistStatusFilter>('all')
+const histDetail = ref<HistoryItem | null>(null)
+
 // 这个浏览器窗口打开之后，有表同步真的开始或结束过（轮询时发现 id/状态变了）。
-// 同步历史只在三个时候重拉：进入页面、改筛选、以及这个信号为真——
-// 定时轮询重拉会和顶部概览条互相拖慢，还会让滚动位置跳。
+// 同步历史只在进入页面、改筛选、以及这个信号为真时重拉；定时重拉会和顶部概览互相拖慢，
+// 还会让滚动位置乱跳。
 const syncBusy = ref(false)
 const syncDirty = ref(false)
 
-// 筛选条件写进 URL（kind/from/to）：刷新、收藏、把链接发给同事都能保住当前视图。
-// 以前刷新一下就回到「全部 / 近 7 天」，翻到第几屏也白翻了。
+let histGen = 0
+
+type HistFetcher = (from: string, to: string, kind: HistoryItem['kind'], limit: number) => Promise<HistoryItem[]>
+// 后端 kind=all 不含 chain，所以「全部」要按源分别查再合并（见 lib/runs.ts 顶部注释）
+const fetchHist: HistFetcher = async (from, to, kind, limit) => {
+  const out = await api.runs.all(from, to, kind, limit)
+  return Array.isArray(out.items) ? out.items : []
+}
+
+// URL 里带着 kind/from/to：刷新、收藏、把链接发给同事都能回到当前视图
 const route = useRoute()
 const router = useRouter()
 {
   const q = route.query
-  const kinds: Kind[] = ['all', 'table', 'view', 'chain']
-  if (typeof q.kind === 'string' && kinds.includes(q.kind as Kind)) histKind.value = q.kind as Kind
-  if (typeof q.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(q.from)) histFrom.value = q.from
-  if (typeof q.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(q.to)) histTo.value = q.to
+  if (typeof q.kind === 'string' && (HIST_KINDS as readonly string[]).includes(q.kind)) histKind.value = q.kind as HistKind
+  if (typeof q.from === 'string' && isDay(q.from)) histFrom.value = q.from
+  if (typeof q.to === 'string' && isDay(q.to)) histTo.value = q.to
 }
 function syncUrl() {
   const q: Record<string, string> = {}
@@ -71,28 +105,144 @@ function syncUrl() {
   void router.replace({ query: q })
 }
 
-async function loadHist() {
-  histBusy.value = true
-  try {
-    hist.value = (await api.runs.all(histFrom.value, histTo.value, histKind.value, 300)).items
-    histLoaded.value = true
-    err.value = ''
-    syncUrl()
-    // 筛选/查询是异步的，读屏用户需要一个"结果出来了"的提示
-    announce(`同步历史：${hist.value.length} 条，${histKind.value === 'all' ? '全部类型' : histKind.value === 'table' ? '表同步' : histKind.value === 'view' ? '视图同步' : '变更队列'}`)
-  } catch (e: any) {
-    err.value = e.message
-  } finally {
+/**
+ * 重置加载（手动查询 / 切类型 / 换日期 / 快捷区间 / 加载更多出错后的重来）。
+ * silent=true 时用于自动刷新：保留当前列表直到新结果回来，不闪「查询中」，
+ * 并且当列表已经翻过多批或正在加载更多时只挂起提示，绝不把游标和滚动位置重置。
+ */
+async function loadHist(opts: { silent?: boolean } = {}) {
+  const silent = !!opts.silent
+  if (silent) {
+    if (histBusy.value) return // 正在重置加载，结果本身就是最新的
+    if (!histLoaded.value) return // 还没成功加载过（错误态），不自动顶掉
+    if (histLoadingMore.value || histPages.value > 1) { histAutoPaused.value = true; return }
+  } else {
+    histAutoPaused.value = false
+  }
+
+  const from = histFrom.value
+  const to = histTo.value
+  const kind = histKind.value
+  if (!isDay(from) || !isDay(to)) {
+    if (silent) return
+    histGen++
     histBusy.value = false
+    histLoadingMore.value = false
+    histErr.value = '请选择完整的起止日期（格式 YYYY-MM-DD）。'
+    histLoaded.value = false
+    hist.value = []
+    histStreams.value = []
+    histCaps.value = []
+    histPages.value = 0
+    histMoreErr.value = ''
+    return
+  }
+  if (from > to) {
+    if (silent) return
+    histGen++
+    histBusy.value = false
+    histLoadingMore.value = false
+    histErr.value = '起始日期不能晚于结束日期，请调整后再查询。'
+    histLoaded.value = false
+    hist.value = []
+    histStreams.value = []
+    histCaps.value = []
+    histPages.value = 0
+    histMoreErr.value = ''
+    return
+  }
+
+  const gen = ++histGen
+  histErr.value = ''
+  histMoreErr.value = ''
+  if (!silent) {
+    histBusy.value = true
+    histLoaded.value = false
+    hist.value = []
+    histStreams.value = []
+    histCaps.value = []
+    histPages.value = 0
+    syncUrl()
+  }
+  try {
+    const res = await pullHistoryPage(initialStreams(from, to, kind), from, fetchHist)
+    if (gen !== histGen) return // 过期响应：筛选已变，丢弃
+    hist.value = res.items
+    histStreams.value = res.streams
+    histCaps.value = res.capped
+    histPages.value = 1
+    histFrom0.value = from
+    histTo0.value = to
+    histLoaded.value = true
+    if (!silent) {
+      histBusy.value = false
+      // 筛选/查询是异步的，读屏用户需要「结果出来了」的提示
+      announce(`同步历史：已加载 ${res.items.length} 条，${kindLabel(kind)}，范围 ${from} 至 ${to}`)
+    }
+  } catch (e) {
+    if (gen !== histGen) return
+    if (silent) return // 静默刷新失败：保留已经看到的列表，下一轮再试
+    histBusy.value = false
+    hist.value = []
+    histStreams.value = []
+    histCaps.value = []
+    histPages.value = 0
+    histLoaded.value = false
+    histErr.value = errText(e, '同步历史加载失败，请稍后重试')
   }
 }
-/** 快捷区间：今天是哪一个自然日由这里算，后端缺省值与它保持一致 */
+
+/** 加载更早的一批（按天向前翻页；游标只在成功后更新，失败可直接重试） */
+async function loadMoreHist() {
+  if (histBusy.value || histLoadingMore.value || !histLoaded.value) return
+  if (!histStreams.value.some(s => !s.done)) return
+  const gen = histGen
+  histLoadingMore.value = true
+  histMoreErr.value = ''
+  try {
+    const res = await pullHistoryPage(histStreams.value, histFrom0.value, fetchHist)
+    if (gen !== histGen) return // 期间改了筛选：丢弃旧范围的更早记录
+    hist.value = mergeHistory(hist.value, res.items)
+    histStreams.value = res.streams
+    histCaps.value = res.capped
+    histPages.value += 1
+    announce(`已加载更早记录，当前共 ${hist.value.length} 条`)
+  } catch (e) {
+    if (gen !== histGen) return
+    histMoreErr.value = errText(e, '加载更早记录失败')
+  } finally {
+    if (gen === histGen) histLoadingMore.value = false
+  }
+}
+
+function reloadHist() {
+  void loadHist()
+}
+
+const counts = computed(() => {
+  const c = { table: 0, view: 0, chain: 0 }
+  for (const h of hist.value) c[h.kind]++
+  return c
+})
+/** 分段上的计数：当前视图加载了哪类就只给哪类数字，避免把「没查」显示成 0 */
+function segCount(k: HistKind): number | null {
+  if (histKind.value === 'all') return k === 'all' ? hist.value.length : counts.value[k]
+  return k === histKind.value ? hist.value.length : null
+}
+
+function setKind(k: HistKind) {
+  histKind.value = k
+  histAutoPaused.value = false
+  void loadHist()
+}
 function quick(days: number) {
   histTo.value = isoDay(new Date())
   histFrom.value = isoDay(new Date(Date.now() - (days - 1) * 86400000))
   void loadHist()
 }
-const isToday = computed(() => histFrom.value === isoDay(new Date()) && histTo.value === isoDay(new Date()))
+function pickQuick(days: number) {
+  quick(days)
+}
 /** 当前生效的是不是某个快捷区间（1 / 7 / 30），用来点亮对应的胶囊 */
 const quickOn = computed(() => {
   const today = isoDay(new Date())
@@ -103,140 +253,90 @@ const quickOn = computed(() => {
   return 0
 })
 
-/** 从日期框换到快捷区间时，不要同时亮两个胶囊 */
-function pickQuick(days: number) {
-  quick(days)
-}
-
-function histTime(s?: string | null) {
-  if (!s) return '—'
-  return s.replace('T', ' ').replace(/\.\d+/, '').replace(/([+-]\d\d:\d\d|Z)$/, '')
-}
-function histClock(s?: string | null) {
-  const t = histTime(s)
-  return t.length >= 16 ? t.slice(5, 16) : t
-}
-/** 「开始」列只显示时分秒，日期由分组标题承担，避免每行重复 11-27 */
-function histTimeOnly(s?: string | null) {
-  const t = histTime(s)
-  return t.length >= 16 ? t.slice(11, 16) : t
-}
-/** 秒数 → 人话。同步历史与运行记录共用同一套写法，
-    以前历史表写「13 分 45 秒」、下面运行表写「2m13s」，同一屏两种格式最显乱。
-    紧凑写法留给表格列：138 → 2m18s，避免「2 分 18 秒」把列撑开换行。 */
-function durText(sec: number) {
-  return fmtDur(sec)
-}
-/** 长耗时给一句人话解释，鼠标悬停可见 */
-function durTitle(sec: number) {
-  if (sec < 60) return sec + ' 秒'
-  const m = Math.floor(sec / 60)
-  if (m < 60) return m + ' 分 ' + (sec % 60) + ' 秒'
-  return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分'
-}
-function histDur(h: HistoryItem) {
-  const sec = histDurSec(h)
-  return sec < 0 ? '—' : durText(sec)
-}
-function histDurSec(h: HistoryItem) {
-  if (h.kind === 'view' && h.ms) return Math.round(h.ms / 1000)
-  if (!h.finished_at) return -1
-  const a = Date.parse(h.started_at.replace(' ', 'T'))
-  const b = Date.parse(h.finished_at.replace(' ', 'T'))
-  if (isNaN(a) || isNaN(b) || b < a) return -1
-  return Math.round((b - a) / 1000)
-}
-function histStatus(h: HistoryItem) {
-  const t = statusPill(h.status)
-  // 中文里「成功」比 SUCCESS 好认，但表同步的接口返回的是英文枚举
-  const cn: Record<string, string> = {
-    SUCCESS: '成功', SUCCEEDED: '成功', FAILED: '失败', RUNNING: '运行中',
-    PENDING: '排队', STOPPED: '已停止', PARTIAL: '部分成功', SKIPPED: '已跳过',
-  }
-  return { cls: t.cls, text: cn[h.status] || t.text }
-}
-/** 视图行要显示「刷了多少行」，但 tasks() 里没有行数 —— 这里只说耗时与结果 */
-function histNote(h: HistoryItem) {
-  if (h.kind === 'chain') return h.window ? `${h.total} 单 · ${h.window}` : `${h.total} 单`
-  if (h.kind === 'table') return h.total ? `${h.ok}/${h.total} 表成功` : ''
-  return ''
-}
-/** 只有表同步能点进运行明细；变更队列点进去看的是它触发的那次运行 */
-function histOpen(h: HistoryItem) {
-  if (h.kind === 'table') open({ id: h.id } as RunRow)
-  else if (h.kind === 'chain' && h.job_id) open({ id: h.job_id } as RunRow)
-}
-
-const counts = computed(() => {
-  const c = { table: 0, view: 0, chain: 0 }
-  for (const h of hist.value) c[h.kind]++
-  return c
-})
-
-/** 按「日期 + 小时」分组：同一次同步触发的一批记录天然落在同一块里，
-    比一条条平铺好读得多，也省掉了每行重复的日期。 */
-type HistGroup = { key: string; label: string; hour: string; items: HistoryItem[] }
-const histGroups = computed<HistGroup[]>(() => {
-  const out: HistGroup[] = []
-  const today = isoDay(new Date())
-  const yest = isoDay(new Date(Date.now() - 86400000))
+const histFilterOn = computed(() => keyword.value.trim().length > 0 || statusFilter.value !== 'all')
+const histFiltered = computed(() => filterHistory(hist.value, keyword.value, statusFilter.value))
+const histGroups = computed(() => groupHistory(histFiltered.value))
+const histHasMore = computed(() => histLoaded.value && histStreams.value.some(s => !s.done))
+const histAllDone = computed(() => histLoaded.value && histStreams.value.length > 0 && !histHasMore.value)
+/** 已加载记录里最早的日期，提示「加载到哪了」 */
+const histOldestDay = computed(() => {
+  let min = ''
   for (const h of hist.value) {
-    const t = histTime(h.started_at)
-    const day = t.slice(0, 10)
-    // 视图刷新是 Doris 自己按计划触发的，17 张会在同一分钟各跑一次；
-    // 按小时分组会把 08:32–08:36 这一批切成「昨天 08:00」一块，看不出批次边界。
-    // 所以视图按「日期」分，表同步与队列仍按「日期+小时」分。
-    const slot = h.kind === 'view' ? day : day + ' ' + t.slice(11, 13)
-    const dayLabel = day === today ? '今天' : day === yest ? '昨天' : day.slice(5)
-    let g = out[out.length - 1]
-    if (!g || g.key !== slot) {
-      // 同一小时里可能同时有「表同步」和「变更队列」，只写 21:00 会出现两个一模一样的组头
-      const kindLabel = h.kind === 'chain' ? '变更队列' : '表同步'
-      g = {
-        key: slot,
-        label: dayLabel,
-        hour: h.kind === 'view' ? '视图同步' : t.slice(11, 13) + ':00 · ' + kindLabel,
-        items: [],
-      }
-      out.push(g)
-    }
-    g.items.push(h)
+    const d = (h.started_at || '').slice(0, 10)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (!min || d < min)) min = d
   }
-  return out
+  return min
+})
+function clearHistFilters() {
+  keyword.value = ''
+  statusFilter.value = 'all'
+}
+const histEmptyHint = computed(() => {
+  const range = `${histFrom0.value || histFrom.value} ~ ${histTo0.value || histTo.value}`
+  const base = `当前范围 ${range}，类型：${kindLabel(histKind.value)}。可以放宽日期或切回「全部」。`
+  if (histKind.value === 'view') {
+    return base + ' 视图同步来自 Doris 的 tasks()：Doris 不可达时后端只记日志并返回空，未必是真的没有记录。'
+  }
+  return base
 })
 
-/** 每条记录的「说明」列：给出能帮人判断的信息，而不是一个破折号 */
-function histWhat(h: HistoryItem) {
-  if (h.kind === 'chain') return h.window ? `${fmtNum(h.total)} 单 · ${h.window}` : `${fmtNum(h.total)} 单`
+/**
+ * 历史行统一可点：
+ *  - 表同步 → 原有的「运行详情」（可重跑 / 停止 / 看行数比对）；
+ *  - 视图同步 / 变更队列 → HistoryDetail（/api/runs/all/{kind}/{id}）。
+ * 旧版只给表同步和带关联运行的队列行开了入口，其余行点了没反应。
+ */
+function histOpen(h: HistoryItem) {
   if (h.kind === 'table') {
-    if (h.status === 'FAILED' && h.message) return h.message
-    if (h.total) return `${fmtNum(h.ok || 0)}/${fmtNum(h.total)} 表成功`
+    // 最近 100 条里的运行用实时行补全状态；更早的用历史行本身（详情接口只认 id）
+    const live = rows.value.find(r => r.id === h.id)
+    void open(live || {
+      id: h.id, job_name: h.job_name || h.name || '', status: h.status,
+      started_at: h.started_at, finished_at: h.finished_at ?? null,
+    })
+    return
   }
-  // 视图刷新没有行数与表数，能说的是「多久刷一次」——从名字推不出来，只能留空
-  return ''
+  histDetail.value = h
 }
-function fmtNum(n: number) {
-  return (n || 0).toLocaleString('zh-CN')
+function closeHistDetail() {
+  histDetail.value = null
+}
+function openRunFromHistory(runId: number, jobName: string) {
+  histDetail.value = null
+  void open({ id: runId, job_name: jobName || '关联运行' })
 }
 
-// ---- 运行记录 ----
+/* ============================== 运行记录 ============================== */
+const rows = ref<RunRow[]>([])
+const loading = ref(false)
+const runsErr = ref('')
+// 运行详情弹层：detail 只放接口返回；detailRow 是「点开的那一行」，两者分开，
+// 这样加载中/失败时标题和状态仍有内容，也不靠 detail 是否为 null 判断开关。
 const detail = ref<any>(null)
-const cmpRun = ref<RunRow | null>(null)
-const detailRow = ref<RunRow | null>(null)
-// 弹层开没开，必须是**独立**的一个开关。
-// 之前只靠 detail 是否为 null 判断，关掉时把 detail 置空、detailRow 留着，
-// 结果 2 秒后的轮询看到 detailRow 还在，又把 detail 拉回来 —— 弹层自己重新打开，
-// 关一次开一次，永远关不掉。
+const detailRow = ref<Partial<RunRow> | null>(null)
+// 弹层开没开必须是独立开关：关掉时把 detail 置空、detailRow 留着，
+// 否则 3 秒后的轮询看到 detailRow 还在，又会把详情拉回来（关一次开一次）。
 const detailOpen = ref(false)
+const detailLoading = ref(false)
+const detailErr = ref('')
+const sheetErr = ref('')
 const tab = ref<'tables' | 'log'>('tables')
 const busy = ref('')
+const stoppingId = ref<number | null>(null)
+const cmpRun = ref<RunRow | null>(null)
+let detailSeq = 0
 
 const failedCount = computed(() =>
   detail.value ? detail.value.tables.filter((t: any) => t.status === 'FAILED' || t.status === 'STOPPED').length : 0,
 )
+const runStatus = computed(() => {
+  const s = detail.value?.run?.status || detailRow.value?.status
+  return s ? statusPill(s) : null
+})
+const runIsRunning = computed(() => (detail.value?.run?.status || detailRow.value?.status) === 'RUNNING')
 
 // 轮询回来的数据如果和上一次「看得见的内容」完全一样，就不要替换数组：
-// 换数组会让 Vue 重新 diff 整张表，长任务一批跑十几分钟时每 2 秒来一次，很浪费。
+// 换数组会让 Vue 重新 diff 整张表，长任务一批跑十几分钟时每次来一次都很浪费。
 let lastSig = ''
 function sigOf(list: RunRow[]) {
   return list.map(r => `${r.id}:${r.status}:${r.ok_tables}:${r.failed_tables}:${r.finished_at}`).join('|')
@@ -247,22 +347,32 @@ async function load() {
     const next = await api.runs.list(100)
     const sig = sigOf(next)
     if (sig !== lastSig) {
-      // 有新的运行、或有运行换了状态 —— 同步历史该跟上
+      // 有新的运行、或有运行换了状态 —— 同步历史该跟上（首次加载不算「变化」）
       const prev = new Map(rows.value.map(r => [r.id, r.status]))
-      const changed = next.some(r => prev.get(r.id) !== r.status)
+      const changed = prev.size > 0 && next.some(r => prev.get(r.id) !== r.status)
       if (changed) syncDirty.value = true
       rows.value = next
       lastSig = sig
     }
-    err.value = ''
-  } catch (e: any) {
-    err.value = e.message
+    runsErr.value = ''
+  } catch (e) {
+    // 不清空已有 rows：保留上次结果并在上方提示，下一次轮询/手动刷新会恢复
+    runsErr.value = errText(e, '运行记录加载失败')
   } finally {
     loading.value = false
     // 每次拉完都重新决定要不要继续轮询（stop / 重跑之后状态会变）
-    if (typeof maybePoll === 'function') maybePoll()
+    maybePoll()
   }
 }
+function reloadRuns() {
+  void load()
+}
+function reloadAll() {
+  void loadViewStat()
+  void load()
+  if (!histBusy.value && !histLoadingMore.value) void loadHist()
+}
+
 // 有运行中的记录时每 3 秒自动刷新，全跑完就停。
 let timer: ReturnType<typeof setTimeout> | null = null
 let viewTimer: ReturnType<typeof setInterval> | null = null
@@ -272,47 +382,78 @@ function maybePoll() {
   if (rows.value.some(r => r.status === 'RUNNING')) timer = setTimeout(tick, 3000)
 }
 async function tick() {
-  // 浏览器最小化 / 切到别的标签页时别再拉数据：
-  // 页面看不见还在每 2 秒解析 JSON、重排表格，回来时反而更卡。
+  // 浏览器最小化 / 切到别的标签页时别再拉数据
   if (document.visibilityState === 'hidden') { maybePoll(); return }
   await load()
   // 只在弹层真的开着时刷新它 —— 这就是那个「关了又自己打开」的根因
   if (detailOpen.value && detailRow.value) {
-    const fresh = rows.value.find(x => x.id === detailRow.value!.id)
+    const id = detailRow.value.id
+    const fresh = rows.value.find(x => x.id === id)
     if (fresh) detailRow.value = fresh
-    try { detail.value = await api.runs.detail(detailRow.value.id) } catch { /* 忽略瞬时错误 */ }
+    // 当前有重跑/停止请求在途时先不刷新，避免旧响应把界面改回去
+    if (!busy.value) {
+      if (timer) { clearTimeout(timer); timer = null }
+      await fetchDetail(id, { silent: true })
+    }
   }
   maybePoll()
 }
 function onVisible() {
-  if (document.visibilityState === 'visible') {
-    maybePoll()
-    void loadViewStat()
-    // 切回来时补一次：离开期间很可能有同步跑完了
-    if (syncDirty.value || syncBusy.value) { void loadHist(); void load() }
+  if (document.visibilityState !== 'visible') return
+  maybePoll()
+  void loadViewStat()
+  // 切回来时补一次：离开期间很可能有同步跑完了。
+  // 已翻过多批或正在加载更多时不重置列表，挂起提示让用户决定。
+  if (syncDirty.value || syncBusy.value) {
+    if (!histBusy.value && !histLoadingMore.value && histLoaded.value && histPages.value > 1) {
+      histAutoPaused.value = true
+    } else if (!histBusy.value && !histLoadingMore.value) {
+      void loadHist(histLoaded.value ? { silent: true } : {})
+    }
+    void load()
   }
+}
+/**
+ * 焦点兜底：点击「停止/重跑」后原按钮会被移除或替换，焦点可能掉到 body 上。
+ * v-sheet 的 Esc/Tab 监听挂在 overlay 自身上，焦点不在里面就收不到键盘事件；
+ * 这里在 document 上兜底关闭（焦点在弹层内时指令已处理并阻止冒泡，不会双触发）。
+ */
+function onDocKey(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || e.defaultPrevented || !detailOpen.value) return
+  // 确认框 / 对账 / 历史详情等其它弹层开着时交给它们处理
+  if (document.querySelector('.overlay:not(.run-overlay)')) return
+  close()
+}
+/** 异步刷新后若焦点掉到弹层外，把它收回运行弹层（.sheet 可聚焦） */
+function keepRunFocus() {
+  void nextTick(() => {
+    if (!detailOpen.value) return
+    const el = document.querySelector<HTMLElement>('.run-sheet')
+    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true })
+  })
 }
 onMounted(() => {
   void loadViewStat()
   void loadHist()
-  load().then(maybePoll)
+  void load()
+  document.addEventListener('keydown', onDocKey)
   document.addEventListener('visibilitychange', onVisible)
   // 视图同步统计是 Doris 自己在刷，跟运行记录无关，自己每分钟看一眼
   viewTimer = setInterval(() => {
     if (document.visibilityState === 'visible') void loadViewStat()
   }, 60000)
-  // 同步历史跟着「有运行开始 / 结束」走：跑着时每 15 秒看一眼，跑完再补一次，
-  // 空闲时不重拉（否则一个开着不管的页面每分钟都打三次接口，还让滚动位置乱跳）。
+  // 同步历史跟着「有运行开始 / 结束」走：跑着时每 15 秒看一次，跑完再补一次，
+  // 空闲时不重拉。已翻过多批时 loadHist({silent}) 会改为挂起提示，不打断翻阅。
   histTimer = setInterval(() => {
     if (document.visibilityState !== 'visible') return
     const busyNow = rows.value.some(r => r.status === 'RUNNING')
     if (busyNow || syncDirty.value) {
       syncBusy.value = busyNow
       syncDirty.value = false
-      void loadHist()
+      void loadHist({ silent: true })
     } else if (syncBusy.value) {
       syncBusy.value = false
-      void loadHist()
+      void loadHist({ silent: true })
     }
   }, 15000)
 })
@@ -320,52 +461,139 @@ onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
   if (viewTimer) clearInterval(viewTimer)
   if (histTimer) clearInterval(histTimer)
+  histGen++
+  detailSeq++
+  document.removeEventListener('keydown', onDocKey)
   document.removeEventListener('visibilitychange', onVisible)
 })
 
-async function open(r: RunRow) {
-  detailRow.value = r
+/* --------------------------- 运行详情弹层 --------------------------- */
+async function fetchDetail(id: number, opts: { silent?: boolean } = {}) {
+  const silent = !!opts.silent
+  const my = ++detailSeq
+  if (!silent) {
+    detailLoading.value = true
+    detailErr.value = ''
+    detail.value = null
+  }
+  try {
+    const d = await api.runs.detail(id)
+    if (my !== detailSeq || !detailOpen.value) return
+    detail.value = d
+    detailErr.value = ''
+    if (!silent) keepRunFocus()
+  } catch (e) {
+    if (my !== detailSeq || !detailOpen.value) return
+    if (!silent) {
+      detailErr.value = errText(e, '运行详情加载失败')
+      toastError(e, '运行详情加载失败')
+    }
+  } finally {
+    if (my === detailSeq) detailLoading.value = false
+  }
+}
+async function open(r: Partial<RunRow> & { id: number }) {
+  const row = rows.value.find(x => x.id === r.id) || r
+  detailRow.value = row
   tab.value = 'tables'
   detailOpen.value = true
-  try { detail.value = await api.runs.detail(r.id) } catch (e: any) { close(); alert(e.message) }
+  sheetErr.value = ''
+  busy.value = ''
+  detailErr.value = ''
+  detail.value = null
+  await fetchDetail(row.id)
 }
 function close() {
+  detailSeq++
   detailOpen.value = false
   detailRow.value = null
   detail.value = null
+  detailErr.value = ''
+  detailLoading.value = false
+  sheetErr.value = ''
   tab.value = 'tables'
+  busy.value = ''
 }
 async function refreshDetail() {
-  if (detailOpen.value && detailRow.value) {
+  const row = detailRow.value
+  if (!row) return
+  await load()
+  if (!detailOpen.value || !detailRow.value) return
+  const fresh = rows.value.find(x => x.id === row.id)
+  if (fresh) detailRow.value = fresh
+  await fetchDetail(row.id, { silent: !!detail.value })
+}
+
+async function stop(r: Partial<RunRow> & { id: number }) {
+  if (stoppingId.value != null) return
+  const ok = await confirmDialog({
+    title: `停止运行 #${r.id}？`,
+    message: '会同时终止正在执行的同步；已经写入的数据不会回滚。',
+    detail: r.job_name ? `任务：${r.job_name}` : undefined,
+    confirmText: '停止运行',
+    cancelText: '继续运行',
+    danger: true,
+  })
+  if (!ok) return
+  stoppingId.value = r.id
+  const inSheet = detailOpen.value && detailRow.value?.id === r.id
+  if (inSheet) sheetErr.value = ''
+  else runsErr.value = ''
+  try {
+    await api.runs.stop(r.id)
+    toast(`已停止运行 #${r.id}`)
     await load()
-    const fresh = rows.value.find(x => x.id === detailRow.value!.id)
-    if (fresh) detailRow.value = fresh
-    try { detail.value = await api.runs.detail(detailRow.value!.id) } catch { /* ignore */ }
+    if (detailOpen.value && detailRow.value?.id === r.id) await fetchDetail(r.id, { silent: !!detail.value })
+  } catch (e) {
+    const msg = errText(e, '停止失败')
+    if (inSheet) sheetErr.value = msg
+    else runsErr.value = msg
+    toastError(e, '停止失败')
+  } finally {
+    stoppingId.value = null
+    maybePoll()
   }
 }
-async function stop(r: RunRow) {
-  if (!confirm(`停止运行 #${r.id}？会同时终止正在执行的同步`)) return
-  try { await api.runs.stop(r.id); await load(); if (detailRow.value) await open(detailRow.value) }
-  catch (e: any) { alert(e.message) }
-}
+
 async function retryAll() {
   const r = detailRow.value
-  if (!r) return
-  if (!confirm(`重跑 #${r.id} 里失败/停止的 ${failedCount.value} 张表？会新建一次运行`)) return
+  if (!r || busy.value) return
+  const n = failedCount.value
+  const ok = await confirmDialog({
+    title: '重跑失败的表？',
+    message: `将新建一次运行，重跑 #${r.id} 里失败或已停止的 ${n} 张表；已成功的表不会重跑。`,
+    detail: r.job_name ? `任务：${r.job_name}` : undefined,
+    confirmText: '重跑失败表',
+    cancelText: '取消',
+  })
+  if (!ok) return
   busy.value = 'retry'
+  sheetErr.value = ''
   try {
     const res = await api.runs.retry(r.id)
-    alert(`已新建运行 #${res.run_id}`)
+    toast(`已新建运行 #${res.run_id}`)
     await refreshDetail()
-  } catch (e: any) { alert(e.message) } finally { busy.value = '' }
+  } catch (e) {
+    sheetErr.value = errText(e, '重跑失败')
+    toastError(e, '重跑失败')
+  } finally {
+    busy.value = ''
+  }
 }
 async function retryOne(t: any) {
+  if (busy.value) return
   busy.value = 'retry-' + t.id
+  sheetErr.value = ''
   try {
     const res = await api.runs.retryTable(t.id)
-    alert(`已新建运行 #${res.run_id}，只跑 ${t.target_table}`)
+    toast(`已新建运行 #${res.run_id}，只跑 ${t.target_table}`)
     await refreshDetail()
-  } catch (e: any) { alert(e.message) } finally { busy.value = '' }
+  } catch (e) {
+    sheetErr.value = errText(e, '重跑失败')
+    toastError(e, '重跑失败')
+  } finally {
+    busy.value = ''
+  }
 }
 function dur(r: RunRow) {
   if (!r.finished_at) return '—'
@@ -377,10 +605,11 @@ const today = computed(() => {
   const d = isoDay(new Date())
   const list = rows.value.filter(r => (r.started_at || '').slice(0, 10) === d)
   const fail = list.filter(r => r.status === 'FAILED').length
+  const ok = list.filter(r => r.status === 'SUCCEEDED' || r.status === 'SUCCESS').length
   const running = rows.value.filter(r => r.status === 'RUNNING').length
-  const last = list[0]
+  const last = rows.value[0]
   return {
-    ok: list.length - fail,
+    ok,
     fail,
     running,
     last: last ? `${histClock(last.started_at)} · ${last.job_name}` : '还没有跑过',
@@ -389,9 +618,9 @@ const today = computed(() => {
 </script>
 
 <template>
-  <div class="col">
+  <div class="col runs-page">
     <!-- 概览：一行说清「今天怎么样」 -->
-    <section class="card">
+    <section class="card" aria-label="今日概览">
       <div class="ovrow">
         <div class="ovitem">
           <span class="ovlabel">今日表同步</span>
@@ -404,236 +633,488 @@ const today = computed(() => {
           <span class="ovlabel">正在运行</span>
           <span class="ovnum" :class="today.running ? 'run' : ''">{{ today.running }}</span>
         </div>
-        <div class="ovitem">
+        <div class="ovitem ovviews">
           <span class="ovlabel">今日视图同步</span>
-          <span class="ovnum ok">{{ viewStat.ok }}</span>
-          <span class="ovsub">成功</span>
-          <span class="ovnum" :class="viewStat.fail ? 'err' : ''">{{ viewStat.fail }}</span>
-          <span class="ovsub">失败</span>
+          <template v-if="viewStat.err">
+            <span class="ovtext ovdown" :title="viewStat.err">暂不可用</span>
+          </template>
+          <template v-else>
+            <span class="ovnum ok">{{ viewStat.capped ? '≥ ' : '' }}{{ viewStat.ok }}</span>
+            <span class="ovsub">成功</span>
+            <span class="ovnum" :class="viewStat.fail ? 'err' : ''">{{ viewStat.capped ? '≥ ' : '' }}{{ viewStat.fail }}</span>
+            <span class="ovsub">失败</span>
+            <span
+              v-if="viewStat.slow"
+              class="ovsub ovslow"
+              :title="`今日最慢：${viewStat.slow.name} · ${histDur(viewStat.slow)}`"
+            >最慢 {{ histDur(viewStat.slow) }}</span>
+          </template>
         </div>
         <div class="ovitem grow">
           <span class="ovlabel">最近一次</span>
-          <span class="ovtext">{{ today.last }}</span>
+          <span class="ovtext" :title="today.last">{{ today.last }}</span>
         </div>
-        <button class="btn btn-sm btn-ghost" :disabled="loading" @click="load">
-          {{ loading ? '刷新中…' : '刷新' }}
+        <button type="button" class="btn btn-sm btn-ghost ovbtn" :disabled="loading || histBusy || viewStatLoading" @click="reloadAll">
+          {{ loading || histBusy || viewStatLoading ? '刷新中…' : '刷新' }}
         </button>
+      </div>
+      <div class="ovnote">
+        今日表同步按最近 100 条运行统计（<code>/api/runs</code> 无日期筛选、无总数，其余状态不计入成功/失败）；今日视图同步取自 Doris tasks，单次最多 {{ HIST_DAY_CAP }} 条<template v-if="viewStat.capped">，已达到上限，数字只代表「至少」</template>。<template v-if="viewStat.err"> 视图统计暂不可用：{{ viewStat.err }}</template>
       </div>
     </section>
 
-    <!-- 同步历史：三个标签页共用一条时间线，不再铺满卡的物化视图 -->
-    <section class="card">
+    <!-- 同步历史：三类共用一条时间线，按天回退翻页；任意一行都能点开详情 -->
+    <section class="card" aria-label="同步历史">
       <div class="card-head">
         <div>
           <div class="card-title">同步历史</div>
-          <div class="card-sub">
-            表同步、视图同步、变更队列放在同一条时间线上；点一行看明细
-            <span class="muted" v-if="histLoaded">
-              （本段：表 {{ counts.table }} · 视图 {{ counts.view }} · 队列 {{ counts.chain }}）
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div class="hbar">
-        <div class="segmented">
-          <button class="seg" :class="{ on: histKind === 'all' }" @click="histKind = 'all'; loadHist()">
-            全部<span class="seg-n">{{ counts.table + counts.view + counts.chain }}</span>
-          </button>
-          <button class="seg" :class="{ on: histKind === 'table' }" @click="histKind = 'table'; loadHist()">
-            表同步<span class="seg-n">{{ counts.table }}</span>
-          </button>
-          <button class="seg" :class="{ on: histKind === 'view' }" @click="histKind = 'view'; loadHist()">
-            视图同步<span class="seg-n">{{ counts.view }}</span>
-          </button>
-          <button class="seg" :class="{ on: histKind === 'chain' }" @click="histKind = 'chain'; loadHist()">
-            变更队列<span class="seg-n">{{ counts.chain }}</span>
-          </button>
+          <div class="card-sub">表同步、视图同步、变更队列放在同一条时间线上；点任意一行看明细</div>
         </div>
         <div class="spacer" />
-        <div class="rangeset">
-          <button class="chip" :class="{ on: quickOn === 1 }" @click="pickQuick(1)">今天</button>
-          <button class="chip" :class="{ on: quickOn === 7 }" @click="pickQuick(7)">近 7 天</button>
-          <button class="chip" :class="{ on: quickOn === 30 }" @click="pickQuick(30)">近 30 天</button>
-        </div>
-        <div class="daterange">
-          <input class="input date" type="date" v-model="histFrom" @change="loadHist" aria-label="起始日期" />
-          <span class="arrow">→</span>
-          <input class="input date" type="date" v-model="histTo" @change="loadHist" aria-label="结束日期" />
-        </div>
-        <button class="btn btn-sm btn-icon" :disabled="histBusy" :title="histBusy ? '查询中' : '重新查询'" @click="loadHist">
-          <svg v-if="!histBusy" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="display:block">
-            <path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
-            <path d="M20 4.5V10h-5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <span v-else>…</span>
+        <button type="button" class="btn btn-sm" :disabled="histBusy" @click="reloadHist">
+          {{ histBusy ? '查询中…' : '重新查询' }}
         </button>
       </div>
 
-      <!-- 按「日期 + 小时」分组：一次触发的一批记录落在同一块，日期只在组头出现一次 -->
-      <div class="scroll" v-if="hist.length">
-        <div class="hgroup" v-for="g in histGroups" :key="g.key">
-          <div class="hgroup-h">
-            <span class="hgroup-day">{{ g.label }}</span>
-            <span class="hgroup-hour">{{ g.hour }}</span>
-            <span class="hgroup-n">{{ g.items.length }} 条</span>
-          </div>
-          <div class="hrow" v-for="(h, i) in g.items" :key="h.kind + '-' + h.id + '-' + i"
-               :class="{ clickable: h.kind === 'table' || (h.kind === 'chain' && h.job_id) }"
-               @click="histOpen(h)">
-            <span class="ktype" :class="'k-' + h.kind">{{ h.kind === 'table' ? '表' : h.kind === 'view' ? '视图' : '队列' }}</span>
-            <span class="hname" :title="h.name">{{ h.name || '—' }}</span>
-            <span v-if="h.kind === 'chain' && h.job_name" class="hsub" :title="'触发任务：' + h.job_name">{{ h.job_name }}</span>
-            <span class="hspacer" />
-            <span class="hwhat" :title="h.message || histWhat(h)">{{ histWhat(h) }}</span>
-            <span class="hstart">{{ histTimeOnly(h.started_at) }}</span>
-            <span class="hdur" :title="durTitle(histDurSec(h))">{{ histDur(h) }}</span>
-            <span class="pill pill-sm" :class="histStatus(h).cls"><span class="dot" />{{ histStatus(h).text }}</span>
-          </div>
+      <div class="hbar">
+        <div class="segmented hseg" role="group" aria-label="同步类型">
+          <button
+            v-for="k in HIST_KINDS"
+            :key="k"
+            type="button"
+            class="seg"
+            :class="{ on: histKind === k }"
+            :aria-pressed="histKind === k"
+            @click="setKind(k)"
+          >
+            {{ KIND_LABEL[k] }}<span v-if="segCount(k) !== null" class="seg-n">{{ segCount(k) }}</span>
+          </button>
+        </div>
+        <div class="rangeset" role="group" aria-label="快捷时间范围">
+          <button type="button" class="chip" :class="{ on: quickOn === 1 }" :aria-pressed="quickOn === 1" @click="pickQuick(1)">今天</button>
+          <button type="button" class="chip" :class="{ on: quickOn === 7 }" :aria-pressed="quickOn === 7" @click="pickQuick(7)">近 7 天</button>
+          <button type="button" class="chip" :class="{ on: quickOn === 30 }" :aria-pressed="quickOn === 30" @click="pickQuick(30)">近 30 天</button>
+        </div>
+        <div class="daterange">
+          <input class="input date" type="date" v-model="histFrom" @change="reloadHist" aria-label="起始日期" />
+          <span class="arrow" aria-hidden="true">→</span>
+          <input class="input date" type="date" v-model="histTo" @change="reloadHist" aria-label="结束日期" />
         </div>
       </div>
-      <div v-else class="hwait">
-        <div v-if="histBusy" class="small muted">查询中…</div>
-        <template v-else>
-          <div class="small">这个时间段里没有记录</div>
-          <div class="tiny muted">
-            先确认起止日期；再看是不是筛了单一类型（当前：
-            {{ histKind === 'all' ? '全部' : histKind === 'table' ? '表同步' : histKind === 'view' ? '视图同步' : '变更队列' }}）
+
+      <div class="hfilter">
+        <label class="hsearch">
+          <AppIcon name="search" :size="16" />
+          <input
+            v-model="keyword"
+            type="search"
+            class="hsearch-in"
+            placeholder="在已加载的记录里搜任务、表名或报错"
+            aria-label="在已加载的记录里搜索"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </label>
+        <div class="hstatus" role="group" aria-label="按状态筛选已加载记录">
+          <button
+            v-for="s in HIST_STATUS_FILTERS"
+            :key="s.value"
+            type="button"
+            class="chip hstatus-chip"
+            :class="{ on: statusFilter === s.value }"
+            :aria-pressed="statusFilter === s.value"
+            @click="statusFilter = s.value"
+          >{{ s.label }}</button>
+        </div>
+      </div>
+
+      <!-- 错误态（重置加载失败） -->
+      <div v-if="histErr" class="hempty" role="alert">
+        <AppIcon name="warning" :size="24" />
+        <div class="hempty-msg">{{ histErr }}</div>
+        <button type="button" class="btn btn-sm" :disabled="histBusy" @click="reloadHist">重试</button>
+      </div>
+
+      <!-- 首次 / 重置加载中 -->
+      <div v-else-if="histBusy && !histLoaded" class="hwait" role="status" aria-live="polite">
+        <span class="rspin" aria-hidden="true" />
+        <span class="small muted">正在查询同步历史…</span>
+      </div>
+
+      <template v-else-if="histLoaded">
+        <!-- 范围与已加载口径：始终告诉用户「这是加载了多少，不是总数」 -->
+        <div class="hmeta">
+          <span class="hscope">
+            已加载 <b>{{ hist.length }}</b> 条<template v-if="histFilterOn">，筛选后 <b>{{ histFiltered.length }}</b> 条</template>
+            <template v-if="histOldestDay"> · 最早到 {{ histOldestDay }}</template>
+            · 第 {{ histPages }} 批
+          </span>
+          <span class="hscope-tag" :class="histAllDone ? 'is-done' : 'is-more'">
+            <AppIcon :name="histAllDone ? 'check' : 'info'" :size="13" />
+            {{ histAllDone ? '已到所选范围起点' : '范围未取尽，可能还有更早记录' }}
+          </span>
+          <span v-if="histFilterOn" class="hscope-filter">筛选仅针对已加载记录</span>
+          <button v-if="histFilterOn" type="button" class="linkbtn" @click="clearHistFilters">清除筛选</button>
+        </div>
+
+        <!-- 自动刷新被挂起：不打断翻阅，由用户决定何时回到最新 -->
+        <div v-if="histAutoPaused" class="hnotice" role="status">
+          <AppIcon name="info" :size="16" />
+          <span>运行状态有变化。为避免打断翻阅，已暂停自动刷新；当前列表不会自动跳动。</span>
+          <button type="button" class="btn btn-sm" :disabled="histBusy" @click="reloadHist">刷新到最新</button>
+        </div>
+
+        <!-- 列表（按日分组） -->
+        <div
+          v-if="hist.length && histGroups.length"
+          class="scroll"
+          role="region"
+          aria-label="同步历史列表，可滚动"
+          tabindex="0"
+        >
+          <div class="hgroup" v-for="g in histGroups" :key="g.key">
+            <div class="hgroup-h">
+              <span class="hgroup-day">{{ g.label }}</span>
+              <span class="hgroup-n">{{ g.items.length }} 条</span>
+            </div>
+            <button
+              v-for="h in g.items"
+              :key="historyKey(h)"
+              :data-history-key="historyKey(h)"
+              type="button"
+              class="hrow"
+              :aria-label="`查看详情：${h.name || '未命名'}，${KIND_LABEL[h.kind]}，${histStatus(h).text}，${histClock(h.started_at)}`"
+              @click="histOpen(h)"
+            >
+              <span class="kicon" :class="'k-' + h.kind" aria-hidden="true">
+                <AppIcon :name="KIND_ICON[h.kind]" :size="15" />
+              </span>
+              <span class="hmain">
+                <span class="htop">
+                  <span class="hname" :title="h.name">{{ h.name || '—' }}</span>
+                  <span class="hkind">{{ KIND_SHORT[h.kind] }}</span>
+                </span>
+                <span class="hsub">
+                  <span class="hstart">{{ histClock(h.started_at) }}</span>
+                  <span aria-hidden="true">·</span>
+                  <span class="hdur" :title="'耗时：' + durTitle(histDurSec(h))">{{ histDur(h) }}</span>
+                  <template v-if="histWhat(h)">
+                    <span aria-hidden="true">·</span>
+                    <span class="hwhat" :title="h.message || histWhat(h)">{{ histWhat(h) }}</span>
+                  </template>
+                  <template v-if="h.kind === 'chain' && h.job_name">
+                    <span aria-hidden="true">·</span>
+                    <span class="hjob" :title="'触发任务：' + h.job_name">{{ h.job_name }}</span>
+                  </template>
+                </span>
+              </span>
+              <span class="pill pill-sm" :class="histStatus(h).cls"><span class="dot" />{{ histStatus(h).text }}</span>
+              <AppIcon class="hchev" name="chevron-right" :size="14" />
+            </button>
           </div>
-        </template>
+        </div>
+
+        <!-- 有记录，但筛选后为空 -->
+        <div v-else-if="hist.length" class="hempty" role="status">
+          <AppIcon name="search" :size="24" />
+          <div class="hempty-msg">已加载的 {{ hist.length }} 条里，没有符合筛选条件的记录</div>
+          <div class="small muted">状态与关键字只筛选已加载到浏览器的记录（接口没有 status / q 参数），不是全量筛选。</div>
+          <div class="row wrap hempty-btns">
+            <button type="button" class="btn btn-sm" @click="clearHistFilters">清除筛选</button>
+            <button v-if="histHasMore" type="button" class="btn btn-sm btn-ghost" :disabled="histLoadingMore" @click="loadMoreHist">
+              {{ histLoadingMore ? '加载中…' : '加载更早记录再找' }}
+            </button>
+          </div>
+        </div>
+
+        <!-- 范围内确实没有记录 -->
+        <div v-else class="empty hstate">
+          <AppIcon name="runs" :size="26" />
+          <div class="big">这个范围里没有记录</div>
+          <div class="small hstate-hint">{{ histEmptyHint }}</div>
+        </div>
+
+        <!-- 翻页区：加载更多 / 到底 / 被单日上限截断的日期 -->
+        <div v-if="hist.length && histGroups.length" class="hfoot">
+          <div v-if="histCaps.length" class="hnotice is-warn" role="status">
+            <AppIcon name="warning" :size="16" />
+            <span>
+              {{ histCaps.join('、') }} 的单日单类记录超过 {{ HIST_DAY_CAP }} 条（后端单次上限），这一天的更早记录翻不到；游标已跳到前一天，更早的日期仍可继续加载。
+            </span>
+          </div>
+          <div v-if="histMoreErr" class="hnotice is-err" role="alert">
+            <AppIcon name="warning" :size="16" />
+            <span>加载更早记录失败：{{ histMoreErr }}</span>
+            <button type="button" class="btn btn-sm" @click="loadMoreHist">重试</button>
+          </div>
+          <div class="hmore">
+            <button
+              v-if="histHasMore"
+              type="button"
+              class="btn btn-sm btn-more"
+              :disabled="histLoadingMore || histBusy"
+              :aria-busy="histLoadingMore"
+              @click="loadMoreHist"
+            >
+              <AppIcon v-if="!histLoadingMore" name="chevron-down" :size="15" />
+              {{ histLoadingMore ? '正在加载更早记录…' : `加载更早记录（第 ${histPages + 1} 批）` }}
+            </button>
+            <span v-else class="hmore-done">
+              <AppIcon name="check" :size="14" />
+              已到所选范围起点（{{ histFrom0 }}），范围内记录已加载完 · 共 {{ hist.length }} 条
+            </span>
+            <span v-if="histHasMore" class="small muted hmore-hint">
+              每类每批最多 {{ HIST_PAGE }} 条，满页时补齐最旧一天（单日单类上限 {{ HIST_DAY_CAP }}），再按天向前翻；接口不返回总数，所以没有「第 x / 共 y 页」。
+            </span>
+          </div>
+        </div>
+
+        <!-- 口径与 API 缺口说明：不把局部说成全量 -->
+        <details class="hgap">
+          <summary>分页口径与接口限制（为什么不是「一次加载全部」）</summary>
+          <ul class="hgap-list">
+            <li>
+              后端 <code>/api/runs/all</code> 只支持 <code>from</code> / <code>to</code> / <code>kind</code> / <code>limit</code>（limit 1–1000），<b>没有 cursor / offset / 总数</b>，from/to 精确到天。这里用「按天回退」翻页：每类每批最多 {{ HIST_PAGE }} 条；满页说明窗口里可能还有，就把最旧那天整天补全后把游标推到前一天，再与已加载记录按 kind + id + 开始时间 + 名称去重合并。
+            </li>
+            <li>单日单类超过 {{ HIST_DAY_CAP }} 条时，那一天更早的部分拿不到，上面会标出具体日期。</li>
+            <li>状态与关键字筛选只作用于<b>已加载到浏览器的记录</b>（接口没有 status / q 参数），不是全量筛选；范围、已加载条数与筛选后条数见上方说明。</li>
+            <li>「全部」由前端并发查询 table / view / chain 三类再合并 —— 后端 <code>kind=all</code> 只合并 table + view，<b>不含 chain</b>，所以不能直接用它当「全部」。</li>
+            <li><code>since</code> / <code>latest</code> 只影响视图源（Doris tasks），对表同步、变更队列无效，所以这里没有用它们翻页。</li>
+            <li>视图源来自 Doris <code>tasks()</code>：Doris 不可达时后端只记日志并返回空，页面无法区分「没有视图同步」与「Doris 不可用」。</li>
+          </ul>
+        </details>
+      </template>
+
+      <div v-else class="hwait" role="status">
+        <span class="small muted">正在查询同步历史…</span>
       </div>
     </section>
 
     <!-- 运行记录：每次调度 / 手动触发一行 -->
-    <section class="card">
+    <section class="card" aria-label="运行记录">
       <div class="card-head">
         <div>
           <div class="card-title">运行记录</div>
-          <div class="card-sub">每次调度 / 手动触发都会产生一条运行，点开可看每张表的明细与过程日志</div>
+          <div class="card-sub">
+            每次调度 / 手动触发都会产生一条运行，点开可看每张表的明细与过程日志。这里只显示最近 100 条（<code>/api/runs</code> 上限 500 且没有翻页游标）；更早的运行请在上方「同步历史 · 表同步」里按日期查看。
+          </div>
         </div>
         <div class="spacer" />
-        <button class="btn btn-sm" @click="load" :disabled="loading">{{ loading ? '刷新中…' : '刷新' }}</button>
+        <button type="button" class="btn btn-sm" @click="reloadRuns" :disabled="loading">{{ loading ? '刷新中…' : '刷新' }}</button>
       </div>
 
-      <div v-if="err" class="empty"><span class="pill err"><span class="dot" />{{ err }}</span></div>
+      <div v-if="runsErr" class="hnotice is-err runs-err" role="alert">
+        <AppIcon name="warning" :size="16" />
+        <span>运行记录刷新失败：{{ runsErr }}<template v-if="rows.length">（下面保留的是上次成功加载的结果）</template></span>
+        <button type="button" class="btn btn-sm" @click="reloadRuns">重试</button>
+      </div>
 
-      <table class="tbl" v-else-if="rows.length">
-        <thead>
-          <tr>
-            <th>#</th><th>任务</th><th>状态</th><th>表（成功/失败/总数）</th><th>触发</th><th>开始</th><th>耗时</th><th></th>
-          </tr>
-        </thead>
-        <tbody>
-          <!-- v-memo：每次轮询都会换一个新数组，不 memo 的话 100 行 × ~18 个节点每次全量
-               diff，实测单次 longtask 100–180ms（同步跑起来时更明显）。这里只拿真正影响这一行
-               显示的几个字段做记忆键，没变化的行整棵子树跳过。 -->
-          <tr
-            v-for="r in rows"
-            :key="r.id"
-            v-memo="[r.id, r.job_name, r.status, r.ok_tables, r.failed_tables, r.total_tables, r.started_at, r.finished_at, r.message]"
-            style="cursor:pointer"
-            @click="open(r)"
-          >
-            <td class="num muted">{{ r.id }}</td>
-            <td>
-              <div>{{ r.job_name }}</div>
-              <!-- 失败原因就写在列表里：以前只有「失败」两个字，得点进去才知道为什么 -->
-              <div
-                v-if="r.status !== 'SUCCEEDED' && r.message"
-                class="small muted ell"
-                style="max-width:340px"
-                :title="r.message"
-              >{{ r.message }}</div>
-            </td>
-            <td><span class="pill" :class="statusPill(r.status).cls"><span class="dot" />{{ statusPill(r.status).text }}</span></td>
-            <td class="num">
-              <span style="color:var(--ok-ink)">{{ r.ok_tables }}</span>
-              <span class="muted"> / </span>
-              <span style="color:var(--err-ink)">{{ r.failed_tables }}</span>
-              <span class="muted"> / {{ r.total_tables }}</span>
-            </td>
-            <td class="muted small">{{ r.trigger === 'cron' ? '定时' : r.trigger === 'retry' ? '重跑' : '手动' }}</td>
-            <td class="rstart">{{ r.started_at ? r.started_at.replace('T', ' ').slice(0, 16) : '—' }}</td>
-            <td class="rdur">{{ dur(r) }}</td>
-            <td style="text-align:right">
-              <button v-if="r.status === 'RUNNING'" class="btn btn-sm btn-danger" @click.stop="stop(r)">停止</button>
-              <button v-if="r.status !== 'RUNNING'" class="btn btn-sm btn-ghost" @click.stop="cmpRun = r">对账</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div v-if="rows.length" class="tbl-wrap">
+        <table class="tbl runs-tbl">
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col">任务</th>
+              <th scope="col">状态</th>
+              <th scope="col">表（成功 / 失败 / 总数）</th>
+              <th scope="col">触发</th>
+              <th scope="col">开始</th>
+              <th scope="col">耗时</th>
+              <th scope="col" class="c-act">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- v-memo：轮询每次都会换新数组，只拿真正影响这一行显示的字段做记忆键，
+                没变化的行整棵子树跳过（包含 stoppingId，否则「停止中…」不会刷新）。 -->
+            <tr
+              v-for="r in rows"
+              :key="r.id"
+              v-memo="[r.id, r.job_name, r.status, r.ok_tables, r.failed_tables, r.total_tables, r.started_at, r.finished_at, r.message, stoppingId === r.id]"
+              class="run-row"
+              tabindex="0"
+              :aria-label="`运行 #${r.id}，${r.job_name}，${statusPill(r.status).text}，按回车查看详情`"
+              @click="open(r)"
+              @keydown.enter.self="open(r)"
+              @keydown.space.self.prevent="open(r)"
+            >
+              <td class="c-id num muted">#{{ r.id }}</td>
+              <td class="c-job">
+                <div class="rjob">{{ r.job_name }}</div>
+                <!-- 失败原因直接写在列表里：以前只有「失败」两个字，得点进去才知道为什么 -->
+                <div
+                  v-if="r.status !== 'SUCCEEDED' && r.message"
+                  class="small muted ell rmsg"
+                  :title="r.message"
+                >{{ r.message }}</div>
+              </td>
+              <td class="c-status"><span class="pill" :class="statusPill(r.status).cls"><span class="dot" />{{ statusPill(r.status).text }}</span></td>
+              <td class="c-counts num">
+                <span class="cnum-ok">{{ r.ok_tables }}</span>
+                <span class="muted"> / </span>
+                <span class="cnum-err">{{ r.failed_tables }}</span>
+                <span class="muted"> / {{ r.total_tables }}</span>
+              </td>
+              <td class="c-trigger muted small">{{ triggerLabel(r.trigger) }}</td>
+              <td class="c-start rstart">{{ r.started_at ? r.started_at.replace('T', ' ').slice(0, 16) : '—' }}</td>
+              <td class="c-dur rdur">{{ dur(r) }}</td>
+              <td class="c-act">
+                <button
+                  v-if="r.status === 'RUNNING'"
+                  type="button"
+                  class="btn btn-sm btn-danger"
+                  :disabled="stoppingId === r.id"
+                  @click.stop="stop(r)"
+                >{{ stoppingId === r.id ? '停止中…' : '停止' }}</button>
+                <button v-else type="button" class="btn btn-sm btn-ghost" @click.stop="cmpRun = r">对账</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
+      <div v-else-if="loading" class="empty hstate">
+        <span class="small muted">正在加载运行记录…</span>
+      </div>
+      <div v-else-if="runsErr" class="empty hstate">
+        <AppIcon name="warning" :size="24" />
+        <div class="small muted">暂时拿不到运行记录，请稍后重试</div>
+      </div>
       <div v-else class="empty">
         <div class="big">暂无运行记录</div>
         <div class="small">在「同步任务」里点“运行”，这里会实时出现</div>
       </div>
     </section>
 
-    <div v-if="detailOpen && detail" class="overlay" v-sheet @click.self="close">
-      <div class="sheet wide">
-        <div class="sheet-head">
-          <h2>运行 #{{ detail.run.id }} · {{ detailRow?.job_name }}</h2>
-          <span class="pill" :class="statusPill(detail.run.status).cls"><span class="dot" />{{ statusPill(detail.run.status).text }}</span>
+    <!-- 运行详情（表同步）：保留原有的停止 / 重跑失败表 / 单表重跑 / 行数比对 -->
+    <div v-if="detailOpen" class="overlay run-overlay" v-sheet @click.self="close">
+      <div class="sheet wide run-sheet">
+        <div class="sheet-head run-head">
+          <h2 class="run-h2">运行 #{{ detailRow?.id }}<template v-if="detailRow?.job_name"> · {{ detailRow.job_name }}</template></h2>
+          <span v-if="runStatus" class="pill run-pill" :class="runStatus.cls"><span class="dot" />{{ runStatus.text }}</span>
           <div class="spacer" />
-          <button v-if="failedCount" class="btn btn-sm" :disabled="!!busy" @click="retryAll">重跑失败表（{{ failedCount }}）</button>
-          <button v-if="detail.run.status === 'RUNNING'" class="btn btn-sm btn-danger" @click="stop(detailRow!)">停止</button>
-          <button class="btn btn-ghost btn-sm" @click="close">关闭</button>
+          <button
+            v-if="failedCount"
+            type="button"
+            class="btn btn-sm"
+            :disabled="!!busy || stoppingId != null"
+            @click="retryAll"
+          >{{ busy === 'retry' ? '提交中…' : `重跑失败表（${failedCount}）` }}</button>
+          <button
+            v-if="runIsRunning"
+            type="button"
+            class="btn btn-sm btn-danger"
+            :disabled="stoppingId != null"
+            @click="detailRow && stop(detailRow)"
+          >{{ stoppingId != null ? '停止中…' : '停止' }}</button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="close">关闭</button>
         </div>
 
-        <div class="row wrap small muted" style="margin-bottom:10px; gap:16px">
-          <span>开始 {{ fmtTime(detail.run.started_at) }}</span>
-          <span>结束 {{ fmtTime(detail.run.finished_at) }}</span>
-          <span>表：成功 {{ detail.run.ok_tables }} / 失败 {{ detail.run.failed_tables }} / 共 {{ detail.run.total_tables }}</span>
-          <span>触发 {{ detail.run.trigger }}</span>
-          <span v-if="detail.run.message" style="color:var(--err-ink)">{{ detail.run.message }}</span>
-        </div>
-
-        <div class="tabs">
-          <button class="tab" :class="{ on: tab === 'tables' }" @click="tab = 'tables'">表明细 · {{ detail.tables.length }}</button>
-          <button class="tab" :class="{ on: tab === 'log' }" @click="tab = 'log'">过程日志 · {{ detail.events?.length || 0 }}</button>
-        </div>
-
-        <div class="sheet-body">
-        <table v-if="tab === 'tables'" class="tbl">
-          <thead><tr><th>目标表</th><th>状态</th><th>写入行数</th><th>源/目标行数</th><th>说明</th><th></th></tr></thead>
-          <tbody>
-            <tr v-for="t in detail.tables" :key="t.id" v-memo="[t.status, t.row_count, t.finished_at, t.message]">
-              <td class="hname">{{ t.target_table }}</td>
-              <td><span class="pill" :class="statusPill(t.status).cls"><span class="dot" />{{ statusPill(t.status).text }}</span></td>
-              <td class="num">{{ t.rows_written != null ? fmtNum(t.rows_written) : '—' }}</td>
-              <td class="num small">
-                <template v-if="t.src_rows != null || t.dst_rows != null">
-                  <span :style="{ color: t.src_rows === t.dst_rows ? 'var(--ok-ink)' : 'var(--warn-ink)' }">
-                    {{ fmtNum(t.src_rows) }} / {{ fmtNum(t.dst_rows) }}
-                  </span>
-                </template>
-                <span v-else class="muted">—</span>
-              </td>
-              <td class="small muted" style="max-width:380px">{{ t.message || '' }}</td>
-              <td style="text-align:right">
-                <button
-                  v-if="detail.run.status !== 'RUNNING' && (t.status === 'FAILED' || t.status === 'STOPPED')"
-                  class="btn btn-sm"
-                  :disabled="busy === 'retry-' + t.id"
-                  @click="retryOne(t)"
-                >重跑</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div v-else class="log-box">
-          <div v-for="(e, i) in detail.events" :key="i" class="log-row">
-            <span class="log-ts mono">{{ (e.ts || '').slice(11, 19) }}</span>
-            <span class="log-lv" :class="'lv-' + e.level">{{ e.level }}</span>
-            <span class="log-tg mono" v-if="e.target">{{ e.target }}</span>
-            <span class="log-msg">{{ e.message }}</span>
+        <div class="sheet-body run-body">
+          <!-- 详情还没回来：加载中 / 失败重试 -->
+          <div v-if="detailErr && !detail" class="rstate" role="alert">
+            <AppIcon name="warning" :size="24" />
+            <div class="rerrtext">{{ detailErr }}</div>
+            <div class="row wrap rstate-btns">
+              <button type="button" class="btn btn-sm" :disabled="detailLoading" @click="detailRow && fetchDetail(detailRow.id)">重试</button>
+              <button type="button" class="btn btn-sm btn-ghost" @click="close">关闭</button>
+            </div>
           </div>
-          <div v-if="!detail.events?.length" class="small muted">这次运行没有过程日志（旧版本产生的记录）</div>
-        </div>
+          <div v-else-if="!detail" class="rstate" role="status" aria-live="polite">
+            <span class="rspin" aria-hidden="true" />
+            <span class="small muted">正在加载运行详情…</span>
+          </div>
+
+          <template v-else>
+            <div v-if="sheetErr" class="hnotice is-err run-sheeterr" role="alert">
+              <AppIcon name="warning" :size="16" />
+              <span>{{ sheetErr }}</span>
+            </div>
+
+            <div class="row wrap small muted run-meta">
+              <span>开始 {{ fmtTime(detail.run.started_at) }}</span>
+              <span>结束 {{ fmtTime(detail.run.finished_at) }}</span>
+              <span>表：成功 {{ fmtInt(detail.run.ok_tables) }} / 失败 {{ fmtInt(detail.run.failed_tables) }} / 共 {{ fmtInt(detail.run.total_tables) }}</span>
+              <span>触发 {{ triggerLabel(detail.run.trigger) }}</span>
+              <span v-if="detail.run.message" class="run-msg">{{ detail.run.message }}</span>
+            </div>
+
+            <div class="tabs" role="tablist" aria-label="运行详情视图">
+              <button type="button" role="tab" :aria-selected="tab === 'tables'" class="tab" :class="{ on: tab === 'tables' }" @click="tab = 'tables'">表明细 · {{ detail.tables?.length || 0 }}</button>
+              <button type="button" role="tab" :aria-selected="tab === 'log'" class="tab" :class="{ on: tab === 'log' }" @click="tab = 'log'">过程日志 · {{ detail.events?.length || 0 }}</button>
+            </div>
+
+            <div v-if="tab === 'tables'" role="tabpanel" aria-label="表明细">
+              <div v-if="detail.tables?.length" class="tbl-wrap" role="region" aria-label="表明细，可横向滚动" tabindex="0">
+                <table class="tbl run-tables">
+                  <thead>
+                    <tr>
+                      <th scope="col">目标表</th>
+                      <th scope="col">状态</th>
+                      <th scope="col" class="num">写入行数</th>
+                      <th scope="col" class="num">源 / 目标行数</th>
+                      <th scope="col">说明</th>
+                      <th scope="col" class="c-act">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="t in detail.tables"
+                      :key="t.id"
+                      v-memo="[t.status, t.rows_written, t.src_rows, t.dst_rows, t.finished_at, t.message, busy === 'retry-' + t.id]"
+                    >
+                      <td class="hname rtable">{{ t.target_table }}</td>
+                      <td class="rstatus"><span class="pill" :class="statusPill(t.status).cls"><span class="dot" />{{ statusPill(t.status).text }}</span></td>
+                      <td class="num">{{ t.rows_written != null ? fmtInt(t.rows_written) : '—' }}</td>
+                      <td class="num small">
+                        <template v-if="t.src_rows != null || t.dst_rows != null">
+                          <span :class="t.src_rows === t.dst_rows ? 'cnum-ok' : 'cnum-warn'">
+                            {{ t.src_rows != null ? fmtInt(t.src_rows) : '—' }} / {{ t.dst_rows != null ? fmtInt(t.dst_rows) : '—' }}
+                          </span>
+                        </template>
+                        <span v-else class="muted">—</span>
+                      </td>
+                      <td class="small muted rmsgcell">{{ t.message || '' }}</td>
+                      <td class="c-act ract">
+                        <button
+                          v-if="detail.run.status !== 'RUNNING' && (t.status === 'FAILED' || t.status === 'STOPPED')"
+                          type="button"
+                          class="btn btn-sm"
+                          :disabled="busy === 'retry-' + t.id || busy === 'retry'"
+                          @click="retryOne(t)"
+                        >{{ busy === 'retry-' + t.id ? '提交中…' : '重跑' }}</button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div v-else class="rdnone">这次运行没有表级明细（旧版本产生的记录）。</div>
+            </div>
+
+            <div v-else role="tabpanel" aria-label="过程日志">
+              <div v-if="detail.events?.length" class="log-box run-log" role="region" aria-label="过程日志" tabindex="0">
+                <div v-for="(e, i) in detail.events" :key="i" class="log-row">
+                  <span class="log-ts mono">{{ (e.ts || '').slice(11, 19) }}</span>
+                  <span class="log-lv" :class="'lv-' + e.level">{{ e.level }}</span>
+                  <span class="log-tg mono" v-if="e.target">{{ e.target }}</span>
+                  <span class="log-msg">{{ e.message }}</span>
+                </div>
+              </div>
+              <div v-else class="rdnone">这次运行没有过程日志（旧版本产生的记录）。</div>
+            </div>
+          </template>
         </div>
       </div>
     </div>
+
+    <!-- 视图同步 / 变更队列的详情（表同步走上面的运行详情） -->
+    <HistoryDetail
+      v-if="histDetail"
+      :kind="histDetail.kind"
+      :item="histDetail"
+      @close="closeHistDetail"
+      @open-run="openRunFromHistory"
+    />
+
     <CompareSheet
       v-if="cmpRun"
       :job-id="cmpRun.job_id"
@@ -645,17 +1126,33 @@ const today = computed(() => {
 </template>
 
 <style scoped>
+/* 页根只用普通 col：不要 .view，避免和 App.vue 的 main.view 重复 */
+.runs-page { min-width: 0; }
+.runs-page code {
+  font-family: var(--mono); font-size: var(--fs-xs);
+  background: rgba(15, 23, 42, .05); padding: 1px 5px; border-radius: 6px; color: var(--ink-2);
+}
+
 /* ---------- 概览条：一行数字，不占版面 ---------- */
-.ovrow { display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
-.ovitem { display: flex; align-items: baseline; gap: 7px; }
-.ovitem.grow { flex: 1 1 220px; min-width: 0; }
+.ovrow { display: flex; align-items: center; gap: 18px 26px; flex-wrap: wrap; }
+.ovitem { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 7px; min-width: 0; }
+.ovitem.grow { flex: 1 1 200px; min-width: 0; }
 .ovlabel { font-size: var(--fs-md); color: var(--ink-3); }
 .ovnum { font-size: var(--fs-xl); font-weight: 640; font-variant-numeric: tabular-nums; color: var(--ink-1); letter-spacing: -0.02em; }
 .ovnum.ok { color: var(--ok-ink); }
 .ovnum.err { color: var(--err-ink); }
 .ovnum.run { color: var(--run-ink); }
 .ovsub { font-size: var(--fs-sm); color: var(--ink-3); margin-right: 6px; }
-.ovtext { font-size: var(--fs-md); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovslow { margin-left: 2px; }
+.ovtext { font-size: var(--fs-md); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.ovdown { color: var(--ink-3); }
+.ovbtn { flex: 0 0 auto; }
+.ovnote {
+  margin-top: 10px; padding-top: 9px;
+  border-top: 1px solid var(--line-soft, rgba(15, 23, 42, .06));
+  font-size: var(--fs-sm); color: var(--ink-3); line-height: 1.6;
+  overflow-wrap: anywhere;
+}
 
 /* ---------- 历史面板 ---------- */
 .hbar {
@@ -663,32 +1160,91 @@ const today = computed(() => {
   padding: 10px 0 12px; margin-bottom: 2px;
   border-bottom: 1px solid var(--line-soft, rgba(15, 23, 42, .08));
 }
-.date { height: 32px; font-size: var(--fs-md); padding: 0 10px; border-radius: var(--r-capsule); }
-/* 快捷区间：一组独立的胶囊，跟类型分段控件视觉上分开，避免两个胶囊组连成一片 */
-.rangeset { display: inline-flex; gap: 4px; margin-left: auto; }
-.daterange { display: inline-flex; align-items: center; gap: 6px; }
+.hseg { flex-wrap: wrap; max-width: 100%; }
+.hseg .seg { white-space: nowrap; }
+.date { height: 32px; font-size: var(--fs-md); padding: 0 10px; border-radius: var(--r-capsule); min-width: 0; }
+/* 快捷区间：一组独立的胶囊，跟类型分段控件视觉上分开 */
+.rangeset { display: inline-flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+.daterange { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; flex-wrap: wrap; }
 .arrow { color: var(--ink-3); font-size: var(--fs-sm); }
-.btn-icon { padding: 0; border-radius: var(--capsule); font-size: var(--fs-lg); line-height: 1; }
-/* 分段控件：胶囊凹槽 + 浮起的高光块，和设计器里同一套材质 */
-/* 快捷区间胶囊 */
+
+/* 快捷 / 状态胶囊：四态齐全（hover / active 压下 / focus-visible 2px 偏移） */
 .chip {
+  display: inline-flex; align-items: center; justify-content: center;
   border-radius: var(--r-capsule); border: 1px solid var(--line-soft, rgba(15, 23, 42, .1));
   background: rgba(255, 255, 255, .72); color: var(--ink-2);
-  padding: 5px 13px; font: inherit; font-size: var(--fs-md); cursor: pointer;
+  padding: 5px 13px; font: inherit; font-size: var(--fs-md); line-height: 1.35; cursor: pointer;
+  white-space: nowrap;
   transition: background .18s, color .15s, box-shadow .18s, transform .12s;
 }
 .chip:hover { color: var(--ink-1); background: #fff; box-shadow: 0 2px 8px -4px rgba(15, 23, 42, .3); }
 .chip:active { transform: scale(.985); box-shadow: inset 0 1px 3px rgba(15, 23, 42, .14); }
 .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .chip.on { color: #0a5bd0; border-color: rgba(10, 132, 255, .34); background: rgba(10, 132, 255, .1); }
+.hstatus-chip { padding: 4px 11px; font-size: var(--fs-sm); }
 
-.scroll { max-height: 560px; overflow: auto; border-radius: var(--r-md, 14px); }
+/* 筛选行：搜索 + 状态胶囊，仅筛已加载记录 */
+.hfilter { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 10px 0 0; }
+.hsearch {
+  display: flex; align-items: center; gap: 6px;
+  flex: 1 1 220px; min-width: 0; max-width: 360px; height: 34px; padding: 0 12px;
+  border-radius: var(--r-capsule);
+  background: rgba(15, 23, 42, .04);
+  border: 1px solid var(--line-soft, rgba(15, 23, 42, .08));
+  color: var(--ink-3);
+  transition: background .15s, box-shadow .15s;
+}
+.hsearch:hover { background: rgba(15, 23, 42, .06); }
+.hsearch:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; background: #fff; }
+.hsearch-in {
+  flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent;
+  font: inherit; font-size: var(--fs-md); color: var(--ink-1); appearance: none; -webkit-appearance: none;
+}
+.hsearch-in::placeholder { color: var(--ink-3); opacity: .8; }
+.hstatus { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 
-/* ---------- 分组时间线 ---------- */
+.hmeta { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; padding: 10px 0 0; font-size: var(--fs-sm); color: var(--ink-3); line-height: 1.5; }
+.hscope b { color: var(--ink-1); font-weight: 620; font-variant-numeric: tabular-nums; }
+.hscope-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 9px; border-radius: var(--r-capsule); font-size: var(--fs-xs); font-weight: 560;
+  background: rgba(15, 23, 42, .05); color: var(--ink-2);
+}
+.hscope-tag.is-more { background: rgba(10, 132, 255, .08); color: #0a5bd0; }
+.hscope-tag.is-done { background: rgba(27, 138, 90, .09); color: var(--ok-ink); }
+.hscope-filter { color: var(--ink-3); }
+.linkbtn {
+  border: 0; background: transparent; padding: 3px 6px; border-radius: 8px;
+  color: #0a5bd0; font: inherit; font-size: var(--fs-sm); cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.linkbtn:hover { background: rgba(10, 132, 255, .08); }
+.linkbtn:active { transform: scale(.985); }
+.linkbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 提示条 */
+.hnotice {
+  display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap;
+  margin-top: 10px; padding: 9px 11px; border-radius: var(--r-md, 14px);
+  font-size: var(--fs-sm); line-height: 1.55;
+  background: rgba(10, 132, 255, .06); color: var(--ink-2);
+  border: 1px solid rgba(10, 132, 255, .14);
+}
+.hnotice > :first-child { flex: 0 0 auto; margin-top: 2px; }
+.hnotice > span { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.hnotice.is-warn { background: rgba(184, 117, 0, .08); border-color: rgba(184, 117, 0, .2); color: var(--warn-ink); }
+.hnotice.is-err { background: rgba(208, 59, 87, .07); border-color: rgba(208, 59, 87, .2); color: var(--err-ink); }
+.hnotice .btn { flex: 0 0 auto; }
+.runs-err { margin: 0 0 10px; }
+
+/* 列表容器：可滚动、可聚焦，聚焦有 2px 强调环 */
+.scroll { max-height: min(560px, 64vh); overflow: auto; border-radius: var(--r-md, 14px); margin-top: 8px; }
+.scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---------- 按日分组的时间线 ---------- */
 .hgroup {
   padding-top: 4px;
-  /* 同步历史最多 300 行，一次全量布局会出 1 秒级 longtask；
-     让屏幕外的批次跳过布局与绘制，高度先用估值占位，渲染过后自动记住真实高度。 */
+  /* 已加载记录可能很多：屏幕外的分组跳过布局与绘制，高度先用估值占位，渲染过后记住真实高度 */
   content-visibility: auto;
   contain-intrinsic-size: auto 220px;
 }
@@ -702,82 +1258,130 @@ const today = computed(() => {
   backdrop-filter: none;
 }
 .hgroup-day { font-size: var(--fs-sm); font-weight: 620; color: var(--ink-1); font-variant-numeric: tabular-nums; }
-.hgroup-hour { font-size: var(--fs-sm); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .hgroup-n { font-size: var(--fs-sm); color: var(--ink-3); margin-left: auto; }
 
-/* 一条记录 = 一行，没有竖线：靠斑马底色与悬停高亮分隔，比表格线干净 */
+/* 一条记录 = 一个可点的整行按钮：不靠 hover 才能发现能点，键盘 Tab 也能到 */
 .hrow {
   display: grid;
-  grid-template-columns: 40px minmax(120px, 1fr) minmax(0, 1.1fr) 42px 52px 74px;
-  align-items: center; gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--r-xs);
-  transition: background .15s var(--ease);
+  grid-template-columns: 30px minmax(0, 1fr) auto 14px;
+  align-items: center; gap: 4px 10px;
+  width: 100%; margin: 0; padding: 9px 10px;
+  border: 0; border-radius: var(--r-md, 14px);
+  background: transparent; color: inherit; font: inherit; text-align: left;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: background .15s var(--ease), transform .12s var(--ease), box-shadow .15s;
 }
-.hrow.clickable { cursor: pointer; }
-.hrow.clickable:hover { background: rgba(10, 132, 255, .055); }
-.hrow.clickable:active { background: rgba(10, 132, 255, .09); }
-.hrow:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
-@media (max-width: 820px) {
-  .hrow { grid-template-columns: 40px minmax(90px, 1fr) 42px 52px 74px; }
-  .hwhat, .hsub { display: none; }
-}
+.hrow:hover { background: rgba(10, 132, 255, .055); }
+.hrow:active { background: rgba(10, 132, 255, .1); transform: scale(.995); box-shadow: inset 0 1px 3px rgba(15, 23, 42, .1); }
+.hrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
+.kicon {
+  width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: rgba(15, 23, 42, .055); color: var(--ink-2);
+}
+.kicon.k-view { background: rgba(10, 132, 255, .11); color: #0a6bd0; }
+.kicon.k-chain { background: rgba(147, 51, 234, .10); color: #7c3aed; }
+.hmain { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.htop { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .hname {
-  font-size: var(--fs-md); color: var(--ink-1); letter-spacing: 0;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  min-width: 0;
+  font-size: var(--fs-md); font-weight: 560; color: var(--ink-1); letter-spacing: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
-.hsub { font-size: var(--fs-sm); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
-.hspacer { display: none; }
-/* 说明列宽但不抢位：数字用 tabular 对齐，文字超长省略 —— 以前这里全是破折号，
-   而真正有用的信息（表成功数、单据数）反而藏在悬停里 */
-.hwhat {
-  justify-self: end;
-  font-size: var(--fs-md); color: var(--ink-3);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  max-width: 100%; min-width: 0;
+.hkind {
+  flex: 0 0 auto; font-size: var(--fs-xs); line-height: 1.6;
+  padding: 0 6px; border-radius: var(--r-capsule);
+  background: rgba(15, 23, 42, .05); color: var(--ink-3);
 }
-.hstart, .hdur {
-  font-size: var(--fs-md); color: var(--ink-2);
-  font-variant-numeric: tabular-nums; white-space: nowrap;
-  font-family: inherit; text-align: right;
+.hsub {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px;
+  min-width: 0; font-size: var(--fs-sm); color: var(--ink-3); line-height: 1.5;
 }
-.hrow .hstart { justify-self: end; }
-.hrow .hdur { justify-self: end; }
+.hstart, .hdur { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hdur { color: var(--ink-2); }
+.hwhat { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hjob { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hrow .pill { justify-self: end; }
 .pill-sm { font-size: var(--fs-xs); padding: 1px 8px 1px 6px; }
 .pill-sm .dot { width: 5px; height: 5px; }
-/* 运行记录表跟同步历史用同一套：正文继承界面字体，时间/耗时 tabular 数字且不换行 */
-.rstart { font-size: var(--fs-md); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rdur { font-size: var(--fs-md); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* 行内边距由全局 .tbl td 统一定义 */
-.ktype {
-  display: inline-block; font-size: var(--fs-xs); padding: 1px 8px; border-radius: var(--r-capsule);
-  background: rgba(15, 23, 42, .06); color: var(--ink-2); font-weight: 560;
-}
-.ktype.k-view { background: rgba(10, 132, 255, .10); color: #0a6bd0; }
-.ktype.k-chain { background: rgba(147, 51, 234, .10); color: #7c3aed; }
-/* 分段控件里的小计数：让人一眼知道这一段有多少条，不用先点进去再看 */
-.seg.on .seg-n { color: #0a6bd0; }
-.ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 460px; display: block; }
-.hwait { display: grid; place-items: center; gap: 4px; padding: 34px 0 30px; text-align: center; }
-.tiny { font-size: var(--fs-sm); }
+.hchev { color: var(--ink-3); justify-self: end; flex: 0 0 auto; }
 
-/* 标签切换：和设计器里的分段控件同一套材质（凹槽 + 浮起的高光胶囊） */
+/* 空 / 错误 / 查询中 */
+.hwait { display: grid; place-items: center; gap: 8px; padding: 36px 0 32px; text-align: center; }
+.hstate { padding: 34px 12px; }
+.hstate-hint { max-width: 60ch; line-height: 1.65; }
+.hempty { display: grid; place-items: center; gap: 8px; padding: 32px 12px; text-align: center; color: var(--ink-2); }
+.hempty-msg { font-size: var(--fs-md); color: var(--ink-1); line-height: 1.55; max-width: 48ch; overflow-wrap: anywhere; }
+.hempty-btns { justify-content: center; gap: 8px; }
+
+/* 翻页区 */
+.hfoot { display: flex; flex-direction: column; gap: 0; padding-top: 2px; }
+.hmore { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding-top: 10px; }
+.btn-more { gap: 6px; }
+.hmore-done { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; }
+.hmore-hint { flex: 1 1 240px; min-width: 0; line-height: 1.55; }
+
+/* 口径说明（details/summary 原生可折叠，键盘可用） */
+.hgap { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line-soft, rgba(15, 23, 42, .1)); font-size: var(--fs-sm); color: var(--ink-3); }
+.hgap summary { cursor: pointer; color: var(--ink-2); font-weight: 560; padding: 4px 2px; border-radius: 8px; width: fit-content; max-width: 100%; line-height: 1.5; }
+.hgap summary:hover { color: var(--ink-1); }
+.hgap summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hgap-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; line-height: 1.65; }
+.hgap-list b { color: var(--ink-2); font-weight: 600; }
+
+/* ---------- 运行记录表（桌面） ---------- */
+.tbl-wrap { overflow-x: auto; max-width: 100%; border-radius: var(--r-md, 14px); }
+.tbl-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.runs-tbl { min-width: 840px; }
+.run-row { cursor: pointer; transition: background .15s var(--ease); }
+.run-row:hover { background: rgba(10, 132, 255, .04); }
+.run-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.run-row:active { background: rgba(10, 132, 255, .08); }
+.rjob { font-size: var(--fs-md); color: var(--ink-1); }
+.rmsg { display: block; max-width: 340px; }
+.c-id, .c-status, .c-counts, .c-trigger { white-space: nowrap; }
+.c-act { text-align: right; white-space: nowrap; }
+.cnum-ok { color: var(--ok-ink); }
+.cnum-err { color: var(--err-ink); }
+.cnum-warn { color: var(--warn-ink); }
+.rstart, .rdur { font-size: var(--fs-md); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runs-page .card-sub code { white-space: nowrap; }
+
+/* ---------- 运行详情弹层 ---------- */
+.run-head { align-items: center; flex-wrap: wrap; row-gap: 8px; margin-bottom: 12px; }
+.run-h2 { margin: 0; font-size: var(--fs-lg); font-weight: 650; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.run-body { display: flex; flex-direction: column; gap: 0; }
+.run-sheeterr { margin: 0 0 10px; }
+.run-meta { margin: 0 0 10px; gap: 6px 16px; line-height: 1.6; }
+.run-msg { color: var(--err-ink); overflow-wrap: anywhere; }
+.rstate { display: grid; place-items: center; gap: 12px; text-align: center; padding: 44px 12px; color: var(--ink-2); font-size: var(--fs-md); }
+.rstate-btns { justify-content: center; gap: 8px; }
+.rerrtext { color: var(--ink-1); max-width: 46ch; overflow-wrap: anywhere; line-height: 1.6; }
+.rspin {
+  display: inline-block; width: 22px; height: 22px; border-radius: 50%;
+  border: 2.5px solid rgba(15, 23, 42, .12); border-top-color: var(--accent, #0a84ff);
+  animation: rspin .8s linear infinite;
+}
+@keyframes rspin { to { transform: rotate(360deg); } }
+
+/* 弹层内 tabs：和设计器里的分段控件同一套材质（凹槽 + 浮起的高光胶囊） */
 .tabs {
-  display: inline-flex; gap: 3px; padding: 3px; margin: 4px 0 12px;
+  display: inline-flex; gap: 3px; padding: 3px; margin: 0 0 12px; max-width: 100%;
   border-radius: var(--capsule, 999px);
   background: rgba(15, 23, 42, 0.055);
   border: 1px solid rgba(255, 255, 255, 0.7);
   box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.07), inset 0 -1px 0 rgba(255, 255, 255, 0.6);
+  align-self: flex-start;
 }
 .tab {
   border: 0; background: transparent; color: var(--ink-2);
   border-radius: var(--r-capsule); padding: 5px 14px;
-  font: inherit; font-size: var(--fs-md); cursor: pointer;
+  font: inherit; font-size: var(--fs-md); cursor: pointer; white-space: nowrap;
   transition: color 0.15s var(--ease), background 0.18s, box-shadow 0.18s;
 }
 .tab:hover { color: var(--ink); }
+.tab:active { transform: scale(.985); box-shadow: inset 0 1px 3px rgba(15, 23, 42, .14); }
 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tab.on {
   color: var(--ink); font-weight: 600;
@@ -787,15 +1391,29 @@ const today = computed(() => {
     inset 0 -1px 0 rgba(15, 23, 42, 0.04),
     0 2px 6px -3px rgba(15, 23, 42, 0.3);
 }
+
+.run-tables { min-width: 680px; }
+.run-tables td { padding: 9px 12px; height: auto; vertical-align: top; }
+.run-tables th { padding: 8px 12px; }
+.rtable { overflow-wrap: anywhere; min-width: 120px; }
+.rstatus { white-space: nowrap; }
+.rmsgcell { min-width: 150px; max-width: 340px; overflow-wrap: anywhere; }
+.ract { text-align: right; }
+.rdnone {
+  padding: 14px; border-radius: var(--r-md, 14px);
+  background: rgba(15, 23, 42, .025); color: var(--ink-3); font-size: var(--fs-md); line-height: 1.6;
+}
+
 /* 日志区是内容面（不是玻璃）：浅色代码底 + 发丝线，字色用 --code-ink 保证可读 */
 .log-box {
-  max-height: 460px; overflow: auto; border-radius: var(--r-md, 14px);
+  max-height: 440px; overflow: auto; border-radius: var(--r-md, 14px);
   background: var(--code-bg); border: 1px solid var(--line);
   box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
   padding: 10px 12px;
   font-family: var(--mono); font-size: var(--fs-md); line-height: 1.75; color: var(--code-ink);
 }
-.log-row { display: flex; gap: 10px; align-items: baseline; }
+.log-box:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.log-row { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .log-ts { color: var(--muted); font-size: var(--fs-sm); flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .log-lv {
   flex: 0 0 auto; font-size: var(--fs-xs); padding: 0 7px; border-radius: var(--r-capsule);
@@ -804,10 +1422,81 @@ const today = computed(() => {
 .log-lv.lv-warn { color: var(--warn-ink); background: rgba(184, 117, 0, 0.12); }
 .log-lv.lv-error { color: var(--err-ink); background: rgba(208, 59, 87, 0.12); }
 .log-tg { color: var(--run-ink); flex: 0 0 auto; font-size: var(--fs-sm); }
-.log-msg { color: var(--code-ink); word-break: break-word; }
+.log-msg { color: var(--code-ink); word-break: break-word; min-width: 0; }
 
+/* ---------- 响应式 ---------- */
+@media (max-width: 860px) {
+  /* 运行记录改成卡片：不再要求横向拖动找「停止 / 对账」 */
+  .runs-tbl { min-width: 0; display: block; }
+  .runs-tbl thead { display: none; }
+  .runs-tbl tbody { display: flex; flex-direction: column; gap: 8px; }
+  .run-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "id job status"
+      "counts counts counts"
+      "trigger start dur"
+      "act act act";
+    gap: 6px 10px; align-items: center;
+    padding: 12px;
+    border-radius: var(--r-lg, 20px);
+    background: rgba(15, 23, 42, .022);
+    border: 1px solid var(--line-soft, rgba(15, 23, 42, .06));
+  }
+  .run-row td { display: block; height: auto; padding: 0; border: 0; min-width: 0; }
+  .run-row .c-id { grid-area: id; font-size: var(--fs-sm); align-self: center; }
+  .run-row .c-job { grid-area: job; min-width: 0; }
+  .run-row .c-status { grid-area: status; justify-self: end; align-self: center; }
+  .run-row .c-counts { grid-area: counts; font-size: var(--fs-sm); color: var(--ink-2); }
+  .run-row .c-trigger { grid-area: trigger; font-size: var(--fs-sm); white-space: nowrap; }
+  .run-row .c-start { grid-area: start; font-size: var(--fs-sm); justify-self: start; white-space: nowrap; }
+  .run-row .c-dur { grid-area: dur; font-size: var(--fs-sm); justify-self: start; white-space: nowrap; }
+  .run-row .c-act { grid-area: act; display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding-top: 2px; }
+  .run-row .c-trigger::before { content: '触发 '; color: var(--ink-3); }
+  .run-row .c-start::before { content: '开始 '; color: var(--ink-3); }
+  .run-row .c-dur::before { content: '耗时 '; color: var(--ink-3); }
+  .rmsg { max-width: 100%; }
+  .run-row:active { transform: scale(.995); box-shadow: inset 0 1px 3px rgba(15, 23, 42, .08); }
+}
+@media (max-width: 760px) {
+  .ovrow { gap: 12px 20px; }
+  .hbar { gap: 8px 10px; }
+  .rangeset { margin-left: 0; }
+  .daterange { flex: 1 1 100%; }
+  .daterange .date { flex: 1 1 0; width: auto; }
+  .hsearch { max-width: none; flex: 1 1 100%; }
+}
+@media (max-width: 520px) {
+  .ovrow { gap: 10px 16px; }
+  .ovnum { font-size: var(--fs-lg); }
+  .ovitem.grow { flex-basis: 100%; }
+  .ovbtn { margin-left: auto; }
+  /* 四段类型控件在窄屏排成 2×2，避免换行成参差的胶囊 */
+  .hseg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; border-radius: 18px; }
+  .hseg .seg { justify-content: center; padding: 0 8px; height: 30px; }
+  .hgroup-h { padding: 7px 8px 6px; }
+  .hrow { padding: 9px 8px; gap: 4px 8px; grid-template-columns: 28px minmax(0, 1fr) auto 12px; }
+  .kicon { width: 28px; height: 28px; }
+  .hmore { align-items: stretch; }
+  .btn-more { flex: 1 1 100%; justify-content: center; }
+  .hgap summary { font-size: var(--fs-sm); }
+}
+@media (max-width: 640px) {
+  .run-overlay { padding: 66px 10px 10px; }
+  .run-sheet { padding: 16px; border-radius: 24px; }
+  .run-head { gap: 6px 8px; margin-bottom: 10px; }
+  .run-h2 { flex: 1 1 100%; font-size: var(--fs-md); }
+  .run-head .spacer { display: none; }
+  .run-head .btn { padding-left: 11px; padding-right: 11px; }
+  .run-meta { gap: 4px 12px; }
+  .tabs { margin-bottom: 10px; }
+  .tab { padding: 5px 11px; font-size: var(--fs-sm); }
+}
+
+/* 降级：减少动态效果时去掉过渡与按压位移 */
 @media (prefers-reduced-motion: reduce) {
-  .seg, .chip, .tab, .hist tbody tr { transition: none; }
-  .seg:active, .chip:active { transform: none; }
+  .seg, .chip, .tab, .run-row, .hrow, .hsearch, .linkbtn { transition: none; }
+  .seg:active, .chip:active, .hrow:active, .run-row:active, .tab:active, .linkbtn:active { transform: none; }
 }
 </style>

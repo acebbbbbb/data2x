@@ -10,8 +10,8 @@
  *                                          → {sql, columns, rows, ms}
  */
 import { computed, onMounted, reactive, ref } from 'vue'
-import { announce } from '../lib/live'
 import { api, metricDims, type Metric, type MetricQueryOut } from '../api'
+import { confirmDialog, toast, toastError } from '../lib/feedback'
 
 const metrics = ref<Metric[]>([])
 const loading = ref(false)
@@ -30,6 +30,7 @@ const result = ref<MetricQueryOut | null>(null)
 const editOpen = ref(false)
 const busy = ref(false)
 const formErr = ref('')
+const actionErr = ref('')
 const editing = reactive({
   id: 0,
   name: '',
@@ -43,17 +44,6 @@ const editing = reactive({
   enabled: true,
   filters: null as Record<string, string> | null,
 })
-
-const notice = ref('')
-const noticeKind = ref<'ok' | 'err'>('ok')
-let noticeTimer: number | undefined
-function say(msg: string, kind: 'ok' | 'err' = 'ok') {
-  notice.value = msg
-  noticeKind.value = kind
-  announce(msg)
-  window.clearTimeout(noticeTimer)
-  noticeTimer = window.setTimeout(() => (notice.value = ''), 4200)
-}
 
 /* ---------- 日期 ---------- */
 function ymd(d: Date): string {
@@ -162,7 +152,7 @@ async function save() {
     else await api.metrics.create(body)
     editOpen.value = false
     await load()
-    say(editing.id ? '指标已更新' : '指标已创建')
+    toast(editing.id ? '指标已更新' : '指标已创建')
   } catch (e: any) {
     formErr.value = errText(e)
   } finally {
@@ -171,7 +161,15 @@ async function save() {
 }
 
 async function remove(m: Metric) {
-  if (!window.confirm(`删除指标「${m.title || m.name}」？`)) return
+  const ok = await confirmDialog({
+    title: `删除指标「${m.title || m.name}」？`,
+    message: '删除后，Data API、问数等下游将无法再引用这个指标；此操作不可撤销。',
+    danger: true,
+    confirmText: '删除',
+    cancelText: '取消',
+  })
+  if (!ok) return
+  actionErr.value = ''
   try {
     await api.metrics.remove(m.id)
     if (trialId.value === m.id) {
@@ -179,9 +177,10 @@ async function remove(m: Metric) {
       result.value = null
     }
     await load()
-    say('已删除')
+    toast('指标已删除')
   } catch (e: any) {
-    say(errText(e), 'err')
+    actionErr.value = errText(e)
+    toastError(e, '删除失败')
   }
 }
 
@@ -249,6 +248,11 @@ onMounted(load)
           <button class="btn btn-primary btn-sm" @click="openNew">新建指标</button>
         </div>
 
+        <div v-if="actionErr" class="notice-inline err" role="alert">
+          <span class="pill err"><span class="dot" />操作失败</span>
+          <span class="small">{{ actionErr }}</span>
+          <button type="button" class="btn btn-sm btn-ghost" @click="actionErr = ''">知道了</button>
+        </div>
         <div v-if="loadErr" class="notice-inline err">
           <span class="pill err"><span class="dot" />取不到指标列表</span>
           <span class="small">{{ loadErr }}</span>
@@ -441,9 +445,6 @@ onMounted(load)
       </div>
     </div>
 
-    <transition name="fade">
-      <div v-if="notice" class="notice" :class="noticeKind">{{ notice }}</div>
-    </transition>
   </div>
 </template>
 
@@ -496,12 +497,4 @@ onMounted(load)
   background: var(--surface-2); border: 1px solid var(--line); margin-bottom: 12px;
 }
 .notice-inline.err { border-color: rgba(220, 60, 60, 0.28); }
-.notice {
-  position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
-  z-index: 60; padding: 9px 18px; border-radius: 999px;
-  background: var(--surface); border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-float); font-size: var(--fs-md); color: var(--ink-2);
-}
-.notice.err { color: var(--err-ink); border-color: rgba(220, 60, 60, 0.3); }
-@media (prefers-reduced-motion: reduce) { .notice { transition: none; } }
 </style>

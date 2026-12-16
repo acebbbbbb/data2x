@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { api, type CatalogItem } from '../api'
 import AppIcon from '../components/AppIcon.vue'
+import { toast, toastError } from '../lib/feedback'
 
 // ---------------------------------------------------------------------------
 // v0.9.0 资产目录
@@ -106,8 +107,10 @@ async function refreshAll() {
     const r = await api.catalog.refresh()
     refreshMsg.value = `已刷新：扫描 ${(r as any)?.scanned ?? '—'} 张表，新增 ${(r as any)?.added ?? '—'}，更新 ${(r as any)?.updated ?? '—'}`
     await Promise.all([loadTree(), loadList()])
+    toast(refreshMsg.value)
   } catch (e: any) {
     refreshMsg.value = errText(e)
+    toastError(e, '刷新目录失败')
   } finally {
     refreshing.value = false
   }
@@ -185,8 +188,10 @@ async function saveDetail() {
     const i = items.value.findIndex((x) => itemKey(x) === itemKey(detail.value))
     if (i >= 0) items.value[i] = { ...items.value[i], ...patch }
     drawer.value = false
+    toast('元数据已保存')
   } catch (e: any) {
     detailErr.value = errText(e)
+    toastError(e, '保存元数据失败')
   } finally {
     detailBusy.value = false
   }
@@ -232,7 +237,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="view">
+  <div class="page catalog-page">
     <div class="row wrap" style="gap: 10px; margin-bottom: 12px">
       <div class="grow">
         <h1 style="margin: 0">资产目录</h1>
@@ -245,28 +250,30 @@ onMounted(async () => {
       </button>
     </div>
 
-    <div v-if="refreshMsg" class="banner small">{{ refreshMsg }}</div>
-    <div v-if="loadErr || listErr" class="banner err small">{{ loadErr || listErr }}</div>
+    <div v-if="refreshMsg" class="banner small" role="status">{{ refreshMsg }}</div>
+    <div v-if="loadErr || listErr" class="banner err small" role="alert">{{ loadErr || listErr }}</div>
 
     <div class="split">
       <!-- 左：连接 → schema 树 -->
       <aside class="card tree">
         <div class="tree-head">
           <span class="tree-title">数据源</span>
-          <button class="btn btn-sm btn-ghost" @click="clearPick">全部</button>
+          <button type="button" class="btn btn-sm btn-ghost" :aria-pressed="!picked.conn_id" @click="clearPick">全部</button>
         </div>
         <div v-if="loading" class="empty small">正在读取目录树…</div>
         <div v-else-if="!tree.length" class="empty small">目录为空。先点右上角「刷新目录」扫描一次。</div>
         <div v-else class="tree-body">
           <div v-for="c in tree" :key="c.conn_id" class="conn">
-            <button class="conn-row" :class="{ on: picked.conn_id === c.conn_id && !picked.schema }" @click="pickConn(c)">
+            <button type="button" class="conn-row" :class="{ on: picked.conn_id === c.conn_id && !picked.schema }"
+              :aria-pressed="picked.conn_id === c.conn_id && !picked.schema" @click="pickConn(c)">
               <AppIcon name="connections" :size="15" />
               <span class="grow ellip">{{ c.name }}</span>
               <span class="cnt">{{ c.schemas.length }}</span>
             </button>
             <div v-if="openConns[c.conn_id]" class="schemas">
-              <button v-for="s in c.schemas" :key="s.schema" class="schema-row"
-                :class="{ on: picked.conn_id === c.conn_id && picked.schema === s.schema }" @click="pickSchema(c, s)">
+              <button v-for="s in c.schemas" :key="s.schema" type="button" class="schema-row"
+                :class="{ on: picked.conn_id === c.conn_id && picked.schema === s.schema }"
+                :aria-pressed="picked.conn_id === c.conn_id && picked.schema === s.schema" @click="pickSchema(c, s)">
                 <span class="grow ellip mono">{{ s.schema }}</span>
                 <span v-if="s.tables !== undefined" class="cnt">{{ s.tables }}</span>
               </button>
@@ -304,10 +311,9 @@ onMounted(async () => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="t in shown" :key="itemKey(t)" class="pickrow" tabindex="0"
-                @click="openDetail(t)" @keydown.enter="openDetail(t)">
+              <tr v-for="t in shown" :key="itemKey(t)" class="pickrow" @click="openDetail(t)">
                 <td>
-                  <div class="tname mono">{{ t.tbl }}</div>
+                  <button type="button" class="tname-btn mono" :aria-label="`查看 ${t.tbl} 的元数据`" @click.stop="openDetail(t)">{{ t.tbl }}</button>
                   <div class="small muted ellip">{{ t.conn_id }} · {{ t.schema }}</div>
                 </td>
                 <td><span class="tag" :class="layerCls(t.layer)">{{ t.layer || '—' }}</span></td>
@@ -414,7 +420,7 @@ onMounted(async () => {
 .banner.err { background: rgba(192, 54, 44, .07); border-color: rgba(192, 54, 44, .22); color: var(--err-ink, #c0362c); }
 
 .split { display: grid; grid-template-columns: 286px minmax(0, 1fr); gap: 14px; align-items: start; }
-.tree { padding: 10px; position: sticky; top: 12px; max-height: calc(100vh - 150px); display: flex; flex-direction: column; }
+.tree { padding: 10px; position: sticky; top: 88px; max-height: calc(100vh - 120px); display: flex; flex-direction: column; }
 .tree-head { display: flex; align-items: center; padding: 2px 4px 8px; }
 .tree-title { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); letter-spacing: .02em; }
 .tree-body { overflow: auto; padding-right: 2px; }
@@ -439,11 +445,22 @@ onMounted(async () => {
 .srch { position: relative; flex: 1; min-width: 180px; }
 .srch .ico { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 15px; }
 .srch .input { padding-left: 30px; }
-.tbl-wrap { overflow: auto; max-height: calc(100vh - 230px); }
+.tbl-wrap { overflow-x: auto; }
+/* 空状态放在 <td> 里：保持 table-cell（不要沿用全局 .empty 的 grid），留出上下呼吸空间。 */
+.tbl td.empty { padding: 28px 14px; height: auto; color: var(--muted); text-align: center; line-height: 1.6; }
+/* 纵向滚动已交给外层 main.view：表在卡片内、上方有标题栏，表头若仍 sticky 会钻到浮动顶栏下方（同 Settings） */
+.tbl th { position: static; }
 .pickrow { cursor: pointer; }
 .pickrow:hover td { background: var(--hover, rgba(15, 23, 42, .03)); }
-.pickrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.tname { font-weight: 540; font-size: var(--fs-md); }
+.tname-btn {
+  display: block; max-width: 100%; padding: 0; border: 0; background: transparent;
+  color: var(--ink); font-weight: 540; font-size: var(--fs-md); line-height: inherit;
+  text-align: left; cursor: pointer; border-radius: 5px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tname-btn:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.tname-btn:active { opacity: .72; }
+.tname-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .mini-tag { font-size: var(--fs-xs); margin-right: 4px; }
 .tag.k-ods { color: #0f9d68; background: rgba(15, 157, 104, .1); border-color: rgba(15, 157, 104, .25); }
 .tag.k-dwd { color: #2f6bff; background: rgba(47, 107, 255, .1); border-color: rgba(47, 107, 255, .25); }
@@ -461,7 +478,6 @@ onMounted(async () => {
 @media (max-width: 980px) {
   .split { grid-template-columns: 1fr; }
   .tree { position: static; max-height: 260px; }
-  .tbl-wrap { max-height: none; }
 }
 @media (max-width: 620px) {
   .grid2 { grid-template-columns: 1fr; }

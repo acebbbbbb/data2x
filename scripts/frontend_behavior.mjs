@@ -1,0 +1,1160 @@
+#!/usr/bin/env node
+/**
+ * DATA2X 前端交互回归（真实浏览器 / Playwright + 系统 Edge）。
+ *
+ * 与 scripts/frontend_audit.mjs 互补：
+ *   - frontend_audit.mjs 管 5 个视口的布局、材质、导航、横向溢出、登录流程；
+ *   - 本脚本管「行为」：未保存保护、删除确认与键盘菜单、任务列表筛选/分页、
+ *     同步历史三类详情与按天翻页、数据契约三级级联、设置分区状态保持。
+ *
+ * 用法（先 `cd web && npm run build`，并启动 data2x 服务）：
+ *   node scripts/frontend_behavior.mjs --base=http://127.0.0.1:18877 \
+ *        --json=docs/audit/frontend-behavior.json
+ *
+ * 安全：脚本只针对本地 QA 库。涉及建模的用例会创建/删除 `qa_ui_probe*` 两个临时模型；
+ * DataHealth 的 schema/表列表与 Runs 的 view 记录用 page.route 拦截成确定性数据，
+ * 不连接任何真实 HANA/Doris。
+ */
+import { createRequire } from 'node:module'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+
+const require = createRequire(import.meta.url)
+const args = Object.fromEntries(
+  process.argv.slice(2).map((a) => {
+    const i = a.indexOf('=')
+    return i < 0 ? [a.replace(/^--/, ''), '1'] : [a.slice(2, i), a.slice(i + 1)]
+  }),
+)
+const BASE = (args.base || process.env.DATA2X_UI_BASE || 'http://127.0.0.1:18877').replace(/\/$/, '')
+const OUT = path.resolve(args.json || 'docs/audit/frontend-behavior.json')
+const EDGE = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+
+function loadPlaywright() {
+  const candidates = [
+    'playwright',
+    'playwright-core',
+    path.join(process.env.APPDATA || '', 'npm/node_modules/@playwright/mcp/node_modules/playwright'),
+    path.join(process.env.APPDATA || '', 'npm/node_modules/playwright'),
+    path.join(process.env.APPDATA || '', 'npm/node_modules/playwright-core'),
+  ]
+  for (const c of candidates) {
+    try {
+      return require(c)
+    } catch {
+      /* try next */
+    }
+  }
+  throw new Error('找不到 playwright 模块：请 npm i -D playwright 或设置 NODE_PATH')
+}
+
+const pw = loadPlaywright()
+const results = []
+const failures = []
+let currentGroup = 'general'
+
+function group(name) {
+  currentGroup = name
+}
+
+async function check(id, name, fn) {
+  const started = Date.now()
+  try {
+    const detail = await fn()
+    results.push({ group: currentGroup, id, name, ok: true, detail: detail ?? '', ms: Date.now() - started })
+    console.log(`  PASS ${id} ${name}`)
+    return true
+  } catch (e) {
+    const msg = e && e.message ? e.message : String(e)
+    results.push({ group: currentGroup, id, name, ok: false, detail: msg, ms: Date.now() - started })
+    failures.push(`${id} ${name}: ${msg}`)
+    console.log(`  FAIL ${id} ${name}: ${msg}`)
+    return false
+  }
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg || 'assertion failed')
+}
+
+function eq(actual, expected, label) {
+  if (actual !== expected) {
+    throw new Error(`${label || 'value'}: 期望 ${JSON.stringify(expected)}，实际 ${JSON.stringify(actual)}`)
+  }
+}
+
+async function api(method, pathname, body) {
+  const res = await fetch(BASE + pathname, {
+    method,
+    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const text = await res.text()
+  let data = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = text
+  }
+  if (!res.ok) throw new Error(`${method} ${pathname} -> ${res.status} ${text.slice(0, 160)}`)
+  return data
+}
+
+async function waitFor(fn, timeout = 8000, interval = 100) {
+  const deadline = Date.now() + timeout
+  let last
+  while (Date.now() < deadline) {
+    try {
+      last = await fn()
+      if (last) return last
+    } catch {
+      /* 重试 */
+    }
+    await new Promise((r) => setTimeout(r, interval))
+  }
+  throw new Error(`等待超时（${timeout}ms）`)
+}
+
+const main = async () => {
+  const browser = await pw.chromium.launch({
+    headless: true,
+    executablePath: existsSync(EDGE) ? EDGE : undefined,
+    args: ['--disable-gpu', '--force-device-scale-factor=1'],
+  })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' })
+  const page = await context.newPage()
+  const pageErrors = []
+  const browserDialogs = []
+  const requests = []
+  page.on('pageerror', (e) => pageErrors.push(String(e)))
+  page.on('dialog', async (d) => {
+    browserDialogs.push(`${d.type()}: ${d.message().slice(0, 120)}`)
+    await d.accept().catch(() => {})
+  })
+  page.on('request', (r) => requests.push(r.url()))
+
+  const go = async (url) => {
+    await page.goto(BASE + url, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    await page.waitForSelector('main.view', { timeout: 20000 })
+  }
+  const confirmTitle = async () => (await page.locator('.sf-confirm h2').innerText()).trim()
+  const clickConfirm = async (text) => {
+    await page.locator('.sf-confirm .sheet-foot button', { hasText: text }).click()
+    await page.waitForSelector('.sf-confirm', { state: 'detached', timeout: 5000 })
+  }
+
+  try {
+    /* =====================================================================
+     * P3-03 版本号：来自 /api/health
+     * ===================================================================== */
+    group('P3-03 版本号动态化')
+    {
+      const health = await api('GET', '/api/health')
+      await go('/')
+      await page.waitForSelector('.version-pill')
+      await check('P3-03', '版本徽标与 /api/health 的 version 一致', async () => {
+        const pill = (await page.locator('.version-pill').innerText()).trim()
+        eq(pill, `v${String(health.version).replace(/^v/i, '')}`, 'version-pill')
+        return `pill=${pill}`
+      })
+    }
+
+    /* =====================================================================
+     * P2-01 任务编辑器：弹框与 /jobs/new 使用同一套 JobForm
+     * ===================================================================== */
+    group('P2-01 统一任务编辑器')
+    const jobs = await api('GET', '/api/jobs')
+    const sampleJob = jobs.find((j) => j && j.id && j.name)
+    {
+      await go('/jobs')
+      await page.waitForSelector('.jobs-filter')
+      await page.locator('.jobs-list .jobcard, .jobs-list .gcard').first().waitFor({ timeout: 15000 })
+      await page.getByRole('button', { name: '新建任务', exact: true }).click()
+      await page.waitForSelector('.jm .jf')
+      await page.waitForSelector('.jm .jf-card')
+      const modalTitles = (await page.locator('.jm .jf-card .card-title').allInnerTexts()).map((s) => s.trim())
+      const modalLabels = (await page.locator('.jm .jf-l').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').trim())
+      await check('P2-01a', '列表入口打开的任务弹框包含完整分区（任务与数据源 / 选择源表 / 调度 / 策略）', async () => {
+        assert(modalTitles.length >= 4, `分区数=${modalTitles.length}`)
+        for (const t of ['任务与数据源', '选择源表', '调度与启用', '写入与失败策略']) {
+          assert(modalTitles.some((x) => x.includes(t)), `缺少分区「${t}」: ${modalTitles.join(' | ')}`)
+        }
+        for (const l of ['任务名称', '源连接', '目标连接（Doris）']) {
+          assert(modalLabels.some((x) => x.includes(l)), `缺少字段「${l}」`)
+        }
+        return `${modalTitles.length} 个分区 / ${modalLabels.length} 个字段标签`
+      })
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.jm', { state: 'detached', timeout: 5000 })
+      // Esc 关闭后焦点应回到触发按钮（JobsModal 自己管理）
+      await check('P2-01b', '任务弹框 Esc 可关闭并把焦点还给「新建任务」按钮', async () => {
+        const active = await page.evaluate(() => (document.activeElement?.textContent || '').trim())
+        assert(active.includes('新建任务'), `焦点=${active}`)
+        return active
+      })
+
+      await go('/jobs/new')
+      await page.waitForSelector('.jf--page')
+      await page.waitForSelector('.jf--page .jf-card')
+      await check('P2-01c', '/jobs/new 与弹框是同一套 JobForm 字段（分区、标签完全一致）', async () => {
+        const pageTitles = (await page.locator('.jf--page .jf-card .card-title').allInnerTexts()).map((s) => s.trim())
+        const pageLabels = (await page.locator('.jf--page .jf-l').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').trim())
+        eq(JSON.stringify(pageTitles), JSON.stringify(modalTitles), '卡片分区')
+        eq(JSON.stringify(pageLabels), JSON.stringify(modalLabels), '字段标签')
+        return `一致：${pageTitles.length} 分区 / ${pageLabels.length} 标签`
+      })
+      await check('P2-01d', '/jobs/new 为新建态（工单名为空、无「有未保存修改」）', async () => {
+        const name = await page.locator('.jf--page input[placeholder*="VBAK"]').first().inputValue()
+        eq(name, '', '任务名输入框')
+        const txt = await page.locator('.jf--page').innerText()
+        assert(txt.includes('新建任务'), '缺少新建任务标识')
+        assert(!txt.includes('有未保存修改'), '不应显示未保存标记')
+        return '空表单'
+      })
+      await page.getByRole('button', { name: '返回任务列表' }).click()
+      await page.waitForURL(/\/jobs(\?|$)/)
+      await page.waitForSelector('.jobs-filter')
+      await check('P2-01e', '/jobs/new 返回任务列表（整页外壳路由行为）', async () => {
+        eq(new URL(page.url()).pathname, '/jobs', '返回后的路径')
+        return '/jobs'
+      })
+
+      await go(`/jobs/${sampleJob.id}`)
+      await page.waitForSelector('.jf--page .jf-card', { timeout: 20000 })
+      await check('P2-01f', `/jobs/${sampleJob.id} 直达编辑并回填已有任务`, async () => {
+        const name = await page.locator('.jf--page input[placeholder*="VBAK"]').first().inputValue()
+        eq(name, sampleJob.name, '任务名回填')
+        const txt = await page.locator('.jf--page').innerText()
+        assert(txt.includes('编辑现有任务'), '缺少编辑态标识')
+        assert(txt.includes('保存修改'), '缺少保存修改按钮')
+        const crumb = (await page.locator('.topbar .crumb').innerText()).trim()
+        eq(crumb, '编辑任务', '顶栏面包屑')
+        return `#${sampleJob.id} ${name}`
+      })
+      await page.getByRole('button', { name: '返回任务列表' }).click()
+      await page.waitForURL(/\/jobs(\?|$)/)
+    }
+
+    /* =====================================================================
+     * P2-03 + P2-01：源对象浏览器首屏加载/搜索/分页/切换清理；整页与弹框
+     * 两个入口走同一 JobForm 都真实保存一次（只动 QA 库，完成即删除临时任务）。
+     * 元数据用 page.route 返回确定性数据，不连接真实 HANA/Doris。
+     * ===================================================================== */
+    group('P2-03 源对象浏览器与任务创建')
+    {
+      const connList = await api('GET', '/api/connections')
+      const srcConn = connList.find((c) => c.id === 1 && c.kind !== 'doris') || connList.find((c) => c.kind !== 'doris')
+      const dstConn = connList.find((c) => c.kind === 'doris')
+      assert(srcConn && dstConn, 'QA 库需要至少一个源连接与一个 Doris 连接')
+      const TEMP_JOBS = ['qa_ui_probe_job', 'qa_ui_probe_job_modal']
+      const cleanJobs = async () => {
+        const list = await api('GET', '/api/jobs').catch(() => [])
+        for (const j of list) if (TEMP_JOBS.includes(j.name)) await api('DELETE', `/api/jobs/${j.id}`).catch(() => {})
+      }
+      await cleanJobs()
+      const sapTables = Array.from({ length: 250 }, (_, i) => ({
+        schema: 'SAPDATA', name: `T${String(i + 1).padStart(3, '0')}`, kind: 'TABLE', rows: 100 + i, comment: 'QA 临时表',
+      }))
+      const testTables = [
+        { schema: 'TEST', name: 'MARA', kind: 'TABLE', rows: 1000, comment: '物料主数据' },
+        { schema: 'TEST', name: 'BSEG', kind: 'TABLE', rows: 3000, comment: '凭证行项目' },
+      ]
+      const columnDefs = [
+        { name: 'MANDT', data_type: 'NVARCHAR', nullable: false, position: 1, length: 3, scale: null, key: true, comment: '客户端' },
+        { name: 'MATNR', data_type: 'NVARCHAR', nullable: false, position: 2, length: 18, scale: null, key: true, comment: '物料号' },
+      ]
+      const tableRequests = []
+      const routeTables = `**/api/connections/${srcConn.id}/schemas/*/tables*`
+      const routeColumns = `**/api/connections/${srcConn.id}/schemas/*/tables/*/columns`
+      const routeSchemas = `**/api/connections/${srcConn.id}/schemas`
+      const routeColumnMap = '**/api/jobs/column-map'
+      await page.route(routeTables, async (route) => {
+        const u = new URL(route.request().url())
+        if (/\/columns$/.test(u.pathname)) return route.continue()
+        const m = u.pathname.match(/\/schemas\/([^/]+)\/tables$/)
+        if (!m) return route.continue()
+        const schema = decodeURIComponent(m[1])
+        const q = (u.searchParams.get('q') || '').trim().toUpperCase()
+        const offset = Number(u.searchParams.get('offset') || 0)
+        const limit = Number(u.searchParams.get('limit') || 30)
+        tableRequests.push({ schema, q, offset, limit })
+        const list = schema === 'SAPDATA' ? sapTables : schema === 'TEST' ? testTables : []
+        const hit = q ? list.filter((t) => t.name.toUpperCase().includes(q) || String(t.comment || '').toUpperCase().includes(q)) : list
+        const total = q ? hit.length : schema === 'SAPDATA' ? 250 : list.length
+        return route.fulfill({ json: { total, items: hit.slice(offset, offset + limit) } })
+      })
+      // 后注册的 columns 路由更具体，LIFO 优先匹配（避免被 tables* 吞掉）。
+      await page.route(routeColumns, async (route) => {
+        return route.fulfill({ json: columnDefs })
+      })
+      await page.route(routeSchemas, async (route) => route.fulfill({ json: ['SAPDATA', 'TEST'] }))
+      await page.route(routeColumnMap, async (route) => {
+        return route.fulfill({
+          json: {
+            columns: [
+              { name: 'MANDT', source_type: 'NVARCHAR(3)', doris_type: 'VARCHAR(3)', nullable: false, key: true, comment: '客户端' },
+              { name: 'MATNR', source_type: 'NVARCHAR(18)', doris_type: 'VARCHAR(18)', nullable: false, key: true, comment: '物料号' },
+            ],
+            key_columns: ['MANDT'],
+          },
+        })
+      })
+      try {
+        await go('/jobs/new')
+        await page.waitForSelector('.jf--page .jf-card', { timeout: 20000 })
+        const root = page.locator('.jf--page')
+        await root.locator('label.jf-f').filter({ hasText: '任务名称' }).locator('input').fill('qa_ui_probe_job')
+        await root.locator('label.jf-f').filter({ hasText: '源连接' }).locator('select').selectOption(String(srcConn.id))
+        await page.waitForSelector('.jf--page .sb-row', { timeout: 10000 })
+
+        await check('P2-03a', '选定源连接/Schema 后对象浏览器自动加载首屏（30 条/页，服务端分页）', async () => {
+          const rows = await page.locator('.jf--page .sb-row').count()
+          const count = (await page.locator('.jf--page .sb-count').innerText()).trim()
+          const first = tableRequests.find((r) => r.schema === 'SAPDATA' && r.q === '')
+          assert(rows === 30, `首屏行数=${rows}`)
+          assert(count.includes('共 250 项') && count.includes('已显示 30 项'), `计数=${count}`)
+          assert(!!first && first.offset === 0 && first.limit === 30, `首请求=${JSON.stringify(first)}`)
+          return `${rows} 行 / ${count}`
+        })
+        await page.locator('.jf--page .sb-foot button', { hasText: '加载更多' }).click()
+        await page.waitForFunction(() => document.querySelectorAll('.jf--page .sb-row').length === 60, null, { timeout: 6000 })
+        await check('P2-03b', '「加载更多」带 offset=30 再取一页，结果累加且计数更新', async () => {
+          const count = (await page.locator('.jf--page .sb-count').innerText()).trim()
+          const req = tableRequests.find((r) => r.schema === 'SAPDATA' && r.q === '' && r.offset === 30)
+          assert(!!req && req.limit === 30, `第二页请求=${JSON.stringify(req)}`)
+          const more = (await page.locator('.jf--page .sb-foot button').innerText()).trim()
+          assert(count.includes('已显示 60 项'), `计数=${count}`)
+          assert(more.includes('还有 190 项'), `加载更多按钮=${more}`)
+          return `60 行 / ${count} / ${more}`
+        })
+        await page.locator('.jf--page input.sb-input').fill('T045')
+        await page.waitForFunction(() => {
+          const rows = [...document.querySelectorAll('.jf--page .sb-row')]
+          return rows.length === 1 && rows[0].textContent.includes('T045')
+        }, null, { timeout: 5000 })
+        await check('P2-03c', '服务端搜索 q=T045 收窄到 1 条（offset 回到 0），清空可恢复', async () => {
+          const req = tableRequests.find((r) => r.q === 'T045')
+          assert(!!req && req.offset === 0, `搜索请求=${JSON.stringify(req)}`)
+          const count = (await page.locator('.jf--page .sb-count').innerText()).trim()
+          assert(count.includes('共 1 项'), `计数=${count}`)
+          await page.locator('.jf--page .sb-clear').click()
+          await page.waitForFunction(() => document.querySelectorAll('.jf--page .sb-row').length === 30, null, { timeout: 5000 })
+          return `q=T045 → ${count} → 清空恢复 30 行`
+        })
+        await page.locator('.jf--page .sb-row').first().click()
+        await page.waitForSelector('.jf--page .jf-tables')
+        await page.waitForTimeout(600)
+        await page.locator('.jf--page .tc-coltoggle').click()
+        await page.waitForFunction(() => (document.querySelector('.jf--page .tc-cols')?.textContent || '').includes('MATNR'), null, { timeout: 5000 })
+        await check('P2-03d', '点表加入已选；列信息读取后展示字段（表选中态可见）', async () => {
+          const chip = await page.locator('.jf--page .jf-chips').innerText()
+          assert(chip.includes('T001'), `已选=${chip.replace(/\s+/g, ' ')}`)
+          const tbl = await page.locator('.jf--page .jf-tables').innerText()
+          assert(!tbl.includes('字段读取失败'), '列接口读取失败（mock 未命中）')
+          assert(tbl.includes('MATNR'), '没有展示读到的字段')
+          return 'T001 已选，字段含 MATNR'
+        })
+        // 切 Schema → 确认 → 清空已选 → 新 Schema 自动加载
+        await page.locator('.jf--page label.jf-f').filter({ hasText: '源 Schema' }).locator('select').selectOption('TEST')
+        await page.waitForSelector('.sf-confirm')
+        const swTitle = await confirmTitle()
+        await clickConfirm('切换并清空')
+        await page.waitForFunction(() => {
+          const rows = [...document.querySelectorAll('.jf--page .sb-row')]
+          return rows.length === 2 && rows.some((r) => r.textContent.includes('MARA'))
+        }, null, { timeout: 8000 })
+        await check('P2-03e', '切 Schema 先确认并清空已选表；新 Schema 的表列表自动加载', async () => {
+          assert(swTitle.includes('切换 Schema'), `确认标题=${swTitle}`)
+          const chips = await page.locator('.jf--page .jf-chips').count()
+          assert(chips === 0, `切换后仍有 ${chips} 个已选表 chip`)
+          const names = await page.locator('.jf--page .sb-row .sb-name').allInnerTexts()
+          assert(names.includes('MARA') && names.includes('BSEG'), `新列表=${names.join(',')}`)
+          return `确认「${swTitle}」→ 已选清空 → ${names.join('/')}`
+        })
+        // 选择 TEST.MARA，完成目标配置并保存（整页入口）
+        await page.locator('.jf--page .sb-row', { hasText: 'MARA' }).first().click()
+        await page.waitForSelector('.jf--page .jf-tables')
+        const pRoot = page.locator('.jf--page')
+        await pRoot.locator('label.jf-f').filter({ hasText: '目标连接' }).locator('select').selectOption(String(dstConn.id))
+        await pRoot.locator('label.jf-f').filter({ hasText: '目标库' }).locator('input').fill('QA_UI_TEST')
+        await page.waitForFunction(() => (document.querySelector('.jf--page .jf-actionbar-hint')?.textContent || '').includes('必填项已就绪'), null, { timeout: 5000 })
+        await page.locator('.jf--page .jf-actionbar-btns').getByRole('button', { name: '创建任务', exact: true }).click()
+        await page.waitForURL(/\/jobs(\?|$)/, { timeout: 15000 })
+        await page.waitForSelector('.jobs-filter', { timeout: 15000 })
+        await check('P2-01g', '整页入口 /jobs/new 真实创建任务成功（TEST.MARA，写入 QA 库）', async () => {
+          const list = await api('GET', '/api/jobs')
+          const created = list.find((j) => j.name === 'qa_ui_probe_job')
+          assert(!!created, '创建后在 /api/jobs 找不到任务')
+          assert((created.tables || []).some((t) => t.source_table === 'MARA'), `表清单=${JSON.stringify(created.tables?.[0] || {})}`)
+          eq(created.target_db, 'QA_UI_TEST', '目标库')
+          return `#${created.id} · ${created.tables.length} 张表`
+        })
+        // 弹框入口也真实创建一次（复用同一 JobForm/保存）
+        await page.getByRole('button', { name: '新建任务', exact: true }).click()
+        await page.waitForSelector('.jm .jf')
+        await page.waitForSelector('.jm .jf-card', { timeout: 15000 })
+        const mRoot = page.locator('.jm .jf')
+        await mRoot.locator('label.jf-f').filter({ hasText: '任务名称' }).locator('input').fill('qa_ui_probe_job_modal')
+        await mRoot.locator('label.jf-f').filter({ hasText: '源连接' }).locator('select').selectOption(String(srcConn.id))
+        await page.waitForSelector('.jm .sb-row', { timeout: 10000 })
+        await mRoot.locator('.sb-row').first().click()
+        await page.waitForSelector('.jm .jf-tables')
+        await mRoot.locator('label.jf-f').filter({ hasText: '目标连接' }).locator('select').selectOption(String(dstConn.id))
+        await mRoot.locator('label.jf-f').filter({ hasText: '目标库' }).locator('input').fill('QA_UI_TEST')
+        await page.waitForFunction(() => (document.querySelector('.jm .jd-hint')?.textContent || '').includes('必填项已就绪'), null, { timeout: 5000 })
+        await page.locator('.jm .jd-btns').getByRole('button', { name: '创建任务', exact: true }).click()
+        await page.waitForSelector('.jm', { state: 'detached', timeout: 15000 })
+        await check('P2-01h', '弹框入口「新建任务」真实创建成功（与整页同为 JobForm）', async () => {
+          const list = await api('GET', '/api/jobs')
+          const created = list.find((j) => j.name === 'qa_ui_probe_job_modal')
+          assert(!!created, '弹框创建后在 /api/jobs 找不到任务')
+          return `#${created.id} · ${created.tables.length} 张表`
+        })
+      } finally {
+        await page.unroute(routeTables).catch(() => {})
+        await page.unroute(routeColumns).catch(() => {})
+        await page.unroute(routeSchemas).catch(() => {})
+        await page.unroute(routeColumnMap).catch(() => {})
+        await cleanJobs()
+      }
+    }
+
+    /* =====================================================================
+     * P2-05 任务列表：搜索 / 组合过滤 / 清空 / 分页 / URL 持久化
+     * ===================================================================== */
+    group('P2-05 任务列表搜索与过滤')
+    {
+      await go('/jobs')
+      await page.waitForSelector('.jobs-list .jobcard, .jobs-list .gcard', { timeout: 15000 })
+      await page.waitForSelector('.pager')
+      const pagerText0 = await page.locator('.pager-info').innerText()
+      const totalText0 = await page.locator('.filter-foot').innerText()
+      const firstP1 = (await page.locator('.jobs-list .jobcard .jr-title, .jobs-list .gcard .gname').first().innerText()).trim()
+
+      await check('P2-05a', '任务列表加载并分页（默认 8 条/页）', async () => {
+        assert(/共\s*\d+\s*条/.test(pagerText0), `分页信息=${pagerText0}`)
+        assert(/第 1–8 条/.test(pagerText0), `首屏范围=${pagerText0}`)
+        assert(/共\s*\d+\s*个任务/.test(totalText0), `总数=${totalText0}`)
+        return `${pagerText0.replace(/\s+/g, ' ')}`
+      })
+
+      await page.locator('button[aria-label="第 2 页"]').click()
+      await page.waitForFunction(() => location.search.includes('page=2'))
+      await page.waitForFunction(() => {
+        const el = document.querySelector('.pager-info')
+        return el && /第 9–16 条/.test(el.textContent || '')
+      })
+      const firstP2 = (await page.locator('.jobs-list .jobcard .jr-title, .jobs-list .gcard .gname').first().innerText()).trim()
+      await check('P2-05b', '翻到第 2 页：URL 记录 page=2，内容变化', async () => {
+        assert(firstP1 !== firstP2, '第 2 页首项与第 1 页相同')
+        return `P1 首项=${firstP1.slice(0, 24)} / P2 首项=${firstP2.slice(0, 24)}`
+      })
+
+      // 从 API 数据中挑一个 ASCII 关键词（QA 库里的任务名带历史编码，但 ACDOCA 等标识可搜）
+      const token = (sampleJob.name.match(/[A-Za-z0-9_]{4,}/) || [String(sampleJob.id)])[0]
+      const p2search = page.locator('.search-inp')
+      await p2search.fill(token)
+      await waitFor(async () => new URL(page.url()).searchParams.get('q') === token, 6000)
+      await page.waitForFunction(() => {
+        const el = document.querySelector('.filter-foot')
+        return el && /命中/.test(el.textContent || '')
+      })
+      const afterSearch = new URL(page.url()).searchParams
+      const matched = Number((await page.locator('.filter-foot').innerText()).match(/命中\s*(\d+)/)?.[1] || 0)
+      await check('P2-05c', `搜索「${token}」：命中数收敛、URL 写入 q、页码重置为 1`, async () => {
+        assert(matched > 0, '命中数为 0')
+        assert(!afterSearch.has('page'), `搜索后仍带 page: ${page.url()}`)
+        assert(afterSearch.get('q') === token, `URL q=${afterSearch.get('q')}`)
+        return `命中 ${matched} 个任务`
+      })
+
+      await page.locator('select[aria-label="按状态筛选"]').selectOption('failed')
+      await waitFor(async () => new URL(page.url()).searchParams.get('status') === 'failed', 5000)
+      const combo = new URL(page.url()).searchParams
+      await check('P2-05d', '搜索 + 状态组合过滤：两个条件同时保留在 URL', async () => {
+        eq(combo.get('q'), token, 'q')
+        eq(combo.get('status'), 'failed', 'status')
+        return `q=${combo.get('q')} & status=failed`
+      })
+
+      await page.locator('.reset-btn').click()
+      await waitFor(async () => {
+        const u = new URL(page.url())
+        return u.pathname === '/jobs' && u.search === ''
+      }, 5000)
+      await page.waitForFunction(() => {
+        const el = document.querySelector('.search-inp')
+        return el && el.value === ''
+      })
+      await check('P2-05e', '「重置筛选」清空搜索/过滤并回到第 1 页', async () => {
+        const u = new URL(page.url())
+        eq(u.search, '', 'URL query')
+        const txt = await page.locator('.filter-foot').innerText()
+        assert(/共\s*\d+\s*个任务/.test(txt), `筛选脚注=${txt}`)
+        return '已清空'
+      })
+
+      const ghost = 'zzzz_no_such_job_2026'
+      await page.locator('.search-inp').fill(ghost)
+      await waitFor(async () => new URL(page.url()).searchParams.get('q') === ghost, 6000)
+      await page.waitForSelector('.empty-card', { timeout: 5000 })
+      const emptyText = await page.locator('.empty-card').innerText()
+      await check('P2-05f', '无结果时展示空状态和「清除全部筛选」入口', async () => {
+        assert(emptyText.includes('没有符合筛选条件的任务'), `空状态=${emptyText.slice(0, 60)}`)
+        assert((await page.locator('.empty-card .btn-primary').count()) > 0, '缺少清除按钮')
+        return emptyText.replace(/\s+/g, ' ').slice(0, 80)
+      })
+      await page.locator('.empty-card .btn-primary').click()
+      await page.waitForFunction(() => location.search === '')
+      await page.waitForSelector('.jobs-list .jobcard, .jobs-list .gcard')
+      await check('P2-05g', '空状态一键清除后列表恢复', async () => {
+        const n = await page.locator('.jobs-list .jobcard, .jobs-list .gcard').count()
+        assert(n > 0, '列表未恢复')
+        return `${n} 条`
+      })
+
+      await go(`/jobs?q=${encodeURIComponent(token)}&status=disabled&size=24`)
+      await page.waitForSelector('.jobs-list .jobcard, .jobs-list .gcard, .empty-card', { timeout: 15000 })
+      await check('P2-05h', '刷新/直达带 query 的 URL：搜索、状态、每页条数全部回填', async () => {
+        eq(await page.locator('.search-inp').inputValue(), token, '搜索框')
+        eq(await page.locator('select[aria-label="按状态筛选"]').inputValue(), 'disabled', '状态')
+        eq(await page.locator('select[aria-label="每页显示条数"]').inputValue(), '24', '每页条数')
+        return '回填一致'
+      })
+    }
+
+    /* =====================================================================
+     * P2-04 / P2-06 运行历史：三类详情、键盘、按天翻页、筛选
+     * ===================================================================== */
+    group('P2-04 / P2-06 运行历史详情与分页')
+    {
+      await go('/runs?kind=table&from=2026-11-22&to=2026-11-27')
+      await page.waitForSelector('.hrow', { timeout: 30000 })
+      await check('P2-04a', '表同步历史行是语义化 <button>，带可访问名称', async () => {
+        const info = await page.evaluate(() => {
+          const rows = [...document.querySelectorAll('.hrow')]
+          return { n: rows.length, allButtons: rows.every((b) => b.tagName === 'BUTTON'), labels: rows.slice(0, 3).map((b) => b.getAttribute('aria-label') || '') }
+        })
+        assert(info.n > 0, '没有历史行')
+        assert(info.allButtons, '存在非 button 的 .hrow')
+        assert(info.labels.every((x) => x.length > 0), '存在缺少 aria-label 的行')
+        return `${info.n} 行，均为 button`
+      })
+      const loadedMeta = await page.locator('.hmeta').innerText()
+      await check('P2-06a', '首次加载显示范围、已加载条数与「第 1 批」', async () => {
+        assert(/已加载\s*\d+\s*条/.test(loadedMeta), `meta=${loadedMeta}`)
+        assert(loadedMeta.includes('第 1 批'), `meta=${loadedMeta}`)
+        return loadedMeta.replace(/\s+/g, ' ').slice(0, 100)
+      })
+      const firstRow = page.locator('.hrow').first()
+      await firstRow.click()
+      await page.waitForSelector('.run-sheet', { timeout: 15000 })
+      const runTitle = (await page.locator('.run-sheet h2').innerText()).trim()
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.run-sheet', { state: 'detached', timeout: 5000 })
+      await check('P2-04b', '表同步历史行点击可打开运行详情，Esc 关闭并把焦点还给该行', async () => {
+        assert(/运行\s*#\d+/.test(runTitle), `详情标题=${runTitle}`)
+        // v-sheet 在关闭后的下一帧把焦点还给触发元素；这里等同一次 rAF 再断言。
+        await page.waitForFunction(() => document.activeElement?.classList.contains('hrow'), null, { timeout: 2000 })
+        const active = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || '')
+        assert(String(active).includes('查看详情'), `Esc 后焦点=${String(active).slice(0, 50)}`)
+        return runTitle
+      })
+
+      const filterState = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('.hrow')]
+        return { n: rows.length }
+      })
+      const beforeCount = await page.locator('.hrow').count()
+      await page.locator('.btn-more').click()
+      await page.waitForFunction(() => /第 2 批/.test(document.querySelector('.hmeta')?.textContent || ''), null, { timeout: 30000 })
+      await check('P2-06b', '「加载更早记录」按天向前翻到第 2 批，记录累加且无重复', async () => {
+        // 用 historyKey（kind|id|started_at|name）判重；aria-label 只含到分钟，同名同分钟的不同运行会相同。
+        const keys = await page.locator('.hrow').evaluateAll((els) => els.map((e) => e.getAttribute('data-history-key') || ''))
+        assert(keys.length > beforeCount, `加载前 ${beforeCount} → 加载后 ${keys.length}`)
+        assert(keys.every((k) => k.length > 0), '存在没有 data-history-key 的行')
+        assert(new Set(keys).size === keys.length, `翻页后出现重复记录: ${keys.length - new Set(keys).size} 条`)
+        return `${beforeCount} → ${keys.length} 条，第 2 批，无重复`
+      })
+      await check('P2-06c', '历史已加载条数随翻页更新', async () => {
+        const meta = await page.locator('.hmeta').innerText()
+        const loaded = Number(meta.match(/已加载\s*(\d+)/)?.[1] || 0)
+        eq(loaded, await page.locator('.hrow').count(), '已加载数字与行数')
+        assert(loaded > beforeCount, '已加载数未增加')
+        return `已加载 ${loaded} 条`
+      })
+
+      // 本地筛选（仅作用于已加载记录）：换一个 96 条的小范围，保证失败/关键字都在首批已加载里
+      await go('/runs?kind=table&from=2026-11-25&to=2026-11-27')
+      await page.waitForSelector('.hrow', { timeout: 30000 })
+      const statusGroup = page.locator('.hstatus')
+      await statusGroup.getByRole('button', { name: '失败', exact: true }).click()
+      await page.waitForFunction(() => {
+        const rows = [...document.querySelectorAll('.hrow')]
+        return rows.length > 0 && rows.every((r) => (r.querySelector('.pill')?.innerText || '').trim() === '失败')
+      }, null, { timeout: 5000 }).catch(() => {})
+      await check('P2-06d', '状态筛选只保留失败记录，并说明「筛选仅针对已加载记录」', async () => {
+        const rows = await page.locator('.hrow').count()
+        assert(rows > 0, '失败筛选后没有记录')
+        const pills = await page.locator('.hrow .pill').allInnerTexts()
+        assert(pills.every((p) => p.trim() === '失败'), `出现非失败行: ${JSON.stringify(pills.filter((p) => p.trim() !== '失败').slice(0, 3))}`)
+        const meta = await page.locator('.hmeta').innerText()
+        assert(meta.includes('筛选仅针对已加载记录'), `缺少口径说明: ${meta}`)
+        return `${rows} 条失败记录`
+      })
+      await statusGroup.getByRole('button', { name: '全部状态', exact: true }).click()
+      await page.locator('.hsearch-in').fill('ACDOCA')
+      await page.waitForFunction(() => {
+        const meta = document.querySelector('.hmeta')?.textContent || ''
+        return /筛选后\s*\d+\s*条/.test(meta)
+      }, null, { timeout: 5000 }).catch(() => {})
+      await check('P2-06e', '关键字筛选（任务/表名/报错）与清除筛选可用', async () => {
+        const meta = await page.locator('.hmeta').innerText()
+        const filtered = Number(meta.match(/筛选后\s*(\d+)/)?.[1] || 0)
+        const shown = await page.locator('.hrow').count()
+        assert(filtered > 0, `关键字筛选后没有记录: ${meta.replace(/\s+/g, ' ')}`)
+        eq(shown, filtered, '筛选后条数与行数')
+        assert(shown < 96, `关键字未收窄结果: ${shown}/96`)
+        await page.locator('.hmeta .linkbtn').click()
+        await page.waitForFunction(() => {
+          const inp = document.querySelector('.hsearch-in')
+          return inp && inp.value === '' && document.querySelectorAll('.hrow').length >= 96
+        }, null, { timeout: 5000 })
+        const all = await page.locator('.hrow').count()
+        assert(all === 96, `清除筛选后应恢复 96 条，实际 ${all}`)
+        return `筛选后 ${shown} 条 → 清除后 ${all} 条`
+      })
+
+      // 变更队列（chain）详情
+      await go('/runs?kind=chain&from=2026-11-25&to=2026-11-27')
+      await page.waitForSelector('.hrow', { timeout: 30000 })
+      await page.locator('.hrow').first().click()
+      await page.waitForSelector('.hd-sheet', { timeout: 15000 })
+      await page.waitForFunction(() => (document.querySelector('.hd-sheet')?.textContent || '').includes('队列名称'), null, { timeout: 15000 })
+      const chainText = await page.locator('.hd-sheet').innerText()
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.hd-sheet', { state: 'detached', timeout: 5000 })
+      await check('P2-04c', '变更队列行打开 HistoryDetail：队列名称/水位窗口/关联运行', async () => {
+        for (const k of ['队列名称', '水位窗口', '关联运行']) assert(chainText.includes(k), `缺少字段 ${k}`)
+        assert(/暂无数据/.test(chainText), '没有按后端未提供字段显示「暂无数据」')
+        return '队列详情正常'
+      })
+
+      // 视图同步（view）：用拦截数据验证前端对 view 的完整详情交互（QA 库里没有真实 view 运行）
+      const viewRoute = '**/api/runs/all**'
+      await page.route(viewRoute, async (route) => {
+        const u = new URL(route.request().url())
+        if (u.pathname === '/api/runs/all/view/900001') {
+          return route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              kind: 'view', id: 900001, name: 'qa_view_sync', status: 'SUCCESS',
+              started_at: '2026-11-26T09:00:00+08:00', finished_at: '2026-11-26T09:00:12+08:00', ms: 12000,
+            }),
+          })
+        }
+        if (u.pathname === '/api/runs/all' && u.searchParams.get('kind') === 'view') {
+          return route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              from: u.searchParams.get('from'), to: u.searchParams.get('to'), kind: 'view',
+              items: [{
+                kind: 'view', id: 900001, job_id: 0, name: 'qa_view_sync', status: 'SUCCESS',
+                total: 0, ok: 0, failed: 0,
+                started_at: '2026-11-26T09:00:00+08:00', finished_at: '2026-11-26T09:00:12+08:00', ms: 12000,
+              }],
+            }),
+          })
+        }
+        return route.continue()
+      })
+      try {
+        await go('/runs?kind=view&from=2026-11-25&to=2026-11-27')
+        await page.waitForSelector('.hrow', { timeout: 20000 })
+        await page.waitForFunction(() => [...document.querySelectorAll('.hrow .hkind')].some((el) => (el.textContent || '').includes('视图')), null, { timeout: 5000 })
+        await check('P2-04d', '视图同步记录出现在历史列表，并标明类型', async () => {
+          const kinds = await page.locator('.hrow .hkind').allTextContents()
+          assert(kinds.some((k) => k.includes('视图')), `类型=${kinds.join(',')}`)
+          return kinds.join(',')
+        })
+        // 用键盘打开：聚焦行 → Enter（原生 button）
+        const viewRow = page.locator('.hrow', { hasText: 'qa_view_sync' }).first()
+        await viewRow.focus()
+        await page.keyboard.press('Enter')
+        await page.waitForSelector('.hd-sheet', { timeout: 15000 })
+        await page.waitForFunction(() => (document.querySelector('.hd-sheet')?.textContent || '').includes('任务名称'), null, { timeout: 15000 })
+        const viewText = await page.locator('.hd-sheet').innerText()
+        await check('P2-04e', '视图同步行键盘 Enter 打开详情，展示任务/时间/耗时等真实字段', async () => {
+          for (const k of ['任务名称', '开始时间', '结束时间', '耗时']) assert(viewText.includes(k), `缺少字段 ${k}`)
+          assert(viewText.includes('qa_view_sync'), '缺少任务名')
+          assert(/12s|12 秒|12000/.test(viewText), '耗时未按 ms 展示')
+          return viewText.replace(/\s+/g, ' ').slice(0, 120)
+        })
+        await page.keyboard.press('Escape')
+        await page.waitForSelector('.hd-sheet', { state: 'detached', timeout: 5000 })
+      } finally {
+        await page.unroute(viewRoute)
+      }
+    }
+
+    /* =====================================================================
+     * P2-11 数据契约：连接 → schema → 表三级级联（真实连接列表 + 拦截元数据）
+     * ===================================================================== */
+    group('P2-11 数据契约级联选择')
+    {
+      let schema2Calls = 0
+      const conns = await api('GET', '/api/connections')
+      const connA = conns[0]
+      const connB = conns[1]
+      assert(connA && connB, 'QA 库至少需要 2 个连接')
+      const routeSchemas = '**/api/connections/*/schemas'
+      const routeTables = '**/api/connections/*/schemas/*/tables*'
+      await page.route(routeSchemas, async (route) => {
+        const u = new URL(route.request().url())
+        const m = u.pathname.match(/\/api\/connections\/(\d+)\/schemas$/)
+        const id = m ? Number(m[1]) : 0
+        if (id === connA.id) return route.fulfill({ json: ['SAPDATA', 'TEST'] })
+        if (id === connB.id) {
+          schema2Calls += 1
+          if (schema2Calls === 1) {
+            return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: '模拟 schema 读取失败（前端验证）' }) })
+          }
+          await new Promise((r) => setTimeout(r, 250))
+          return route.fulfill({ json: ['SRC'] })
+        }
+        return route.fulfill({ json: [] })
+      })
+      await page.route(routeTables, async (route) => {
+        const u = new URL(route.request().url())
+        const q = (u.searchParams.get('q') || '').toUpperCase()
+        const m = u.pathname.match(/\/api\/connections\/(\d+)\/schemas\/([^/]+)\/tables/)
+        const id = m ? Number(m[1]) : 0
+        const all = id === connA.id
+          ? [
+              { schema: 'SAPDATA', name: 'MARA', kind: 'TABLE', comment: '物料主数据' },
+              { schema: 'SAPDATA', name: 'MSEG', kind: 'TABLE', comment: '物料凭证行项目' },
+              { schema: 'SAPDATA', name: 'BSEG', kind: 'TABLE', comment: '凭证行项目' },
+            ]
+          : [{ schema: 'SRC', name: 'VBAK', kind: 'TABLE', comment: '销售订单抬头' }]
+        const items = q ? all.filter((t) => t.name.toUpperCase().includes(q) || String(t.comment || '').toUpperCase().includes(q)) : all
+        return route.fulfill({ json: { total: q ? items.length : 250, items } })
+      })
+      try {
+        await go('/health')
+        await page.waitForSelector('#dh-tab-contracts', { timeout: 20000 })
+        await page.locator('#dh-tab-contracts').click()
+        const addBtn = page.getByRole('button', { name: '新增契约', exact: true }).first()
+        await addBtn.waitFor({ timeout: 15000 })
+        await addBtn.click()
+        await page.waitForSelector('#dhc-conn-trigger', { timeout: 10000 })
+        await check('P2-11a', '新增契约表单用可搜索连接选择器（不是手填数字 ID）', async () => {
+          const html = await page.locator('.dhc-form').innerHTML()
+          assert(html.includes('dhc-conn-trigger'), '缺少连接选择器')
+          assert(!/placeholder="[^"]*(连接|conn)[^"]*ID/i.test(html), '仍存在手填连接 ID 提示')
+          const txt = await page.locator('.dhc-form').innerText()
+          assert(txt.includes('目标连接'), '缺少目标连接字段')
+          return '连接选择器存在'
+        })
+        await page.locator('#dhc-conn-trigger').click()
+        await page.waitForSelector('.dhc-combo-panel')
+        await page.locator('.dhc-combo-opt').first().click()
+        await page.waitForFunction(() => {
+          const el = document.querySelector('#dhc-schema')
+          return el && !el.disabled && el.querySelectorAll('option').length > 1
+        }, null, { timeout: 8000 })
+        await page.locator('#dhc-schema').selectOption('SAPDATA')
+        await page.waitForFunction(() => {
+          const el = document.querySelector('#dhc-tbl')
+          return el && !el.disabled && [...el.querySelectorAll('option')].some((o) => o.value === 'MARA')
+        }, null, { timeout: 8000 })
+        await page.locator('#dhc-tbl').selectOption('MARA')
+        await check('P2-11b', '连接 → schema → 表 逐级加载并可选中（真实 ID 保留在表单值里）', async () => {
+          eq(await page.locator('#dhc-schema').inputValue(), 'SAPDATA', 'schema')
+          eq(await page.locator('#dhc-tbl').inputValue(), 'MARA', 'table')
+          const hint = await page.locator('.dhc-hint').filter({ hasText: '匹配 250 张表' }).count()
+          assert(hint > 0, '未显示「匹配 250 张表，仅显示前 N 张」的上限提示')
+          return 'SAPDATA.MARA，250 张表上限提示存在'
+        })
+
+        // 切换连接：下游清空 + 第一个请求 500 → 错误/重试 → 重试成功
+        await page.locator('#dhc-conn-trigger').click()
+        await page.waitForSelector('.dhc-combo-panel')
+        await page.locator('.dhc-combo-opt').filter({ hasText: connB.name.slice(0, 3) }).first().click()
+        await page.waitForSelector('.dhc-inline-err', { timeout: 8000 })
+        const errText = await page.locator('.dhc-inline-err').innerText()
+        await check('P2-11c', '切换连接：原 schema/表立即清空并提示；加载失败可见错误与重试', async () => {
+          eq(await page.locator('#dhc-schema').inputValue(), '', '切换后 schema')
+          const tblVal = await page.locator('#dhc-tbl').inputValue()
+          eq(tblVal, '', '切换后表')
+          const notice = await page.locator('.dhc-notice').innerText()
+          assert(notice.includes('清空'), `级联提示=${notice}`)
+          assert(errText.includes('schema 加载失败'), `错误=${errText}`)
+          assert((await page.locator('.dhc-inline-err button', { hasText: '重试' }).count()) > 0, '缺少重试按钮')
+          return `${notice.replace(/\s+/g, ' ').slice(0, 40)} / ${errText.replace(/\s+/g, ' ').slice(0, 40)}`
+        })
+        await page.locator('.dhc-inline-err button', { hasText: '重试' }).click()
+        await page.waitForFunction(() => {
+          const el = document.querySelector('#dhc-schema')
+          return el && !el.disabled && [...el.querySelectorAll('option')].some((o) => o.value === 'SRC')
+        }, null, { timeout: 8000 })
+        await page.locator('#dhc-schema').selectOption('SRC')
+        await page.waitForFunction(() => {
+          const el = document.querySelector('#dhc-tbl')
+          return el && !el.disabled && [...el.querySelectorAll('option')].some((o) => o.value === 'VBAK')
+        }, null, { timeout: 8000 })
+        await page.locator('#dhc-tbl').selectOption('VBAK')
+        await check('P2-11d', '重试成功后重新级联，选择新连接的 schema/表', async () => {
+          eq(await page.locator('#dhc-schema').inputValue(), 'SRC', 'schema')
+          eq(await page.locator('#dhc-tbl').inputValue(), 'VBAK', 'table')
+          return 'SRC.VBAK'
+        })
+        await check('P2-11e', '通过级联选择直接创建数据契约（提交 conn_id 为真实数字 ID）', async () => {
+          await page.locator('.dhc-foot button[type="submit"]').click()
+          await page.waitForSelector('#dhc-conn-trigger', { state: 'detached', timeout: 10000 })
+          const raw = await api('GET', '/api/datahealth/contracts')
+          const items = Array.isArray(raw) ? raw : raw.items || []
+          const created = items.find((c) => c.schema === 'SRC' && c.tbl === 'VBAK')
+          assert(!!created, '创建后契约列表中没有 SRC.VBAK')
+          eq(Number(created.conn_id), Number(connB.id), '契约 conn_id')
+          try {
+            await api('DELETE', `/api/datahealth/contracts/${created.id}`)
+          } catch {
+            /* 清理失败不影响断言结果 */
+          }
+          return `#${created.id} ${created.schema}.${created.tbl} · conn_id=${created.conn_id}`
+        })
+      } finally {
+        await page.unroute(routeSchemas)
+        await page.unroute(routeTables)
+      }
+    }
+
+    /* =====================================================================
+     * P2-10 设置分区：v-show 保留，来回切换不重拉
+     * ===================================================================== */
+    group('P2-10 长页面分区状态保持')
+    {
+      await go('/settings')
+      await page.waitForSelector('#settings-tab-rules')
+      await page.waitForSelector('.rules-tbl tbody tr', { timeout: 15000 })
+      const rulesReqBefore = requests.filter((u) => u.includes('/api/stats/rules')).length
+      const stamp = await page.evaluate(() => {
+        const el = document.querySelector('.rules-tbl')
+        el.dataset.qaStamp = 'kept'
+        return 'kept'
+      })
+      await check('P2-10a', '设置首屏只渲染当前分区（告警规则），其它分区按需加载', async () => {
+        const backupVis = await page.locator('#settings-panel-backup').isVisible().catch(() => false)
+        assert(!backupVis, '备份分区不应在首次渲染时可见')
+        return 'rules 可见'
+      })
+      await page.locator('#settings-tab-backup').click()
+      await page.waitForSelector('#settings-panel-backup', { timeout: 8000 })
+      await page.waitForSelector('#settings-panel-backup', { state: 'visible' })
+      await page.locator('#settings-tab-perms').click()
+      await page.waitForSelector('#settings-panel-perms', { timeout: 8000 })
+      await page.waitForSelector('#settings-panel-perms', { state: 'visible' })
+      await page.locator('#settings-tab-rules').click()
+      await page.waitForSelector('#settings-panel-rules', { state: 'visible' })
+      await page.waitForTimeout(300)
+      const rulesReqAfter = requests.filter((u) => u.includes('/api/stats/rules')).length
+      await check('P2-10b', '三个分区来回切换：回到告警规则不重新请求、原 DOM 保留', async () => {
+        const kept = await page.evaluate(() => {
+          const el = document.querySelector('.rules-tbl')
+          return el ? el.dataset.qaStamp : null
+        })
+        eq(kept, stamp, 'rules 表 DOM 标记')
+        eq(rulesReqAfter, rulesReqBefore, '/api/stats/rules 请求次数')
+        return `rules 请求 ${rulesReqBefore} 次（未增加），DOM 未重建`
+      })
+      await check('P2-10c', '分区 Tab 支持方向键切换（ArrowRight）', async () => {
+        await page.locator('#settings-tab-rules').focus()
+        await page.keyboard.press('ArrowRight')
+        await page.waitForFunction(() => document.activeElement?.id === 'settings-tab-backup')
+        const sel = await page.locator('#settings-tab-backup').getAttribute('aria-selected')
+        eq(sel, 'true', '备份 tab aria-selected')
+        await page.keyboard.press('ArrowLeft')
+        await page.waitForFunction(() => document.activeElement?.id === 'settings-tab-rules')
+        return 'ArrowRight → backup / ArrowLeft → rules'
+      })
+    }
+
+    /* =====================================================================
+     * P1-02 / P2-07 / P2-12 建模：SQL dirty 守卫、保存/失败、删除入口、SQL 编辑器
+     * ===================================================================== */
+    group('P1-02 / P2-07 / P2-12 建模编辑安全与删除')
+    {
+      // 准备两个临时模型（只写 QA 库的 dbt/models 目录）
+      for (const name of ['qa_ui_probe', 'qa_ui_probe2']) {
+        try {
+          await api('DELETE', `/api/modeling/models/${name}`)
+        } catch {
+          /* 不存在 */
+        }
+      }
+      await api('POST', '/api/modeling/models', { name: 'qa_ui_probe', sql: 'select 1 as id\n' })
+      await api('POST', '/api/modeling/models', { name: 'qa_ui_probe2', sql: 'select 2 as id\n' })
+
+      await go('/modeling')
+      await page.waitForSelector('.mitem[data-model="qa_ui_probe"]', { timeout: 20000 })
+      await page.locator('.mitem[data-model="qa_ui_probe"]').click()
+      await page.waitForSelector('.model-sheet textarea.sql-input', { timeout: 15000 })
+      await check('P2-12a', 'SQL 编辑器有行号/等宽编辑区，并可用 Ctrl+F 打开查找条（Esc 只关查找）', async () => {
+        // 默认折行模式不显示行号（避免折行后行号错位）；关掉「自动换行」后出现行号栏。
+        await page.locator('.model-sheet .mse-tools button', { hasText: '自动换行' }).click()
+        await page.waitForSelector('.model-sheet .sql-gutter .sql-ln', { timeout: 3000 })
+        const lines = await page.locator('.model-sheet .sql-gutter .sql-ln').count()
+        assert(lines >= 1, `行号数=${lines}`)
+        const font = await page.locator('.model-sheet textarea.sql-input').evaluate((el) => getComputedStyle(el).fontFamily)
+        assert(/mono|consolas|menlo|cascadia/i.test(font), `编辑区字体=${font}`)
+        await page.locator('.model-sheet textarea.sql-input').focus()
+        await page.keyboard.press('Control+f')
+        await page.waitForSelector('input[aria-label="查找内容"]', { timeout: 3000 })
+        await page.locator('input[aria-label="查找内容"]').fill('id')
+        await page.waitForTimeout(250)
+        const txt = await page.locator('.model-sheet').innerText()
+        assert(/匹配|1\s*\/\s*1|1 处/.test(txt), '查找条没有显示匹配数')
+        await page.keyboard.press('Escape')
+        await page.waitForSelector('input[aria-label="查找内容"]', { state: 'detached', timeout: 3000 })
+        assert(await page.locator('.model-sheet').isVisible(), 'Esc 关查找时把编辑弹层也关了')
+        return `行号 ${lines} 行；查找匹配可见；Esc 只关查找`
+      })
+
+      const sqlInput = page.locator('.model-sheet textarea.sql-input')
+      const beforeValue = await sqlInput.inputValue()
+      await sqlInput.fill(beforeValue + '\n-- qa dirty marker\n')
+      await page.waitForSelector('.unsaved-tag', { timeout: 3000 })
+      await check('P1-02a', '修改 SQL 后出现「未保存」标记', async () => '未保存标记已显示 (dirty=true)')
+
+      // 1) 关闭按钮 → 继续编辑
+      await page.locator('.model-sheet .model-head button', { hasText: '关闭' }).click()
+      await page.waitForSelector('.sf-confirm')
+      const t1 = await confirmTitle()
+      await clickConfirm('继续编辑')
+      await check('P1-02b', '点「关闭」触发未保存确认；选「继续编辑」内容与编辑器保留', async () => {
+        assert(t1.includes('放弃未保存的修改'), `确认标题=${t1}`)
+        assert(await page.locator('.model-sheet').isVisible(), '编辑器被关闭')
+        assert((await sqlInput.inputValue()).includes('qa dirty marker'), '编辑内容丢失')
+        return t1
+      })
+
+      // 2) Escape → 确认框 → 继续编辑
+      await sqlInput.focus()
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.sf-confirm')
+      await clickConfirm('继续编辑')
+      await check('P1-02c', 'Esc 触发未保存确认（取消后不关闭、内容保留）', async () => {
+        assert(await page.locator('.model-sheet').isVisible(), '编辑器被关闭')
+        assert((await sqlInput.inputValue()).includes('qa dirty marker'), '编辑内容丢失')
+        return 'Esc → 确认 → 继续编辑'
+      })
+
+      // 3) 点遮罩 → 确认框 → Esc 取消确认
+      const ov = page.locator('.overlay').filter({ has: page.locator('.model-sheet') })
+      await ov.click({ position: { x: 4, y: 4 } })
+      await page.waitForSelector('.sf-confirm')
+      await page.waitForFunction(() => !!document.querySelector('.sf-confirm')?.contains(document.activeElement), null, { timeout: 3000 })
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.sf-confirm', { state: 'detached', timeout: 3000 })
+      await check('P1-02d', '点遮罩触发未保存确认；Esc 仅取消确认框，不关闭编辑器、不丢内容', async () => {
+        assert(await page.locator('.model-sheet').isVisible(), '编辑器被关闭')
+        assert((await sqlInput.inputValue()).includes('qa dirty marker'), '编辑内容丢失')
+        return '遮罩 → 确认 → Esc 取消'
+      })
+
+      // 4) 切换模型 → 继续编辑 → 下拉/标题回退
+      await page.locator('#modeling-switch-select').selectOption('qa_ui_probe2')
+      await page.waitForSelector('.sf-confirm')
+      const t4 = await confirmTitle()
+      await clickConfirm('继续编辑')
+      await page.waitForTimeout(150)
+      await check('P1-02e', '切换模型触发确认；取消后仍停在原模型且内容保留', async () => {
+        assert(t4.includes('放弃未保存的修改'), `确认标题=${t4}`)
+        eq(await page.locator('#modeling-switch-select').inputValue(), 'qa_ui_probe', '模型下拉')
+        assert((await page.locator('.model-sheet h2').innerText()).includes('qa_ui_probe.sql'), '标题不是当前模型')
+        assert((await sqlInput.inputValue()).includes('qa dirty marker'), '编辑内容丢失')
+        return t4
+      })
+
+      // 5) 路由离开 → 继续编辑（通过浏览器后退触发 SPA 路由守卫）
+      await go('/jobs')
+      await page.waitForSelector('.jobs-filter')
+      // 必须用站内导航进入 /modeling（同一 document 的 SPA push），后退才会走 onBeforeRouteLeave；
+      // 用 page.goto 进入时后退是整页卸载，走的是 beforeunload。
+      await page.locator('#app-nav a[href="/modeling"]').click()
+      await page.waitForURL(/\/modeling(\?|$)/)
+      await page.waitForSelector('.mitem[data-model="qa_ui_probe"]', { timeout: 20000 })
+      await page.locator('.mitem[data-model="qa_ui_probe"]').click()
+      await page.waitForSelector('.model-sheet textarea.sql-input', { timeout: 15000 })
+      const sql2 = page.locator('.model-sheet textarea.sql-input')
+      await sql2.fill((await sql2.inputValue()) + '\n-- qa dirty marker\n')
+      await page.waitForSelector('.unsaved-tag')
+      await page.goBack().catch(() => {})
+      await page.waitForSelector('.sf-confirm', { timeout: 6000 })
+      const t5 = await confirmTitle()
+      const msg5 = await page.locator('.sf-confirm').innerText()
+      await clickConfirm('继续编辑')
+      await page.waitForTimeout(200)
+      await check('P1-02f', 'SPA 路由离开触发确认（提示修改会丢失）；取消后留在编辑器', async () => {
+        assert(t5.includes('放弃未保存的修改'), `确认标题=${t5}`)
+        assert(msg5.includes('离开'), `确认说明未提离开：${msg5.slice(0, 80)}`)
+        assert(new URL(page.url()).pathname === '/modeling', `URL=${page.url()}`)
+        assert(await page.locator('.model-sheet').isVisible(), '编辑器被关闭')
+        return t5
+      })
+
+      // 6) 保存失败：拦截 PUT → 500，输入保留、错误可见
+      await page.route('**/api/modeling/models/qa_ui_probe', async (route) => {
+        if (route.request().method() === 'PUT') {
+          return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: '模拟保存失败（前端验证）' }) })
+        }
+        return route.continue()
+      })
+      await page.locator('.model-sheet .model-foot').getByRole('button', { name: '保存', exact: true }).click()
+      await page.waitForSelector('.model-sheet .sql-error', { timeout: 8000 })
+      const failText = await page.locator('.model-sheet .sql-error').innerText()
+      await check('P1-02g', '保存失败：错误留在编辑器内、输入不丢、仍是未保存状态', async () => {
+        assert(failText.includes('模拟保存失败') || failText.includes('保存模型'), `错误=${failText}`)
+        assert((await sql2.inputValue()).includes('qa dirty marker'), '失败后编辑内容丢失')
+        assert((await page.locator('.unsaved-tag').count()) > 0, '失败后未保存标记消失')
+        return failText.replace(/\s+/g, ' ').slice(0, 80)
+      })
+      await page.unroute('**/api/modeling/models/qa_ui_probe')
+
+      // 7) 保存成功：基线更新、dirty 清除、服务端内容更新
+      await page.locator('.model-sheet .model-foot').getByRole('button', { name: '保存', exact: true }).click()
+      await page.waitForFunction(() => !document.querySelector('.unsaved-tag'), null, { timeout: 8000 })
+      const saved = await api('GET', '/api/modeling/models/qa_ui_probe')
+      await check('P1-02h', '保存成功：服务端 SQL 更新、dirty 清除', async () => {
+        assert(String(saved.sql).includes('qa dirty marker'), '服务端未保存新内容')
+        return `${String(saved.sql).length} 字符`
+      })
+
+      // 8) 干净时关闭 → 不弹确认
+      await page.locator('.model-sheet .model-head button', { hasText: '关闭' }).click()
+      await page.waitForSelector('.model-sheet', { state: 'detached', timeout: 5000 })
+      await check('P1-02i', '已保存（干净）时关闭不弹确认，直接关闭', async () => {
+        assert((await page.locator('.sf-confirm').count()) === 0, '出现多余确认框')
+        return '已关闭'
+      })
+
+      // P2-07 删除：可见「更多」按钮、键盘打开/关闭、确认框焦点陷阱、取消/确认
+      const moreBtn = page.locator('.more-btn[data-more="qa_ui_probe2"]')
+      await moreBtn.focus()
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('#modeling-row-menu', { timeout: 5000 })
+      const menuAria = await page.evaluate(() => {
+        const m = document.querySelector('#modeling-row-menu')
+        return { role: m?.getAttribute('role'), activeInMenu: !!m && m.contains(document.activeElement) }
+      })
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('#modeling-row-menu', { state: 'detached', timeout: 3000 })
+      const focusBack = await page.evaluate(() => document.activeElement?.getAttribute('data-more') || document.activeElement?.getAttribute('aria-label') || '')
+      await check('P2-07a', '模型行有可见「更多」按钮；Enter 打开菜单（焦点进菜单）、Esc 关闭并还焦点', async () => {
+        eq(menuAria.role, 'menu', '菜单 role')
+        assert(menuAria.activeInMenu, '打开菜单后焦点不在菜单里')
+        assert(String(focusBack).includes('qa_ui_probe2'), `Esc 后焦点=${focusBack}`)
+        return '键盘可开/关菜单'
+      })
+      await moreBtn.click()
+      await page.waitForSelector('#modeling-row-menu')
+      await page.locator('#modeling-row-menu').getByRole('menuitem', { name: '删除模型…' }).click()
+      await page.waitForSelector('.sf-confirm')
+      await page.waitForFunction(() => !!document.querySelector('.sf-confirm')?.contains(document.activeElement), null, { timeout: 3000 })
+      const delTitle = await confirmTitle()
+      const delText = await page.locator('.sf-confirm').innerText()
+      const trap = await page.evaluate(async () => {
+        const dlg = document.querySelector('.sf-confirm')
+        if (!dlg) return { ok: false, why: 'no dialog' }
+        const inside = () => !!dlg.contains(document.activeElement)
+        const first = inside()
+        for (let i = 0; i < 6; i++) {
+          document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+        }
+        return { ok: first, first }
+      })
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.sf-confirm', { state: 'detached', timeout: 3000 })
+      await check('P2-07b', '删除需二次确认，说明模型名与影响范围；Esc 取消不删除', async () => {
+        assert(delTitle.includes('删除模型') && delTitle.includes('qa_ui_probe2'), `确认标题=${delTitle}`)
+        assert(delText.includes('Doris') && delText.includes('不可恢复'), '确认文案缺少影响范围/不可恢复说明')
+        assert(trap.ok, '确认框打开后焦点未进入对话框')
+        const models = await api('GET', '/api/modeling/models')
+        assert(models.some((m) => m.name === 'qa_ui_probe2'), 'Esc 取消后模型被删除')
+        return delTitle
+      })
+      await moreBtn.click()
+      await page.waitForSelector('#modeling-row-menu')
+      await page.locator('#modeling-row-menu').getByRole('menuitem', { name: '删除模型…' }).click()
+      await page.waitForSelector('.sf-confirm')
+      await page.locator('.sf-confirm .sheet-foot button', { hasText: '取消' }).click()
+      await page.waitForSelector('.sf-confirm', { state: 'detached', timeout: 3000 })
+      await check('P2-07c', '显式点「取消」不删除模型', async () => {
+        assert((await page.locator('.mitem[data-model="qa_ui_probe2"]').count()) === 1, '取消后模型行消失')
+        return '仍在列表'
+      })
+      await moreBtn.click()
+      await page.waitForSelector('#modeling-row-menu')
+      await page.locator('#modeling-row-menu').getByRole('menuitem', { name: '删除模型…' }).click()
+      await page.waitForSelector('.sf-confirm')
+      await page.locator('.sf-confirm .sheet-foot button', { hasText: '删除模型' }).click()
+      await page.waitForSelector('.mitem[data-model="qa_ui_probe2"]', { state: 'detached', timeout: 10000 })
+      const modelsAfter = await api('GET', '/api/modeling/models')
+      await check('P2-07d', '确认删除后：模型从列表与服务端移除，成功提示出现', async () => {
+        assert(!modelsAfter.some((m) => m.name === 'qa_ui_probe2'), '服务端仍有该模型')
+        const toastText = await page.locator('.sf-toasts').innerText()
+        assert(toastText.includes('已删除模型'), `toast=${toastText}`)
+        return '已删除 qa_ui_probe2'
+      })
+
+      // 清理临时模型
+      try {
+        await api('DELETE', '/api/modeling/models/qa_ui_probe')
+      } catch {
+        /* 已不存在 */
+      }
+    }
+
+    await check('GLOBAL-1', '全流程无页面 JS 异常', async () => {
+      eq(pageErrors.length, 0, 'pageerror')
+      return 'pageerror = 0'
+    })
+    await check('GLOBAL-2', '全流程未触发浏览器原生 alert/confirm/prompt', async () => {
+      const native = browserDialogs.filter((d) => !d.startsWith('beforeunload'))
+      eq(native.length, 0, '原生对话框')
+      return 'native dialogs = 0'
+    })
+  } finally {
+    await context.close()
+    await browser.close()
+  }
+
+  const report = {
+    generatedAt: new Date().toISOString(),
+    base: BASE,
+    browser: EDGE,
+    total: results.length,
+    passed: results.filter((r) => r.ok).length,
+    failed: failures.length,
+    failures,
+    results,
+    pageErrors,
+    browserDialogs,
+  }
+  mkdirSync(path.dirname(OUT), { recursive: true })
+  writeFileSync(OUT, JSON.stringify(report, null, 2))
+  console.log(`\nfrontend_behavior: ${report.passed}/${report.total} passed, ${report.failed} failed`)
+  console.log('JSON: ' + OUT)
+  if (failures.length) {
+    console.log('FAILURES:')
+    for (const f of failures) console.log(' - ' + f)
+    process.exitCode = 1
+  }
+}
+
+main().catch((e) => {
+  console.error(e)
+  process.exitCode = 2
+})

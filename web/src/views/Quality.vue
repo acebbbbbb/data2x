@@ -18,14 +18,15 @@
  *   freshness        {column, max_lag_days}
  */
 import { computed, onMounted, reactive, ref } from 'vue'
-import { announce } from '../lib/live'
 import { api, fmtTime, type QualityCheck, type QualityResult, type QualitySummary } from '../api'
+import { confirmDialog, toast, toastError } from '../lib/feedback'
 
 const checks = ref<QualityCheck[]>([])
 const results = ref<QualityResult[]>([])
 const summary = ref<QualitySummary | null>(null)
 const loading = ref(false)
 const loadErr = ref('')
+const actionErr = ref('')
 const runningId = ref<number | null>(null)
 
 const KINDS = [
@@ -237,7 +238,7 @@ async function save() {
     else await api.quality.createCheck(body)
     editOpen.value = false
     await load()
-    say(form.id ? '检查项已更新' : '检查项已创建')
+    toast(form.id ? '检查项已更新' : '检查项已创建')
   } catch (e: any) {
     formErr.value = errText(e)
   } finally {
@@ -246,13 +247,22 @@ async function save() {
 }
 
 async function remove(c: QualityCheck) {
-  if (!window.confirm(`删除检查项「${c.name}」？`)) return
+  const ok = await confirmDialog({
+    title: `删除检查项「${c.name}」？`,
+    message: '删除后该检查项不再执行，它的历史执行结果也会一并清除；此操作不可撤销。',
+    danger: true,
+    confirmText: '删除',
+    cancelText: '取消',
+  })
+  if (!ok) return
+  actionErr.value = ''
   try {
     await api.quality.removeCheck(c.id)
     await load()
-    say('已删除')
+    toast('检查项已删除')
   } catch (e: any) {
-    say(errText(e), 'err')
+    actionErr.value = errText(e)
+    toastError(e, '删除失败')
   }
 }
 
@@ -260,28 +270,18 @@ async function remove(c: QualityCheck) {
 async function runNow(c: QualityCheck) {
   if (runningId.value !== null) return
   runningId.value = c.id
+  actionErr.value = ''
   try {
     const r = await api.quality.run(c.id)
     const ok = r?.ok !== false
-    say(`${c.name}：${ok ? '通过' : '不通过'}${r?.message ? ` · ${r.message}` : ''}`, ok ? 'ok' : 'err')
+    toast(`${c.name}：${ok ? '通过' : '不通过'}${r?.message ? ` · ${r.message}` : ''}`, ok ? 'success' : 'error')
     await load()
   } catch (e: any) {
-    say(errText(e), 'err')
+    actionErr.value = errText(e)
+    toastError(e, '执行失败')
   } finally {
     runningId.value = null
   }
-}
-
-/* ---------- 轻提示 ---------- */
-const notice = ref('')
-const noticeKind = ref<'ok' | 'err'>('ok')
-let noticeTimer: number | undefined
-function say(msg: string, kind: 'ok' | 'err' = 'ok') {
-  notice.value = msg
-  noticeKind.value = kind
-  announce(msg)
-  window.clearTimeout(noticeTimer)
-  noticeTimer = window.setTimeout(() => (notice.value = ''), 4200)
 }
 
 onMounted(load)
@@ -316,7 +316,7 @@ onMounted(load)
           <div class="d">未跑 = 还没结果</div>
         </div>
       </div>
-      <div v-if="loadErr" class="notice-inline err" style="margin-top: 12px">
+      <div v-if="loadErr" class="notice-inline err" role="alert" style="margin-top: 12px">
         <span class="pill err"><span class="dot" />加载不全</span>
         <span class="small">{{ loadErr }}</span>
       </div>
@@ -331,6 +331,12 @@ onMounted(load)
         </div>
         <div class="spacer" />
         <button class="btn btn-primary btn-sm" @click="openNew">新建检查项</button>
+      </div>
+
+      <div v-if="actionErr" class="notice-inline err" role="alert" style="margin-bottom: 12px">
+        <span class="pill err"><span class="dot" />操作失败</span>
+        <span class="small">{{ actionErr }}</span>
+        <button type="button" class="btn btn-sm btn-ghost" @click="actionErr = ''">知道了</button>
       </div>
 
       <div v-if="!checks.length && !loading" class="empty">
@@ -527,9 +533,6 @@ onMounted(load)
       </div>
     </div>
 
-    <transition name="fade">
-      <div v-if="notice" class="notice" :class="noticeKind">{{ notice }}</div>
-    </transition>
   </div>
 </template>
 
@@ -551,11 +554,4 @@ onMounted(load)
   background: var(--surface-2); border: 1px solid var(--line);
 }
 .notice-inline.err { border-color: rgba(220, 60, 60, 0.28); }
-.notice {
-  position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
-  z-index: 60; padding: 9px 18px; border-radius: 999px;
-  background: var(--surface); border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-float); font-size: var(--fs-md); color: var(--ink-2);
-}
-.notice.err { color: var(--err-ink); border-color: rgba(220, 60, 60, 0.3); }
 </style>
