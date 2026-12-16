@@ -1,13 +1,18 @@
 use crate::api::connections::load_cfg;
+use crate::api::pagination::{
+    self, CursorToken, ListResult, PageError, PaginationMode, QueryPairs, Scalar,
+};
 use crate::db::now;
 use crate::engine::conf::{self, MappedColumn, RenderInput};
 use crate::error::{ApiError, ApiResult, ErrExt};
 use crate::state::AppState;
-use axum::extract::{Path, State};
+use axum::extract::{Path, RawQuery, State};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{body::Bytes, Json, Router};
 use serde::{Deserialize, Serialize};
-use sqlx::Row;
+use sqlx::{QueryBuilder, Row, Sqlite};
+use std::collections::HashMap;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct JobTable {
@@ -125,6 +130,8 @@ pub struct JobOut {
     pub parent_id: Option<i64>,
     pub tables: Vec<JobTable>,
     pub created_at: String,
+    /// 加法字段（PAGE-01）：DB 原本就有 `job.updated_at`，cursor 模式默认按它排序。
+    pub updated_at: String,
 }
 
 fn table_row(r: &sqlx::sqlite::SqliteRow) -> JobTable {
@@ -156,6 +163,8 @@ fn table_row(r: &sqlx::sqlite::SqliteRow) -> JobTable {
 }
 
 async fn load_job(db: &sqlx::SqlitePool, id: i64) -> ApiResult<JobOut> {
+    #[cfg(test)]
+    LOAD_JOB_CALLS.with(|c| c.set(c.get() + 1));
     let r = sqlx::query("SELECT * FROM job WHERE id = ?")
         .bind(id)
         .fetch_optional(db)
@@ -167,7 +176,11 @@ async fn load_job(db: &sqlx::SqlitePool, id: i64) -> ApiResult<JobOut> {
         .fetch_all(db)
         .await
         .api_err()?;
-    Ok(JobOut {
+    Ok(job_out_from_row(&r, trows.iter().map(table_row).collect()))
+}
+
+fn job_out_from_row(r: &sqlx::sqlite::SqliteRow, tables: Vec<JobTable>) -> JobOut {
+    JobOut {
         id: r.get("id"),
         name: r.get("name"),
         source_conn_id: r.get("source_conn_id"),
@@ -182,12 +195,14 @@ async fn load_job(db: &sqlx::SqlitePool, id: i64) -> ApiResult<JobOut> {
         sla_minutes: r.get::<Option<i64>, _>("sla_minutes").unwrap_or(0),
         alert_after_fails: r.get::<Option<i64>, _>("alert_after_fails").unwrap_or(3),
         parent_id: r.get::<Option<i64>, _>("parent_id"),
-        tables: trows.iter().map(table_row).collect(),
+        tables,
         created_at: r.get("created_at"),
-    })
+        updated_at: r.get("updated_at"),
+    }
 }
 
-pub(crate) async fn list(State(st): State<AppState>) -> ApiResult<Json<Vec<JobOut>>> {
+/// 旧路径：保持 `id DESC` 全量裸数组不变（新参数在无 `pagination=cursor` 时忽略）。
+async fn list_legacy(st: &AppState) -> ApiResult<Vec<JobOut>> {
     let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM job ORDER BY id DESC")
         .fetch_all(&st.db)
         .await
@@ -196,7 +211,545 @@ pub(crate) async fn list(State(st): State<AppState>) -> ApiResult<Json<Vec<JobOu
     for id in ids {
         out.push(load_job(&st.db, id).await?);
     }
-    Ok(Json(out))
+    Ok(out)
+}
+
+/// 旧签名保留给内部调用方（`api::mcp` 直接调用它，不走 HTTP 路由）。
+pub(crate) async fn list(State(st): State<AppState>) -> ApiResult<Json<Vec<JobOut>>> {
+    Ok(Json(list_legacy(&st).await?))
+}
+
+pub(crate) async fn list_http(
+    State(st): State<AppState>,
+    RawQuery(raw): RawQuery,
+) -> ListResult<Response> {
+    let q = QueryPairs::parse(raw.as_deref());
+    match pagination::pagination_mode(&q)? {
+        PaginationMode::Legacy => Ok(Json(list_legacy(&st).await?).into_response()),
+        PaginationMode::Cursor => Ok(Json(list_cursor(&st, &q).await?).into_response()),
+    }
+}
+
+/* ------------------------- PAGE-01：/api/jobs cursor 模式 ------------------------- */
+
+const JOBS_CURSOR_PARAMS: [&str; 9] = [
+    "pagination",
+    "limit",
+    "cursor",
+    "keyword",
+    "status",
+    "source_id",
+    "mode",
+    "sort",
+    "order",
+];
+
+// 仅测试用（线程局部，避免并行测试互相污染）：统计 cursor 路径是否退化为逐条
+// `load_job`（N+1），以及批量装载次数。`#[tokio::test]` 默认 current-thread，
+// 请求与计数在同一测试线程内完成。
+#[cfg(test)]
+thread_local! {
+    pub(crate) static LOAD_JOB_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static JOB_TABLE_BATCH_QUERIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JobStatusFilter {
+    All,
+    Enabled,
+    Disabled,
+    Failed,
+    Running,
+}
+
+impl JobStatusFilter {
+    fn parse(raw: Option<&str>) -> ListResult<Self> {
+        match raw {
+            None | Some("") | Some("all") => Ok(Self::All),
+            Some("enabled") => Ok(Self::Enabled),
+            Some("disabled") => Ok(Self::Disabled),
+            Some("failed") => Ok(Self::Failed),
+            Some("running") => Ok(Self::Running),
+            Some(other) => Err(PageError::bad_request(
+                "invalid_status",
+                Some("status"),
+                format!("status 必须是 all|enabled|disabled|failed|running（收到 {other:?}）"),
+            )
+            .into()),
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Enabled => "enabled",
+            Self::Disabled => "disabled",
+            Self::Failed => "failed",
+            Self::Running => "running",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JobModeFilter {
+    All,
+    Full,
+    Slice,
+}
+
+impl JobModeFilter {
+    fn parse(raw: Option<&str>) -> ListResult<Self> {
+        match raw {
+            None | Some("") | Some("all") => Ok(Self::All),
+            Some("full") => Ok(Self::Full),
+            Some("slice") => Ok(Self::Slice),
+            Some(other) => Err(PageError::bad_request(
+                "invalid_mode",
+                Some("mode"),
+                format!("mode 必须是 all|full|slice（收到 {other:?}）"),
+            )
+            .into()),
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Full => "full",
+            Self::Slice => "slice",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JobSort {
+    UpdatedAt,
+    CreatedAt,
+    Name,
+    Tables,
+    Id,
+}
+
+impl JobSort {
+    fn parse(raw: Option<&str>) -> ListResult<Self> {
+        match raw {
+            None | Some("") | Some("updated_at") => Ok(Self::UpdatedAt),
+            Some("created_at") => Ok(Self::CreatedAt),
+            Some("name") => Ok(Self::Name),
+            Some("tables") => Ok(Self::Tables),
+            Some("id") => Ok(Self::Id),
+            Some(other) => Err(PageError::bad_request(
+                "invalid_sort",
+                Some("sort"),
+                format!("sort 必须是 updated_at|created_at|name|tables|id（收到 {other:?}）"),
+            )
+            .into()),
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::UpdatedAt => "updated_at",
+            Self::CreatedAt => "created_at",
+            Self::Name => "name",
+            Self::Tables => "tables",
+            Self::Id => "id",
+        }
+    }
+
+    /// 排序/keyset 使用的固定 SQL 表达式；用户输入永不进入这里。
+    fn expr(self) -> &'static str {
+        match self {
+            Self::UpdatedAt => "j.updated_at",
+            Self::CreatedAt => "j.created_at",
+            // 与 ORDER BY 同 collation：仅 ASCII 不区分大小写，不是前端拼音序。
+            Self::Name => "j.name COLLATE NOCASE",
+            Self::Tables => "(SELECT COUNT(*) FROM job_table ct WHERE ct.job_id = j.id)",
+            Self::Id => "j.id",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JobOrder {
+    Asc,
+    Desc,
+}
+
+impl JobOrder {
+    fn parse(raw: Option<&str>) -> ListResult<Self> {
+        match raw {
+            None | Some("") | Some("desc") => Ok(Self::Desc),
+            Some("asc") => Ok(Self::Asc),
+            Some(other) => Err(PageError::bad_request(
+                "invalid_order",
+                Some("order"),
+                format!("order 必须是 asc 或 desc（收到 {other:?}）"),
+            )
+            .into()),
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Asc => "asc",
+            Self::Desc => "desc",
+        }
+    }
+
+    fn sql(self) -> &'static str {
+        match self {
+            Self::Asc => "ASC",
+            Self::Desc => "DESC",
+        }
+    }
+
+    /// keyset 中「排序值在 cursor 之后」的比较符（主排序与 id tie-break 同向）。
+    fn after_op(self) -> &'static str {
+        match self {
+            Self::Asc => ">",
+            Self::Desc => "<",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+enum JobSortValue {
+    Str(String),
+    Int(i64),
+}
+
+#[derive(Debug, Clone)]
+struct JobCursor {
+    value: JobSortValue,
+    id: i64,
+}
+
+#[derive(Debug, Clone)]
+struct JobsCursorQuery {
+    keyword: String,
+    status: JobStatusFilter,
+    source_id: Option<i64>,
+    mode: JobModeFilter,
+    sort: JobSort,
+    order: JobOrder,
+    limit: usize,
+    fp: String,
+    cursor: Option<JobCursor>,
+}
+
+fn parse_source_id(raw: Option<&str>) -> ListResult<Option<i64>> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    let t = raw.trim();
+    if t.is_empty() || t == "all" {
+        return Ok(None);
+    }
+    if !t.bytes().all(|b| b.is_ascii_digit()) || t.starts_with('0') {
+        return Err(PageError::bad_request(
+            "invalid_source_id",
+            Some("source_id"),
+            "source_id 必须是正整数连接 id（或 all / 省略）",
+        )
+        .into());
+    }
+    match t.parse::<i64>() {
+        Ok(n) if n > 0 => Ok(Some(n)),
+        _ => Err(PageError::bad_request(
+            "invalid_source_id",
+            Some("source_id"),
+            "source_id 必须是正整数连接 id（或 all / 省略）",
+        )
+        .into()),
+    }
+}
+
+fn parse_job_cursor(token: &CursorToken, sort: JobSort) -> ListResult<JobCursor> {
+    let bad = || -> ListResult<JobCursor> {
+        Err(PageError::bad_request(
+            "invalid_cursor",
+            Some("cursor"),
+            "cursor key 与 jobs 当前排序不匹配或格式非法",
+        )
+        .into())
+    };
+    if token.key.len() != 2 {
+        return bad();
+    }
+    let id = match &token.key[1] {
+        Scalar::Int(n) => *n,
+        _ => return bad(),
+    };
+    let value = match sort {
+        JobSort::UpdatedAt | JobSort::CreatedAt | JobSort::Name => match &token.key[0] {
+            Scalar::Str(s) => JobSortValue::Str(s.clone()),
+            _ => return bad(),
+        },
+        JobSort::Tables | JobSort::Id => match &token.key[0] {
+            Scalar::Int(n) => JobSortValue::Int(*n),
+            _ => return bad(),
+        },
+    };
+    if let JobSortValue::Int(n) = &value {
+        if sort == JobSort::Tables && *n < 0 {
+            return bad();
+        }
+        if sort == JobSort::Id && *n != id {
+            return bad();
+        }
+    }
+    Ok(JobCursor { value, id })
+}
+
+fn parse_jobs_cursor_query(q: &QueryPairs) -> ListResult<JobsCursorQuery> {
+    q.validate_strict(&JOBS_CURSOR_PARAMS)?;
+    let limit = pagination::parse_limit(q)?;
+    let keyword = pagination::parse_keyword(q)?;
+    let status = JobStatusFilter::parse(q.get("status"))?;
+    let sort = JobSort::parse(q.get("sort"))?;
+    let order = JobOrder::parse(q.get("order"))?;
+    let source_id = parse_source_id(q.get("source_id"))?;
+    let mode = JobModeFilter::parse(q.get("mode"))?;
+    let fp = pagination::jobs_fingerprint(
+        &keyword,
+        status.as_str(),
+        source_id,
+        mode.as_str(),
+        sort.as_str(),
+        order.as_str(),
+    );
+    let cursor = match q.get("cursor") {
+        None => None,
+        Some(raw) if raw.trim().is_empty() => None,
+        Some(raw) => {
+            let token = pagination::check_cursor(raw, "jobs", sort.as_str(), order.as_str(), &fp)?;
+            Some(parse_job_cursor(&token, sort)?)
+        }
+    };
+    Ok(JobsCursorQuery {
+        keyword,
+        status,
+        source_id,
+        mode,
+        sort,
+        order,
+        limit,
+        fp,
+        cursor,
+    })
+}
+
+fn push_jobs_from(qb: &mut QueryBuilder<'_, Sqlite>, _status: JobStatusFilter) {
+    qb.push(" FROM job j");
+    // 最近一次运行状态用相关标量子查询（见 push_jobs_where）。不用 LEFT JOIN：
+    // 「LEFT JOIN 后 WHERE lr.status=?」会让 SQLite 在 COUNT(*) 上选择
+    // `SEARCH lr(status) → SCAN j → 相关子查询` 的计划（5000 jobs / 1000 failed
+    // 时实测 COUNT 慢到 ~10s+，HTTP 28s），而标量子查询走 `SCAN j + SEARCH r(job_id)`
+    // 仅 ~0.02s（同一 5000 数据集）。语义完全一致。
+}
+
+fn push_jobs_where(qb: &mut QueryBuilder<'_, Sqlite>, p: &JobsCursorQuery) {
+    qb.push(" WHERE 1=1");
+    match p.status {
+        JobStatusFilter::All => {}
+        JobStatusFilter::Enabled => {
+            qb.push(" AND j.enabled = 1");
+        }
+        JobStatusFilter::Disabled => {
+            qb.push(" AND j.enabled = 0");
+        }
+        JobStatusFilter::Failed => {
+            qb.push(
+                " AND (SELECT r.status FROM run r WHERE r.job_id = j.id ORDER BY r.id DESC LIMIT 1) = 'FAILED'",
+            );
+        }
+        JobStatusFilter::Running => {
+            qb.push(
+                " AND (SELECT r.status FROM run r WHERE r.job_id = j.id ORDER BY r.id DESC LIMIT 1) = 'RUNNING'",
+            );
+        }
+    }
+    if let Some(source_id) = p.source_id {
+        qb.push(" AND j.source_conn_id = ").push_bind(source_id);
+    }
+    match p.mode {
+        JobModeFilter::All => {}
+        JobModeFilter::Slice => {
+            qb.push(
+                " AND EXISTS (SELECT 1 FROM job_table mt WHERE mt.job_id = j.id AND mt.load_mode = 'slice')",
+            );
+        }
+        JobModeFilter::Full => {
+            // 没有 job_table 的总任务容器 / 全部 full 的任务都归 full。
+            qb.push(
+                " AND NOT EXISTS (SELECT 1 FROM job_table mt WHERE mt.job_id = j.id AND mt.load_mode = 'slice')",
+            );
+        }
+    }
+    if !p.keyword.is_empty() {
+        // `instr` 是字面子串匹配：`%` / `_` 不是通配符；lower 仅做 ASCII 折叠，
+        // 与 SQLite 内建 lower() 的限制一致。所有用户值都走绑定参数。
+        let kw = p.keyword.to_ascii_lowercase();
+        qb.push(" AND (instr(lower(j.name), ")
+            .push_bind(kw.clone())
+            .push(") > 0");
+        qb.push(" OR instr(CAST(j.id AS TEXT), ")
+            .push_bind(kw.clone())
+            .push(") > 0");
+        qb.push(" OR instr('#' || CAST(j.id AS TEXT), ")
+            .push_bind(kw.clone())
+            .push(") > 0");
+        qb.push(" OR instr(lower(j.target_db), ")
+            .push_bind(kw.clone())
+            .push(") > 0");
+        qb.push(" OR EXISTS (SELECT 1 FROM job_table kt WHERE kt.job_id = j.id AND (");
+        qb.push("instr(lower(kt.source_schema), ")
+            .push_bind(kw.clone())
+            .push(") > 0");
+        qb.push(" OR instr(lower(kt.source_table), ")
+            .push_bind(kw.clone())
+            .push(") > 0");
+        qb.push(" OR instr(lower(kt.target_table), ")
+            .push_bind(kw)
+            .push(") > 0)))");
+    }
+}
+
+fn push_jobs_keyset(qb: &mut QueryBuilder<'_, Sqlite>, p: &JobsCursorQuery, cursor: &JobCursor) {
+    let op = p.order.after_op();
+    if p.sort == JobSort::Id {
+        // parse_job_cursor 已保证 value == id；按 id 单键定位。
+        qb.push(" AND j.id ")
+            .push(op)
+            .push(" ")
+            .push_bind(cursor.id);
+        return;
+    }
+    let expr = p.sort.expr();
+    qb.push(" AND (").push(expr).push(" ").push(op).push(" ");
+    match &cursor.value {
+        JobSortValue::Str(s) => {
+            qb.push_bind(s.clone());
+        }
+        JobSortValue::Int(n) => {
+            qb.push_bind(*n);
+        }
+    }
+    qb.push(" OR (").push(expr).push(" = ");
+    match &cursor.value {
+        JobSortValue::Str(s) => {
+            qb.push_bind(s.clone());
+        }
+        JobSortValue::Int(n) => {
+            qb.push_bind(*n);
+        }
+    }
+    qb.push(" AND j.id ")
+        .push(op)
+        .push(" ")
+        .push_bind(cursor.id)
+        .push("))");
+}
+
+fn encode_jobs_cursor(p: &JobsCursorQuery, job: &JobOut) -> String {
+    let sort_value = match p.sort {
+        JobSort::UpdatedAt => Scalar::Str(job.updated_at.clone()),
+        JobSort::CreatedAt => Scalar::Str(job.created_at.clone()),
+        JobSort::Name => Scalar::Str(job.name.clone()),
+        JobSort::Tables => Scalar::Int(job.tables.len() as i64),
+        JobSort::Id => Scalar::Int(job.id),
+    };
+    let token = CursorToken {
+        v: pagination::CURSOR_VERSION,
+        endpoint: "jobs".into(),
+        sort: p.sort.as_str().into(),
+        order: p.order.as_str().into(),
+        fp: p.fp.clone(),
+        key: vec![sort_value, Scalar::Int(job.id)],
+    };
+    pagination::encode_cursor(&token)
+}
+
+/// 一次查询批量装载当页所有 job 的 tables（替代逐条 `job_table` 的 N+1）。
+async fn load_tables_for_jobs(
+    db: &sqlx::SqlitePool,
+    ids: &[i64],
+) -> ApiResult<HashMap<i64, Vec<JobTable>>> {
+    #[cfg(test)]
+    JOB_TABLE_BATCH_QUERIES.with(|c| c.set(c.get() + 1));
+    let mut by_job: HashMap<i64, Vec<JobTable>> = HashMap::new();
+    if ids.is_empty() {
+        return Ok(by_job);
+    }
+    let mut qb = QueryBuilder::<Sqlite>::new("SELECT * FROM job_table WHERE job_id IN (");
+    {
+        let mut sep = qb.separated(", ");
+        for id in ids {
+            sep.push_bind(*id);
+        }
+        sep.push_unseparated(")");
+    }
+    qb.push(" ORDER BY job_id, id");
+    let rows = qb.build().fetch_all(db).await.api_err()?;
+    for r in &rows {
+        let job_id: i64 = r.get("job_id");
+        by_job.entry(job_id).or_default().push(table_row(r));
+    }
+    Ok(by_job)
+}
+
+async fn list_cursor(st: &AppState, q: &QueryPairs) -> ListResult<serde_json::Value> {
+    let p = parse_jobs_cursor_query(q)?;
+
+    // total：与 page 同一 FROM/WHERE，去掉 keyset/order/limit，不数 job_table（避免重复）。
+    let mut count_qb = QueryBuilder::<Sqlite>::new("SELECT COUNT(*)");
+    push_jobs_from(&mut count_qb, p.status);
+    push_jobs_where(&mut count_qb, &p);
+    let total: i64 = count_qb
+        .build_query_scalar::<i64>()
+        .fetch_one(&st.db)
+        .await
+        .api_err()?;
+
+    let mut qb = QueryBuilder::<Sqlite>::new("SELECT j.*");
+    push_jobs_from(&mut qb, p.status);
+    push_jobs_where(&mut qb, &p);
+    if let Some(cursor) = &p.cursor {
+        push_jobs_keyset(&mut qb, &p, cursor);
+    }
+    qb.push(" ORDER BY ")
+        .push(p.sort.expr())
+        .push(" ")
+        .push(p.order.sql());
+    if p.sort != JobSort::Id {
+        qb.push(", j.id ").push(p.order.sql());
+    }
+    qb.push(" LIMIT ").push_bind((p.limit + 1) as i64);
+    let mut rows = qb.build().fetch_all(&st.db).await.api_err()?;
+
+    let has_more = rows.len() > p.limit;
+    rows.truncate(p.limit);
+    let ids: Vec<i64> = rows.iter().map(|r| r.get::<i64, _>("id")).collect();
+    let mut tables = load_tables_for_jobs(&st.db, &ids).await?;
+    let mut items: Vec<JobOut> = Vec::with_capacity(rows.len());
+    for r in &rows {
+        let id: i64 = r.get("id");
+        let job_tables = tables.remove(&id).unwrap_or_default();
+        items.push(job_out_from_row(r, job_tables));
+    }
+    let next_cursor = if has_more {
+        // has_more => rows.len() == limit + 1 > limit >= 1 => items 非空。
+        items.last().map(|job| encode_jobs_cursor(&p, job))
+    } else {
+        None
+    };
+    Ok(serde_json::json!({
+        "items": items,
+        "next_cursor": next_cursor,
+        "has_more": has_more,
+        "total": total,
+    }))
 }
 
 pub(crate) async fn get_one(
@@ -1153,7 +1706,7 @@ pub(crate) async fn column_map(
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/api/jobs", get(list).post(create))
+        .route("/api/jobs", get(list_http).post(create))
         .route("/api/jobs/preview", post(preview))
         .route("/api/jobs/column-map", post(column_map))
         .route("/api/jobs/{id}", get(get_one).put(update).delete(remove))

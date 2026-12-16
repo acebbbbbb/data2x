@@ -1,10 +1,18 @@
+use crate::api::pagination::{
+    self, CursorToken, ListResult, PageError, PaginationMode, QueryPairs, RunStatusFilter, Scalar,
+};
 use crate::error::{ApiError, ApiResult, ErrExt};
 use crate::state::AppState;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use sqlx::Row;
+use sqlx::{QueryBuilder, Row, Sqlite};
+use std::cmp::Ordering;
+use std::collections::HashSet;
+use std::future::Future;
+use std::pin::Pin;
 
 #[derive(Serialize)]
 pub struct RunOut {
@@ -39,29 +47,69 @@ pub async fn list_runs(db: &sqlx::SqlitePool, limit: i64) -> anyhow::Result<Vec<
     .bind(limit)
     .fetch_all(db)
     .await?;
-    Ok(rows
-        .iter()
-        .map(|r| RunOut {
-            id: r.get("id"),
-            job_id: r.get("job_id"),
-            job_name: r.get::<Option<String>, _>("job_name").unwrap_or_default(),
-            trigger: r.get("trigger"),
-            status: r.get("status"),
-            total_tables: r.get("total_tables"),
-            ok_tables: r.get("ok_tables"),
-            failed_tables: r.get("failed_tables"),
-            started_at: r.get("started_at"),
-            finished_at: r.get("finished_at"),
-            message: r.get("message"),
-        })
-        .collect())
+    Ok(rows.iter().map(run_out_from_row).collect())
 }
 
+fn run_out_from_row(r: &sqlx::sqlite::SqliteRow) -> RunOut {
+    RunOut {
+        id: r.get("id"),
+        job_id: r.get("job_id"),
+        job_name: r.get::<Option<String>, _>("job_name").unwrap_or_default(),
+        trigger: r.get("trigger"),
+        status: r.get("status"),
+        total_tables: r.get("total_tables"),
+        ok_tables: r.get("ok_tables"),
+        failed_tables: r.get("failed_tables"),
+        started_at: r.get("started_at"),
+        finished_at: r.get("finished_at"),
+        message: r.get("message"),
+    }
+}
+
+/// legacy `/api/runs`：无 `pagination` 时保持裸数组与 `id DESC`。
+/// 原 `limit` 只有上限没有下限：`limit=-1` 在 SQLite 等于不限制 → 全量返回。
+/// 这里统一 `clamp(1, 500)`：正数行为不变，0/负数收敛到 1，不再全量。
+fn parse_legacy_runs_limit(q: &QueryPairs) -> ListResult<i64> {
+    if q.count("limit") > 1 {
+        return Err(PageError::bad_request(
+            "duplicate_parameter",
+            Some("limit"),
+            "查询参数重复：limit",
+        )
+        .into());
+    }
+    let Some(raw) = q.get("limit") else {
+        return Ok(50);
+    };
+    let n: i64 = raw
+        .parse()
+        .map_err(|_| PageError::bad_request("invalid_limit", Some("limit"), "limit 必须是整数"))?;
+    Ok(n.clamp(1, 500))
+}
+
+/// 保持旧签名给内部调用方（`api::mcp` 直接调用它，而非走 HTTP 路由）；
+/// 旧语义保持 `id DESC`、默认 50、正数 ≤500；负值/0 收敛到 1。
 pub(crate) async fn list(
     State(st): State<AppState>,
     Query(q): Query<ListQuery>,
-) -> Result<Json<Vec<RunOut>>, crate::error::ApiError> {
-    Ok(Json(list_runs(&st.db, q.limit.min(500)).await.api_err()?))
+) -> ApiResult<Json<Vec<RunOut>>> {
+    Ok(Json(
+        list_runs(&st.db, q.limit.clamp(1, 500)).await.api_err()?,
+    ))
+}
+
+pub(crate) async fn list_http(
+    State(st): State<AppState>,
+    RawQuery(raw): RawQuery,
+) -> ListResult<Response> {
+    let q = QueryPairs::parse(raw.as_deref());
+    match pagination::pagination_mode(&q)? {
+        PaginationMode::Legacy => {
+            let limit = parse_legacy_runs_limit(&q)?;
+            Ok(Json(list_runs(&st.db, limit).await.api_err()?).into_response())
+        }
+        PaginationMode::Cursor => Ok(Json(list_runs_cursor(&st, &q).await?).into_response()),
+    }
 }
 
 pub(crate) async fn detail(
@@ -215,6 +263,275 @@ async fn stop(
     Ok(Json(
         serde_json::json!({ "ok": true, "stopped_jobs": stopped }),
     ))
+}
+
+/* ------------------------- PAGE-03：/api/runs cursor 模式 ------------------------- */
+
+const RUNS_CURSOR_PARAMS: [&str; 7] = [
+    "pagination",
+    "limit",
+    "cursor",
+    "keyword",
+    "status",
+    "sort",
+    "order",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RunsSort {
+    StartedAt,
+    Id,
+}
+
+impl RunsSort {
+    fn parse(raw: Option<&str>) -> ListResult<Self> {
+        match raw {
+            None | Some("") | Some("started_at") => Ok(Self::StartedAt),
+            Some("id") => Ok(Self::Id),
+            Some(other) => Err(PageError::bad_request(
+                "invalid_sort",
+                Some("sort"),
+                format!("sort 必须是 started_at|id（收到 {other:?}）"),
+            )
+            .into()),
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::StartedAt => "started_at",
+            Self::Id => "id",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RunsOrder {
+    Asc,
+    Desc,
+}
+
+impl RunsOrder {
+    fn parse(raw: Option<&str>) -> ListResult<Self> {
+        match raw {
+            None | Some("") | Some("desc") => Ok(Self::Desc),
+            Some("asc") => Ok(Self::Asc),
+            Some(other) => Err(PageError::bad_request(
+                "invalid_order",
+                Some("order"),
+                format!("order 必须是 asc 或 desc（收到 {other:?}）"),
+            )
+            .into()),
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Asc => "asc",
+            Self::Desc => "desc",
+        }
+    }
+
+    fn sql(self) -> &'static str {
+        match self {
+            Self::Asc => "ASC",
+            Self::Desc => "DESC",
+        }
+    }
+
+    fn after_op(self) -> &'static str {
+        match self {
+            Self::Asc => ">",
+            Self::Desc => "<",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+enum RunSortValue {
+    StartedAt(String),
+    Id,
+}
+
+#[derive(Debug, Clone)]
+struct RunCursor {
+    value: RunSortValue,
+    id: i64,
+}
+
+#[derive(Debug, Clone)]
+struct RunsCursorQuery {
+    keyword: String,
+    status: RunStatusFilter,
+    sort: RunsSort,
+    order: RunsOrder,
+    limit: usize,
+    fp: String,
+    cursor: Option<RunCursor>,
+}
+
+fn parse_run_cursor(token: &CursorToken, sort: RunsSort) -> ListResult<RunCursor> {
+    let bad = || -> ListResult<RunCursor> {
+        Err(PageError::bad_request(
+            "invalid_cursor",
+            Some("cursor"),
+            "cursor key 与 runs 当前排序不匹配或格式非法",
+        )
+        .into())
+    };
+    if token.key.len() != 2 {
+        return bad();
+    }
+    let id = match &token.key[1] {
+        Scalar::Int(n) => *n,
+        _ => return bad(),
+    };
+    let value = match sort {
+        RunsSort::StartedAt => match &token.key[0] {
+            Scalar::Str(s) => RunSortValue::StartedAt(s.clone()),
+            _ => return bad(),
+        },
+        RunsSort::Id => match &token.key[0] {
+            Scalar::Int(n) if *n == id => RunSortValue::Id,
+            _ => return bad(),
+        },
+    };
+    Ok(RunCursor { value, id })
+}
+
+fn parse_runs_cursor_query(q: &QueryPairs) -> ListResult<RunsCursorQuery> {
+    q.validate_strict(&RUNS_CURSOR_PARAMS)?;
+    let limit = pagination::parse_limit(q)?;
+    let keyword = pagination::parse_keyword(q)?;
+    let status = RunStatusFilter::parse(q.get("status"))?;
+    let sort = RunsSort::parse(q.get("sort"))?;
+    let order = RunsOrder::parse(q.get("order"))?;
+    let fp = pagination::runs_fingerprint(&keyword, status.as_str(), sort.as_str(), order.as_str());
+    let cursor = match q.get("cursor") {
+        None => None,
+        Some(raw) if raw.trim().is_empty() => None,
+        Some(raw) => {
+            let token = pagination::check_cursor(raw, "runs", sort.as_str(), order.as_str(), &fp)?;
+            Some(parse_run_cursor(&token, sort)?)
+        }
+    };
+    Ok(RunsCursorQuery {
+        keyword,
+        status,
+        sort,
+        order,
+        limit,
+        fp,
+        cursor,
+    })
+}
+
+fn push_runs_where(qb: &mut QueryBuilder<'_, Sqlite>, p: &RunsCursorQuery) {
+    qb.push(" WHERE 1=1");
+    if let Some(sql) = p.status.sql_in() {
+        qb.push(" AND r.status IN ").push(sql);
+    }
+    if !p.keyword.is_empty() {
+        let kw = p.keyword.to_ascii_lowercase();
+        qb.push(" AND (instr(lower(COALESCE(j.name,'')), ")
+            .push_bind(kw.clone())
+            .push(") > 0");
+        qb.push(" OR instr(lower(COALESCE(r.message,'')), ")
+            .push_bind(kw.clone())
+            .push(") > 0");
+        qb.push(" OR instr(CAST(r.id AS TEXT), ")
+            .push_bind(kw)
+            .push(") > 0)");
+    }
+}
+
+fn push_runs_keyset(qb: &mut QueryBuilder<'_, Sqlite>, p: &RunsCursorQuery, c: &RunCursor) {
+    let op = p.order.after_op();
+    match (&p.sort, &c.value) {
+        (RunsSort::Id, _) => {
+            qb.push(" AND r.id ").push(op).push(" ").push_bind(c.id);
+        }
+        (RunsSort::StartedAt, RunSortValue::StartedAt(ts)) => {
+            qb.push(" AND (r.started_at ")
+                .push(op)
+                .push(" ")
+                .push_bind(ts.clone());
+            qb.push(" OR (r.started_at = ")
+                .push_bind(ts.clone())
+                .push(" AND r.id ")
+                .push(op)
+                .push(" ")
+                .push_bind(c.id)
+                .push("))");
+        }
+        // parse_run_cursor 保证 sort=started_at 时 value 一定是 StartedAt。
+        (RunsSort::StartedAt, RunSortValue::Id) => {}
+    }
+}
+
+fn encode_runs_cursor(p: &RunsCursorQuery, run: &RunOut) -> String {
+    let sort_value = match p.sort {
+        RunsSort::StartedAt => Scalar::Str(run.started_at.clone()),
+        RunsSort::Id => Scalar::Int(run.id),
+    };
+    let token = CursorToken {
+        v: pagination::CURSOR_VERSION,
+        endpoint: "runs".into(),
+        sort: p.sort.as_str().into(),
+        order: p.order.as_str().into(),
+        fp: p.fp.clone(),
+        key: vec![sort_value, Scalar::Int(run.id)],
+    };
+    pagination::encode_cursor(&token)
+}
+
+async fn list_runs_cursor(st: &AppState, q: &QueryPairs) -> ListResult<serde_json::Value> {
+    let p = parse_runs_cursor_query(q)?;
+
+    let mut count_qb = QueryBuilder::<Sqlite>::new(
+        "SELECT COUNT(*) FROM run r LEFT JOIN job j ON j.id = r.job_id",
+    );
+    push_runs_where(&mut count_qb, &p);
+    let total: i64 = count_qb
+        .build_query_scalar::<i64>()
+        .fetch_one(&st.db)
+        .await
+        .api_err()?;
+
+    let mut qb = QueryBuilder::<Sqlite>::new(
+        "SELECT r.*, COALESCE(j.name,'') AS job_name FROM run r LEFT JOIN job j ON j.id = r.job_id",
+    );
+    push_runs_where(&mut qb, &p);
+    if let Some(cursor) = &p.cursor {
+        push_runs_keyset(&mut qb, &p, cursor);
+    }
+    match p.sort {
+        RunsSort::StartedAt => {
+            qb.push(" ORDER BY r.started_at ")
+                .push(p.order.sql())
+                .push(", r.id ")
+                .push(p.order.sql());
+        }
+        RunsSort::Id => {
+            qb.push(" ORDER BY r.id ").push(p.order.sql());
+        }
+    }
+    qb.push(" LIMIT ").push_bind((p.limit + 1) as i64);
+    let mut rows = qb.build().fetch_all(&st.db).await.api_err()?;
+    let has_more = rows.len() > p.limit;
+    rows.truncate(p.limit);
+    let items: Vec<RunOut> = rows.iter().map(run_out_from_row).collect();
+    let next_cursor = if has_more {
+        items.last().map(|run| encode_runs_cursor(&p, run))
+    } else {
+        None
+    };
+    Ok(serde_json::json!({
+        "items": items,
+        "next_cursor": next_cursor,
+        "has_more": has_more,
+        "total": total,
+    }))
 }
 
 #[derive(Deserialize)]
@@ -388,10 +705,874 @@ pub async fn one_item(
     }
 }
 
-async fn all(
-    State(st): State<AppState>,
-    Query(q): Query<AllQuery>,
-) -> ApiResult<Json<serde_json::Value>> {
+/* ------------------------- PAGE-02：/api/runs/all cursor 模式 ------------------------- */
+
+const RUNS_ALL_CURSOR_PARAMS: [&str; 12] = [
+    "pagination",
+    "limit",
+    "cursor",
+    "from",
+    "to",
+    "kind",
+    "status",
+    "keyword",
+    "sort",
+    "order",
+    "since",
+    "latest",
+];
+
+/// runs-all cursor `key` 的标量个数：`[startedAtKey, kindRank, id, name, rawTaskId]`。
+/// extra `rawTaskId` 用于 view：`TaskId` 非数字/重复时仍能稳定区分（客户端不解释 key）。
+const ALL_KEY_LEN: usize = 5;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AllKind {
+    All,
+    Table,
+    View,
+    Chain,
+}
+
+impl AllKind {
+    fn parse(raw: Option<&str>) -> ListResult<Self> {
+        match raw {
+            None | Some("") | Some("all") => Ok(Self::All),
+            Some("table") => Ok(Self::Table),
+            Some("view") => Ok(Self::View),
+            Some("chain") => Ok(Self::Chain),
+            Some(other) => Err(PageError::bad_request(
+                "invalid_kind",
+                Some("kind"),
+                format!("kind 必须是 all|table|view|chain（收到 {other:?}）"),
+            )
+            .into()),
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Table => "table",
+            Self::View => "view",
+            Self::Chain => "chain",
+        }
+    }
+
+    fn includes_table(self) -> bool {
+        matches!(self, Self::All | Self::Table)
+    }
+
+    fn includes_view(self) -> bool {
+        matches!(self, Self::All | Self::View)
+    }
+
+    fn includes_chain(self) -> bool {
+        matches!(self, Self::All | Self::Chain)
+    }
+}
+
+/// 全局时间线的唯一排序键：
+/// `started_at_key DESC, kind_rank ASC (table=0,view=1,chain=2), id DESC, name ASC,
+/// raw_task_id ASC`。最后一项只用于 view：`TaskId` 非数字/重复时不能只靠 id=0。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct AllSortKey {
+    pub(crate) started_at_key: String,
+    pub(crate) rank: u8,
+    pub(crate) id: i64,
+    pub(crate) name: String,
+    pub(crate) raw_task_id: String,
+}
+
+pub(crate) fn cmp_all_keys(a: &AllSortKey, b: &AllSortKey) -> Ordering {
+    b.started_at_key
+        .cmp(&a.started_at_key)
+        .then_with(|| a.rank.cmp(&b.rank))
+        .then_with(|| b.id.cmp(&a.id))
+        .then_with(|| a.name.cmp(&b.name))
+        .then_with(|| a.raw_task_id.cmp(&b.raw_task_id))
+}
+
+/// table/chain 的 `started_at`/`ts` → 本地墙钟秒键：
+/// 与 SQLite `replace(substr(ts,1,19),'T',' ')` 一致（不做 UTC 换算）。
+fn started_at_key(ts: &str) -> String {
+    ts.chars().take(19).collect::<String>().replace('T', " ")
+}
+
+struct AllItem {
+    key: AllSortKey,
+    value: serde_json::Value,
+}
+
+struct RunsAllCursorQuery {
+    from: String,
+    to: String,
+    to_exclusive: String,
+    kind: AllKind,
+    status: RunStatusFilter,
+    keyword: String,
+    limit: usize,
+    fp: String,
+    cursor: Option<AllSortKey>,
+}
+
+fn parse_all_cursor(token: &CursorToken) -> ListResult<AllSortKey> {
+    let bad = || -> ListResult<AllSortKey> {
+        Err(PageError::bad_request(
+            "invalid_cursor",
+            Some("cursor"),
+            "cursor key 与 runs-all 固定排序不匹配或格式非法",
+        )
+        .into())
+    };
+    if token.key.len() != ALL_KEY_LEN {
+        return bad();
+    }
+    let started_at_key = match &token.key[0] {
+        Scalar::Str(s) => s.clone(),
+        _ => return bad(),
+    };
+    let rank = match &token.key[1] {
+        Scalar::Int(n) if (0..=2).contains(n) => *n as u8,
+        _ => return bad(),
+    };
+    let id = match &token.key[2] {
+        Scalar::Int(n) => *n,
+        _ => return bad(),
+    };
+    let name = match &token.key[3] {
+        Scalar::Str(s) => s.clone(),
+        _ => return bad(),
+    };
+    let raw_task_id = match &token.key[4] {
+        Scalar::Str(s) => s.clone(),
+        _ => return bad(),
+    };
+    Ok(AllSortKey {
+        started_at_key,
+        rank,
+        id,
+        name,
+        raw_task_id,
+    })
+}
+
+fn parse_required_day(
+    q: &QueryPairs,
+    key: &str,
+    missing_code: &'static str,
+    invalid_code: &'static str,
+) -> ListResult<String> {
+    match q.get(key) {
+        None => Err(PageError::bad_request(
+            missing_code,
+            Some(key),
+            format!("runs-all 新游标模式必须显式提供 {key}（YYYY-MM-DD）"),
+        )
+        .into()),
+        Some("") => Err(PageError::bad_request(
+            missing_code,
+            Some(key),
+            format!("runs-all 新游标模式必须显式提供 {key}（YYYY-MM-DD）"),
+        )
+        .into()),
+        Some(raw) if !pagination::is_calendar_day(raw) => Err(PageError::bad_request(
+            invalid_code,
+            Some(key),
+            format!("{key} 必须是真实存在的本地自然日 YYYY-MM-DD"),
+        )
+        .into()),
+        Some(raw) => Ok(raw.to_string()),
+    }
+}
+
+fn parse_runs_all_cursor_query(q: &QueryPairs) -> ListResult<RunsAllCursorQuery> {
+    q.validate_strict(&RUNS_ALL_CURSOR_PARAMS)?;
+    // since/latest 是 legacy view 卡片的参数，cursor 模式明确不支持（不做半语义混用）。
+    for key in ["since", "latest"] {
+        if q.has(key) {
+            return Err(PageError::bad_request(
+                "unsupported_filter",
+                Some(key),
+                format!("runs-all cursor 模式不支持 {key}；请使用 from/to 或旧模式"),
+            )
+            .into());
+        }
+    }
+    let from = parse_required_day(q, "from", "missing_from", "invalid_from")?;
+    let to = parse_required_day(q, "to", "missing_to", "invalid_to")?;
+    if from > to {
+        return Err(
+            PageError::bad_request("invalid_date_range", Some("from"), "from 不能晚于 to").into(),
+        );
+    }
+    let to_exclusive = pagination::next_day(&to).ok_or_else(|| {
+        PageError::bad_request(
+            "invalid_date_range",
+            Some("to"),
+            "to 超出可表示日期范围（无法计算下一天）",
+        )
+    })?;
+    let kind = AllKind::parse(q.get("kind"))?;
+    let status = RunStatusFilter::parse(q.get("status"))?;
+    let keyword = pagination::parse_keyword(q)?;
+    let limit = pagination::parse_limit(q)?;
+    match q.get("sort") {
+        None | Some("") | Some(pagination::RUNS_ALL_SORT) => {}
+        Some(other) => {
+            return Err(PageError::bad_request(
+                "invalid_sort",
+                Some("sort"),
+                format!("runs-all cursor 模式固定 sort=started_at（收到 {other:?}）"),
+            )
+            .into());
+        }
+    }
+    match q.get("order") {
+        None | Some("") | Some(pagination::RUNS_ALL_ORDER) => {}
+        Some(other) => {
+            return Err(PageError::bad_request(
+                "invalid_order",
+                Some("order"),
+                format!("runs-all cursor 模式固定 order=desc（收到 {other:?}）"),
+            )
+            .into());
+        }
+    }
+    let fp = pagination::runs_all_fingerprint(
+        &from,
+        &to,
+        kind.as_str(),
+        status.as_str(),
+        &keyword,
+        pagination::RUNS_ALL_SORT,
+        pagination::RUNS_ALL_ORDER,
+    );
+    let cursor = match q.get("cursor") {
+        None => None,
+        Some(raw) if raw.trim().is_empty() => None,
+        Some(raw) => {
+            let token = pagination::check_cursor(
+                raw,
+                "runs-all",
+                pagination::RUNS_ALL_SORT,
+                pagination::RUNS_ALL_ORDER,
+                &fp,
+            )?;
+            Some(parse_all_cursor(&token)?)
+        }
+    };
+    Ok(RunsAllCursorQuery {
+        from,
+        to,
+        to_exclusive,
+        kind,
+        status,
+        keyword,
+        limit,
+        fp,
+        cursor,
+    })
+}
+
+fn encode_all_cursor(p: &RunsAllCursorQuery, key: &AllSortKey) -> String {
+    let token = CursorToken {
+        v: pagination::CURSOR_VERSION,
+        endpoint: "runs-all".into(),
+        sort: pagination::RUNS_ALL_SORT.into(),
+        order: pagination::RUNS_ALL_ORDER.into(),
+        fp: p.fp.clone(),
+        key: vec![
+            Scalar::Str(key.started_at_key.clone()),
+            Scalar::Int(i64::from(key.rank)),
+            Scalar::Int(key.id),
+            Scalar::Str(key.name.clone()),
+            Scalar::Str(key.raw_task_id.clone()),
+        ],
+    };
+    pagination::encode_cursor(&token)
+}
+
+/* --------------------------- 视图来源适配层（可 fake） --------------------------- */
+
+#[derive(Debug, Clone)]
+pub(crate) struct ViewRow {
+    pub(crate) mv_name: String,
+    pub(crate) status: String,
+    pub(crate) duration_ms: i64,
+    pub(crate) create_time: String,
+    pub(crate) finish_time: String,
+    pub(crate) error_msg: String,
+    pub(crate) task_id: String,
+}
+
+impl ViewRow {
+    /// Doris `tasks()` 输出列顺序：MvName, Status, DurationMs, CreateTime,
+    /// FinishTime, ErrorMsg, TaskId（与 legacy `all` / `one_item` 的投影一致）。
+    fn from_columns(cols: &[String]) -> Self {
+        let g = |i: usize| cols.get(i).cloned().unwrap_or_default();
+        Self {
+            mv_name: g(0),
+            status: g(1),
+            duration_ms: g(2).parse::<i64>().unwrap_or(0),
+            create_time: g(3),
+            finish_time: g(4),
+            error_msg: g(5),
+            task_id: g(6),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ViewSourceError {
+    pub(crate) message: String,
+}
+
+impl ViewSourceError {
+    pub(crate) fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+        }
+    }
+}
+
+/// 传给视图来源的查询参数。`limit` 是「想要的唯一行数」= 页面 `limit + 1`。
+#[derive(Debug, Clone)]
+pub(crate) struct ViewQuery {
+    pub(crate) from: String,
+    pub(crate) to_exclusive: String,
+    pub(crate) status: RunStatusFilter,
+    pub(crate) keyword_lower: Option<String>,
+    pub(crate) cursor: Option<AllSortKey>,
+    pub(crate) limit: usize,
+}
+
+pub(crate) trait ViewSource: Send + Sync {
+    fn fetch<'a>(
+        &'a self,
+        req: ViewQuery,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<ViewRow>, ViewSourceError>> + Send + 'a>>;
+}
+
+/// 生产实现：从 SQLite 取首个 Doris 连接配置，再查 `tasks('type'='mv')`。
+pub(crate) struct DorisViewSource<'a> {
+    pub(crate) db: &'a sqlx::SqlitePool,
+}
+
+impl<'a> ViewSource for DorisViewSource<'a> {
+    fn fetch<'b>(
+        &'b self,
+        req: ViewQuery,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<ViewRow>, ViewSourceError>> + Send + 'b>> {
+        let db = self.db;
+        Box::pin(async move { fetch_doris_view_rows(db, req).await })
+    }
+}
+
+/// MySQL/Doris 字符串字面量转义（单引号、反斜杠与控制字符）。真实 Doris 对
+/// `tasks()` 的 SQL 能力（CAST/ORDER BY/绑定）未在 QA 验证，详见实现文档开放项。
+fn mysql_literal(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('\'');
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\'' => out.push_str("''"),
+            '\0' => out.push_str("\\0"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\x1a' => out.push_str("\\Z"),
+            c => out.push(c),
+        }
+    }
+    out.push('\'');
+    out
+}
+
+/// 构造 cursor 模式的 view 查询。`from`/`to_exclusive` 已通过严格日历日校验；
+/// keyword 用 `mysql_literal` 转义；id 是 i64；cursor 时间/name/rawTaskId 也走字面量
+/// 转义（cursor 不透明但可被客户端修改，不能直接拼进 SQL）。
+fn build_view_sql(req: &ViewQuery, fetch_limit: usize) -> String {
+    let from_ts = mysql_literal(&format!("{} 00:00:00", req.from));
+    let to_ts = mysql_literal(&format!("{} 00:00:00", req.to_exclusive));
+    let mut sql = format!(
+        "SELECT MvName, Status, DurationMs, CreateTime, FinishTime, ErrorMsg, TaskId \
+         FROM tasks('type'='mv') WHERE CreateTime >= {from_ts} AND CreateTime < {to_ts} \
+         AND Status IS NOT NULL AND Status <> ''"
+    );
+    if let Some(in_list) = req.status.sql_in() {
+        sql.push_str(" AND Status IN ");
+        sql.push_str(in_list);
+    }
+    if let Some(kw) = &req.keyword_lower {
+        let lit = mysql_literal(kw);
+        sql.push_str(&format!(
+            " AND (instr(lower(COALESCE(MvName,'')), {lit}) > 0 \
+               OR instr(lower(COALESCE(ErrorMsg,'')), {lit}) > 0 \
+               OR instr(lower(COALESCE(TaskId,'')), {lit}) > 0)"
+        ));
+    }
+    if let Some(c) = &req.cursor {
+        let t = mysql_literal(&c.started_at_key);
+        if c.rank < 1 {
+            // view rank 1 > cursor rank 0：同一时刻的 view 排在 cursor 之后。
+            sql.push_str(&format!(" AND CreateTime <= {t}"));
+        } else if c.rank > 1 {
+            // view rank 1 < cursor rank 2：同一时刻的 view 已排在 cursor 之前。
+            sql.push_str(&format!(" AND CreateTime < {t}"));
+        } else {
+            let id = c.id;
+            let name = mysql_literal(&c.name);
+            let raw = mysql_literal(&c.raw_task_id);
+            sql.push_str(&format!(
+                " AND (CreateTime < {t} OR (CreateTime = {t} AND (CAST(TaskId AS BIGINT) < {id} \
+                 OR (CAST(TaskId AS BIGINT) = {id} AND (MvName > {name} \
+                 OR (MvName = {name} AND COALESCE(TaskId,'') > {raw}))))))"
+            ));
+        }
+    }
+    sql.push_str(&format!(
+        " ORDER BY CreateTime DESC, CAST(TaskId AS BIGINT) DESC, MvName ASC, COALESCE(TaskId,'') ASC \
+         LIMIT {fetch_limit}"
+    ));
+    sql
+}
+
+fn view_sort_key(row: &ViewRow) -> AllSortKey {
+    AllSortKey {
+        started_at_key: row.create_time.clone(),
+        rank: 1,
+        // 旧输出规则：TaskId 解析失败/缺失 → id=0；稳定定位由 raw_task_id 补足。
+        id: row.task_id.parse::<i64>().ok().unwrap_or(0),
+        name: row.mv_name.clone(),
+        raw_task_id: row.task_id.clone(),
+    }
+}
+
+fn view_item(row: ViewRow) -> Option<AllItem> {
+    if row.status.is_empty() {
+        return None;
+    }
+    let key = view_sort_key(&row);
+    let value = serde_json::json!({
+        "kind": "view",
+        "id": key.id,
+        "job_id": 0,
+        "name": row.mv_name,
+        "job_name": row.mv_name,
+        "status": row.status,
+        "total": 0,
+        "ok": 0,
+        "failed": 0,
+        "started_at": row.create_time,
+        "finished_at": row.finish_time,
+        "message": row.error_msg,
+        "ms": row.duration_ms,
+    });
+    Some(AllItem { key, value })
+}
+
+async fn fetch_doris_view_rows(
+    db: &sqlx::SqlitePool,
+    req: ViewQuery,
+) -> Result<Vec<ViewRow>, ViewSourceError> {
+    let cid: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM conn WHERE kind = 'doris' ORDER BY id LIMIT 1")
+            .fetch_optional(db)
+            .await
+            .map_err(|e| ViewSourceError::new(format!("读取 Doris 连接配置失败：{e}")))?;
+    let Some(cid) = cid else {
+        return Err(ViewSourceError::new("没有配置 Doris 连接"));
+    };
+    let cfg = crate::api::connections::load_cfg(db, cid)
+        .await
+        .map_err(|e| ViewSourceError::new(format!("加载 Doris 连接配置失败：{}", e.message)))?;
+
+    let wanted = req.limit.max(1);
+    let cap = wanted.saturating_mul(16).saturating_add(256).min(10_000);
+    let mut fetch_limit = wanted;
+    loop {
+        let sql = build_view_sql(&req, fetch_limit);
+        let rows =
+            crate::meta::mysql::query_rows_timeout(&cfg, &sql, std::time::Duration::from_secs(8))
+                .await
+                .map_err(|e| ViewSourceError::new(format!("Doris 视图历史查询失败：{e:#}")))?;
+        let raw_len = rows.len();
+        let mut out: Vec<ViewRow> = Vec::new();
+        let mut seen: HashSet<AllSortKey> = HashSet::new();
+        for cols in &rows {
+            let row = ViewRow::from_columns(cols);
+            if row.status.is_empty() {
+                continue;
+            }
+            let key = view_sort_key(&row);
+            if seen.insert(key) {
+                out.push(row);
+            }
+        }
+        if out.len() >= wanted || raw_len < fetch_limit {
+            return Ok(out);
+        }
+        // 同一行在 Doris tasks() 里重复出现时，多取一些原始行以凑够 wanted 个唯一候选；
+        // 仍不足以凑满时 fail-closed（503），而不是拿重复行导致 has_more 误判。
+        if fetch_limit >= cap {
+            return Err(ViewSourceError::new(format!(
+                "视图历史重复记录过多：请求 {wanted} 个唯一候选，取到 {fetch_limit} 条原始行仍只有 {} 个",
+                out.len()
+            )));
+        }
+        fetch_limit = (fetch_limit.saturating_mul(2)).min(cap);
+    }
+}
+
+/* ------------------------------ SQLite 来源查询 ------------------------------ */
+
+fn push_all_table_keyset(qb: &mut QueryBuilder<'_, Sqlite>, c: &AllSortKey) {
+    let t = c.started_at_key.clone();
+    if c.rank == 0 {
+        // 与 cursor 同为 table：skey < T 或 (skey = T 且 (id < id_c 或 (id = id_c 且 name > name_c)))
+        qb.push(" AND (replace(substr(r.started_at,1,19),'T',' ') < ")
+            .push_bind(t.clone())
+            .push(" OR (replace(substr(r.started_at,1,19),'T',' ') = ")
+            .push_bind(t)
+            .push(" AND (r.id < ")
+            .push_bind(c.id)
+            .push(" OR (r.id = ")
+            .push_bind(c.id)
+            .push(" AND COALESCE(j.name,'') > ")
+            .push_bind(c.name.clone())
+            .push("))))");
+    } else {
+        // table rank 0 < cursor rank：同一时刻的 table 已排在 cursor 之前。
+        qb.push(" AND replace(substr(r.started_at,1,19),'T',' ') < ")
+            .push_bind(t);
+    }
+}
+
+fn push_all_chain_keyset(qb: &mut QueryBuilder<'_, Sqlite>, c: &AllSortKey) {
+    let t = c.started_at_key.clone();
+    if c.rank == 2 {
+        qb.push(" AND (replace(substr(c.ts,1,19),'T',' ') < ")
+            .push_bind(t.clone())
+            .push(" OR (replace(substr(c.ts,1,19),'T',' ') = ")
+            .push_bind(t)
+            .push(" AND (c.id < ")
+            .push_bind(c.id)
+            .push(" OR (c.id = ")
+            .push_bind(c.id)
+            .push(" AND COALESCE(k.name,'') > ")
+            .push_bind(c.name.clone())
+            .push("))))");
+    } else {
+        // chain rank 2 > cursor rank（table/view）：同一时刻的 chain 排在 cursor 之后。
+        qb.push(" AND replace(substr(c.ts,1,19),'T',' ') <= ")
+            .push_bind(t);
+    }
+}
+
+fn push_all_table_filters(qb: &mut QueryBuilder<'_, Sqlite>, p: &RunsAllCursorQuery) {
+    if let Some(sql) = p.status.sql_in() {
+        qb.push(" AND r.status IN ").push(sql);
+    }
+    if !p.keyword.is_empty() {
+        let kw = p.keyword.to_ascii_lowercase();
+        qb.push(" AND (instr(lower(COALESCE(j.name,'')), ")
+            .push_bind(kw.clone())
+            .push(") > 0");
+        qb.push(" OR instr(lower(COALESCE(r.message,'')), ")
+            .push_bind(kw.clone())
+            .push(") > 0");
+        qb.push(" OR instr(CAST(r.id AS TEXT), ")
+            .push_bind(kw)
+            .push(") > 0)");
+    }
+}
+
+fn push_all_chain_filters(qb: &mut QueryBuilder<'_, Sqlite>, p: &RunsAllCursorQuery) {
+    if let Some(sql) = p.status.sql_in() {
+        qb.push(" AND c.status IN ").push(sql);
+    }
+    if !p.keyword.is_empty() {
+        let kw = p.keyword.to_ascii_lowercase();
+        qb.push(" AND (instr(lower(COALESCE(k.name,'')), ")
+            .push_bind(kw.clone())
+            .push(") > 0");
+        qb.push(" OR instr(lower(COALESCE(j.name,'')), ")
+            .push_bind(kw.clone())
+            .push(") > 0");
+        qb.push(" OR instr(lower(COALESCE(c.message,'')), ")
+            .push_bind(kw.clone())
+            .push(") > 0");
+        // 窗口文本与输出 `window` 同口径：只有 since_ts/until_ts 都非 NULL 才非空。
+        qb.push(" OR (c.since_ts IS NOT NULL AND c.until_ts IS NOT NULL AND instr(lower(c.since_ts || ' → ' || c.until_ts), ")
+            .push_bind(kw.clone())
+            .push(") > 0)");
+        qb.push(" OR instr(CAST(c.id AS TEXT), ")
+            .push_bind(kw)
+            .push(") > 0)");
+    }
+}
+
+async fn fetch_all_table_items(
+    db: &sqlx::SqlitePool,
+    p: &RunsAllCursorQuery,
+) -> ApiResult<Vec<AllItem>> {
+    let mut qb = QueryBuilder::<Sqlite>::new(
+        "SELECT r.id, r.job_id, COALESCE(j.name,'') AS job_name, r.status, r.total_tables, \
+         r.ok_tables, r.failed_tables, r.started_at, r.finished_at, r.message \
+         FROM run r LEFT JOIN job j ON j.id = r.job_id \
+         WHERE substr(r.started_at,1,10) >= ",
+    );
+    qb.push_bind(p.from.clone())
+        .push(" AND substr(r.started_at,1,10) < ")
+        .push_bind(p.to_exclusive.clone());
+    push_all_table_filters(&mut qb, p);
+    if let Some(c) = &p.cursor {
+        push_all_table_keyset(&mut qb, c);
+    }
+    qb.push(" ORDER BY replace(substr(r.started_at,1,19),'T',' ') DESC, r.id DESC LIMIT ")
+        .push_bind((p.limit + 1) as i64);
+    let rows = qb.build().fetch_all(db).await.api_err()?;
+    Ok(rows
+        .iter()
+        .map(|r| {
+            let id: i64 = r.get("id");
+            let job_id: i64 = r.get("job_id");
+            let name: String = r.get("job_name");
+            let started_at: String = r.get("started_at");
+            let key = AllSortKey {
+                started_at_key: started_at_key(&started_at),
+                rank: 0,
+                id,
+                name: name.clone(),
+                raw_task_id: String::new(),
+            };
+            let value = serde_json::json!({
+                "kind": "table",
+                "id": id,
+                "job_id": job_id,
+                "name": name,
+                "status": r.get::<String, _>("status"),
+                "total": r.get::<i64, _>("total_tables"),
+                "ok": r.get::<i64, _>("ok_tables"),
+                "failed": r.get::<i64, _>("failed_tables"),
+                "started_at": started_at,
+                "finished_at": r.get::<Option<String>, _>("finished_at"),
+                "message": r.get::<Option<String>, _>("message"),
+            });
+            AllItem { key, value }
+        })
+        .collect())
+}
+
+async fn fetch_all_chain_items(
+    db: &sqlx::SqlitePool,
+    p: &RunsAllCursorQuery,
+) -> ApiResult<Vec<AllItem>> {
+    let mut qb = QueryBuilder::<Sqlite>::new(
+        "SELECT c.id, COALESCE(k.name,'') AS chain_name, c.run_id, c.status, c.doc_cnt, \
+         c.since_ts, c.until_ts, c.ts, c.message, COALESCE(j.name,'') AS job_name \
+         FROM chain_run c LEFT JOIN chain k ON k.id = c.chain_id \
+         LEFT JOIN job j ON j.id = c.run_id \
+         WHERE substr(c.ts,1,10) >= ",
+    );
+    qb.push_bind(p.from.clone())
+        .push(" AND substr(c.ts,1,10) < ")
+        .push_bind(p.to_exclusive.clone())
+        .push(" AND COALESCE(c.marked,1) = 1");
+    push_all_chain_filters(&mut qb, p);
+    if let Some(c) = &p.cursor {
+        push_all_chain_keyset(&mut qb, c);
+    }
+    qb.push(" ORDER BY replace(substr(c.ts,1,19),'T',' ') DESC, c.id DESC LIMIT ")
+        .push_bind((p.limit + 1) as i64);
+    let rows = qb.build().fetch_all(db).await.api_err()?;
+    Ok(rows
+        .iter()
+        .map(|r| {
+            let id: i64 = r.get("id");
+            let chain_name: String = r.get("chain_name");
+            let ts: String = r.get("ts");
+            let since: Option<String> = r.get("since_ts");
+            let until: Option<String> = r.get("until_ts");
+            let docs: i64 = r.get::<Option<i64>, _>("doc_cnt").unwrap_or(0);
+            let window = match (since, until) {
+                (Some(a), Some(b)) => format!("{a} → {b}"),
+                _ => String::new(),
+            };
+            let key = AllSortKey {
+                started_at_key: started_at_key(&ts),
+                rank: 2,
+                id,
+                name: chain_name.clone(),
+                raw_task_id: String::new(),
+            };
+            let value = serde_json::json!({
+                "kind": "chain",
+                "id": id,
+                "job_id": r.get::<Option<i64>, _>("run_id").unwrap_or(0),
+                "name": chain_name,
+                "status": r.get::<String, _>("status"),
+                "total": docs,
+                "ok": docs,
+                "failed": 0,
+                "started_at": ts,
+                "finished_at": serde_json::Value::Null,
+                "message": r.get::<Option<String>, _>("message"),
+                "job_name": r.get::<String, _>("job_name"),
+                "window": window,
+            });
+            AllItem { key, value }
+        })
+        .collect())
+}
+
+/// 合并三来源候选：按全局键排序 → 去重 → 取前 limit；`has_more` 按合并后候选总数
+/// 是否 > limit（不是各来源各自判断，也不是 truncate 后猜测）。
+fn merge_all_items(mut candidates: Vec<AllItem>, limit: usize) -> (Vec<AllItem>, bool) {
+    candidates.sort_by(|a, b| cmp_all_keys(&a.key, &b.key));
+    candidates.dedup_by(|a, b| a.key == b.key);
+    let has_more = candidates.len() > limit;
+    candidates.truncate(limit);
+    (candidates, has_more)
+}
+
+async fn all_cursor(
+    st: &AppState,
+    p: &RunsAllCursorQuery,
+    view: &dyn ViewSource,
+) -> ListResult<serde_json::Value> {
+    let mut candidates: Vec<AllItem> = Vec::new();
+    if p.kind.includes_table() {
+        candidates.extend(fetch_all_table_items(&st.db, p).await?);
+    }
+    if p.kind.includes_chain() {
+        candidates.extend(fetch_all_chain_items(&st.db, p).await?);
+    }
+    if p.kind.includes_view() {
+        // 需要 view 时 fail-closed：任何无连接/不可达/超时/查询失败都 503，不返回部分页。
+        let req = ViewQuery {
+            from: p.from.clone(),
+            to_exclusive: p.to_exclusive.clone(),
+            status: p.status,
+            keyword_lower: if p.keyword.is_empty() {
+                None
+            } else {
+                Some(p.keyword.to_ascii_lowercase())
+            },
+            cursor: p.cursor.clone(),
+            limit: p.limit + 1,
+        };
+        match view.fetch(req).await {
+            Ok(rows) => {
+                for row in rows {
+                    if let Some(item) = view_item(row) {
+                        candidates.push(item);
+                    }
+                }
+            }
+            Err(e) => {
+                tracing::warn!("runs/all cursor：视图来源不可用：{}", e.message);
+                return Err(PageError::service_unavailable(
+                    "source_unavailable",
+                    "视图同步来源不可用（Doris 连接缺失、不可达或查询失败），未返回部分结果，请稍后重试",
+                )
+                .into());
+            }
+        }
+    }
+    let (page, has_more) = merge_all_items(candidates, p.limit);
+    let next_cursor = if has_more {
+        page.last().map(|it| encode_all_cursor(p, &it.key))
+    } else {
+        None
+    };
+    let items: Vec<serde_json::Value> = page.into_iter().map(|it| it.value).collect();
+    Ok(serde_json::json!({
+        "items": items,
+        "next_cursor": next_cursor,
+        "has_more": has_more,
+        "total": serde_json::Value::Null,
+        "from": p.from,
+        "to": p.to,
+        "kind": p.kind.as_str(),
+    }))
+}
+
+/// 单测入口：用可注入的 `ViewSource`（例如 fake）跑真实的 cursor 参数解析、
+/// SQLite 查询、跨源合并逻辑。生产 handler 只用 `DorisViewSource`。
+#[cfg(test)]
+pub(crate) async fn all_cursor_with_source(
+    st: &AppState,
+    raw_query: Option<&str>,
+    view: &dyn ViewSource,
+) -> ListResult<serde_json::Value> {
+    let q = QueryPairs::parse(raw_query);
+    let p = parse_runs_all_cursor_query(&q)?;
+    all_cursor(st, &p, view).await
+}
+
+fn parse_legacy_all_query(q: &QueryPairs) -> ListResult<AllQuery> {
+    let one = |key: &str| -> ListResult<Option<String>> {
+        if q.count(key) > 1 {
+            return Err(PageError::bad_request(
+                "duplicate_parameter",
+                Some(key),
+                format!("查询参数重复：{key}"),
+            )
+            .into());
+        }
+        Ok(q.get(key).map(str::to_string))
+    };
+    let limit = match one("limit")? {
+        None => None,
+        Some(raw) => Some(raw.parse::<i64>().map_err(|_| {
+            PageError::bad_request("invalid_limit", Some("limit"), "limit 必须是整数")
+        })?),
+    };
+    let latest = match one("latest")? {
+        None => None,
+        Some(raw) => Some(match raw.as_str() {
+            "true" => true,
+            "false" => false,
+            _ => {
+                return Err(PageError::bad_request(
+                    "invalid_query",
+                    Some("latest"),
+                    "latest 必须是 true 或 false",
+                )
+                .into());
+            }
+        }),
+    };
+    Ok(AllQuery {
+        from: one("from")?,
+        to: one("to")?,
+        kind: one("kind")?,
+        limit,
+        since: one("since")?,
+        latest,
+    })
+}
+
+async fn all(State(st): State<AppState>, RawQuery(raw): RawQuery) -> ListResult<Response> {
+    let q = QueryPairs::parse(raw.as_deref());
+    match pagination::pagination_mode(&q)? {
+        PaginationMode::Legacy => {
+            let aq = parse_legacy_all_query(&q)?;
+            Ok(Json(all_legacy(&st, aq).await?).into_response())
+        }
+        PaginationMode::Cursor => {
+            let p = parse_runs_all_cursor_query(&q)?;
+            let view = DorisViewSource { db: &st.db };
+            Ok(Json(all_cursor(&st, &p, &view).await?).into_response())
+        }
+    }
+}
+
+/// legacy `/api/runs/all`：无 `pagination` 时保持原行为（kind=all 仅 table+view、
+/// limit 1..1000、from/to 缺省/非法回退最近 7 天、since/latest、view 失败 warn 留空）。
+async fn all_legacy(st: &AppState, q: AllQuery) -> ApiResult<serde_json::Value> {
     use crate::api::connections::load_cfg;
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
     let week_ago = (chrono::Local::now() - chrono::Duration::days(6))
@@ -562,14 +1743,14 @@ async fn all(
     items.truncate(limit as usize);
     // 给前端一个「实际生效的时间段」：缺省值是在这里算的，界面要把它们显示出来，
     // 否则用户看到的日期框是前端自己猜的，和真正查的区间对不上。
-    Ok(Json(serde_json::json!({
+    Ok(serde_json::json!({
         "from": from, "to": to, "kind": kind, "items": items,
-    })))
+    }))
 }
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/api/runs", get(list))
+        .route("/api/runs", get(list_http))
         .route("/api/runs/all", get(all))
         .route("/api/runs/all/{kind}/{id}", get(one_item))
         .route("/api/runs/{id}", get(detail))

@@ -9,10 +9,11 @@ import CompareSheet from '../components/CompareSheet.vue'
 import HistoryDetail from '../components/HistoryDetail.vue'
 import {
   HIST_DAY_CAP, HIST_KINDS, HIST_PAGE, HIST_STATUS_FILTERS, KIND_ICON, KIND_LABEL, KIND_SHORT,
-  durText, durTitle, errText, filterHistory, groupHistory, histClock, histDur, histDurSec, histStatus,
-  histWhat, historyKey, initialStreams, isDay, isoDay, kindLabel, mergeHistory, pullHistoryPage, triggerLabel,
-  type HistKind, type HistStatusFilter, type HistStream,
+  durText, durTitle, errText, histClock, histDur, histDurSec, histStatus,
+  histWhat, historyKey, isDay, isoDay, triggerLabel,
+  type HistKind,
 } from '../lib/runs'
+import { useRunsHistory } from './useRunsHistory'
 
 /* ============================== 顶部概览 ============================== */
 // 今日表同步直接从前 100 条运行里数（/api/runs 没有日期筛选，也没有总数）；
@@ -49,26 +50,44 @@ async function loadViewStat() {
 }
 
 /* ============================== 同步历史 ============================== */
-const histKind = ref<HistKind>('all')
-const histFrom = ref(isoDay(new Date(Date.now() - 6 * 86400000)))
-const histTo = ref(isoDay(new Date()))
-const hist = ref<HistoryItem[]>([])
-const histBusy = ref(false)
-const histLoadingMore = ref(false)
-const histLoaded = ref(false)
-const histErr = ref('')
-const histMoreErr = ref('')
-const histPages = ref(0)
-const histStreams = ref<HistStream[]>([])
-const histCaps = ref<string[]>([])
-/** 首次加载成功后冻结的查询范围：加载更多 / 静默刷新都以它为准，不受输入框里改到一半的值影响 */
-const histFrom0 = ref('')
-const histTo0 = ref('')
-/** 有运行状态变化，但列表正被翻阅（已翻多批或正在加载更多）→ 暂停自动刷新，提示手动刷新 */
-const histAutoPaused = ref(false)
-/** 状态 / 关键字筛选（仅作用于已加载记录，接口没有对应参数） */
-const keyword = ref('')
-const statusFilter = ref<HistStatusFilter>('all')
+// 历史列表状态机在 useRunsHistory：优先 /api/runs/all cursor 模式；旧后端自动显式降级；
+// 视图源 503 时保留错误态与切换入口，不把部分数据当全部。详见该文件顶部注释。
+
+// URL 里带着 kind/from/to：刷新、收藏、把链接发给同事都能回到当前视图
+const route = useRoute()
+const router = useRouter()
+function syncUrl(q: { kind: HistKind; from: string; to: string }) {
+  const cur = route.query
+  if (cur.kind === q.kind && cur.from === q.from && cur.to === q.to) return
+  const next: Record<string, string> = {}
+  for (const [k, v] of Object.entries(cur)) if (typeof v === 'string') next[k] = v
+  next.kind = q.kind
+  next.from = q.from
+  next.to = q.to
+  void router.replace({ query: next })
+}
+const routeQuery0 = route.query
+const initialKind: HistKind =
+  typeof routeQuery0.kind === 'string' && (HIST_KINDS as readonly string[]).includes(routeQuery0.kind)
+    ? (routeQuery0.kind as HistKind)
+    : 'all'
+const initialFrom = typeof routeQuery0.from === 'string' && isDay(routeQuery0.from) ? routeQuery0.from : undefined
+const initialTo = typeof routeQuery0.to === 'string' && isDay(routeQuery0.to) ? routeQuery0.to : undefined
+
+const {
+  histKind, histFrom, histTo, keyword, statusFilter, hist, histBusy, histLoadingMore, histLoaded,
+  histErr, histMoreErr, histPages, histCaps, histFrom0, histAutoPaused,
+  histMode, histSourceUnavailable, histNotice, histTotal, histFilterOn, histFiltered, histGroups,
+  histHasMore, histAllDone, histOldestDay, histEmptyHint, histFilterActive, quickOn,
+  loadHist, loadMoreHist, reloadHist, setKind, pickQuick, clearHistFilters, useLegacyFallback, segCount,
+} = useRunsHistory({
+  initialKind,
+  initialFrom,
+  initialTo,
+  notify: announce,
+  onQueryApplied: (q) => syncUrl(q),
+})
+
 const histDetail = ref<HistoryItem | null>(null)
 
 // 这个浏览器窗口打开之后，有表同步真的开始或结束过（轮询时发现 id/状态变了）。
@@ -76,209 +95,6 @@ const histDetail = ref<HistoryItem | null>(null)
 // 还会让滚动位置乱跳。
 const syncBusy = ref(false)
 const syncDirty = ref(false)
-
-let histGen = 0
-
-type HistFetcher = (from: string, to: string, kind: HistoryItem['kind'], limit: number) => Promise<HistoryItem[]>
-// 后端 kind=all 不含 chain，所以「全部」要按源分别查再合并（见 lib/runs.ts 顶部注释）
-const fetchHist: HistFetcher = async (from, to, kind, limit) => {
-  const out = await api.runs.all(from, to, kind, limit)
-  return Array.isArray(out.items) ? out.items : []
-}
-
-// URL 里带着 kind/from/to：刷新、收藏、把链接发给同事都能回到当前视图
-const route = useRoute()
-const router = useRouter()
-{
-  const q = route.query
-  if (typeof q.kind === 'string' && (HIST_KINDS as readonly string[]).includes(q.kind)) histKind.value = q.kind as HistKind
-  if (typeof q.from === 'string' && isDay(q.from)) histFrom.value = q.from
-  if (typeof q.to === 'string' && isDay(q.to)) histTo.value = q.to
-}
-function syncUrl() {
-  const q: Record<string, string> = {}
-  for (const [k, v] of Object.entries(route.query)) if (typeof v === 'string') q[k] = v
-  if (q.kind === histKind.value && q.from === histFrom.value && q.to === histTo.value) return
-  q.kind = histKind.value
-  q.from = histFrom.value
-  q.to = histTo.value
-  void router.replace({ query: q })
-}
-
-/**
- * 重置加载（手动查询 / 切类型 / 换日期 / 快捷区间 / 加载更多出错后的重来）。
- * silent=true 时用于自动刷新：保留当前列表直到新结果回来，不闪「查询中」，
- * 并且当列表已经翻过多批或正在加载更多时只挂起提示，绝不把游标和滚动位置重置。
- */
-async function loadHist(opts: { silent?: boolean } = {}) {
-  const silent = !!opts.silent
-  if (silent) {
-    if (histBusy.value) return // 正在重置加载，结果本身就是最新的
-    if (!histLoaded.value) return // 还没成功加载过（错误态），不自动顶掉
-    if (histLoadingMore.value || histPages.value > 1) { histAutoPaused.value = true; return }
-  } else {
-    histAutoPaused.value = false
-  }
-
-  const from = histFrom.value
-  const to = histTo.value
-  const kind = histKind.value
-  if (!isDay(from) || !isDay(to)) {
-    if (silent) return
-    histGen++
-    histBusy.value = false
-    histLoadingMore.value = false
-    histErr.value = '请选择完整的起止日期（格式 YYYY-MM-DD）。'
-    histLoaded.value = false
-    hist.value = []
-    histStreams.value = []
-    histCaps.value = []
-    histPages.value = 0
-    histMoreErr.value = ''
-    return
-  }
-  if (from > to) {
-    if (silent) return
-    histGen++
-    histBusy.value = false
-    histLoadingMore.value = false
-    histErr.value = '起始日期不能晚于结束日期，请调整后再查询。'
-    histLoaded.value = false
-    hist.value = []
-    histStreams.value = []
-    histCaps.value = []
-    histPages.value = 0
-    histMoreErr.value = ''
-    return
-  }
-
-  const gen = ++histGen
-  histErr.value = ''
-  histMoreErr.value = ''
-  if (!silent) {
-    histBusy.value = true
-    histLoaded.value = false
-    hist.value = []
-    histStreams.value = []
-    histCaps.value = []
-    histPages.value = 0
-    syncUrl()
-  }
-  try {
-    const res = await pullHistoryPage(initialStreams(from, to, kind), from, fetchHist)
-    if (gen !== histGen) return // 过期响应：筛选已变，丢弃
-    hist.value = res.items
-    histStreams.value = res.streams
-    histCaps.value = res.capped
-    histPages.value = 1
-    histFrom0.value = from
-    histTo0.value = to
-    histLoaded.value = true
-    if (!silent) {
-      histBusy.value = false
-      // 筛选/查询是异步的，读屏用户需要「结果出来了」的提示
-      announce(`同步历史：已加载 ${res.items.length} 条，${kindLabel(kind)}，范围 ${from} 至 ${to}`)
-    }
-  } catch (e) {
-    if (gen !== histGen) return
-    if (silent) return // 静默刷新失败：保留已经看到的列表，下一轮再试
-    histBusy.value = false
-    hist.value = []
-    histStreams.value = []
-    histCaps.value = []
-    histPages.value = 0
-    histLoaded.value = false
-    histErr.value = errText(e, '同步历史加载失败，请稍后重试')
-  }
-}
-
-/** 加载更早的一批（按天向前翻页；游标只在成功后更新，失败可直接重试） */
-async function loadMoreHist() {
-  if (histBusy.value || histLoadingMore.value || !histLoaded.value) return
-  if (!histStreams.value.some(s => !s.done)) return
-  const gen = histGen
-  histLoadingMore.value = true
-  histMoreErr.value = ''
-  try {
-    const res = await pullHistoryPage(histStreams.value, histFrom0.value, fetchHist)
-    if (gen !== histGen) return // 期间改了筛选：丢弃旧范围的更早记录
-    hist.value = mergeHistory(hist.value, res.items)
-    histStreams.value = res.streams
-    histCaps.value = res.capped
-    histPages.value += 1
-    announce(`已加载更早记录，当前共 ${hist.value.length} 条`)
-  } catch (e) {
-    if (gen !== histGen) return
-    histMoreErr.value = errText(e, '加载更早记录失败')
-  } finally {
-    if (gen === histGen) histLoadingMore.value = false
-  }
-}
-
-function reloadHist() {
-  void loadHist()
-}
-
-const counts = computed(() => {
-  const c = { table: 0, view: 0, chain: 0 }
-  for (const h of hist.value) c[h.kind]++
-  return c
-})
-/** 分段上的计数：当前视图加载了哪类就只给哪类数字，避免把「没查」显示成 0 */
-function segCount(k: HistKind): number | null {
-  if (histKind.value === 'all') return k === 'all' ? hist.value.length : counts.value[k]
-  return k === histKind.value ? hist.value.length : null
-}
-
-function setKind(k: HistKind) {
-  histKind.value = k
-  histAutoPaused.value = false
-  void loadHist()
-}
-function quick(days: number) {
-  histTo.value = isoDay(new Date())
-  histFrom.value = isoDay(new Date(Date.now() - (days - 1) * 86400000))
-  void loadHist()
-}
-function pickQuick(days: number) {
-  quick(days)
-}
-/** 当前生效的是不是某个快捷区间（1 / 7 / 30），用来点亮对应的胶囊 */
-const quickOn = computed(() => {
-  const today = isoDay(new Date())
-  if (histTo.value !== today) return 0
-  for (const d of [1, 7, 30]) {
-    if (histFrom.value === isoDay(new Date(Date.now() - (d - 1) * 86400000))) return d
-  }
-  return 0
-})
-
-const histFilterOn = computed(() => keyword.value.trim().length > 0 || statusFilter.value !== 'all')
-const histFiltered = computed(() => filterHistory(hist.value, keyword.value, statusFilter.value))
-const histGroups = computed(() => groupHistory(histFiltered.value))
-const histHasMore = computed(() => histLoaded.value && histStreams.value.some(s => !s.done))
-const histAllDone = computed(() => histLoaded.value && histStreams.value.length > 0 && !histHasMore.value)
-/** 已加载记录里最早的日期，提示「加载到哪了」 */
-const histOldestDay = computed(() => {
-  let min = ''
-  for (const h of hist.value) {
-    const d = (h.started_at || '').slice(0, 10)
-    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (!min || d < min)) min = d
-  }
-  return min
-})
-function clearHistFilters() {
-  keyword.value = ''
-  statusFilter.value = 'all'
-}
-const histEmptyHint = computed(() => {
-  const range = `${histFrom0.value || histFrom.value} ~ ${histTo0.value || histTo.value}`
-  const base = `当前范围 ${range}，类型：${kindLabel(histKind.value)}。可以放宽日期或切回「全部」。`
-  if (histKind.value === 'view') {
-    return base + ' 视图同步来自 Doris 的 tasks()：Doris 不可达时后端只记日志并返回空，未必是真的没有记录。'
-  }
-  return base
-})
 
 /**
  * 历史行统一可点：
@@ -463,7 +279,6 @@ onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
   if (viewTimer) clearInterval(viewTimer)
   if (histTimer) clearInterval(histTimer)
-  histGen++
   detailSeq++
   document.removeEventListener('keydown', onDocKey)
   document.removeEventListener('visibilitychange', onVisible)
@@ -665,8 +480,13 @@ const today = computed(() => {
       </div>
     </section>
 
-    <!-- 同步历史：三类共用一条时间线，按天回退翻页；任意一行都能点开详情 -->
-    <section class="card" aria-label="同步历史">
+    <!-- 同步历史：优先 /api/runs/all cursor 模式（旧后端自动显式降级为按天回退）；任意一行都能点开详情 -->
+    <section
+      class="card"
+      aria-label="同步历史"
+      :data-hist-mode="histMode"
+      :data-hist-source-unavailable="histSourceUnavailable ? '1' : '0'"
+    >
       <div class="card-head">
         <div>
           <div class="card-title">同步历史</div>
@@ -711,13 +531,13 @@ const today = computed(() => {
             v-model="keyword"
             type="search"
             class="hsearch-in"
-            placeholder="在已加载的记录里搜任务、表名或报错"
-            aria-label="在已加载的记录里搜索"
+            :placeholder="histMode === 'legacy' ? '在已加载的记录里搜任务、表名或报错' : '在全部记录里搜任务、表名或报错（服务端筛选）'"
+            :aria-label="histMode === 'legacy' ? '在已加载的记录里搜索' : '在全部记录里搜索（服务端筛选）'"
             autocomplete="off"
             spellcheck="false"
           />
         </label>
-        <div class="hstatus" role="group" aria-label="按状态筛选已加载记录">
+        <div class="hstatus" role="group" :aria-label="histMode === 'legacy' ? '按状态筛选已加载记录' : '按状态筛选全部记录'">
           <button
             v-for="s in HIST_STATUS_FILTERS"
             :key="s.value"
@@ -730,11 +550,32 @@ const today = computed(() => {
         </div>
       </div>
 
-      <!-- 错误态（重置加载失败） -->
-      <div v-if="histErr" class="hempty" role="alert">
+      <!-- 降级 / 游标重置提示：旧接口不支持游标（自动）或用户显式选择旧接口（视图源 503 后） -->
+      <div v-if="histNotice && !(histLoaded && histMode === 'legacy')" class="hnotice" role="status" data-hist-notice="1">
+        <AppIcon name="info" :size="16" />
+        <span>{{ histNotice }}</span>
+      </div>
+
+      <!-- 错误态（重置加载失败 / 视图源 503 source_unavailable） -->
+      <div
+        v-if="histErr"
+        class="hempty"
+        role="alert"
+        :data-hist-error="histSourceUnavailable ? 'source-unavailable' : 'general'"
+      >
         <AppIcon name="warning" :size="24" />
         <div class="hempty-msg">{{ histErr }}</div>
-        <button type="button" class="btn btn-sm" :disabled="histBusy" @click="reloadHist">重试</button>
+        <div v-if="histSourceUnavailable" class="small muted">
+          新接口不会用不完整的结果冒充「全部」：可重试、切换到「表同步 / 变更队列」，或明确改用旧接口查看（旧接口会静默缺少视图源，可能不完整）。
+        </div>
+        <div class="row wrap hempty-btns">
+          <button type="button" class="btn btn-sm" :disabled="histBusy" @click="reloadHist">重试</button>
+          <template v-if="histSourceUnavailable">
+            <button type="button" class="btn btn-sm" :disabled="histBusy" @click="setKind('table')">切换到「表同步」</button>
+            <button type="button" class="btn btn-sm" :disabled="histBusy" @click="setKind('chain')">切换到「变更队列」</button>
+            <button type="button" class="btn btn-sm btn-ghost" :disabled="histBusy" @click="useLegacyFallback">改用旧接口查看（可能不完整）</button>
+          </template>
+        </div>
       </div>
 
       <!-- 首次 / 重置加载中 -->
@@ -749,14 +590,24 @@ const today = computed(() => {
           <span class="hscope">
             已加载 <b>{{ hist.length }}</b> 条<template v-if="histFilterOn">，筛选后 <b>{{ histFiltered.length }}</b> 条</template>
             <template v-if="histOldestDay"> · 最早到 {{ histOldestDay }}</template>
-            · 第 {{ histPages }} 批
+            · 第 {{ histPages }} 批<template v-if="histMode === 'cursor'"> · {{ histTotal === null ? '总数未知（服务端未提供 total）' : `服务端总数 ${histTotal} 条` }}</template>
           </span>
           <span class="hscope-tag" :class="histAllDone ? 'is-done' : 'is-more'">
             <AppIcon :name="histAllDone ? 'check' : 'info'" :size="13" />
-            {{ histAllDone ? '已到所选范围起点' : '范围未取尽，可能还有更早记录' }}
+            <template v-if="histMode === 'legacy'">{{ histAllDone ? '已到所选范围起点' : '范围未取尽，可能还有更早记录' }}</template>
+            <template v-else>{{ histAllDone ? '已到末页（服务端 has_more=false）' : '还有更多记录，可继续加载' }}</template>
           </span>
-          <span v-if="histFilterOn" class="hscope-filter">筛选仅针对已加载记录</span>
+          <span v-if="histFilterOn" class="hscope-filter">
+            <template v-if="histMode === 'legacy'">筛选仅针对已加载记录</template>
+            <template v-else>筛选由服务端执行（覆盖完整范围；旧版「筛选仅针对已加载记录」的口径已切换）</template>
+          </span>
           <button v-if="histFilterOn" type="button" class="linkbtn" @click="clearHistFilters">清除筛选</button>
+        </div>
+
+        <!-- 旧接口降级：旧响应没有 has_more，不能把 has_more=false 当末页 -->
+        <div v-if="histMode === 'legacy'" class="hnotice is-warn" role="status" data-hist-legacy-banner="1">
+          <AppIcon name="info" :size="16" />
+          <span>{{ histNotice || '当前走旧接口的「按天回退」：旧接口不支持游标翻页，也不返回总数；下面沿用旧版的分页/筛选口径与单日上限提示，不能视为已加载全部。' }}</span>
         </div>
 
         <!-- 自动刷新被挂起：不打断翻阅，由用户决定何时回到最新 -->
@@ -816,11 +667,11 @@ const today = computed(() => {
           </div>
         </div>
 
-        <!-- 有记录，但筛选后为空 -->
+        <!-- 有记录，但筛选后为空：仅旧接口的本地筛选会出现（cursor 模式筛选在服务端，空结果不会带旧记录） -->
         <div v-else-if="hist.length" class="hempty" role="status">
           <AppIcon name="search" :size="24" />
           <div class="hempty-msg">已加载的 {{ hist.length }} 条里，没有符合筛选条件的记录</div>
-          <div class="small muted">状态与关键字只筛选已加载到浏览器的记录（接口没有 status / q 参数），不是全量筛选。</div>
+          <div class="small muted">状态与关键字只筛选已加载到浏览器的记录（旧接口没有 status / q 参数），不是全量筛选。</div>
           <div class="row wrap hempty-btns">
             <button type="button" class="btn btn-sm" @click="clearHistFilters">清除筛选</button>
             <button v-if="histHasMore" type="button" class="btn btn-sm btn-ghost" :disabled="histLoadingMore" @click="loadMoreHist">
@@ -829,14 +680,14 @@ const today = computed(() => {
           </div>
         </div>
 
-        <!-- 范围内确实没有记录 -->
+        <!-- 范围内确实没有记录（cursor 模式下也可能是服务端筛选无命中） -->
         <div v-else class="empty hstate">
           <AppIcon name="runs" :size="26" />
-          <div class="big">这个范围里没有记录</div>
+          <div class="big">{{ histMode === 'cursor' && histFilterActive ? '没有符合当前筛选条件的记录' : '这个范围里没有记录' }}</div>
           <div class="small hstate-hint">{{ histEmptyHint }}</div>
         </div>
 
-        <!-- 翻页区：加载更多 / 到底 / 被单日上限截断的日期 -->
+        <!-- 翻页区：加载更多 / 到底 / 被单日上限截断的日期（后者仅旧接口） -->
         <div v-if="hist.length && histGroups.length" class="hfoot">
           <div v-if="histCaps.length" class="hnotice is-warn" role="status">
             <AppIcon name="warning" :size="16" />
@@ -844,10 +695,16 @@ const today = computed(() => {
               {{ histCaps.join('、') }} 的单日单类记录超过 {{ HIST_DAY_CAP }} 条（后端单次上限），这一天的更早记录翻不到；游标已跳到前一天，更早的日期仍可继续加载。
             </span>
           </div>
-          <div v-if="histMoreErr" class="hnotice is-err" role="alert">
+          <div v-if="histMoreErr" class="hnotice is-err" role="alert" data-hist-more-error="1">
             <AppIcon name="warning" :size="16" />
             <span>加载更早记录失败：{{ histMoreErr }}</span>
             <button type="button" class="btn btn-sm" @click="loadMoreHist">重试</button>
+            <button
+              v-if="histSourceUnavailable && histMode === 'cursor'"
+              type="button"
+              class="btn btn-sm btn-ghost"
+              @click="useLegacyFallback"
+            >改用旧接口查看（可能不完整）</button>
           </div>
           <div class="hmore">
             <button
@@ -861,28 +718,42 @@ const today = computed(() => {
               <AppIcon v-if="!histLoadingMore" name="chevron-down" :size="15" />
               {{ histLoadingMore ? '正在加载更早记录…' : `加载更早记录（第 ${histPages + 1} 批）` }}
             </button>
+            <span v-else-if="histMode === 'cursor'" class="hmore-done">
+              <AppIcon name="check" :size="14" />
+              已到末页（服务端 has_more=false），当前筛选范围内记录已加载完 · 共 {{ hist.length }} 条<template v-if="histTotal !== null">（服务端总数 {{ histTotal }}）</template>
+            </span>
             <span v-else class="hmore-done">
               <AppIcon name="check" :size="14" />
               已到所选范围起点（{{ histFrom0 }}），范围内记录已加载完 · 共 {{ hist.length }} 条
             </span>
             <span v-if="histHasMore" class="small muted hmore-hint">
-              每类每批最多 {{ HIST_PAGE }} 条，满页时补齐最旧一天（单日单类上限 {{ HIST_DAY_CAP }}），再按天向前翻；接口不返回总数，所以没有「第 x / 共 y 页」。
+              <template v-if="histMode === 'cursor'">游标模式每批最多 {{ HIST_PAGE }} 条（服务端返回 next_cursor / has_more）；total 可能为 null，所以没有「第 x / 共 y 页」。</template>
+              <template v-else>每类每批最多 {{ HIST_PAGE }} 条，满页时补齐最旧一天（单日单类上限 {{ HIST_DAY_CAP }}），再按天向前翻；接口不返回总数，所以没有「第 x / 共 y 页」。</template>
             </span>
           </div>
         </div>
 
-        <!-- 口径与 API 缺口说明：不把局部说成全量 -->
+        <!-- 口径与 API 说明：不把局部说成全量 -->
         <details class="hgap">
           <summary>分页口径与接口限制（为什么不是「一次加载全部」）</summary>
-          <ul class="hgap-list">
+          <ul v-if="histMode === 'cursor'" class="hgap-list">
+            <li>
+              当前使用新 cursor 接口 <code>/api/runs/all?pagination=cursor</code>：<code>kind=all</code> 由服务端合并 table + view + chain；状态/关键字下推到服务端，覆盖所选日期范围的全部记录，不只是已加载部分。
+            </li>
+            <li>列表按服务端 started_at DESC 顺序追加，按 kind + id + 起始时间 + 名称去重；翻页不重排、不回退。加载更多失败时保留当前列表与游标，可重试。</li>
+            <li>新接口 <code>total</code> 可能为 <code>null</code>；界面显示「总数未知」，不会把已加载条数当总数。</li>
+            <li>视图源来自 Doris：<code>kind=all</code> / <code>view</code> 在 Doris 不可用时按契约返回 503 <code>source_unavailable</code>，不返回部分页；此时可切到「表同步 / 变更队列」或重试。</li>
+            <li><code>since</code> / <code>latest</code> 只属于旧接口的视图源参数，新 cursor 模式不支持。</li>
+          </ul>
+          <ul v-else class="hgap-list">
             <li>
               后端 <code>/api/runs/all</code> 只支持 <code>from</code> / <code>to</code> / <code>kind</code> / <code>limit</code>（limit 1–1000），<b>没有 cursor / offset / 总数</b>，from/to 精确到天。这里用「按天回退」翻页：每类每批最多 {{ HIST_PAGE }} 条；满页说明窗口里可能还有，就把最旧那天整天补全后把游标推到前一天，再与已加载记录按 kind + id + 开始时间 + 名称去重合并。
             </li>
             <li>单日单类超过 {{ HIST_DAY_CAP }} 条时，那一天更早的部分拿不到，上面会标出具体日期。</li>
-            <li>状态与关键字筛选只作用于<b>已加载到浏览器的记录</b>（接口没有 status / q 参数），不是全量筛选；范围、已加载条数与筛选后条数见上方说明。</li>
-            <li>「全部」由前端并发查询 table / view / chain 三类再合并 —— 后端 <code>kind=all</code> 只合并 table + view，<b>不含 chain</b>，所以不能直接用它当「全部」。</li>
+            <li>状态与关键字筛选只作用于<b>已加载到浏览器的记录</b>（旧接口没有 status / q 参数），不是全量筛选；范围、已加载条数与筛选后条数见上方说明。</li>
+            <li>「全部」由前端并发查询 table / view / chain 三类再合并 —— 旧后端 <code>kind=all</code> 只合并 table + view，<b>不含 chain</b>。</li>
             <li><code>since</code> / <code>latest</code> 只影响视图源（Doris tasks），对表同步、变更队列无效，所以这里没有用它们翻页。</li>
-            <li>视图源来自 Doris <code>tasks()</code>：Doris 不可达时后端只记日志并返回空，页面无法区分「没有视图同步」与「Doris 不可用」。</li>
+            <li>视图源来自 Doris <code>tasks()</code>：Doris 不可达时旧后端只记日志并返回空，页面无法区分「没有视图同步」与「Doris 不可用」。</li>
           </ul>
         </details>
       </template>

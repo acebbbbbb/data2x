@@ -200,6 +200,8 @@ describe('草稿白名单序列化', () => {
         'savedAt',
         'expiresAt',
         'saveState',
+        'revision',
+        'writerTabId',
       ].sort(),
     )
     expect(rec.depsSnapshot).toEqual([2, 11])
@@ -375,7 +377,7 @@ describe('schema 迁移 / 非法记录安全丢弃', () => {
       reason: 'body-shape',
     })
     expect(parseStoredDraft({ ...rec, bodySnapshot: 42 }, ctx)).toMatchObject({ status: 'invalid', reason: 'body-json' })
-    expect(parseStoredDraft({ ...rec, schemaVersion: 2 }, ctx)).toMatchObject({ status: 'incompatible' })
+    expect(parseStoredDraft({ ...rec, schemaVersion: JOB_DRAFT_SCHEMA_VERSION + 1 }, ctx)).toMatchObject({ status: 'incompatible' })
     expect(parseStoredDraft({ ...rec, schemaVersion: -1 }, ctx)).toMatchObject({ status: 'invalid' })
     expect(parseStoredDraft({ ...rec, schemaVersion: '1' }, ctx)).toMatchObject({ status: 'invalid' })
     expect(parseStoredDraft('{bad}', ctx)).toMatchObject({ status: 'invalid' })

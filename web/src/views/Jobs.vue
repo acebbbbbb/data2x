@@ -57,18 +57,31 @@ function showErr(title: string, detail: string) {
   toastError(`${title}：${detail}`)
 }
 
+/**
+ * 列表与配套数据（变更队列 / 最近运行状态 / 依赖图 / 连接）互不依赖，五个请求并行发起。
+ * 旧实现先 `await api.jobs.list()` 再并发其余四个：首屏和刷新都被串行放大了至少一个往返。
+ * allSettled 保持各错误独立：任务列表失败时仍更新其余能拿到的数据；配套接口失败不影响已拿到的任务列表。
+ */
+let loadSeq = 0
 async function load(silent = false) {
+  const seq = ++loadSeq
   if (!silent) loading.value = true
-  try {
-    jobs.value = await api.jobs.list()
+  const [j, c, r, g, cn] = await Promise.allSettled([
+    api.jobs.list(),
+    api.chains.list(),
+    api.runs.list(80),
+    api.jobs.graph(),
+    api.conns.list(),
+  ])
+  // 并发刷新/操作后再次 load：只应用最后一次发起的结果，避免旧响应把新数据盖回去。
+  if (seq !== loadSeq) return
+  if (j.status === 'fulfilled') {
+    jobs.value = j.value
     loadErr.value = ''
-  } catch (e) {
-    loadErr.value = errText(e)
-    loading.value = false
+  } else {
+    loadErr.value = errText(j.reason)
     if (!silent) toastError(loadErr.value, '任务列表加载失败')
-    return
   }
-  const [c, r, g, cn] = await Promise.allSettled([api.chains.list(), api.runs.list(80), api.jobs.graph(), api.conns.list()])
   if (c.status === 'fulfilled') chains.value = c.value
   if (r.status === 'fulfilled') {
     const m: Record<number, string> = {}
@@ -119,21 +132,43 @@ const {
   goPage,
 } = useJobsListModel({ route, router, jobs, chains, lastState, conns, scrollTarget: listRef })
 
-/* ------------------------------ 统计 ------------------------------ */
+/* ------------------------------ 统计 / 归组索引 ------------------------------ */
+// 一次遍历建立「父任务 id → 子任务」索引。旧实现 kidsOf/hasKids 每次调用都 filter/some 全表，
+// 且 realTasks 对每个 job 再套一层 hasKids：2000 条任务时是 O(n²) 的响应式代理读取
+// （perf-trace 实测主线程 5s 的 RunMicrotasks 主因）。现在 kidsOf/hasKids 都是 O(1) 索引查询。
+const kidsByParent = computed(() => {
+  const m = new Map<number, Job[]>()
+  for (const j of jobs.value) {
+    if (j.parent_id == null) continue
+    const arr = m.get(j.parent_id)
+    if (arr) arr.push(j)
+    else m.set(j.parent_id, [j])
+  }
+  return m
+})
+const parentIds = computed(() => new Set(kidsByParent.value.keys()))
 function kidsOf(g: Job): Job[] {
-  return jobs.value.filter((j) => j.parent_id === g.id)
+  return kidsByParent.value.get(g.id) || []
 }
-function hasKids(id: number) {
-  return jobs.value.some((j) => j.parent_id === id)
-}
-const realTasks = computed(() => jobs.value.filter((j) => !hasKids(j.id)))
-const stats = computed(() => ({
-  tasks: realTasks.value.length,
-  enabled: realTasks.value.filter((j) => j.enabled).length,
-  failed: realTasks.value.filter((j) => lastState.value[j.id] === 'FAILED').length,
-  running: realTasks.value.filter((j) => lastState.value[j.id] === 'RUNNING').length,
-}))
-function anyEnabled(g: Job) {
+const stats = computed(() => {
+  // 单次遍历统计：只有「不是任何任务父级」的叶子任务计入（与旧 realTasks 口径一致）。
+  let tasks = 0
+  let enabled = 0
+  let failed = 0
+  let running = 0
+  const parents = parentIds.value
+  const state = lastState.value
+  for (const j of jobs.value) {
+    if (parents.has(j.id)) continue
+    tasks += 1
+    if (j.enabled) enabled += 1
+    const st = state[j.id]
+    if (st === 'FAILED') failed += 1
+    else if (st === 'RUNNING') running += 1
+  }
+  return { tasks, enabled, failed, running }
+})
+function anyEnabled(g: Job): boolean {
   return kidsOf(g).some((k) => k.enabled)
 }
 
@@ -352,7 +387,9 @@ const pickerErr = ref('')
 const pickerCandidates = computed(() => {
   const p = picker.value
   if (!p) return []
-  return jobs.value.filter((x) => x.id !== p.id && !hasKids(x.id))
+  // 索引查询，避免打开归组弹层时对每个候选再扫全表（旧行为 O(n²)）。
+  const parents = parentIds.value
+  return jobs.value.filter((x) => x.id !== p.id && !parents.has(x.id))
 })
 function openGroup(g?: Job, preselect?: number) {
   pickerErr.value = ''

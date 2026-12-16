@@ -357,10 +357,12 @@ function readRaw(p, key) {
   return p.evaluate(
     (k) =>
       new Promise((resolve, reject) => {
-        const req = indexedDB.open('d2x_job_drafts', 1)
+        // DB v2：不指定版本，按当前版本打开（含 drafts + leases store）；避免 v1 固定版本触发 VersionError。
+        const req = indexedDB.open('d2x_job_drafts')
         req.onupgradeneeded = () => {
           const db = req.result
           if (!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts', { keyPath: 'draftKey' })
+          if (!db.objectStoreNames.contains('leases')) db.createObjectStore('leases', { keyPath: 'lockKey' })
         }
         req.onerror = () => reject(req.error)
         req.onsuccess = () => {
@@ -389,10 +391,11 @@ function putRaw(p, record) {
   return p.evaluate(
     (rec) =>
       new Promise((resolve, reject) => {
-        const req = indexedDB.open('d2x_job_drafts', 1)
+        const req = indexedDB.open('d2x_job_drafts')
         req.onupgradeneeded = () => {
           const db = req.result
           if (!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts', { keyPath: 'draftKey' })
+          if (!db.objectStoreNames.contains('leases')) db.createObjectStore('leases', { keyPath: 'lockKey' })
         }
         req.onerror = () => reject(req.error)
         req.onsuccess = () => {
@@ -546,7 +549,9 @@ try {
     const before = await readAttrs()
     eq(before.persisted, '1', '编辑后草稿已自动写入 IndexedDB')
     const rec = await readRaw(page, before.key)
-    assert(rec && rec.schemaVersion === 1, 'IDB 中应为 schemaVersion=1 的草稿记录')
+    assert(rec && rec.schemaVersion === 2, 'IDB 中应为 schemaVersion=2 的草稿记录（含 revision / writerTabId）')
+    assert(typeof rec.revision === 'number' && rec.revision >= 1, '草稿 revision 从 1 起单调递增')
+    assert(typeof rec.writerTabId === 'string' && rec.writerTabId.length > 0, '草稿带随机 writerTabId（非 token）')
     eq(rec.saveState, 'unsaved', '草稿 saveState=unsaved')
     eq(rec.baseServerVersion, before.version, '草稿基线 = 当前服务端版本哈希')
     eq(rec.jobId, A.id, '草稿 jobId=A')
@@ -1015,7 +1020,7 @@ try {
     assert(raw, '应有草稿')
     const allowedKeys = [
       'schemaVersion', 'draftKey', 'jobId', 'tempId', 'userScope', 'baseServerVersion', 'baseCreatedAt',
-      'bodySnapshot', 'depsSnapshot', 'savedAt', 'expiresAt', 'saveState',
+      'bodySnapshot', 'depsSnapshot', 'savedAt', 'expiresAt', 'saveState', 'revision', 'writerTabId',
     ].sort()
     eq(Object.keys(raw).sort().join(','), allowedKeys.join(','), 'record 顶层只有白名单字段')
     const rawText = JSON.stringify(raw)
@@ -1095,7 +1100,7 @@ try {
     await waitDraftWrite(page, a0.savedAt)
     const cur = await readAttrs()
     const template = await readRaw(page, cur.key)
-    assert(template && template.schemaVersion === 1, '模板记录 schemaVersion=1')
+    assert(template && template.schemaVersion === 2, '模板记录 schemaVersion=2')
     // 1) v0 旧 schema → 迁移为 v1 并可恢复
     const legacy = {
       schemaVersion: 0,
@@ -1114,7 +1119,7 @@ try {
     eq(a.state, 'available', 'v0 旧 schema 迁移后可恢复（available）')
     await page.waitForSelector('[data-draft-recovery]', { timeout: 5000 })
     const migrated = await readRaw(page, a.key)
-    eq(migrated.schemaVersion, 1, '迁移后写回 schemaVersion=1')
+    eq(migrated.schemaVersion, 2, '迁移后写回 schemaVersion=2')
     eq(JSON.parse(migrated.bodySnapshot).name, draftName, '迁移保留合法主体字段')
     await page.locator('[data-draft-recovery] [data-draft-action="discard"]').click()
     await poll(async () => (await readAttrs(page)).state === 'none', { label: 'v0 弃用后 none' })
@@ -1146,7 +1151,7 @@ try {
     eq(await page.locator('[data-draft-recovery]').count(), 0, '未来 schema 无恢复条')
     eq(await readRaw(page, a.key), undefined, '未来 schema 记录被丢弃')
     eq(await nameInput(page).inputValue(), J.name, '全程表单显示服务端原值')
-    return 'v0 自动迁移并写回 v1→available→放弃删除；非法 JSON/过期/未来 schema 均 state=none、无恢复条、记录丢弃、无崩溃'
+    return 'v0 自动迁移并写回 v2→available→放弃删除；非法 JSON/过期/未来 schema 均 state=none、无恢复条、记录丢弃、无崩溃'
   })
 
   // =========================================================================

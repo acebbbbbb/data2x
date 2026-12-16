@@ -103,6 +103,9 @@ const savedJobId = ref<number | null>(null)
 const effectiveJobId = computed<number | null>(() => props.job?.id ?? savedJobId.value ?? null)
 const editing = computed(() => !!props.job || savedJobId.value != null)
 const isCopy = computed(() => !editing.value && !!props.copyFrom)
+/** DRAFT-01：手动「刷新服务端版本」后使用最新 GET 到的 Job（不依赖父组件重新传 props）。 */
+const serverJob = ref<Job | null>(null)
+const sourceJob = computed<Job | null>(() => serverJob.value ?? props.job ?? null)
 
 const loading = ref(true)
 const loadErr = ref('')
@@ -183,8 +186,10 @@ const alertInput = ref<HTMLInputElement | null>(null)
 
 /** 保存中（主体 / 依赖重试 / 试跑启动）都算 busy；也只在这段时间锁定表单。 */
 const busy = computed(() => saving.value || running.value || depsSaving.value)
-/** P1-04：保存期间传播到所有可编辑控件 / 复合组件的锁。 */
-const formLocked = computed(() => busy.value)
+/** DRAFT-01：只有持有写入权的标签页可编辑；blocked / stale / takeover / uncoordinated 一律只读。 */
+const draftEditable = computed(() => draftLockState.value === 'held')
+/** P1-04：保存期间 + 非写入实例只读，传播到所有可编辑控件 / 复合组件的锁。 */
+const formLocked = computed(() => busy.value || !draftEditable.value)
 
 const sourceConns = computed(() => conns.value.filter((c) => c.kind !== 'doris'))
 const targetConns = computed(() => conns.value.filter((c) => c.kind === 'doris'))
@@ -260,6 +265,19 @@ const {
   markSaveFailed: markDraftSaveFailed,
   handleBodySaved: handleDraftBodySaved,
   handleDepsSavedOnly: handleDraftDepsSavedOnly,
+  lockState: draftLockState,
+  lockMode: draftLockMode,
+  lockReason: draftLockReason,
+  tabId: draftTabId,
+  persistState: draftPersistState,
+  writeRevision: draftRevision,
+  lockDiagnostics: draftLockDiagnostics,
+  startOwnership: startDraftOwnership,
+  takeoverOwnership: takeoverDraftOwnership,
+  resumeAfterRefresh: resumeDraftAfterRefresh,
+  getStoredDraftBaseVersion: getStoredDraftBaseVersion,
+  flushDraft: flushDraftNow,
+  cleanup: cleanupDraftRecovery,
 } = useJobDraftRecovery({
   scope: draftScope,
   getDraft: () => draft,
@@ -281,6 +299,22 @@ const cronHint = computed(() => {
   return c ? `自定义 cron：保存时由后端校验格式（5 段：分 时 日 月 周）` : MANUAL_CRON_HINT
 })
 const cronSummary = computed(() => cronText(draft.cron))
+
+/** DRAFT-02：持久化状态中文文案。saving-local / dirty / storage-error 绝不显示“已保存到本机”。 */
+const persistText = computed(() => {
+  switch (draftPersistState.value) {
+    case 'dirty':
+      return '尚未写入本机（等待自动保存）'
+    case 'saving-local':
+      return '正在写入本机…'
+    case 'persisted':
+      return '已保存到本机'
+    case 'storage-error':
+      return '本机保存失败（仍可继续编辑与保存到服务器）'
+    default:
+      return '没有待写入本机的草稿修改'
+  }
+})
 
 /** 宽表提示：全列同步且源列 > 80 时给出实测吞吐对比。 */
 const wideWarn = computed(() => {
@@ -416,6 +450,7 @@ function linkTargetsFor(index: number): string[] {
 
 // ── 初始化 / 加载 ────────────────────────────────────────────────────────────
 async function init() {
+  await flushDraftNow()
   hydrating.value = true
   loading.value = true
   resetDraftForLoad()
@@ -451,7 +486,8 @@ async function init() {
       allJobsErr.value = `读取任务清单失败，暂时无法选择上游依赖：${errMsg(e)}`
     }
     let d: JobDraft
-    if (props.job) d = draftFromJob(props.job)
+    const baseJob = sourceJob.value
+    if (baseJob) d = draftFromJob(baseJob)
     else if (props.copyFrom) d = draftForCopy(props.copyFrom)
     else d = emptyDraft(cs)
     if (!d.source_conn_id) {
@@ -488,8 +524,8 @@ async function init() {
     }
     // 主体 baseline：只包含 draft（依赖 baseline 由 loadDeps 单独维护，互不串扰）
     bodyBaseline.value = draftSnapshot(draft)
-    draftBaseVersion.value = props.job ? serverConfigVersion(props.job) : ''
-    draftBaseCreatedAt.value = props.job?.created_at || null
+    draftBaseVersion.value = baseJob ? serverConfigVersion(baseJob) : ''
+    draftBaseCreatedAt.value = baseJob?.created_at || null
     // 首次服务端加载完成后才读取 / 比较草稿；等依赖读取落定（最多 1.5s；超时不阻塞页面，恢复时依赖未能应用会明确提示）。
     await Promise.race([depsPromise, new Promise<void>((resolve) => setTimeout(resolve, 1500))])
     if (disposed) return
@@ -537,7 +573,7 @@ let schemasSeq = 0
  */
 async function loadDeps() {
   const my = ++depsSeq
-  const job = props.job
+  const job = sourceJob.value
   depsErr.value = ''
   depsSaveErr.value = ''
   if (!job) {
@@ -1052,6 +1088,10 @@ function dismissBanner() {
  */
 async function save(andRun = false): Promise<void> {
   if (busy.value || loading.value || previewBusy.value || ddlBusy.value) return
+  if (!draftEditable.value) {
+    toast('当前标签页为只读（此任务正在其他标签页编辑或被接管），请先接管编辑权', 'info')
+    return
+  }
   saveErr.value = ''
   runErr.value = ''
   saveNotice.value = ''
@@ -1270,6 +1310,8 @@ async function confirmLeave(targetPath?: string): Promise<boolean> {
     toast('正在保存，请稍候再离开', 'info')
     return false
   }
+  // DRAFT-02：显式关闭 / 取消 / 路由离开前立即 flush 最后一次输入（等待事务 complete，不用等防抖）。
+  await flushDraftNow()
   if (!isDirty.value) return true
   if (leavePromptOpen) return false
   leavePromptOpen = true
@@ -1309,6 +1351,7 @@ async function requestClose() {
     toast('正在保存，请稍候再离开', 'info')
     return
   }
+  await flushDraftNow()
   const ok = await confirmLeave()
   if (!ok) return
   if (props.mode === 'page') {
@@ -1384,6 +1427,138 @@ async function copyAllDdl() {
   await copyBlock(ddlItems.value.map((d) => d.ddl).join('\n\n'), '全部建表语句')
 }
 
+// ── DRAFT-01：接管 / 刷新服务端版本 / 诊断 ────────────────────────────────────
+/** 记录本次「接管前发现服务端更新并已刷新」的版本，避免旧草稿基线导致重复刷新死循环。 */
+let takeoverRefreshedVersion = ''
+
+/** 重新 GET 服务端 Job（如有 id）并重建表单与基线；不改变跨标签页写入权状态。 */
+async function refreshFromServer(): Promise<boolean> {
+  if (loading.value || busy.value) return false
+  const id = effectiveJobId.value
+  if (id != null) {
+    try {
+      const latest = await api.jobs.get(id)
+      if (disposed) return false
+      serverJob.value = latest
+    } catch (e) {
+      toastError(e, '刷新服务端版本失败')
+      return false
+    }
+  }
+  await init()
+  return !disposed
+}
+
+/** 点击「刷新服务端版本」：重新拉取 Job / 依赖并更新基线；不写旧草稿、不静默覆盖服务器。 */
+async function onDraftRefreshServer(): Promise<void> {
+  if (loading.value || busy.value) return
+  if (draftLockState.value === 'held' && isDirty.value) {
+    const ok = await confirmDialog({
+      title: '用服务端版本覆盖当前修改？',
+      message: '刷新会重新拉取服务端任务与依赖并替换当前表单；当前未保存的修改不会写入本机草稿或服务器。',
+      confirmText: '刷新服务端版本',
+      cancelText: '取消',
+      danger: true,
+    })
+    if (!ok) return
+  }
+  takeoverRefreshedVersion = ''
+  const ok = await refreshFromServer()
+  if (ok && !disposed) {
+    await resumeDraftAfterRefresh()
+    toast('已刷新服务端版本', 'success')
+  }
+}
+
+/** 点击「接管编辑」：先按用户意图（active other 时确认），再重新 GET 服务端 Job 比较基线；服务端更新则先刷新，不取得写入权。 */
+async function onDraftTakeover(): Promise<void> {
+  if (loading.value || busy.value) return
+  const st = draftLockState.value
+  if (st !== 'blocked' && st !== 'takeover') return
+  const activeOther = st === 'blocked' && draftLockReason.value !== 'storage-unavailable'
+  if (activeOther) {
+    const ok = await confirmDialog({
+      title: '接管其他标签页的编辑？',
+      message: '另一个标签页仍在编辑此任务。接管后对方将失去写入权并转为只读；本页在接管前会重新检查服务端版本。',
+      confirmText: '继续接管',
+      cancelText: '取消',
+      danger: true,
+    })
+    if (!ok) return
+  }
+  const id = effectiveJobId.value
+  if (id != null) {
+    let latest: Job
+    try {
+      latest = await api.jobs.get(id)
+    } catch (e) {
+      toastError(e, '无法检查服务端版本，暂不能接管')
+      return
+    }
+    if (disposed) return
+    const latestVersion = serverConfigVersion(latest)
+    const localBase = draftBaseVersion.value
+    const storedBase = await getStoredDraftBaseVersion()
+    if (disposed) return
+    const localMismatch = localBase !== '' && localBase !== latestVersion
+    const storedMismatch =
+      storedBase !== null && storedBase !== '' && storedBase !== latestVersion && takeoverRefreshedVersion !== latestVersion
+    if (localMismatch || storedMismatch) {
+      // 冲突处理：先刷新到最新服务端版本并更新基线；本次不取得写入权、不写草稿、不写服务器。
+      takeoverRefreshedVersion = latestVersion
+      serverJob.value = latest
+      await init()
+      if (disposed) return
+      await resumeDraftAfterRefresh()
+      toast('检测到服务端任务已更新：已先刷新到最新服务端版本，未接管；请确认最新内容后再次点击「接管编辑」', 'info')
+      return
+    }
+    serverJob.value = latest
+  }
+  const res = await takeoverDraftOwnership({ force: activeOther })
+  if (disposed) return
+  if (!res.ok) {
+    if (res.reason === 'stale-refresh-required') toast('请先刷新服务端版本', 'info')
+    return
+  }
+  takeoverRefreshedVersion = ''
+  // 接管成功后重新读取本机草稿（如有）：与当前服务端基线一致的草稿可恢复，旧基线草稿进入冲突提示。
+  await checkDraftAfterLoad()
+  if (!disposed && isDirty.value && draftState.value === 'none') {
+    // 没有可恢复草稿、但本页仍有未保存编辑（例如原持有者重新接管）：按已对齐的 revision 立即持久化。
+    await flushDraftNow()
+  }
+  toast('已接管编辑权', 'success')
+}
+
+async function onDraftCloseEditor(): Promise<void> {
+  await requestClose()
+}
+
+// 诊断对象：仅暴露随机 tabId / 状态 / 计数，不含草稿正文或凭证；卸载时移除。
+type DraftDiagWindow = Window & { __D2X_DRAFT_DIAG__?: { snapshot: () => Record<string, unknown> } }
+function installDraftDiagnostics(): void {
+  try {
+    ;(window as DraftDiagWindow).__D2X_DRAFT_DIAG__ = {
+      snapshot: () => ({
+        ...draftLockDiagnostics(),
+        dirty: isDirty.value,
+        persisted: draftPersisted.value,
+      }),
+    }
+  } catch {
+    /* ignore */
+  }
+}
+function removeDraftDiagnostics(): void {
+  try {
+    const w = window as DraftDiagWindow
+    if (w.__D2X_DRAFT_DIAG__) delete w.__D2X_DRAFT_DIAG__
+  } catch {
+    /* ignore */
+  }
+}
+
 // ── 生命周期 / 离开提醒 ───────────────────────────────────────────────────────
 function onBeforeUnload(e: BeforeUnloadEvent) {
   // 浏览器刷新 / 关闭：SPA 路由守卫覆盖不到，页面与弹窗两种模式都靠它；一次性放行信号只在导航瞬间存在。
@@ -1395,17 +1570,39 @@ function onBeforeUnload(e: BeforeUnloadEvent) {
   }
 }
 
+/** DRAFT-02：页面进入后台（隐藏）时立即 flush 最后一次输入；不依赖 beforeunload 写草稿。 */
+function onVisibilityChange(): void {
+  try {
+    if (document.visibilityState === 'hidden') void flushDraftNow()
+  } catch {
+    /* ignore */
+  }
+}
+
+/** DRAFT-02：pagehide 时 best-effort flush（不保证浏览器一定等待异步事务；beforeunload 仍保护）。 */
+function onPageHide(): void {
+  void flushDraftNow()
+}
+
+/** DRAFT-02：字段失焦（focusout 冒泡）立即 flush，不等 300ms 防抖。 */
+function onDraftFocusOut(): void {
+  void flushDraftNow()
+}
+
 watch(
   () => props.job,
   (j) => {
     if (props.mode === 'dialog') {
       // 弹框里 job 变化通常意味着重新打开，由 v-if 重建；这里兜底重新初始化
-      if (j && !loading.value) void init()
+      if (j && !loading.value) {
+        serverJob.value = null
+        void init()
+      }
     }
   },
 )
 
-// P0：编辑中持续写本地草稿（防抖 500ms）。任何影响主体 / 依赖的改动，或 loading / depsState 落定，都交给 composable 判定。
+// P0：编辑中持续写本地草稿（防抖 300ms；blur / 关闭 / hidden / pagehide 等关键边界立即 flush）。
 watch(
   () => [
     draftSnapshot(draft),
@@ -1425,15 +1622,27 @@ watch(
 
 onMounted(() => {
   window.addEventListener('beforeunload', onBeforeUnload)
-  void init()
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('pagehide', onPageHide)
+  installDraftDiagnostics()
+  void (async () => {
+    await startDraftOwnership()
+    if (!disposed) await init()
+  })()
 })
 
 onBeforeUnmount(() => {
+  // 卸载前 best-effort flush（已排队的写入会继续完成；先 flush 再交给 cleanup 等待写入后释放锁）。
+  if (!busy.value && !loading.value) void flushDraftNow()
   disposed = true
   schemasSeq++
   depsSeq++
   clearOneShotLeave()
   window.removeEventListener('beforeunload', onBeforeUnload)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('pagehide', onPageHide)
+  removeDraftDiagnostics()
+  cleanupDraftRecovery()
 })
 
 defineExpose({
@@ -1447,6 +1656,9 @@ defineExpose({
   running,
   busy,
   formLocked,
+  draftEditable,
+  lockState: draftLockState,
+  persistState: draftPersistState,
   loading,
   liveIssue,
   isDirty,
@@ -1479,6 +1691,13 @@ defineExpose({
     :data-draft-persisted="draftPersisted ? '1' : '0'"
     :data-draft-saved-at="draftSavedAt ?? ''"
     :data-draft-save-state="draftSaveState ?? ''"
+    :data-draft-persist-state="draftPersistState"
+    :data-draft-revision="draftRevision"
+    :data-draft-lock-state="draftLockState"
+    :data-draft-lock-mode="draftLockMode"
+    :data-draft-lock-reason="draftLockReason"
+    :data-draft-tab-id="draftTabId"
+    @focusout="onDraftFocusOut"
   >
     <!-- 整页模式：页头；弹框模式由 JobDialog 的 JobsModal 提供标题 -->
     <header v-if="props.mode === 'page'" class="jf-pagehead">
@@ -1514,6 +1733,20 @@ defineExpose({
     </div>
 
     <template v-else>
+      <!-- DRAFT-02：明确的草稿持久化状态（事务 complete 前绝不显示“已保存到本机”） -->
+      <div
+        class="jf-persist"
+        :class="`jf-persist--${draftPersistState}`"
+        role="status"
+        aria-live="polite"
+        data-draft-persist-status
+        :data-draft-persist-state="draftPersistState"
+      >
+        <span class="jf-persist-dot" aria-hidden="true" />
+        <span class="jf-persist-text">{{ persistText }}</span>
+        <span class="jf-persist-note">仅保存在本机浏览器，不含凭证；刷新或关闭页面前仍会保护未保存修改</span>
+      </div>
+
       <!-- P0 本地草稿：可恢复提示 / 冲突处理 / 恢复结果 / IndexedDB 非阻断告警（两入口共用） -->
       <JobDraftBanner
         :state="draftState"
@@ -1522,11 +1755,19 @@ defineExpose({
         :warning="draftWarning"
         :warning-dismissed="draftWarningDismissed"
         :details="draftDetails"
+        :lock-state="draftLockState"
+        :lock-reason="draftLockReason"
+        :lock-mode="draftLockMode"
+        :web-locks-supported="draftLockState === 'uncoordinated' ? false : undefined"
+        :persist-state="draftPersistState"
         @restore="restoreDraft"
         @discard="discardDraft"
         @load-server="loadServerVersion"
         @dismiss-warning="dismissDraftWarning"
         @dismiss="dismissRestoredDraft"
+        @takeover="onDraftTakeover"
+        @refresh-server="onDraftRefreshServer"
+        @close-editor="onDraftCloseEditor"
       />
 
       <!-- 错误 / 校验汇总：始终放在表单顶部，保存失败后聚焦 -->
@@ -1973,16 +2214,16 @@ defineExpose({
         </div>
         <div class="jf-actionbar-btns">
           <button type="button" class="btn btn-ghost" :disabled="busy || previewBusy || ddlBusy" @click="requestClose">取消</button>
-          <button type="button" class="btn" :disabled="busy || ddlBusy || !draft.tables.length || previewBusy" @click="openPreview">
+          <button type="button" class="btn" :disabled="busy || !draftEditable || ddlBusy || !draft.tables.length || previewBusy" @click="openPreview">
             {{ previewBusy ? '生成中…' : '预览配置' }}
           </button>
-          <button type="button" class="btn" :disabled="busy || previewBusy || !draft.tables.length || ddlBusy" @click="openDdl">
+          <button type="button" class="btn" :disabled="busy || !draftEditable || previewBusy || !draft.tables.length || ddlBusy" @click="openDdl">
             {{ ddlBusy ? '生成中…' : '生成建表语句' }}
           </button>
-          <button type="button" class="btn" :disabled="busy || previewBusy || ddlBusy" data-action="save" @click="save(false)">
+          <button type="button" class="btn" :disabled="busy || !draftEditable || previewBusy || ddlBusy" data-action="save" @click="save(false)">
             {{ saving ? '保存中…' : editing ? '保存修改' : '创建任务' }}
           </button>
-          <button type="button" class="btn btn-primary" :disabled="busy || previewBusy || ddlBusy" data-action="save-run" @click="save(true)">
+          <button type="button" class="btn btn-primary" :disabled="busy || !draftEditable || previewBusy || ddlBusy" data-action="save-run" @click="save(true)">
             {{ running ? '启动中…' : editing ? '保存并试跑' : '创建并试跑' }}
           </button>
         </div>
@@ -2837,6 +3078,61 @@ defineExpose({
   }
   .jf-cronseg .seg {
     padding: 0 8px;
+  }
+}
+.jf-persist {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding: 7px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(15, 157, 104, 0.2);
+  background: linear-gradient(180deg, #f8fdfb, #f1fbf6);
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+.jf-persist-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ok-ink);
+  flex: 0 0 auto;
+}
+.jf-persist-text {
+  font-weight: 620;
+  color: var(--ink);
+}
+.jf-persist-note {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.jf-persist--dirty {
+  border-color: rgba(184, 117, 0, 0.24);
+  background: linear-gradient(180deg, #fffdf7, #fff8ea);
+}
+.jf-persist--dirty .jf-persist-dot,
+.jf-persist--saving-local .jf-persist-dot,
+.jf-persist--storage-error .jf-persist-dot {
+  background: var(--warn-ink);
+}
+.jf-persist--saving-local {
+  border-color: rgba(36, 88, 230, 0.22);
+  background: linear-gradient(180deg, #f7faff, #eef4ff);
+}
+.jf-persist--saving-local .jf-persist-dot {
+  background: var(--accent);
+}
+.jf-persist--storage-error {
+  border-color: rgba(208, 59, 87, 0.28);
+  background: linear-gradient(180deg, #fff8f9, #fff0f3);
+}
+@media (prefers-contrast: more) {
+  .jf-persist {
+    border-color: var(--ink);
+    background: var(--surface);
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -255,6 +255,16 @@ const main = async () => {
       const health = await api('GET', '/api/health')
       await go('/')
       await page.waitForSelector('.version-pill')
+      // 版本徽标是 onMounted 异步取 /api/health 后回填的：等占位符「…」被真实版本替换后再做精确断言。
+      // 这是等待异步回包（高负载下需要），不是放宽断言：超时未回填仍失败，且下面仍逐字比对 version。
+      await page.waitForFunction(
+        () => {
+          const t = (document.querySelector('.version-pill')?.textContent || '').trim()
+          return t !== '' && t !== '…' && t !== '...'
+        },
+        null,
+        { timeout: 10000 },
+      )
       await check('P3-03', '版本徽标与 /api/health 的 version 一致', async () => {
         const pill = (await page.locator('.version-pill').innerText()).trim()
         eq(pill, `v${String(health.version).replace(/^v/i, '')}`, 'version-pill')

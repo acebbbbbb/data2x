@@ -1,5 +1,13 @@
 import { fmtInt, fmtShort } from './lib/format'
 import { handleUnauthorized } from './lib/auth'
+import {
+  buildJobsQuery as buildJobsCursorQuery,
+  buildRunsAllQuery as buildRunsAllCursorQuery,
+  buildRunsQuery as buildRunsCursorQuery,
+  parseEnvelopeOrLegacy,
+  type PageRequest,
+  type PageResponse,
+} from './lib/listPagination'
 
 export interface Connection {
   id: number
@@ -82,6 +90,8 @@ export interface Job {
   parent_id?: number | null
   tables: JobTable[]
   created_at: string
+  /** 新 cursor 模式（`pagination=cursor`）加法暴露；旧接口可能没有该字段。 */
+  updated_at?: string
 }
 /** 变更队列：扫变更字段拿单据号，再按单据号触发一个任务 */
 export interface ChainOut {
@@ -229,7 +239,11 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     if (res.status === 401) handleUnauthorized()
     // 后端的错误体固定是 {"error": "..."}；不是 JSON（网关 / 代理错误页）时退回纯文本
     const raw = typeof data === 'string' ? data : (data?.error || data?.message || '')
-    throw new Error(reasonOf(res.status, raw))
+    const code =
+      data && typeof data === 'object' && typeof (data as { code?: unknown }).code === 'string'
+        ? String((data as { code: string }).code)
+        : null
+    throw new ApiHttpError(res.status, reasonOf(res.status, raw), code, raw)
   }
   // 200 但不是 JSON：典型情况是未实现的 /api/* 被服务端的 SPA 回退页接管（返回 index.html）。
   // 必须在这里抛出去，否则调用方拿到一段 HTML 字符串，会在渲染时炸成「reading 'length'」。
@@ -237,6 +251,36 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(`接口 ${path} 不存在或未实现（返回了 HTML 页面而不是 JSON）`)
   }
   return data as T
+}
+
+/**
+ * 非 2xx 的 HTTP 错误。仍继承 Error、message 口径不变，旧调用方不受影响；
+ * cursor 调用方需要靠 `status` / `code` 区分「游标被拒」「视图源不可用（503）」等状态。
+ */
+export class ApiHttpError extends Error {
+  readonly status: number
+  readonly code: string | null
+  readonly raw: string
+
+  constructor(status: number, message: string, code: string | null = null, raw = '') {
+    super(message)
+    this.name = 'ApiHttpError'
+    this.status = status
+    this.code = code
+    this.raw = raw
+  }
+}
+
+/** fetch 因 AbortController 取消时抛出的错误（不同运行时的 name/code 略有差异）。 */
+export function isAbortError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const e = error as { name?: unknown; code?: unknown }
+  return e.name === 'AbortError' || e.code === 'ABORT_ERR'
+}
+
+/** 新 cursor 模式 runs/all 需要视图源但 Doris 不可用时，契约要求 503 source_unavailable。 */
+export function isSourceUnavailableError(error: unknown): boolean {
+  return error instanceof ApiHttpError && (error.status === 503 || error.code === 'source_unavailable')
 }
 
 export type MvView = {
@@ -621,6 +665,15 @@ export const api = {
 
   jobs: {
     list: () => req<Job[]>('/api/jobs'),
+    /**
+     * 新 cursor 模式：`GET /api/jobs?pagination=cursor&...`，返回统一 envelope。
+     * 兼容旧后端：响应为旧裸数组时返回 `{items, legacy:true, ...}`（调用方须按旧逻辑降级）。
+     * 注意：新接口返回扁平行，总任务/子任务分组仍由前端负责；Jobs.vue 目前仍走 legacy `list()`。
+     */
+    listCursor: async (params: PageRequest = {}, init: { signal?: AbortSignal } = {}): Promise<PageResponse<Job>> => {
+      const json = await req<unknown>(`/api/jobs?${buildJobsCursorQuery(params).toString()}`, { signal: init.signal })
+      return parseEnvelopeOrLegacy<Job>(json, 'array')
+    },
     get: (id: number) => req<Job>(`/api/jobs/${id}`),
     create: (b: any) => req<Job>('/api/jobs', { method: 'POST', body: JSON.stringify(b) }),
     update: (id: number, b: any) => req<Job>(`/api/jobs/${id}`, { method: 'PUT', body: JSON.stringify(b) }),
@@ -699,6 +752,14 @@ export const api = {
 
   runs: {
     list: (limit = 50) => req<RunRow[]>(`/api/runs?limit=${limit}`),
+    /**
+     * 新 cursor 模式：`GET /api/runs?pagination=cursor&...`，返回统一 envelope。
+     * 旧后端返回裸数组时自动包成 `legacy:true`，调用方据此降级。
+     */
+    listCursor: async (params: PageRequest = {}, init: { signal?: AbortSignal } = {}): Promise<PageResponse<RunRow>> => {
+      const json = await req<unknown>(`/api/runs?${buildRunsCursorQuery(params).toString()}`, { signal: init.signal })
+      return parseEnvelopeOrLegacy<RunRow>(json, 'array')
+    },
     /** 统一历史：表同步 + 视图同步 + 变更队列，按时间段筛 */
     all: (
       from: string,
@@ -711,6 +772,16 @@ export const api = {
       if (opts.since) q.set('since', opts.since)
       if (opts.latest) q.set('latest', 'true')
       return req<{ from: string; to: string; kind: string; items: HistoryItem[] }>(`/api/runs/all?${q}`)
+    },
+    /**
+     * 新 cursor 模式：`GET /api/runs/all?pagination=cursor&...`。
+     * - 新 envelope 的 `kind=all` 为 table + view + chain 三源合并（旧 `all` 不含 chain）；
+     * - 视图源不可用时后端返回 503 source_unavailable，由调用方显式展示，不能当空结果；
+     * - 旧后端忽略未知参数、返回 `{from,to,kind,items}` 时解析为 `legacy:true`，调用方应走旧分页。
+     */
+    allCursor: async (params: PageRequest, init: { signal?: AbortSignal } = {}): Promise<PageResponse<HistoryItem>> => {
+      const json = await req<unknown>(`/api/runs/all?${buildRunsAllCursorQuery(params).toString()}`, { signal: init.signal })
+      return parseEnvelopeOrLegacy<HistoryItem>(json, 'runs-all-object')
     },
     detail: (id: number) => req<any>(`/api/runs/${id}`),
     stop: (id: number) => req(`/api/runs/${id}/stop`, { method: 'POST' }),

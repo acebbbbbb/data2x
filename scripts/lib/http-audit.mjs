@@ -52,6 +52,16 @@ export const QA_UNREACHABLE_DORIS_RULES = Object.freeze([
     bodyIncludes: 'Client asked for SSL but server does not have this capability',
     comment: 'QA 无可用内网 Doris：Modeling 页读取物化视图基线（/api/mv/base）失败 → 500。仅精确放行该 GET+空 query+500+错误原因。',
   },
+  {
+    id: 'qa-doris-runs-all-cursor',
+    kind: 'qa_unreachable_doris',
+    method: 'GET',
+    path: '/api/runs/all',
+    status: 503,
+    bodyIncludes: '"code":"source_unavailable"',
+    comment:
+      'QA 无可用内网 Doris：新 cursor 模式 kind=all/view 按契约 fail-closed 返回 503 source_unavailable（绝不返回部分结果）。仅精确放行该 GET + /api/runs/all + 503 + source_unavailable；旧 legacy 路径的其它 5xx 与任何其它 503 仍失败。',
+  },
 ]);
 
 export function validateAllowlistRule(rule, index = 0) {

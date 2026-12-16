@@ -18,6 +18,7 @@
  */
 import { fmtDur, fmtInt } from './format'
 import type { HistoryItem } from '../api'
+import { mergePage, type PageRequest, type PageResponse } from './listPagination'
 
 export type HistKind = 'all' | 'table' | 'view' | 'chain'
 export type HistSourceKind = HistoryItem['kind']
@@ -379,4 +380,70 @@ export async function pullHistoryPage(
   const next = streams.map(s => nextByKind.get(s.kind) || s)
   const capped = [...new Set(next.flatMap(s => s.capped))].sort()
   return { items: mergeHistory(...results.map(r => r.items)), streams: next, capped }
+}
+
+/* ---------------------- 新 cursor 模式：/api/runs/all 游标请求 ---------------------- */
+
+/** cursor 模式每批条数：沿用旧的 HIST_PAGE=100（契约上限 200，默认 50；100≤200 合法）。 */
+export const HIST_CURSOR_PAGE = HIST_PAGE
+
+/** 当前视图的完整查询条件（游标绑定这些条件；翻页时不能中途改变）。 */
+export interface HistQuery {
+  kind: HistKind
+  from: string
+  to: string
+  status: HistStatusFilter
+  keyword: string
+}
+
+export function histQueryOf(
+  kind: HistKind,
+  from: string,
+  to: string,
+  status: HistStatusFilter = 'all',
+  keyword = '',
+): HistQuery {
+  return { kind, from, to, status, keyword: keyword.trim() }
+}
+
+/**
+ * 构造 `/api/runs/all` 新 cursor 模式请求参数。
+ * from/to 原样传递（服务器本地自然日），不做 Date.toISOString 之类的 UTC 换算；
+ * 旧模式专属的 `since` / `latest` 不会出现在这里（新契约传即 400）。
+ */
+export function histCursorRequest(
+  query: HistQuery,
+  cursor: string | null = null,
+  limit: number = HIST_CURSOR_PAGE,
+): PageRequest {
+  const params: PageRequest = {
+    endpoint: 'runs-all',
+    limit: limit > 0 ? limit : HIST_CURSOR_PAGE,
+    from: query.from,
+    to: query.to,
+    kind: query.kind,
+    status: query.status,
+  }
+  if (query.keyword) params.keyword = query.keyword
+  if (cursor) params.cursor = cursor
+  return params
+}
+
+export interface CursorMergeResult {
+  items: HistoryItem[]
+  added: number
+  duplicates: number
+}
+
+/**
+ * 把 cursor 下一页合并进已有列表：按 historyKey 去重、保持已有顺序（服务端已按
+ * started_at DESC 排好，不在本地重排，避免破坏服务端游标顺序）。
+ */
+export function mergeHistoryCursorPage(
+  existing: readonly HistoryItem[],
+  page: PageResponse<HistoryItem>,
+): CursorMergeResult {
+  const items = mergePage(existing, page, { keyOf: historyKey })
+  const added = items.length - existing.length
+  return { items, added, duplicates: page.items.length - added }
 }
