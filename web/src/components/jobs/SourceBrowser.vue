@@ -199,6 +199,7 @@ function restart() {
 }
 
 function applyNow() {
+  if (props.disabled || !ready.value) return
   clearTimer()
   const nq = q.value.trim()
   if (nq === appliedQ.value && !err.value && !loading.value) return
@@ -208,6 +209,7 @@ function applyNow() {
 }
 
 function clearQ() {
+  if (props.disabled) return
   q.value = ''
   applyNow()
 }
@@ -274,6 +276,7 @@ async function loadDeps(row: BrowserRow) {
 }
 
 function openDeps(row: BrowserRow) {
+  if (props.disabled) return
   if (depFor.value?.key === row.key) {
     closeDeps()
     return
@@ -311,7 +314,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="sb" :aria-busy="loading || loadingMore">
+  <div class="sb" :aria-busy="loading || loadingMore" :data-sb-disabled="props.disabled ? '1' : '0'">
     <div class="sb-top">
       <div class="segmented sb-tabs" role="tablist" aria-label="源对象类型">
         <button
@@ -343,7 +346,7 @@ onBeforeUnmount(() => {
         :aria-label="`搜索${tabLabel}`"
         :disabled="!ready || props.disabled"
       />
-      <button v-if="q" type="button" class="sb-clear" aria-label="清空搜索" @click="clearQ">
+      <button v-if="q" type="button" class="sb-clear" aria-label="清空搜索" :disabled="props.disabled" @click="clearQ">
         <AppIcon name="close" :size="12" />
       </button>
     </form>

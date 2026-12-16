@@ -33,12 +33,21 @@ const touched = ref(false)
 const attempted = ref(false)
 const nameEl = ref<HTMLInputElement | null>(null)
 
+/** 是否含 ASCII 控制字符（\u0000-\u001f 与 \u007f）；用字符码扫描，避免把控制字符写进正则字面量。 */
+function hasControlChar(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c <= 0x1f || c === 0x7f) return true
+  }
+  return false
+}
+
 const nameError = computed(() => {
   if (!touched.value && !attempted.value) return ''
   const raw = name.value
   const v = raw.trim()
   if (!v) return '请填写列名（就是 SELECT 的结果列名或别名）'
-  if (/[\u0000-\u001f\u007f]/.test(raw)) return '列名不能包含换行或控制字符'
+  if (hasControlChar(raw)) return '列名不能包含换行或控制字符'
   if (v.length > 64) return '列名最多 64 个字符'
   if (props.existing.includes(v)) return `已经有名为「${v}」的输出列了，换一个名字，或直接编辑已有列`
   return ''

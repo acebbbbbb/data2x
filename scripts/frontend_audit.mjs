@@ -4,19 +4,51 @@
  *
  * 用法（先 `cd web && npm run build`，并启动 data2x 服务）：
  *   node scripts/frontend_audit.mjs --base=http://127.0.0.1:18877 \
- *        --out=docs/audit/frontend-screenshots --json=docs/audit/frontend-audit.json
- *
+ *        --out=docs/audit/frontend-screenshots-final --json=docs/audit/frontend-audit-final.json \
+ *        [--qa-allow-unreachable-doris]
  * 可选：`--auth-base=http://127.0.0.1:18878 --user=admin --pass=...` 额外验证登录页提示、错误口令、登录/刷新/退出。
  * 依赖：系统已装 `playwright`（本地或 `@playwright/mcp` 全局包）与 Chromium/Edge；不安装浏览器。
- * 退出码：0 全部通过；1 有失败断言；2 运行环境错误。
+ * 退出码：0 全部通过；1 有失败断言（含 HTTP 4xx/5xx、真实 requestfailed、未豁免 console error、真实文字裁切）；
+ *         2 运行环境错误。
  *
- * 断言口径见 docs/audit/DATA2X_FRONTEND_REMEDIATION_REPORT.md「验证方法」。
+ * ── 审计口径（2026-12 最终整改，任务书 §1.4 / §1.5 / §1.6）─────────────────────────────
+ * 1) HTTP：监听 response / requestfailed / console / pageerror，逐条记录 method、path、status、resourceType、
+ *    是否白名单、判定原因与 route/page 归属。5xx 与 4xx 默认全部失败；不按字符串过滤 console error。
+ *    AUTH=off 基线只精确放行 GET /api/auth/me → 401（空 query）。QA 环境确实不可达的内网 Doris 请求，
+ *    仅在显式 `--qa-allow-unreachable-doris`（或 env DATA2X_QA_ALLOW_UNREACHABLE_DORIS=1）下，按
+ *    method+path+query+status+响应体错误原因 精确放行；命中明细写入 JSON（http.allowlist.hits）。
+ *    requestfailed 区分显式 AbortController/XHR 取消、导航卸载/上下文关闭取消与真实失败。
+ *    console error 独立输出；只有能精确关联到白名单响应（或已失败 HTTP / requestfailed）的浏览器资源日志
+ *    才不重复计失败，其余 console error 计为失败。
+ * 2) 裁切：不再用 overflow:hidden + scrollWidth>clientWidth 直接判文字裁切。见 scripts/lib/clip-audit.mjs：
+ *    textClip（Range rects × clip 链；ellipsisWithFullValue / ellipsisNoFullValue / hardClip）、boxOverflow、
+ *    tableHScroll、decorativeOverflow 分开记录。硬裁切与无完整值的 ellipsis 失败；有 title/aria/详情入口的
+ *    ellipsis 仅 warning/记录。
+ * 3) 证据：JSON 顶层带 git_head / git_branch / worktree_clean / git_diff_binary_sha256 / untracked_manifest_sha256 /
+ *    source_fingerprint_sha256（开始与结束各一次，source_stable 标明源码是否在审计期间变动）、Node/npm/
+ *    Playwright/浏览器/OS、context（视口/语言/色彩模式/DPR）、served_frontend（实际服务返回的 index+assets
+ *    SHA-256）、command（argv 中 --pass 等口令脱敏）、exit_code、total/passed/failed、HTTP 明细与白名单命中。
+ *    证据输出文件本身（--json / --out / 自检 JSON）从 untracked 清单排除，避免自引用。
+ * 4) 截图：所有 14 路由 × 5 视口全部截图到 --out（命名 `<viewport>-<route>.png`）；另含抽屉打开截图与
+ *    login 截图（auth-base 提供时）。历史 frontend-screenshots/ 不被本脚本默认写入（默认输出改为 -final）。
  */
-import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import {
+  loadPlaywright,
+  collectEnvironment,
+  collectSourceState,
+  sourceReportFields,
+  collectServedFrontend,
+  collectLocalWebDist,
+  compareServedToLocal,
+  commandInfo,
+  normalizeRepoRel,
+  EVIDENCE_OUTPUT_EXCLUDES,
+} from './lib/audit-meta.mjs';
+import { createHttpAuditor, buildAllowlistRules } from './lib/http-audit.mjs';
+import { collectClippingAudit } from './lib/clip-audit.mjs';
 
-const require = createRequire(import.meta.url);
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
     const i = a.indexOf('=');
@@ -25,9 +57,17 @@ const args = Object.fromEntries(
 );
 const BASE = (args.base || process.env.DATA2X_UI_BASE || 'http://127.0.0.1:18877').replace(/\/$/, '');
 const AUTH_BASE = args['auth-base'] ? String(args['auth-base']).replace(/\/$/, '') : '';
-const OUT = path.resolve(args.out || 'docs/audit/frontend-screenshots');
-const JSON_OUT = path.resolve(args.json || 'docs/audit/frontend-audit.json');
+// 默认输出到 -final，避免误覆盖旧证据 docs/audit/frontend-audit.json / frontend-screenshots/。
+const OUT = path.resolve(args.out || 'docs/audit/frontend-screenshots-final');
+const JSON_OUT = path.resolve(args.json || 'docs/audit/frontend-audit-final.json');
+const SELFTEST_JSON = path.resolve('docs/audit/frontend-audit-selftest.json');
 const EDGE = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const QA_ALLOW =
+  args['qa-allow-unreachable-doris'] === '1' ||
+  args['qa-allow-unreachable-doris'] === 'true' ||
+  process.env.DATA2X_QA_ALLOW_UNREACHABLE_DORIS === '1';
+// 被审计的 base 默认是 AUTH=off 的 QA（登录流程用另一个 --auth-base）。若直接审计 AUTH=on 实例，传 --auth-mode=on。
+const AUTH_MODE = String(args['auth-mode'] || process.env.DATA2X_AUTH_MODE || 'off').toLowerCase() === 'on' ? 'on' : 'off';
 const VIEWPORTS = [
   { name: '1440x900', width: 1440, height: 900 },
   { name: '1280x720', width: 1280, height: 720 },
@@ -52,180 +92,200 @@ const ROUTES = [
   ['notify', '/notify'],
   ['settings', '/settings'],
 ];
-const KEY_SHOTS = new Set(['dashboard', 'jobs', 'runs', 'dataapi', 'settings']);
+const CONTEXT_DESCRIPTOR = {
+  locale: 'zh-CN',
+  color_scheme: 'light',
+  device_scale_factor: 1,
+  reduced_motion: 'no-preference',
+  headless: true,
+  viewports: VIEWPORTS.map((v) => ({ name: v.name, width: v.width, height: v.height })),
+};
 
-function loadPlaywright() {
-  const candidates = [
-    'playwright',
-    'playwright-core',
-    path.join(process.env.APPDATA || '', 'npm/node_modules/@playwright/mcp/node_modules/playwright'),
-    path.join(process.env.APPDATA || '', 'npm/node_modules/playwright'),
-    path.join(process.env.APPDATA || '', 'npm/node_modules/playwright-core'),
-  ];
-  for (const c of candidates) {
-    try {
-      return require(c);
-    } catch {
-      /* try next */
-    }
-  }
-  throw new Error('找不到 playwright 模块：请 npm i -D playwright 或设置 NODE_PATH');
-}
+// auth 流程专用测试 fixture 白名单（只在 auth 流程的独立 auditor 生效；不属于 base/AUTH=off 的自动放行）。
+const AUTH_FLOW_RULES = [
+  {
+    id: 'auth-flow-unauth-me-401',
+    kind: 'test_fixture',
+    method: 'GET',
+    path: '/api/auth/me',
+    query: {},
+    status: 401,
+    phase: 'unauth',
+    bodyIncludes: '未登录或会话已过期',
+    comment: '认证流程用例：未登录访问受保护页触发 /api/auth/me，预期 401 → 跳登录页。仅 auth 流程的未登录阶段使用，且必须带预期 error 字段。',
+  },
+  {
+    id: 'auth-flow-wrong-password-401',
+    kind: 'test_fixture',
+    method: 'POST',
+    path: '/api/auth/login',
+    query: {},
+    status: 401,
+    bodyIncludes: '账号或口令不对',
+    comment: '认证流程用例：故意输入错误口令，POST /api/auth/login 预期 401 + 「账号或口令不对」→ 登录错误提示。',
+  },
+  {
+    id: 'auth-flow-unauth-overview-401',
+    kind: 'test_fixture',
+    method: 'GET',
+    path: '/api/overview',
+    query: {},
+    status: 401,
+    phase: 'unauth',
+    bodyIncludes: '未登录或会话已过期',
+    comment: '认证流程未登录阶段：未登录访问 /settings（跳转前）或退出后访问 /runs 时，页面并发数据请求 GET /api/overview 被 401 拒绝属预期 → 触发重定向；登录后阶段（phase=authed）同请求 401 仍失败。',
+  },
+  {
+    id: 'auth-flow-unauth-diag-401',
+    kind: 'test_fixture',
+    method: 'POST',
+    path: '/api/diag/jank',
+    query: {},
+    status: 401,
+    phase: 'unauth',
+    bodyIncludes: '未登录或会话已过期',
+    comment: '认证流程未登录阶段：登录页/退出后页面的前端诊断 beacon POST /api/diag/jank 被 401 拒绝属预期（无会话不上报）；仅未登录阶段，登录后阶段 401 仍失败。',
+  },
+];
 
 const failures = [];
 const warnings = [];
+let checksTotal = 0;
 function assert(cond, msg) {
+  checksTotal += 1;
   if (!cond) failures.push(msg);
+}
+function fail(msg) {
+  checksTotal += 1;
+  failures.push(msg);
 }
 function warn(cond, msg) {
   if (!cond) warnings.push(msg);
 }
-
-const browserPath = EDGE;
-const pw = loadPlaywright();
-
-async function launch() {
-  const opts = { headless: true, args: ['--disable-gpu', '--force-device-scale-factor=1'] };
-  try {
-    if (existsSync(browserPath)) opts.executablePath = browserPath;
-    else if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) opts.executablePath = process.env.CHROME_PATH;
-    return await pw.chromium.launch(opts);
-  } catch (e) {
-    // 某些环境没有系统 Edge，回退 Playwright 自带 Chromium（若已安装）
-    return await pw.chromium.launch({ headless: true, args: opts.args });
-  }
+function repoRel(p) {
+  return normalizeRepoRel(p, process.cwd()) || p;
+}
+function clipSampleText(arr, n = 3) {
+  return arr
+    .slice(0, n)
+    .map((x) => `${x.el || x.tag}「${String(x.text || '').slice(0, 26)}」`)
+    .join(' | ');
 }
 
 // 注意：该函数体最终由 page.evaluate 在浏览器上下文执行，不能在这里直接调用。
 const collectMetrics = () => {
-    const vis = (el) => {
-      const r = el.getBoundingClientRect();
-      const cs = getComputedStyle(el);
-      return r.width > 1 && r.height > 1 && cs.display !== 'none' && cs.visibility !== 'hidden' && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight;
-    };
-    const view = document.querySelector('main.view');
-    const topbar = document.querySelector('.topbar');
-    const navLinks = [...document.querySelectorAll('#app-nav a')];
-    const all = [...document.querySelectorAll('body *')];
-    const verticalScrollers = all
-      .filter((el) => {
-        const cs = getComputedStyle(el);
-        return /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 2 && vis(el);
-      })
-      .map((el) => ({
-        tag: el.tagName.toLowerCase(),
-        cls: typeof el.className === 'string' ? el.className.slice(0, 80) : '',
-        scrollHeight: el.scrollHeight,
-        clientHeight: el.clientHeight,
-      }));
-    const cards = [...document.querySelectorAll('.card, .stat')];
-    const glassyCards = cards
-      .filter((el) => {
-        const cs = getComputedStyle(el);
-        return cs.backdropFilter && cs.backdropFilter !== 'none';
-      })
-      .map((el) => el.className);
-    const transparentCards = [];
-    for (const el of cards) {
-      const cs = getComputedStyle(el);
-      const rg = [...cs.backgroundImage.matchAll(/rgba?\(([^)]+)\)/g)].map((m) => {
-        const p = m[1].split(/[,/]/).map((x) => x.trim());
-        return p.length >= 4 ? parseFloat(p[3]) : 1;
-      });
-      const bgc = cs.backgroundColor.match(/rgba?\(([^)]+)\)/);
-      const alpha = bgc ? (bgc[1].split(/[,/]/).length >= 4 ? parseFloat(bgc[1].split(/[,/]/)[3]) : 1) : 0;
-      const opaque = rg.length ? rg.every((a) => a >= 0.999) : alpha >= 0.999;
-      if (!opaque) transparentCards.push({ cls: String(el.className).slice(0, 60), bg: cs.backgroundImage || cs.backgroundColor });
-    }
-    // 视口外溢：忽略位于横向滚动容器内的元素（表格局部横滚是允许的）
-    const overflowEls = [];
-    for (const el of all) {
-      const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) continue;
-      const cs = getComputedStyle(el);
-      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.position === 'fixed') continue;
-      // 关闭状态的导航抽屉是 fixed 在屏外并带 inert 的 chrome（不可交互、不可见），
-      // 内部子元素虽然 rect 为负值，但并不是页面横向溢出。忽略 inert 子树。
-      if (el.closest('[inert]')) continue;
-      if (r.right <= innerWidth + 1 && r.left >= -1) continue;
-      let anc = el.parentElement;
-      let inXScroll = false;
-      while (anc && anc !== document.body) {
-        const acs = getComputedStyle(anc);
-        if (/(auto|scroll)/.test(acs.overflowX)) {
-          inXScroll = true;
-          break;
-        }
-        anc = anc.parentElement;
-      }
-      if (inXScroll) continue;
-      overflowEls.push({
-        tag: el.tagName.toLowerCase(),
-        cls: String(el.className || '').slice(0, 70),
-        left: Math.round(r.left),
-        right: Math.round(r.right),
-      });
-    }
-    const overflowSample = [...new Map(overflowEls.map((o) => [`${o.tag}.${o.cls}`, o])).values()].slice(0, 12);
-    const tiny = [];
-    for (const el of all) {
-      if (!vis(el)) continue;
-      const direct = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1);
-      if (!direct) continue;
-      const fs = parseFloat(getComputedStyle(el).fontSize);
-      if (fs < 12) tiny.push({ tag: el.tagName.toLowerCase(), cls: String(el.className || '').slice(0, 50), fs });
-    }
-    const tinySample = [...new Map(tiny.map((x) => [`${x.tag}.${x.cls}`, x])).values()].slice(0, 12);
-    const clipped = [];
-    for (const el of all) {
-      if (!vis(el)) continue;
-      const cs = getComputedStyle(el);
-      if (cs.textOverflow !== 'ellipsis' && cs.overflow !== 'hidden') continue;
-      if (el.scrollWidth > el.clientWidth + 2 && el.textContent.trim()) {
-        clipped.push({
-          tag: el.tagName.toLowerCase(),
-          cls: String(el.className || '').slice(0, 60),
-          text: el.textContent.trim().slice(0, 30),
-          scrollWidth: el.scrollWidth,
-          clientWidth: el.clientWidth,
-        });
-      }
-    }
-    const clSample = [...new Map(clipped.map((x) => [`${x.tag}.${x.cls}`, x])).values()].slice(0, 10);
-    const vcs = view ? getComputedStyle(view) : null;
-    const topR = topbar ? topbar.getBoundingClientRect() : null;
-    return {
-      url: location.pathname + location.search,
-      title: document.title,
-      h1: document.querySelector('h1')?.textContent?.trim() || '',
-      innerWidth,
-      docScrollWidth: document.documentElement.scrollWidth,
-      bodyScrollWidth: document.body.scrollWidth,
-      docScrollHeight: document.documentElement.scrollHeight,
-      mainView: view
-        ? {
-            clientHeight: view.clientHeight,
-            scrollHeight: view.scrollHeight,
-            paddingTop: parseFloat(vcs.paddingTop),
-            overflowY: vcs.overflowY,
-            nestedViewCount: view.querySelectorAll('.view').length,
-          }
-        : null,
-      topbar: topR ? { height: Math.round(topR.height), top: Math.round(topR.top) } : null,
-      navLinks: navLinks.length,
-      verticalScrollers,
-      nonMainVerticalScrollers: verticalScrollers.filter((s) => !(s.tag === 'main' && s.cls.includes('view')) && !s.cls.includes('rail-scroll')),
-      cards: cards.length,
-      glassyCards,
-      transparentCards: transparentCards.slice(0, 6),
-      overflowEls: overflowSample,
-      tinyFonts: tinySample,
-      tinyFontCount: tiny.length,
-      clipped: clSample,
-      bodyFont: getComputedStyle(document.body).fontFamily,
-      tablist: document.querySelectorAll('[role=tablist], .tabs, .seg').length,
-    };
+  const vis = (el) => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return r.width > 1 && r.height > 1 && cs.display !== 'none' && cs.visibility !== 'hidden' && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight;
   };
+  const view = document.querySelector('main.view');
+  const topbar = document.querySelector('.topbar');
+  const navLinks = [...document.querySelectorAll('#app-nav a')];
+  const all = [...document.querySelectorAll('body *')];
+  const verticalScrollers = all
+    .filter((el) => {
+      const cs = getComputedStyle(el);
+      return /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 2 && vis(el);
+    })
+    .map((el) => ({
+      tag: el.tagName.toLowerCase(),
+      cls: typeof el.className === 'string' ? el.className.slice(0, 80) : '',
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    }));
+  const cards = [...document.querySelectorAll('.card, .stat')];
+  const glassyCards = cards
+    .filter((el) => {
+      const cs = getComputedStyle(el);
+      return cs.backdropFilter && cs.backdropFilter !== 'none';
+    })
+    .map((el) => el.className);
+  const transparentCards = [];
+  for (const el of cards) {
+    const cs = getComputedStyle(el);
+    const rg = [...cs.backgroundImage.matchAll(/rgba?\(([^)]+)\)/g)].map((m) => {
+      const p = m[1].split(/[,/]/).map((x) => x.trim());
+      return p.length >= 4 ? parseFloat(p[3]) : 1;
+    });
+    const bgc = cs.backgroundColor.match(/rgba?\(([^)]+)\)/);
+    const alpha = bgc ? (bgc[1].split(/[,/]/).length >= 4 ? parseFloat(bgc[1].split(/[,/]/)[3]) : 1) : 0;
+    const opaque = rg.length ? rg.every((a) => a >= 0.999) : alpha >= 0.999;
+    if (!opaque) transparentCards.push({ cls: String(el.className).slice(0, 60), bg: cs.backgroundImage || cs.backgroundColor });
+  }
+  // 视口外溢：忽略位于横向滚动容器内的元素（表格局部横滚是允许的）
+  const overflowEls = [];
+  for (const el of all) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.position === 'fixed') continue;
+    // 关闭状态的导航抽屉是 fixed 在屏外并带 inert 的 chrome（不可交互、不可见），
+    // 内部子元素虽然 rect 为负值，但并不是页面横向溢出。忽略 inert 子树。
+    if (el.closest('[inert]')) continue;
+    if (r.right <= innerWidth + 1 && r.left >= -1) continue;
+    let anc = el.parentElement;
+    let inXScroll = false;
+    while (anc && anc !== document.body) {
+      const acs = getComputedStyle(anc);
+      if (/(auto|scroll)/.test(acs.overflowX)) {
+        inXScroll = true;
+        break;
+      }
+      anc = anc.parentElement;
+    }
+    if (inXScroll) continue;
+    overflowEls.push({
+      tag: el.tagName.toLowerCase(),
+      cls: String(el.className || '').slice(0, 70),
+      left: Math.round(r.left),
+      right: Math.round(r.right),
+    });
+  }
+  const overflowSample = [...new Map(overflowEls.map((o) => [`${o.tag}.${o.cls}`, o])).values()].slice(0, 12);
+  const tiny = [];
+  for (const el of all) {
+    if (!vis(el)) continue;
+    const direct = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1);
+    if (!direct) continue;
+    const fs = parseFloat(getComputedStyle(el).fontSize);
+    if (fs < 12) tiny.push({ tag: el.tagName.toLowerCase(), cls: String(el.className || '').slice(0, 50), fs });
+  }
+  const tinySample = [...new Map(tiny.map((x) => [`${x.tag}.${x.cls}`, x])).values()].slice(0, 12);
+  const vcs = view ? getComputedStyle(view) : null;
+  const topR = topbar ? topbar.getBoundingClientRect() : null;
+  return {
+    url: location.pathname + location.search,
+    title: document.title,
+    h1: document.querySelector('h1')?.textContent?.trim() || '',
+    innerWidth,
+    docScrollWidth: document.documentElement.scrollWidth,
+    bodyScrollWidth: document.body.scrollWidth,
+    docScrollHeight: document.documentElement.scrollHeight,
+    mainView: view
+      ? {
+          clientHeight: view.clientHeight,
+          scrollHeight: view.scrollHeight,
+          paddingTop: parseFloat(vcs.paddingTop),
+          overflowY: vcs.overflowY,
+          nestedViewCount: view.querySelectorAll('.view').length,
+        }
+      : null,
+    topbar: topR ? { height: Math.round(topR.height), top: Math.round(topR.top) } : null,
+    navLinks: navLinks.length,
+    verticalScrollers,
+    nonMainVerticalScrollers: verticalScrollers.filter((s) => !(s.tag === 'main' && s.cls.includes('view')) && !s.cls.includes('rail-scroll')),
+    cards: cards.length,
+    glassyCards,
+    transparentCards: transparentCards.slice(0, 6),
+    overflowEls: overflowSample,
+    overflowElCount: overflowEls.length,
+    tinyFonts: tinySample,
+    tinyFontCount: tiny.length,
+    bodyFont: getComputedStyle(document.body).fontFamily,
+    tablist: document.querySelectorAll('[role=tablist], .tabs, .seg').length,
+  };
+};
 
 async function newPage(browser, vp, opts = {}) {
   const context = await browser.newContext({
@@ -255,16 +315,108 @@ async function settleRoute(page, url) {
   await waitIdle(page);
 }
 
+function pagePath(page) {
+  try {
+    const u = new URL(page.url());
+    return u.pathname + u.search;
+  } catch {
+    return '';
+  }
+}
+
+function httpAllowlistForBase() {
+  return buildAllowlistRules({ authMode: AUTH_MODE, qaAllowUnreachableDoris: QA_ALLOW });
+}
+
+/** 生成本路由 HTTP 汇总里的失败/警告消息（用于脚本 assert 计数）。 */
+function collectHttpGate(prefix, http) {
+  for (const f of http.failures || []) {
+    fail(`${prefix} [${f.kind}] ${f.message}`);
+  }
+  for (const w of http.warnings || []) warnings.push(`${prefix} ${w}`);
+}
+
 async function runViewportAudit(browser, vp, report) {
   const { context, page, consoleErrors, pageErrors } = await newPage(browser, vp);
-  const result = { viewport: vp.name, routes: [], consoleErrors: [], pageErrors: [] };
+  let currentContext = { route: 'init', page: '', viewport: vp.name };
+  const auditor = createHttpAuditor({
+    base: BASE,
+    name: `viewport-${vp.name}`,
+    allowlist: httpAllowlistForBase(),
+    authMode: AUTH_MODE,
+    qaAllowUnreachableDoris: QA_ALLOW,
+    getContext: () => ({ ...currentContext, page: currentContext.page || pagePath(page) }),
+  });
+  await auditor.attach(page);
+  const result = {
+    viewport: vp.name,
+    viewport_px: { width: vp.width, height: vp.height },
+    locale: 'zh-CN',
+    color_scheme: 'light',
+    device_scale_factor: 1,
+    reduced_motion: 'no-preference',
+    routes: [],
+    screenshots: [],
+    consoleErrors: [],
+    pageErrors: [],
+    consoleErrorDetails: [],
+    pageErrorDetails: [],
+  };
   try {
     for (const [name, url] of ROUTES) {
+      currentContext = { route: name, page: url, viewport: vp.name };
+      auditor.markNavigation(BASE + url);
       await settleRoute(page, url);
+      const idle = await auditor.waitForIdle({ quietMs: 200, timeoutMs: 3000 });
+      if (!idle.idle) warnings.push(`[${vp.name}] ${url}: 网络在 ${idle.waited_ms}ms 内未完全静默（pending=${idle.pending}, tasks=${idle.tasks}）；HTTP 记录可能不完整`);
       const m = await page.evaluate(collectMetrics);
+      const clip = await page.evaluate(collectClippingAudit);
       m.route = name;
       m.expectedH1 = m.h1.length > 0;
+      // 裁切分类（§1.6）：textClip / boxOverflow / tableHScroll / decorativeOverflow 分开。
+      Object.assign(m, {
+        clipScanned: clip.scanned,
+        textClipCount: clip.textClipCount,
+        textClip: clip.textClip,
+        hardClipCount: clip.hardClipCount,
+        hardClip: clip.hardClip,
+        ellipsisNoFullValueCount: clip.ellipsisNoFullValueCount,
+        ellipsisNoFullValue: clip.ellipsisNoFullValue,
+        ellipsisWithFullValueCount: clip.ellipsisWithFullValueCount,
+        ellipsisWithFullValue: clip.ellipsisWithFullValue,
+        boxOverflowCount: clip.boxOverflowCount,
+        boxOverflow: clip.boxOverflow,
+        tableHScrollCount: clip.tableHScrollCount,
+        tableHScroll: clip.tableHScroll,
+        hScrollOtherCount: clip.hScrollOtherCount,
+        hScrollOther: clip.hScrollOther,
+        decorativeOverflowCount: clip.decorativeOverflowCount,
+        decorativeOverflow: clip.decorativeOverflow,
+      });
+      m.http = auditor.snapshot(name);
       result.routes.push(m);
+
+      // 截图：14 路由 × 5 视口全部保存（任务书 §7）。
+      const shotFile = path.join(OUT, `${vp.name}-${name}.png`);
+      await page.screenshot({ path: shotFile });
+      const shot = {
+        viewport: vp.name,
+        route: name,
+        page: url,
+        file: repoRel(shotFile),
+        width: vp.width,
+        height: vp.height,
+        bytes: (() => {
+          try {
+            return statSync(shotFile).size;
+          } catch {
+            return null;
+          }
+        })(),
+      };
+      result.screenshots.push(shot);
+      report.screenshots.push(shot);
+
       assert(m.h1.length > 0, `[${vp.name}] ${url}: 缺少 h1`);
       assert(m.navLinks === 14, `[${vp.name}] ${url}: 导航入口=${m.navLinks}，应为 14`);
       assert(m.docScrollWidth <= vp.width + 1, `[${vp.name}] ${url}: 页面横向溢出 docScrollWidth=${m.docScrollWidth} > ${vp.width}`);
@@ -288,15 +440,40 @@ async function runViewportAudit(browser, vp, report) {
         // 11px 仅允许元信息；这里只做报告级提醒，人工在 JSON 查看具体类名
         warn(false, `[${vp.name}] ${url}: <12px 文本 ${JSON.stringify(m.tinyFonts.slice(0, 5))}`);
       }
-      if (KEY_SHOTS.has(name) || (vp.name === '1440x900' && ['health', 'modeling', 'connections', 'catalog'].includes(name))) {
-        const f = path.join(OUT, `${vp.name}-${name}.png`);
-        await page.screenshot({ path: f });
+
+      // ── 裁切门禁（§1.6）──────────────────────────────────────────────
+      // 真实不可访问的硬裁切 → fail；无完整值的 ellipsis → fail；有 title/aria/详情入口的 ellipsis → warn/记录。
+      if (clip.hardClipCount > 0) {
+        fail(`[${vp.name}] ${url}: 真实文字硬裁切 ${clip.hardClipCount} 处（无省略号/无完整值入口）: ${clipSampleText(clip.hardClip)}`);
+      }
+      if (clip.ellipsisNoFullValueCount > 0) {
+        fail(`[${vp.name}] ${url}: 省略号截断且无 title/aria-label/完整值/详情入口 ${clip.ellipsisNoFullValueCount} 处: ${clipSampleText(clip.ellipsisNoFullValue)}`);
+      }
+      if (clip.ellipsisWithFullValueCount > 0) {
+        warn(false, `[${vp.name}] ${url}: 省略号截断但有可访问完整值 ${clip.ellipsisWithFullValueCount} 处（pass，记录）: ${clipSampleText(clip.ellipsisWithFullValue)}`);
+      }
+      if (clip.boxOverflowCount > 0) {
+        fail(`[${vp.name}] ${url}: 非装饰内容盒溢出（overflow:hidden/clip 容器内容被裁）${clip.boxOverflowCount} 处: ${clip.boxOverflow.slice(0, 3).map((x) => `${x.el}→${(x.overflowing_children || []).join(',')}`).join(' | ')}`);
+      }
+      const mainHScroll = clip.hScrollOther.filter((x) => x.is_main_view || x.classification === 'main_view_scrolls_horizontally');
+      if (mainHScroll.length) {
+        fail(`[${vp.name}] ${url}: 主滚动容器 main.view 自身出现横向滚动（应仅表格容器局部横滚）: ${mainHScroll.map((x) => `${x.el} ${x.scrollWidth}>${x.clientWidth}`).join(' | ')}`);
+      }
+      if (clip.hScrollOtherCount - mainHScroll.length > 0) {
+        warn(false, `[${vp.name}] ${url}: 存在非表格的局部横向滚动容器 ${clip.hScrollOtherCount - mainHScroll.length} 个（人工确认）: ${clip.hScrollOther.filter((x) => !x.is_main_view).slice(0, 3).map((x) => x.el).join(', ')}`);
+      }
+      if (clip.decorativeOverflowCount > 0) {
+        // 装饰性溢出是正常现象：记录在 JSON，不计 warning/failure。
       }
     }
+
     // 通过点击导航（而非 goto）验证路由与滚动重置：桌面点侧栏，手机开抽屉
+    currentContext = { route: 'nav-interactions', page: '', viewport: vp.name };
+    auditor.markNavigation(BASE + '/');
     await settleRoute(page, '/');
     const desktop = vp.width > 1024;
     if (desktop) {
+      await auditor.waitForIdle({ quietMs: 150, timeoutMs: 1500 });
       await page.locator('#app-nav a', { hasText: '运行监控' }).click();
       await page.waitForURL(/\/runs(\?|$)/);
       await waitIdle(page);
@@ -336,7 +513,25 @@ async function runViewportAudit(browser, vp, report) {
           return { cls: shell.className, left: Math.round(r.left), visible: r.left >= 0 && r.right > 100 };
         });
         assert(openState.cls.includes('drawer-open') && openState.visible, `[${vp.name}] 抽屉未打开: ${JSON.stringify(openState)}`);
-        await page.screenshot({ path: path.join(OUT, `${vp.name}-drawer-open.png`) });
+        const drawerShot = path.join(OUT, `${vp.name}-drawer-open.png`);
+        await page.screenshot({ path: drawerShot });
+        const ds = {
+          viewport: vp.name,
+          route: 'drawer-open',
+          page: '/drawer-open',
+          file: repoRel(drawerShot),
+          width: vp.width,
+          height: vp.height,
+          bytes: (() => {
+            try {
+              return statSync(drawerShot).size;
+            } catch {
+              return null;
+            }
+          })(),
+        };
+        result.screenshots.push(ds);
+        report.screenshots.push(ds);
         // 点导航并自动关抽屉
         await page.locator('#app-nav a', { hasText: '运行监控' }).click();
         await page.waitForURL(/\/runs(\?|$)/);
@@ -358,13 +553,31 @@ async function runViewportAudit(browser, vp, report) {
         assert(String(after.active).includes('打开导航'), `[${vp.name}] Esc 关闭抽屉后焦点未归还: ${after.active}`);
       }
     }
-    // 控制台：/api/auth/me 在 AUTH=off 下预期 401；其它 error 视为失败
-    const unexpected = consoleErrors.filter((t) => !/401|Failed to load resource/.test(t));
+
+    const tailIdle = await auditor.waitForIdle({ quietMs: 250, timeoutMs: 3000 });
+    if (!tailIdle.idle) {
+      warnings.push(`[${vp.name}] 末尾网络未完全静默（pending=${tailIdle.pending}, tasks=${tailIdle.tasks}）；HTTP 记录可能不完整`);
+    }
+    const http = await auditor.finalize();
+    result.http = http;
+    result.nav_http = auditor.snapshot('nav-interactions');
     result.consoleErrors = consoleErrors;
     result.pageErrors = pageErrors;
+    result.consoleErrorDetails = http.console_errors;
+    result.pageErrorDetails = http.page_errors;
+    result.consoleErrorSummary = {
+      total: http.totals.console_errors_total,
+      unexpected: http.totals.console_errors_unexpected,
+      expected_allowlisted_http: http.totals.console_errors_expected_allowlisted,
+      correlated_http_failure: http.totals.console_errors_correlated_http_failure,
+      correlated_requestfailed: http.totals.console_errors_correlated_requestfailed,
+    };
+    // HTTP 5xx / 4xx / requestfailed / 未豁免 console error → 失败（不再用字符串过滤）。
+    collectHttpGate(`[${vp.name}]`, http);
+    // 页面 JS 异常：沿用原断言（http.page_errors 为同一事件的独立记录）
     assert(pageErrors.length === 0, `[${vp.name}] 页面 JS 异常: ${pageErrors.slice(0, 2).join(' | ')}`);
-    assert(unexpected.length === 0, `[${vp.name}] 控制台错误: ${unexpected.slice(0, 3).join(' | ')}`);
   } finally {
+    auditor.markClosing();
     await context.close();
   }
   report.viewports.push(result);
@@ -374,6 +587,17 @@ async function runAuthFlow(browser, report) {
   if (!AUTH_BASE) return;
   const vp = { name: '1440x900-auth', width: 1440, height: 900 };
   const { context, page, consoleErrors, pageErrors } = await newPage(browser, vp);
+  // 未登录阶段白名单仅在此阶段生效；登录成功后改为 authed，登录后的 401 一律失败。
+  let authPhase = 'unauth';
+  const authAudit = createHttpAuditor({
+    base: AUTH_BASE,
+    name: 'auth-flow',
+    allowlist: AUTH_FLOW_RULES,
+    authMode: 'on',
+    qaAllowUnreachableDoris: false,
+    getContext: () => ({ route: 'auth-flow', page: pagePath(page), viewport: vp.name, phase: authPhase }),
+  });
+  await authAudit.attach(page);
   const auth = { base: AUTH_BASE, steps: [], ok: false };
   const step = (name, ok, detail = '') => {
     auth.steps.push({ name, ok, detail });
@@ -381,13 +605,32 @@ async function runAuthFlow(browser, report) {
   };
   try {
     // 1) 未登录访问受保护页 → 登录页保留 next；提示中性且不含 admin/admin
+    authAudit.markNavigation(AUTH_BASE + '/settings');
     await page.goto(AUTH_BASE + '/settings', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.login-card', { timeout: 15000 });
     const hint = await page.locator('.login-hint').innerText();
     const bodyText = await page.locator('body').innerText();
     step('未登录重定向到登录页', page.url().includes('/login?next=%2Fsettings') || page.url().includes('/login?next=/settings'), page.url());
     step('登录提示不提供默认口令', !/admin\s*\/\s*admin|admin\/admin/i.test(bodyText) && /部署|管理员/.test(hint), hint.slice(0, 80));
-    await page.screenshot({ path: path.join(OUT, '1440x900-login.png') });
+    const loginShot = path.join(OUT, '1440x900-login.png');
+    await page.screenshot({ path: loginShot });
+    const ls = { viewport: '1440x900', route: 'login', page: '/login', file: repoRel(loginShot), width: 1440, height: 900 };
+    report.screenshots.push(ls);
+    auth.screenshots = [ls];
+    // Login 的移动端单独截图（390×844），随后恢复桌面视口继续流程。
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(200);
+      const loginShotM = path.join(OUT, '390x844-login.png');
+      await page.screenshot({ path: loginShotM });
+      const lsm = { viewport: '390x844', route: 'login', page: '/login', file: repoRel(loginShotM), width: 390, height: 844 };
+      report.screenshots.push(lsm);
+      auth.screenshots.push(lsm);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForTimeout(200);
+    } catch (e) {
+      warnings.push(`[auth] 390×844 login 截图失败: ${String(e && e.message ? e.message : e).slice(0, 160)}`);
+    }
     // 2) 错误口令 → 错误提示，留在登录页
     await page.locator('input[autocomplete=username]').fill(args.user || 'admin');
     await page.locator('input[type=password]').fill('definitely-wrong-password-123');
@@ -399,12 +642,17 @@ async function runAuthFlow(browser, report) {
     step('错误口令有明确错误提示且留在登录页', loginErr.length > 0 && page.url().includes('/login'), loginErr);
     // 3) 正确口令 → 跳回 next，刷新后保持会话
     if (args.pass) {
+      // 进入“已登录阶段”：此后任何 401 都不能再被未登录阶段白名单放行。
+      authPhase = 'authed';
       await page.locator('input[type=password]').fill(args.pass);
       await page.locator('button[type=submit]').click();
-      await page.waitForURL('**/settings', { timeout: 45000 });
-      await page.waitForSelector('main.view');
+      // 注意：不能用 '**/settings' 做 glob —— `/login?next=/settings` 也以 /settings 结尾，会提前匹配；
+      // 且 debug 构建的 PBKDF2 正确口令校验实测约 24s，给足 90s。
+      await page.waitForURL((u) => u.pathname === '/settings', { timeout: 90000 });
+      await page.waitForSelector('main.view', { timeout: 90000 });
       await waitIdle(page);
       step('正确口令登录并回到 next', page.url().endsWith('/settings'), page.url());
+      authAudit.markNavigation(AUTH_BASE + '/settings');
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.waitForSelector('main.view', { timeout: 15000 });
       step('刷新后会话保持', page.url().endsWith('/settings') && (await page.locator('main.view').count()) === 1, page.url());
@@ -413,8 +661,10 @@ async function runAuthFlow(browser, report) {
       step('登录态可见退出按钮', (await out.count()) === 1);
       if (await out.count()) {
         await out.click();
-        await page.waitForURL('**/login', { timeout: 10000 });
+        await page.waitForURL((u) => u.pathname === '/login', { timeout: 15000 });
+        authPhase = 'unauth';
         step('退出后到登录页', page.url().includes('/login'), page.url());
+        authAudit.markNavigation(AUTH_BASE + '/runs');
         await page.goto(AUTH_BASE + '/runs', { waitUntil: 'domcontentloaded' });
         await page.waitForSelector('.login-card', { timeout: 10000 });
         step('退出后受保护页再次被拦截', page.url().includes('/login'), page.url());
@@ -423,41 +673,280 @@ async function runAuthFlow(browser, report) {
     } else {
       auth.ok = auth.steps.every((s) => s.ok);
     }
+    await authAudit.waitForIdle({ quietMs: 250, timeoutMs: 3000 });
+    const ah = await authAudit.finalize();
+    auth.http = ah;
     auth.consoleErrors = consoleErrors;
     auth.pageErrors = pageErrors;
+    auth.consoleErrorDetails = ah.console_errors;
+    auth.pageErrorDetails = ah.page_errors;
+    auth.allowlist_hits = ah.allowlist.hits;
+    collectHttpGate('[auth]', ah);
+    auth.http_ok = ah.failures.length === 0;
+    auth.ok = auth.steps.every((s) => s.ok) && auth.http_ok;
     assert(pageErrors.length === 0, `[auth] 页面 JS 异常: ${pageErrors.slice(0, 2).join(' | ')}`);
   } finally {
+    authAudit.markClosing();
     await context.close();
   }
   report.auth = auth;
 }
 
+function aggregateHttp(parts) {
+  const list = parts.filter(Boolean);
+  const totals = {};
+  const keys = new Set();
+  for (const p of list) for (const k of Object.keys(p.totals || {})) keys.add(k);
+  for (const k of keys) totals[k] = list.reduce((n, p) => n + ((p.totals && p.totals[k]) || 0), 0);
+  const flat = (fn) => list.flatMap((p) => fn(p) || []);
+  const rulesMap = new Map();
+  for (const p of list) {
+    for (const r of p.allowlist.rules || []) {
+      if (!rulesMap.has(r.id)) {
+        const { hit_count, hits, ...base } = r;
+        rulesMap.set(r.id, { ...base, hit_count: 0, hits: [] });
+      }
+      const t = rulesMap.get(r.id);
+      t.hit_count += r.hit_count || 0;
+      t.hits.push(...(r.hits || []));
+    }
+  }
+  const routeSummaries = {};
+  for (const p of list) Object.assign(routeSummaries, p.route_summaries || {});
+  return {
+    note: '每个 viewport 与 auth 流程各自使用独立 auditor；明细见 viewports[].http / auth.http。此处为聚合。',
+    totals,
+    allowlist: {
+      auth_mode: list[0] ? list[0].allowlist.auth_mode : null,
+      qa_allow_unreachable_doris: list.some((p) => p.allowlist.qa_allow_unreachable_doris),
+      rules: [...rulesMap.values()],
+      hits: flat((p) => p.allowlist.hits),
+    },
+    allowlist_rules: [...rulesMap.values()],
+    allowlist_hits: flat((p) => p.allowlist_hits),
+    http_4xx: flat((p) => p.http_4xx),
+    http_5xx: flat((p) => p.http_5xx),
+    failed_responses: flat((p) => p.failed_responses),
+    requestfailed: {
+      total: list.reduce((n, p) => n + ((p.requestfailed && p.requestfailed.total) || 0), 0),
+      failed: flat((p) => (p.requestfailed && p.requestfailed.failed) || []),
+      canceled: flat((p) => (p.requestfailed && p.requestfailed.canceled) || []),
+    },
+    console_errors: flat((p) => p.console_errors),
+    page_errors: flat((p) => p.page_errors),
+    failures: flat((p) => p.failures),
+    warnings: flat((p) => p.warnings),
+    route_summaries: routeSummaries,
+  };
+}
+
 async function main() {
   mkdirSync(OUT, { recursive: true });
-  const report = { generatedAt: new Date().toISOString(), base: BASE, authBase: AUTH_BASE || null, browser: browserPath, viewports: [], failures: [], warnings: [] };
-  const browser = await launch();
+  mkdirSync(path.dirname(JSON_OUT), { recursive: true });
+  const startedAt = new Date().toISOString();
+  const sourceExcludes = [...EVIDENCE_OUTPUT_EXCLUDES, JSON_OUT, OUT, SELFTEST_JSON];
+  const sourceStart = collectSourceState({ exclude: sourceExcludes });
+  const localStart = collectLocalWebDist();
+  const servedStart = await collectServedFrontend(BASE, { assetPaths: localStart.assets.map((a) => a.path) });
+  const servedLocalStart = compareServedToLocal(servedStart, localStart);
+  const report = {
+    audit_schema: 'data2x.frontend-audit/v2',
+    generatedAt: startedAt,
+    started_at: startedAt,
+    completed_at: null,
+    base: BASE,
+    authBase: AUTH_BASE || null,
+    browser: EDGE,
+    qa_allow_unreachable_doris: QA_ALLOW,
+    base_auth_mode: AUTH_MODE,
+    context: CONTEXT_DESCRIPTOR,
+    viewports: [],
+    screenshots: [],
+    failures: [],
+    warnings: [],
+    http: null,
+    console_errors: [],
+    page_errors: [],
+    allowlist_hits: [],
+    requestfailed: null,
+    summary: null,
+    total: null,
+    passed: null,
+    failed: null,
+    exit_code: null,
+  };
+  let pwInfo;
+  try {
+    pwInfo = loadPlaywright();
+  } catch (e) {
+    report.fatal = String(e && e.stack ? e.stack : e);
+    report.exit_code = 2;
+    writeFileSync(JSON_OUT, JSON.stringify(report, null, 2));
+    console.error(e);
+    process.exitCode = 2;
+    return;
+  }
+  report.environment = collectEnvironment(pwInfo);
+  report.environment.context = CONTEXT_DESCRIPTOR;
+  report.served_frontend = servedStart;
+  report.local_web_dist = localStart;
+  report.served_matches_local = servedLocalStart;
+  if (servedLocalStart.comparable && (!servedLocalStart.index_matches || servedLocalStart.changed_assets.length || servedLocalStart.only_served.length || servedLocalStart.only_local.length)) {
+    warn(false, `被测服务返回的前端 dist 与本地 web/dist 不一致：index_matches=${servedLocalStart.index_matches}, changed_assets=${JSON.stringify(servedLocalStart.changed_assets)}, only_served=${JSON.stringify(servedLocalStart.only_served)}, only_local=${JSON.stringify(servedLocalStart.only_local)}（服务可能仍在用旧构建）`);
+  }
+  if (servedStart.errors && servedStart.errors.length) warnings.push(`采集 served frontend 时出现错误: ${servedStart.errors.join(' | ')}`);
+
+  let launched;
+  try {
+    launched = await launch(pwInfo.pw);
+  } catch (e) {
+    report.fatal = String(e && e.stack ? e.stack : e);
+    report.exit_code = 2;
+    writeFileSync(JSON_OUT, JSON.stringify(report, null, 2));
+    console.error('launch failed:', e);
+    process.exitCode = 2;
+    return;
+  }
+  const browser = launched.browser;
+  report.environment.browser = {
+    name: browser.browserType().name(),
+    version: browser.version(),
+    executable: launched.executable || 'playwright-default',
+    headless: true,
+  };
   try {
     if (!args['auth-only']) for (const vp of VIEWPORTS) await runViewportAudit(browser, vp, report);
     if (AUTH_BASE) await runAuthFlow(browser, report);
   } finally {
     await browser.close();
   }
-  report.failures = [...failures];
+
+  // 结束快照：源码 / 被测前端构建是否在审计期间变化
+  const sourceEnd = collectSourceState({ exclude: sourceExcludes });
+  const sourceFields = sourceReportFields(sourceStart, sourceEnd);
+  Object.assign(report, sourceFields);
+  if (!sourceFields.source_stable) {
+    warnings.push('源码在审计执行期间发生变化（source_start 与 source_end 指纹不同）；本结果绑定到开始快照（source_fingerprint_sha256），请冻结改动后重跑');
+  }
+  const localEnd = collectLocalWebDist();
+  const servedEnd = await collectServedFrontend(BASE, { assetPaths: localEnd.assets.map((a) => a.path) });
+  const servedStable =
+    servedEnd.index_sha256 === servedStart.index_sha256 && servedEnd.assets_manifest_sha256 === servedStart.assets_manifest_sha256;
+  const localStable = localEnd.index_sha256 === localStart.index_sha256 && localEnd.manifest_sha256 === localStart.manifest_sha256;
+  report.served_frontend_end = {
+    checked_at: servedEnd.checked_at,
+    index_sha256: servedEnd.index_sha256,
+    assets_manifest_sha256: servedEnd.assets_manifest_sha256,
+    health_version: servedEnd.health ? servedEnd.health.version : null,
+  };
+  report.served_stable = servedStable;
+  report.local_web_dist_stable = localStable;
+  if (!servedStable) warnings.push('被测服务返回的前端构建在审计期间发生变化（start/end index 或 assets 摘要不同）；结果可能跨构建，请冻结前端重建后重跑');
+  if (!localStable) warnings.push('本地 web/dist 在审计期间发生变化（start/end 摘要不同）；请冻结构建后重跑');
+
+  const parts = report.viewports.map((v) => v.http).concat(report.auth && report.auth.http ? [report.auth.http] : []);
+  report.http = aggregateHttp(parts);
+  report.console_errors = report.http.console_errors;
+  report.page_errors = report.http.page_errors;
+  report.allowlist_hits = report.http.allowlist_hits;
+  report.requestfailed = report.http.requestfailed;
+
+  report.completed_at = new Date().toISOString();
+  report.generatedAt = report.completed_at;
+  report.command = commandInfo(process.argv);
   report.warnings = [...warnings];
+  report.failures = [...failures];
+  const routeChecks = report.viewports.reduce((n, v) => n + v.routes.length, 0);
+  const authSteps = report.auth ? report.auth.steps.length : 0;
+  const exitCode = failures.length ? 1 : 0;
+  report.summary = {
+    total: checksTotal,
+    passed: Math.max(0, checksTotal - failures.length),
+    failed: failures.length,
+    route_checks: routeChecks,
+    auth_steps: authSteps,
+    viewports: report.viewports.length,
+    screenshots: report.screenshots.length,
+    warnings: warnings.length,
+    http: report.http.totals,
+    allowlist_hits: report.http.allowlist_hits.length,
+    requestfailed_failed: report.http.requestfailed.failed.length,
+    requestfailed_canceled: report.http.requestfailed.canceled.length,
+    source_stable: sourceFields.source_stable,
+    served_stable: servedStable,
+    ok: failures.length === 0,
+  };
+  report.total = checksTotal;
+  report.passed = Math.max(0, checksTotal - failures.length);
+  report.failed = failures.length;
+  report.exit_code = exitCode;
   writeFileSync(JSON_OUT, JSON.stringify(report, null, 2));
-  const totalRoutes = report.viewports.reduce((n, v) => n + v.routes.length, 0);
-  console.log(`frontend_audit: ${report.viewports.length} viewports, ${totalRoutes} route checks, ${report.auth ? report.auth.steps.length + ' auth steps, ' : ''}${failures.length} failures, ${warnings.length} warnings`);
+
+  console.log(
+    `frontend_audit: ${report.viewports.length} viewports, ${routeChecks} route checks, ${authSteps} auth steps, ${checksTotal} assertions, ${failures.length} failures, ${warnings.length} warnings`,
+  );
+  console.log(
+    `http: responses=${report.http.totals.responses || 0}, 4xx=${report.http.totals.responses_4xx || 0}, 5xx=${report.http.totals.responses_5xx || 0}, allowlisted=${report.http.totals.allowlisted || 0}, failed_responses=${report.http.totals.failed_responses || 0}, requestfailed_failed=${report.http.totals.requestfailed_failed || 0}, canceled=${report.http.totals.canceled || 0}, console_unexpected=${report.http.totals.console_errors_unexpected || 0}`,
+  );
+  if (report.http.allowlist_rules.length) {
+    console.log('allowlist rules:');
+    for (const r of report.http.allowlist_rules) console.log(`  - ${r.id} [${r.kind}] ${r.method} ${r.path} -> ${r.status} hits=${r.hit_count}`);
+  }
+  console.log(`screenshots: ${report.screenshots.length} -> ${OUT}`);
+  console.log('JSON: ' + JSON_OUT);
   if (failures.length) {
     console.log('FAILURES:');
-    for (const f of failures.slice(0, 40)) console.log(' - ' + f);
-    if (failures.length > 40) console.log(` ... 另有 ${failures.length - 40} 条，见 ${JSON_OUT}`);
+    for (const f of failures.slice(0, 60)) console.log(' - ' + f);
+    if (failures.length > 60) console.log(` ... 另有 ${failures.length - 60} 条，见 ${JSON_OUT}`);
   }
-  console.log('JSON: ' + JSON_OUT);
-  console.log('screenshots: ' + OUT);
-  process.exitCode = failures.length ? 1 : 0;
+  process.exitCode = exitCode;
+}
+
+async function launch(pw) {
+  const opts = { headless: true, args: ['--disable-gpu', '--force-device-scale-factor=1'] };
+  let chosen = null;
+  try {
+    if (existsSync(EDGE)) {
+      opts.executablePath = EDGE;
+      chosen = EDGE;
+    } else if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) {
+      opts.executablePath = process.env.CHROME_PATH;
+      chosen = process.env.CHROME_PATH;
+    }
+    const browser = await pw.chromium.launch(opts);
+    return { browser, executable: chosen || 'playwright-default' };
+  } catch (e) {
+    // 某些环境没有系统 Edge，回退 Playwright 自带 Chromium（若已安装）
+    try {
+      const browser = await pw.chromium.launch({ headless: true, args: opts.args });
+      return { browser, executable: 'playwright-default' };
+    } catch (e2) {
+      e2.message = `${e2.message}（系统浏览器失败: ${e && e.message ? e.message : e}）`;
+      throw e2;
+    }
+  }
 }
 
 main().catch((e) => {
   console.error('frontend_audit fatal:', e);
+  try {
+    const source = collectSourceState({ exclude: [...EVIDENCE_OUTPUT_EXCLUDES, JSON_OUT, OUT, SELFTEST_JSON] });
+    const errReport = {
+      audit_schema: 'data2x.frontend-audit/v2',
+      generatedAt: new Date().toISOString(),
+      base: BASE,
+      authBase: AUTH_BASE || null,
+      fatal: String(e && e.stack ? e.stack : e).slice(0, 8000),
+      exit_code: 2,
+      failures: [...failures, `fatal: ${String(e && e.message ? e.message : e).slice(0, 500)}`],
+      warnings: [...warnings],
+      ...sourceReportFields(source, null),
+      command: commandInfo(process.argv),
+    };
+    mkdirSync(path.dirname(JSON_OUT), { recursive: true });
+    writeFileSync(JSON_OUT, JSON.stringify(errReport, null, 2));
+  } catch {
+    /* best effort */
+  }
   process.exitCode = 2;
 });

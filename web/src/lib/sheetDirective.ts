@@ -40,8 +40,9 @@ type Inerted = { el: HTMLElement; had: boolean }
 function inertAround(el: HTMLElement): Inerted[] {
   const out: Inerted[] = []
   let cur: HTMLElement | null = el
-  while (cur && cur !== document.body && cur.parentElement) {
-    const parent = cur.parentElement
+  while (cur && cur !== document.body) {
+    const parent: HTMLElement | null = cur.parentElement
+    if (!parent) break
     for (const sib of [...parent.children] as HTMLElement[]) {
       if (sib === cur) continue
       if (sib.tagName === 'SCRIPT' || sib.tagName === 'STYLE') continue
@@ -128,8 +129,16 @@ function close(el: HTMLElement) {
   self.__sheetInert = undefined
   const back = self.__sheetBack
   if (back && document.contains(back)) {
-    // 关闭后把焦点还给触发按钮，键盘用户不会"掉回页面顶部"
-    requestAnimationFrame(() => back.focus({ preventScroll: true }))
+    // 关闭后把焦点还给触发按钮，键盘用户不会"掉回页面顶部"。
+    // 但如果用户已经在这帧之前主动把焦点移到了别的可交互元素（如紧接着点了另一个菜单按钮），
+    // 不能再抢回来——迟到的焦点还原会打断刚打开的菜单（P2-07a 偶发回跳行按钮的根因）。
+    requestAnimationFrame(() => {
+      const active = document.activeElement as HTMLElement | null
+      // 帧被延迟期间，用户/其它浮层已把焦点移到弹层之外的有效元素（如刚打开的「更多」菜单）：
+      // 不要再抢回来。若焦点仍在已卸载弹层/body 上，则正常归还给 back。
+      if (active && active !== document.body && active !== el && document.contains(active) && !el.contains(active)) return
+      if (document.contains(back)) back.focus({ preventScroll: true })
+    })
   }
 }
 

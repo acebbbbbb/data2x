@@ -7,7 +7,7 @@
  * 与任务列表的弹框入口 JobDialog.vue 共用同一组件（P2-01）。
  */
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import JobForm from '../components/jobs/JobForm.vue'
 import { api, type Job } from '../api'
@@ -22,10 +22,13 @@ const jobId = computed<number | null>(() => {
 })
 
 const job = ref<Job | null>(null)
-const loading = ref(false)
+// 初始就处于“读取中”：直达 /jobs/:id 时不要先闪一个 job=null 的新建表单（会多发一轮请求）
+const loading = ref(true)
 const err = ref('')
 const nonce = ref(0)
 let seq = 0
+/** 当前整页编辑会话的 JobForm 实例：路由守卫通过它复用同一份 dirty / confirm policy。 */
+const formRef = ref<InstanceType<typeof JobForm> | null>(null)
 
 /** 整页表单的 key：路由切换（:id ↔ new、不同 :id）或手动重试时重建，避免沿用上一条任务的状态。 */
 const formKey = computed(() => `${jobId.value ?? 'new'}:${nonce.value}`)
@@ -67,14 +70,41 @@ function onSaved(j: Job) {
   job.value = j
 }
 
-watch(
-  () => route.fullPath,
-  () => {
-    if (route.name !== 'job-new' && route.name !== 'job-edit') return
-    nonce.value++
-    void load()
-  },
-)
+/** 路由 → 编辑会话 key：'/jobs/new' 与 '/jobs/:id' 各是一条独立会话（同一条任务仅 query/hash 变化不算切会话）。 */
+function taskKeyOf(r: { name?: unknown; params?: Record<string, unknown> }): string {
+  if (r.name !== 'job-new' && r.name !== 'job-edit') return String(r.name ?? '')
+  const raw = r.params?.id
+  const n = Number(Array.isArray(raw) ? raw[0] : raw)
+  return r.name === 'job-edit' && Number.isFinite(n) && n > 0 ? `edit:${n}` : 'new'
+}
+
+// 只在任务会话真的切换（new ↔ edit、不同 :id）时重建表单；旧任务回包由 load() 的 seq 丢弃。
+watch(jobId, () => {
+  nonce.value++
+  void load()
+})
+
+/**
+ * P1-01 整页路由离开保护。
+ * - onBeforeRouteLeave：侧栏导航 / 面包屑 / 浏览器前进后退 / router.push·replace / 返回列表 都经过这里；
+ * - onBeforeRouteUpdate：'/'jobs/:id' → '/jobs/:other'、'/jobs/new' ↔ 编辑路由（同组件复用）也经过确认，不能直接重建；
+ * - 两者都只调用 JobForm 暴露的 confirmLeave（与弹框关闭、Esc、遮罩、关闭按钮共用同一份 dirty / confirm policy）。
+ * 取消 → 守卫返回 false：URL、表单、已选对象、滚动位置、焦点都保持不动；确认 → 才放行。
+ * 保存成功后的程序化跳转由 JobForm 预置「一次性放行信号」，这里消费一次即清，不会二次确认，也不会永久放行。
+ */
+onBeforeRouteLeave(async (to) => {
+  const f = formRef.value
+  if (!f) return true
+  return await f.confirmLeave(to.fullPath)
+})
+
+onBeforeRouteUpdate(async (to, from) => {
+  // 同一条任务的 query / hash 变化不算离开编辑会话，不打扰用户
+  if (taskKeyOf(to) === taskKeyOf(from)) return true
+  const f = formRef.value
+  if (!f) return true
+  return await f.confirmLeave(to.fullPath)
+})
 
 onMounted(() => {
   void load()
@@ -100,7 +130,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <JobForm v-else :key="formKey" mode="page" :job="job" @saved="onSaved" @close="backToList" />
+    <JobForm v-else ref="formRef" :key="formKey" mode="page" :job="job" @saved="onSaved" @close="backToList" />
   </div>
 </template>
 

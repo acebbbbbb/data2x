@@ -35,7 +35,6 @@ import ModelingSqlEditor from '../components/ModelingSqlEditor.vue'
 
 type CloseReason = 'close' | 'switch' | 'new' | 'route'
 
-const READY_LABEL = '构建就绪：dbt 项目骨架、Doris 连接和 sources.yml 都已生成'
 const BUILT_MSG = '构建只生成 / 更新 Doris 里的表或视图；dbt run 成功 ≠ 调度或发布完成'
 
 const pageEl = ref<HTMLElement | null>(null)
@@ -63,7 +62,6 @@ const jobIdDirty = ref(false)
 const newName = ref('')
 const busy = ref('')
 const buildStarting = ref(false)
-const loadingModels = ref(false)
 const loadingMv = ref(false)
 const err = ref('')
 const note = ref('')
@@ -184,6 +182,9 @@ function moreButton(name: string): HTMLButtonElement | null {
 function focusModelRow(name: string) {
   nextTick(() => {
     if (unmounted || editOpen.value) return
+    // 用户若已在关闭后的同一帧把焦点主动移到别处（例如另一个「更多」按钮），不要抢回焦点。
+    const ae = document.activeElement
+    if (ae && ae !== document.body && document.contains(ae)) return
     const target = findModelButton(name) ?? moreButton(name) ?? mainNewInput.value
     target?.focus({ preventScroll: true })
   })
@@ -1542,6 +1543,8 @@ onBeforeRouteLeave(async () => {
 
 /* 顶部状态 */
 .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+/* 项目/dbt 的绝对路径可能很长：允许在胶囊内换行，不能把整个主滚动区撑出横向滚动。 */
+.pills .pill { max-width: 100%; height: auto; min-height: 22px; padding-top: 3px; padding-bottom: 3px; white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
 .pill.run { background: var(--accent-soft); color: var(--run-ink); }
 .pill.ok { background: rgba(15, 157, 104, 0.12); color: var(--ok-ink, #07714c); }
 .pill.init { background: rgba(184, 117, 0, 0.12); color: var(--warn-ink, #7d5100); }
@@ -1633,7 +1636,7 @@ onBeforeRouteLeave(async () => {
 
 /* 行级「更多」菜单（Teleport 到 body；scoped 属性仍会打在这个模板的元素上） */
 .mrow-menu {
-  position: fixed; z-index: 70;
+  position: fixed; z-index: var(--z-menu);
   width: 268px; max-width: calc(100vw - 16px);
   padding: 8px;
   display: flex; flex-direction: column; gap: 4px;

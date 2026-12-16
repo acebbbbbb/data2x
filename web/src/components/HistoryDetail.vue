@@ -148,7 +148,7 @@ const facts = computed<Fact[]>(() => {
     out.push({ label: '同步任务', value: orNone(d.name ?? props.item.job_name), wrap: true })
     out.push({ label: '开始时间', value: orDash(histTime(d.started_at ?? props.item.started_at)) })
     out.push({ label: '结束时间', value: d.finished_at ? histTime(d.finished_at) : '暂无数据（未记录结束时间）' })
-    const sec = histDurSec({ kind: 'table', ms: null, started_at: d.started_at || '', finished_at: d.finished_at || null })
+    const sec = histDurSec({ kind: 'table', ms: undefined, started_at: d.started_at || '', finished_at: d.finished_at || null })
     out.push({ label: '耗时', value: sec < 0 ? '暂无数据' : `${sec}s` })
     out.push({ label: '触发方式', value: triggerLabel(d.trigger) })
     out.push({ label: '表结果', value: `${fmtInt(Number(d.tables?.length ?? 0))} 张表有明细 · 成功 ${fmtInt(table.value.filter(t => t.status === 'SUCCEEDED' || t.status === 'SUCCESS').length)} · 失败 ${fmtInt(table.value.filter(t => t.status === 'FAILED').length)}` })

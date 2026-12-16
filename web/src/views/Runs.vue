@@ -313,7 +313,9 @@ const runsErr = ref('')
 // 运行详情弹层：detail 只放接口返回；detailRow 是「点开的那一行」，两者分开，
 // 这样加载中/失败时标题和状态仍有内容，也不靠 detail 是否为 null 判断开关。
 const detail = ref<any>(null)
-const detailRow = ref<Partial<RunRow> | null>(null)
+// 详情弹层永远由一行真实运行记录打开（open() 入参要求 id），因此这里收窄为必带 id；
+// 否则轮询刷新 / 重试 / 停止 / 模板里都会出现 `number | undefined`。
+const detailRow = ref<(Partial<RunRow> & { id: number }) | null>(null)
 // 弹层开没开必须是独立开关：关掉时把 detail 置空、detailRow 留着，
 // 否则 3 秒后的轮询看到 detailRow 还在，又会把详情拉回来（关一次开一次）。
 const detailOpen = ref(false)
@@ -1250,7 +1252,7 @@ const today = computed(() => {
 }
 .hgroup + .hgroup { margin-top: 2px; }
 .hgroup-h {
-  position: sticky; top: 0; z-index: 2;
+  position: sticky; top: 0; z-index: var(--z-sticky);
   display: flex; align-items: baseline; gap: 8px;
   padding: 7px 10px 6px;
   background: linear-gradient(180deg, #fbfcfe, #f7f9fc);
@@ -1467,6 +1469,10 @@ const today = computed(() => {
   .daterange .date { flex: 1 1 0; width: auto; }
   .hsearch { max-width: none; flex: 1 1 100%; }
 }
+@media (max-width: 1024px) {
+  /* 触屏/平板：快捷时间与状态 chip 至少 34px 高；桌面保持紧凑。 */
+  .chip { min-height: 34px; }
+}
 @media (max-width: 520px) {
   .ovrow { gap: 10px 16px; }
   .ovnum { font-size: var(--fs-lg); }
@@ -1474,7 +1480,8 @@ const today = computed(() => {
   .ovbtn { margin-left: auto; }
   /* 四段类型控件在窄屏排成 2×2，避免换行成参差的胶囊 */
   .hseg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; border-radius: 18px; }
-  .hseg .seg { justify-content: center; padding: 0 8px; height: 30px; }
+  .hseg .seg { justify-content: center; padding: 0 8px; height: 36px; }
+  .chip { min-height: 34px; }
   .hgroup-h { padding: 7px 8px 6px; }
   .hrow { padding: 9px 8px; gap: 4px 8px; grid-template-columns: 28px minmax(0, 1fr) auto 12px; }
   .kicon { width: 28px; height: 28px; }

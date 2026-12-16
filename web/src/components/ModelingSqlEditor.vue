@@ -46,7 +46,6 @@ const emit = defineEmits<{
 
 const INDENT = '  '
 const MAX_MATCHES = 500
-const uid = Math.random().toString(36).slice(2, 8)
 
 const rootEl = ref<HTMLElement | null>(null)
 const findInput = ref<HTMLInputElement | null>(null)
@@ -495,7 +494,7 @@ defineExpose({ focus, openFind })
   background: var(--sunken, rgba(15, 23, 42, 0.045));
   color: var(--muted, #5a6480);
   font-family: var(--mono, ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   white-space: nowrap;
 }

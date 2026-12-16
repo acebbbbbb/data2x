@@ -12,6 +12,7 @@ import {
 
 const data = ref<Overview | null>(null)
 const err = ref('')
+const loading = ref(true)
 
 /* ============================ v0.9.0 可观测 ============================ */
 /* 每 60 秒拉一次：/api/stats/overview（卡片 + 两张 TOP 表）+
@@ -146,9 +147,6 @@ const cpuText = computed(() =>
 const memAvailText = computed(() =>
   stats.value ? `可用 ${fmtNum(stats.value.host.mem_avail_mb)} MB` : '',
 )
-const loadText = computed(() =>
-  stats.value ? `load ${stats.value.host.load1.toFixed(2)}` : '',
-)
 const slowTop = computed(() => (stats.value?.slow_top || []).slice(0, 5))
 const failTop = computed(() => (stats.value?.fail_top || []).slice(0, 5))
 
@@ -169,6 +167,8 @@ async function load() {
     err.value = ''
   } catch (e: any) {
     err.value = e.message
+  } finally {
+    loading.value = false
   }
 }
 
@@ -202,6 +202,14 @@ onUnmounted(() => {
       }}</span>
     </div>
 
+    <nav class="dash-quick" aria-label="常用操作">
+      <span class="dash-quick-label">常用操作</span>
+      <RouterLink to="/jobs/new" class="btn btn-primary btn-sm">新建同步任务</RouterLink>
+      <RouterLink to="/runs" class="btn btn-sm">运行监控</RouterLink>
+      <RouterLink to="/connections" class="btn btn-sm">连接管理</RouterLink>
+      <RouterLink to="/jobs" class="btn btn-sm btn-ghost">任务列表</RouterLink>
+    </nav>
+
     <!-- ==================== v0.9.0 巡检指标 ==================== -->
     <div v-if="stErr" class="card notice-card">
       <span class="pill warn"><span class="dot" />巡检接口未就绪：{{ stErr }}</span>
@@ -209,27 +217,25 @@ onUnmounted(() => {
 
     <div class="grid grid-4">
       <div class="stat">
-        <div class="glow" style="background:#2f6bff" />
         <div class="k">今日运行</div>
         <div class="v">{{ stats?.today.runs ?? '—' }}</div>
-        <div class="d">
+        <div v-if="stats" class="d">
           成功 {{ stats?.today.ok ?? 0 }} · 失败 {{ stats?.today.failed ?? 0 }} · 成功率 {{ okRate }}
         </div>
+        <div v-else class="d">暂无数据（统计接口未返回）</div>
       </div>
       <div class="stat">
-        <div class="glow" style="background:#0f9d68" />
         <div class="k">今日写入行数</div>
         <div class="v">{{ stats ? fmtNum(stats.today.rows) : '—' }}</div>
-        <div class="d">所有表同步累计</div>
+        <div class="d">{{ stats ? '所有表同步累计' : '暂无数据（统计接口未返回）' }}</div>
       </div>
       <div class="stat">
-        <div class="glow" style="background:#7c5cff" />
         <div class="k">正在跑</div>
         <div class="v">{{ stats?.now.running ?? '—' }}</div>
-        <div class="d">排队 {{ stats?.now.queued ?? 0 }} 个 · 视图失败 {{ stats?.mv_fail ?? 0 }}</div>
+        <div v-if="stats" class="d">排队 {{ stats.now.queued }} 个 · 视图失败 {{ stats.mv_fail }}</div>
+        <div v-else class="d">暂无数据（统计接口未返回）</div>
       </div>
       <div class="stat">
-        <div class="glow" style="background:#b87500" />
         <div class="k">进程内存</div>
         <div class="v">{{ rssText }}</div>
         <div class="d">{{ cpuText }}<template v-if="memAvailText"> · {{ memAvailText }}</template></div>
@@ -272,18 +278,20 @@ onUnmounted(() => {
           <div class="spacer" />
           <RouterLink to="/runs" class="btn btn-ghost btn-sm">运行监控 →</RouterLink>
         </div>
-        <table class="tbl" v-if="slowTop.length">
-          <thead>
-            <tr><th>任务</th><th class="num">p95</th><th class="num">运行次数</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in slowTop" :key="r.job_id">
-              <td>{{ r.job_name }}</td>
-              <td class="num mono">{{ p95Text(r.p95_ms) }}</td>
-              <td class="num mono">{{ fmtNum(r.runs) }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div v-if="slowTop.length" class="tbl-scroll">
+          <table class="tbl">
+            <thead>
+              <tr><th>任务</th><th class="num">p95</th><th class="num">运行次数</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in slowTop" :key="r.job_id">
+                <td>{{ r.job_name }}</td>
+                <td class="num mono">{{ p95Text(r.p95_ms) }}</td>
+                <td class="num mono">{{ fmtNum(r.runs) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <div v-else class="empty">
           <div class="big">暂无数据</div>
           <div class="small">近 7 天还没有可统计的运行记录</div>
@@ -297,18 +305,20 @@ onUnmounted(() => {
             <div class="card-sub">按失败次数排序，旁边给失败率，避免「跑得多所以失败多」误伤</div>
           </div>
         </div>
-        <table class="tbl" v-if="failTop.length">
-          <thead>
-            <tr><th>任务</th><th class="num">失败</th><th class="num">失败率</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in failTop" :key="r.job_id">
-              <td>{{ r.job_name }}</td>
-              <td class="num mono">{{ fmtNum(r.fails) }}</td>
-              <td class="num mono">{{ failRate(r) }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div v-if="failTop.length" class="tbl-scroll">
+          <table class="tbl">
+            <thead>
+              <tr><th>任务</th><th class="num">失败</th><th class="num">失败率</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in failTop" :key="r.job_id">
+                <td>{{ r.job_name }}</td>
+                <td class="num mono">{{ fmtNum(r.fails) }}</td>
+                <td class="num mono">{{ failRate(r) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <div v-else class="empty">
           <div class="big">暂无数据</div>
           <div class="small">近 7 天没有失败记录，或接口还没实现</div>
@@ -318,25 +328,21 @@ onUnmounted(() => {
 
     <div class="grid grid-4">
       <div class="stat">
-        <div class="glow" style="background:#2f6bff" />
         <div class="k">数据源连接</div>
         <div class="v">{{ data?.connections ?? '—' }}</div>
         <div class="d">HANA / MySQL / Doris</div>
       </div>
       <div class="stat">
-        <div class="glow" style="background:#7c5cff" />
         <div class="k">同步任务</div>
         <div class="v">{{ data?.jobs ?? '—' }}</div>
-        <div class="d">已启用 {{ data?.jobs_enabled ?? 0 }} 个</div>
+        <div class="d">{{ data ? `已启用 ${data.jobs_enabled} 个` : '暂无数据（概览接口未返回）' }}</div>
       </div>
       <div class="stat">
-        <div class="glow" style="background:#0f9d68" />
         <div class="k">今日运行</div>
         <div class="v">{{ data?.runs_today ?? '—' }}</div>
-        <div class="d">成功 {{ data?.ok_today ?? 0 }}</div>
+        <div class="d">{{ data ? `成功 ${data.ok_today}` : '暂无数据（概览接口未返回）' }}</div>
       </div>
       <div class="stat">
-        <div class="glow" style="background:#d03b57" />
         <div class="k">今日失败</div>
         <div class="v">{{ data?.failed_today ?? '—' }}</div>
         <div class="d">需要关注</div>
@@ -350,21 +356,30 @@ onUnmounted(() => {
         <RouterLink to="/runs" class="btn btn-ghost btn-sm">全部记录 →</RouterLink>
       </div>
 
-      <table class="tbl" v-if="data?.recent?.length">
-        <thead>
-          <tr><th>任务</th><th>触发</th><th>状态</th><th>表数</th><th>开始时间</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="r in data.recent" :key="r.id">
-            <td>{{ r.job_name }}</td>
-            <td class="muted small">{{ r.trigger === 'cron' ? '定时' : '手动' }}</td>
-            <td><span class="pill" :class="statusPill(r.status).cls"><span class="dot" />{{ statusPill(r.status).text }}</span></td>
-            <td class="num">{{ fmtNum(r.total_tables) }}</td>
-            <td class="muted small">{{ fmtTime(r.started_at) }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div v-if="loading && !data" class="empty">
+        <div class="small">正在读取概览…</div>
+      </div>
+      <div v-else-if="data?.recent?.length" class="tbl-scroll">
+        <table class="tbl">
+          <thead>
+            <tr><th>任务</th><th>触发</th><th>状态</th><th>表数</th><th>开始时间</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in data.recent" :key="r.id">
+              <td>{{ r.job_name }}</td>
+              <td class="muted small">{{ r.trigger === 'cron' ? '定时' : '手动' }}</td>
+              <td><span class="pill" :class="statusPill(r.status).cls"><span class="dot" />{{ statusPill(r.status).text }}</span></td>
+              <td class="num">{{ fmtNum(r.total_tables) }}</td>
+              <td class="muted small">{{ fmtTime(r.started_at) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
+      <div v-else-if="err" class="empty">
+        <div class="big">概览数据暂不可用</div>
+        <div class="small">上方已显示错误原因；可稍后刷新页面重试</div>
+      </div>
       <div v-else class="empty">
         <div class="big">还没有运行记录</div>
         <div class="small">先创建连接，再建一个同步任务</div>
@@ -388,6 +403,19 @@ onUnmounted(() => {
   overflow-wrap: anywhere;
   text-align: left;
   line-height: 1.5;
+}
+.dash-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.dash-quick-label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+  margin-right: 2px;
 }
 .sparks {
   display: grid;
@@ -451,6 +479,13 @@ onUnmounted(() => {
 }
 .spark-foot .muted {
   margin-left: auto;
+}
+.tbl-scroll {
+  position: relative; /* 避免某些 Chromium 版本把内部可滚动表的 scrollWidth 汇总到 main.view */
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
 }
 @media (prefers-reduced-motion: reduce) {
   .spark-line {

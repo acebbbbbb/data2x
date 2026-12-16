@@ -283,7 +283,7 @@ export function groupHistory(items: HistoryItem[], now: Date = new Date()): Hist
   for (const h of items) {
     const d = dayOf(h.started_at) || '未知日期'
     if (!cur || cur.day !== d) {
-      const label = d === today ? `今天 · ${d.slice(5)}` : d === yest ? `昨天 · ${d.slice(5)}` : d
+      const label: string = d === today ? `今天 · ${d.slice(5)}` : d === yest ? `昨天 · ${d.slice(5)}` : d
       cur = { key: d, label, day: d, items: [] }
       out.push(cur)
     }

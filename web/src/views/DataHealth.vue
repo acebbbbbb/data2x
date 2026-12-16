@@ -493,7 +493,7 @@ onBeforeUnmount(() => {
     <!-- 页头 -->
     <div class="dh-hero">
       <div class="dh-hero-text">
-        <h1>数据健康</h1>
+          <h2 class="dh-title">数据健康</h2>
         <p class="dh-hero-desc">
           每 15 分钟巡检一次：Doris 物化视图的刷新状态与新鲜度、同步目标表的行数 / 主键 / 滞后；越界按契约阈值告警。
         </p>
@@ -560,7 +560,11 @@ onBeforeUnmount(() => {
       </div>
       <div class="card stat kpi dh-kpi">
         <div class="k">最近巡检</div>
-        <div class="v small-v" :class="{ mutedv: !overview }">
+        <div
+          class="v small-v"
+          :class="{ mutedv: !overview }"
+          :title="overview ? fmtAgo(overview.sampled_ago_secs) : '暂无巡检数据'"
+        >
           {{ overview ? fmtAgo(overview.sampled_ago_secs) : '—' }}
         </div>
         <div class="d">{{ overview ? fmtTime(overview.sampled_at) : '等待巡检数据' }}</div>
@@ -1144,7 +1148,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   flex: 1 1 420px;
 }
-.dh-hero h1 {
+.dh-hero .dh-title {
   margin: 0;
   font-size: 22px;
   font-weight: 680;
@@ -1282,7 +1286,7 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.08);
   color: var(--ink-2);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 640;
   font-variant-numeric: tabular-nums;
   line-height: 1;

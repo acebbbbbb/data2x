@@ -3,7 +3,8 @@
 // 控件直接 v-model 到父级传入的草稿表对象（响应式嵌套字段），结构性动作（增删/切换/对齐）用事件交还父级。
 import { computed, getCurrentInstance, ref } from 'vue'
 import AppIcon from '../AppIcon.vue'
-import type { ColumnMapRow, TableInfo } from '../../api'
+import TargetTablePicker from './TargetTablePicker.vue'
+import type { ColumnMapRow } from '../../api'
 import type { JobTableDraft } from '../../lib/jobs'
 import { fmtInt } from '../../lib/format'
 
@@ -24,24 +25,23 @@ const props = withDefaults(
     mapLoading: boolean
     mapError: string
     exist: ExistInfo | null
-    targetTables: TableInfo[]
-    targetTablesLoading: boolean
-    targetTablesError: string
+    targetConnId: number
     targetConnName: string
     targetDb: string
     rowCount: number | null | undefined
     mapsLoading?: boolean
     openCols: boolean
     linkTargets: string[]
+    /** 保存期间锁定全部字段 / 按钮（P1-04）。 */
+    locked?: boolean
   }>(),
-  { mapsLoading: false },
+  { mapsLoading: false, locked: false },
 )
 
 const emit = defineEmits<{
   (e: 'remove'): void
   (e: 'set-create', v: boolean): void
   (e: 'apply-existing'): void
-  (e: 'reload-targets'): void
   (e: 'toggle-open'): void
   (e: 'toggle-col', src: string): void
   (e: 'all-cols'): void
@@ -52,7 +52,6 @@ const emit = defineEmits<{
 }>()
 
 const uid = getCurrentInstance()?.uid ?? Math.floor(Math.random() * 1e6)
-const targetListId = `tc-targets-${uid}`
 const sliceListId = `tc-slicecols-${uid}`
 const showExtra = ref(false)
 
@@ -76,7 +75,14 @@ const rows = computed<ColumnMapRow[]>(() => {
   }))
 })
 const rowsKnown = computed(() => props.mapRows.length > 0)
-const canToggle = computed(() => !props.mapLoading && !props.mapError && rows.value.length > 0 && (rowsKnown.value || !props.table.all_columns))
+const canToggle = computed(
+  () =>
+    !props.locked &&
+    !props.mapLoading &&
+    !props.mapError &&
+    rows.value.length > 0 &&
+    (rowsKnown.value || !props.table.all_columns),
+)
 
 const picked = computed(() => new Set(props.table.columns.map((c) => c.src)))
 function isPicked(name: string): boolean {
@@ -102,30 +108,22 @@ const colHint = computed(() => {
 })
 
 function setCreate(v: boolean) {
+  if (props.locked) return
   if (v === props.table.create_table) return
   emit('set-create', v)
 }
 
 function setMode(m: 'full' | 'slice') {
+  if (props.locked) return
   if (m === 'slice' && !props.isHana) return
   if (m === props.table.load_mode) return
   emit('set-mode', m)
 }
 
-const targetTableNames = computed(() => props.targetTables.map((t) => t.name))
-const currentTargetMissing = computed(
-  () =>
-    props.table.create_table &&
-    !!props.table.target_table.trim() &&
-    targetTableNames.value.some((n) => n.toLowerCase() === props.table.target_table.trim().toLowerCase()),
-)
-const existingOptionMissing = computed(
-  () => !props.table.create_table && !!props.table.target_table && !targetTableNames.value.includes(props.table.target_table),
-)
-
-function onTargetExistingChange(ev: Event) {
-  props.table.target_table = (ev.target as HTMLSelectElement).value
-  if (props.table.target_table) emit('apply-existing')
+/** 用户从目标表 picker 里明确选中一张已有表：重新按列名对齐字段。 */
+function onTargetPicked(name: string) {
+  if (props.locked || !name) return
+  if (!props.table.create_table) emit('apply-existing')
 }
 
 const linkFilled = computed(() => {
@@ -172,6 +170,7 @@ const deleteDanger = computed(
         type="button"
         class="btn btn-sm btn-ghost tc-remove"
         :aria-label="`移除 ${props.isMain ? '主表' : '子表'} ${table.source_table}`"
+        :disabled="props.locked"
         @click="emit('remove')"
       >
         <AppIcon name="trash" :size="14" />
@@ -184,46 +183,26 @@ const deleteDanger = computed(
       <div class="tc-row">
         <span class="tc-label">写入方式</span>
         <div class="segmented" role="group" aria-label="写入方式">
-          <button type="button" class="seg" :class="{ on: table.create_table }" :aria-pressed="table.create_table" @click="setCreate(true)">自动建表</button>
-          <button type="button" class="seg" :class="{ on: !table.create_table }" :aria-pressed="!table.create_table" @click="setCreate(false)">写入已有表</button>
+          <button type="button" class="seg" :class="{ on: table.create_table }" :aria-pressed="table.create_table" :disabled="props.locked" @click="setCreate(true)">自动建表</button>
+          <button type="button" class="seg" :class="{ on: !table.create_table }" :aria-pressed="!table.create_table" :disabled="props.locked" @click="setCreate(false)">写入已有表</button>
         </div>
       </div>
 
-      <label v-if="table.create_table" class="tcf tc-target">
-        <span class="tcf-l">目标表名<span class="tc-req" aria-hidden="true">*</span></span>
-        <input
+      <!-- 目标表选择：服务端搜索 + 分页的 combobox / picker（P2-1.3）。
+           自动建表 = 可自由输入目标表名 + 真实已有表建议 + 精确同名提示；写入已有表 = 搜索选择任意已有表。
+           切目标连接 / 库、接口失败都不会清空 target_table 或字段映射；查不到时明确提示“可能已删除”。 -->
+      <div class="tcf tc-target">
+        <span class="tcf-l">{{ table.create_table ? '目标表名' : '目标已有表' }}<span class="tc-req" aria-hidden="true">*</span></span>
+        <TargetTablePicker
           v-model="table.target_table"
-          class="input"
-          type="text"
-          list="tc-target-list"
-          placeholder="Doris 里的目标表名，默认同名"
-          autocomplete="off"
-          spellcheck="false"
+          :mode="table.create_table ? 'create' : 'existing'"
+          :conn-id="props.targetConnId"
+          :db="props.targetDb"
+          :target-conn-name="props.targetConnName"
+          :locked="props.locked"
+          @pick="onTargetPicked"
         />
-        <datalist :id="targetListId" />
-        <span v-if="currentTargetMissing" class="tc-warn tc-inline-warn">
-          <AppIcon name="info" :size="13" />
-          目标库已存在同名表「{{ table.target_table.trim() }}」。若想复用它的已有字段，请改选「写入已有表」；继续自动建表可能因表已存在而失败。
-        </span>
-        <span v-else class="tc-hint">表不存在时按下面的源字段自动建表；保存后可在任务列表看建表语句。</span>
-      </label>
-      <label v-else class="tcf tc-target">
-        <span class="tcf-l">目标已有表<span class="tc-req" aria-hidden="true">*</span></span>
-        <select class="select" :value="table.target_table" :disabled="targetTablesLoading" @change="onTargetExistingChange">
-          <option value="">{{ targetTablesLoading ? '正在读取目标表…' : '请选择 Doris 里的已有表' }}</option>
-          <option v-for="n in targetTableNames" :key="n" :value="n">{{ n }}</option>
-          <option v-if="existingOptionMissing" :value="table.target_table">{{ table.target_table }}（当前值，可能已被删）</option>
-        </select>
-        <span v-if="targetTablesError" class="tc-warn tc-inline-warn">
-          <AppIcon name="warning" :size="13" />
-          读取目标表失败：{{ targetTablesError }}
-          <button type="button" class="btn btn-sm btn-ghost" @click="emit('reload-targets')">重试</button>
-        </span>
-        <span v-else-if="!targetTablesLoading && !targetTableNames.length" class="tc-hint">
-          目标库「{{ props.targetDb || '未选' }}」下还没有表：先建表，或改用「自动建表」。
-        </span>
-        <span v-else class="tc-hint">写入前需要和目标表字段对齐；改目标表会自动按列名重新对齐。</span>
-      </label>
+      </div>
 
       <!-- 已有表：对齐结果 -->
       <div v-if="!table.create_table" class="tc-exist">
@@ -239,13 +218,12 @@ const deleteDanger = computed(
             </span>
           </template>
         </template>
-        <span v-else-if="props.targetTablesLoading" class="tc-hint">正在读取目标表字段…</span>
         <span v-else-if="table.target_table" class="tc-hint">目标表字段读取中…（若一直停在这里，可点「重新对齐字段」）</span>
         <button
           v-if="!table.all_columns || props.exist?.error"
           type="button"
           class="btn btn-sm tc-realign"
-          :disabled="!table.target_table"
+          :disabled="props.locked || !table.target_table"
           @click="emit('apply-existing')"
         >
           重新对齐字段
@@ -261,6 +239,7 @@ const deleteDanger = computed(
           class="btn btn-sm tc-coltoggle"
           :aria-expanded="props.openCols"
           :aria-controls="`tc-cols-${uid}`"
+          :disabled="props.locked"
           @click="emit('toggle-open')"
         >
           <AppIcon :name="props.openCols ? 'chevron-down' : 'chevron-right'" :size="13" />
@@ -269,10 +248,10 @@ const deleteDanger = computed(
         </button>
         <div class="tc-colacts">
           <template v-if="table.create_table">
-            <button type="button" class="btn btn-sm btn-ghost" :disabled="props.mapLoading" @click="emit('all-cols')">全选</button>
-            <button type="button" class="btn btn-sm btn-ghost" :disabled="props.mapLoading" @click="emit('no-cols')">清空</button>
+            <button type="button" class="btn btn-sm btn-ghost" :disabled="props.locked || props.mapLoading" @click="emit('all-cols')">全选</button>
+            <button type="button" class="btn btn-sm btn-ghost" :disabled="props.locked || props.mapLoading" @click="emit('no-cols')">清空</button>
           </template>
-          <button type="button" class="btn btn-sm btn-ghost" :disabled="props.mapLoading" @click="emit('retry-map')">刷新字段</button>
+          <button type="button" class="btn btn-sm btn-ghost" :disabled="props.locked || props.mapLoading" @click="emit('retry-map')">刷新字段</button>
         </div>
       </div>
 
@@ -283,7 +262,7 @@ const deleteDanger = computed(
         <div v-else-if="props.mapError && !rows.length" class="tc-state tc-warn" role="alert">
           <AppIcon name="warning" :size="14" />
           <span class="tc-state-txt">源表字段读取失败：{{ props.mapError }}</span>
-          <button type="button" class="btn btn-sm" @click="emit('retry-map')">重试</button>
+          <button type="button" class="btn btn-sm" :disabled="props.locked" @click="emit('retry-map')">重试</button>
         </div>
         <div v-else-if="!rows.length" class="tc-state">源表没有可同步的字段。</div>
         <template v-else>
@@ -325,6 +304,7 @@ const deleteDanger = computed(
         class="textarea tc-where-input"
         rows="2"
         spellcheck="false"
+        :disabled="props.locked"
         placeholder="只写 WHERE 后面的条件，例如 MANDT = '100' AND ERDAT >= '20240101'"
       />
       <span v-if="whereSelectWarn" class="tc-warn tc-inline-warn">
@@ -339,13 +319,13 @@ const deleteDanger = computed(
       <div class="tc-row">
         <span class="tc-label">同步模式</span>
         <div class="segmented" role="group" aria-label="同步模式">
-          <button type="button" class="seg" :class="{ on: table.load_mode === 'full' }" :aria-pressed="table.load_mode === 'full'" @click="setMode('full')">全量</button>
+          <button type="button" class="seg" :class="{ on: table.load_mode === 'full' }" :aria-pressed="table.load_mode === 'full'" :disabled="props.locked" @click="setMode('full')">全量</button>
           <button
             type="button"
             class="seg"
             :class="{ on: table.load_mode === 'slice' }"
             :aria-pressed="table.load_mode === 'slice'"
-            :disabled="!props.isHana"
+            :disabled="props.locked || !props.isHana"
             :title="props.isHana ? '按切片列把大表分成多段抽取（HANA 大表）' : '按列切片仅支持 HANA 源'"
             @click="setMode('slice')"
           >
@@ -362,6 +342,7 @@ const deleteDanger = computed(
             class="input"
             type="text"
             :list="sliceListId"
+            :disabled="props.locked"
             placeholder="日期 / 数字等可比较的列，如 ERDAT"
             autocomplete="off"
             spellcheck="false"
@@ -372,7 +353,7 @@ const deleteDanger = computed(
         </label>
         <label class="tcf">
           <span class="tcf-l">每次切几天<span class="tc-req" aria-hidden="true">*</span></span>
-          <input v-model.number="table.slice_days" class="input" type="number" min="1" max="365" step="1" inputmode="numeric" />
+          <input v-model.number="table.slice_days" class="input" type="number" min="1" max="365" step="1" inputmode="numeric" :disabled="props.locked" />
         </label>
       </div>
       <p v-if="table.load_mode === 'slice' && !props.isHana" class="tc-warn tc-inline-warn">
@@ -385,7 +366,7 @@ const deleteDanger = computed(
     <!-- 先删后写 -->
     <div class="tc-block">
       <label class="tcf tc-check">
-        <input v-model="table.delete_before" type="checkbox" :disabled="table.load_mode === 'slice'" />
+        <input v-model="table.delete_before" type="checkbox" :disabled="props.locked || table.load_mode === 'slice'" />
         <span class="tc-check-txt">
           <span class="tc-check-t">先删后写</span>
           <span class="tc-opt">按同一个 WHERE 先删除目标表旧行，再写入（避免源端删行后目标残留）</span>
@@ -402,14 +383,14 @@ const deleteDanger = computed(
       <div class="tc-linkhead">
         <span class="tc-label">关联同步</span>
         <span class="tc-hint">子表只取主表关联列命中的数据：主表关联列 IN（本表关联列）。三件套全填或全空。</span>
-        <button v-if="linkFilled === 0" type="button" class="btn btn-sm btn-ghost" @click="emit('enable-link')">
+        <button v-if="linkFilled === 0" type="button" class="btn btn-sm btn-ghost" :disabled="props.locked" @click="emit('enable-link')">
           设为关联子表
         </button>
       </div>
       <div class="tc-grid3">
         <label class="tcf">
           <span class="tcf-l">关联主表</span>
-          <select v-model="table.link_table" class="select">
+          <select v-model="table.link_table" class="select" :disabled="props.locked">
             <option value="">不关联（独立取数）</option>
             <option v-for="n in props.linkTargets" :key="n" :value="n">{{ n }}</option>
             <option v-if="table.link_table && !props.linkTargets.includes(table.link_table)" :value="table.link_table">{{ table.link_table }}（当前值）</option>
@@ -417,11 +398,11 @@ const deleteDanger = computed(
         </label>
         <label class="tcf">
           <span class="tcf-l">主表关联列</span>
-          <input v-model="table.link_col" class="input" type="text" placeholder="如 VBELN" autocomplete="off" spellcheck="false" />
+          <input v-model="table.link_col" class="input" type="text" placeholder="如 VBELN" autocomplete="off" spellcheck="false" :disabled="props.locked" />
         </label>
         <label class="tcf">
           <span class="tcf-l">本表关联列</span>
-          <input v-model="table.link_self" class="input" type="text" placeholder="如 VBELN" autocomplete="off" spellcheck="false" />
+          <input v-model="table.link_self" class="input" type="text" placeholder="如 VBELN" autocomplete="off" spellcheck="false" :disabled="props.locked" />
         </label>
       </div>
       <p v-if="linkPartial" class="tc-warn tc-inline-warn">
@@ -432,7 +413,7 @@ const deleteDanger = computed(
 
     <!-- 派生列（表达式列） -->
     <div class="tc-extra">
-      <button type="button" class="btn btn-sm btn-ghost" :aria-expanded="showExtra" @click="showExtra = !showExtra">
+      <button type="button" class="btn btn-sm btn-ghost" :aria-expanded="showExtra" :disabled="props.locked" @click="showExtra = !showExtra">
         <AppIcon :name="showExtra ? 'chevron-down' : 'chevron-right'" :size="13" />
         派生列（表达式）
         <span class="tc-count">{{ table.extra_cols.length }}</span>
@@ -440,13 +421,13 @@ const deleteDanger = computed(
       <div v-if="showExtra" class="tc-extra-body">
         <p class="tc-hint">在目标表里追加表达式列：填目标列名 + 源端 SQL 表达式（只允许列名 / 函数 / 字面量，不允许分号与注释；列名不能与已映射的目标列重名）。</p>
         <div v-for="(e, i) in table.extra_cols" :key="i" class="tc-extra-row">
-          <input v-model="e.name" class="input" type="text" placeholder="目标列名，如 src_sys" :aria-label="`第 ${i + 1} 个派生列的目标列名`" autocomplete="off" spellcheck="false" />
-          <input v-model="e.expr" class="input" type="text" placeholder="表达式，如 'SAP' 或 CURRENT_TIMESTAMP" :aria-label="`第 ${i + 1} 个派生列的表达式`" autocomplete="off" spellcheck="false" />
-          <button type="button" class="btn btn-sm btn-ghost tc-rm-extra" :aria-label="`删除第 ${i + 1} 个派生列`" @click="table.extra_cols.splice(i, 1)">
+          <input v-model="e.name" class="input" type="text" placeholder="目标列名，如 src_sys" :aria-label="`第 ${i + 1} 个派生列的目标列名`" autocomplete="off" spellcheck="false" :disabled="props.locked" />
+          <input v-model="e.expr" class="input" type="text" placeholder="表达式，如 'SAP' 或 CURRENT_TIMESTAMP" :aria-label="`第 ${i + 1} 个派生列的表达式`" autocomplete="off" spellcheck="false" :disabled="props.locked" />
+          <button type="button" class="btn btn-sm btn-ghost tc-rm-extra" :aria-label="`删除第 ${i + 1} 个派生列`" :disabled="props.locked" @click="table.extra_cols.splice(i, 1)">
             <AppIcon name="trash" :size="14" />
           </button>
         </div>
-        <button type="button" class="btn btn-sm" @click="table.extra_cols.push({ name: '', expr: '' })">
+        <button type="button" class="btn btn-sm" :disabled="props.locked" @click="table.extra_cols.push({ name: '', expr: '' })">
           <AppIcon name="plus" :size="13" /> 添加派生列
         </button>
       </div>
