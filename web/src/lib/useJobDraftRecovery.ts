@@ -873,9 +873,28 @@ export function useJobDraftRecovery(host: JobDraftRecoveryHost): JobDraftRecover
         warning.value = ''
         warningDismissed.value = false
       }
+      // 只有「完整成功且一定会离开编辑器」的保存才释放写入权并广播 saved。
+      // 依赖读取失败被跳过（主体保存成功但留在页面等待重试）或试跑失败（保存并试跑，
+      // 任务已保存但留在页面）时，decision 仍可能 clear 本地草稿，但用户还要继续编辑/重试；
+      // 此时保持本页 lock held（或把新建/复制的新 key 重新拿到写入权），不能把表单变成只读。
+      const completeSave = input.depsOk && !input.depsSkipped && !input.runFailed
       if (lock) {
-        await lock.notifySaved(lastRevision)
-        if (prevKey === newScope.draftKey) lock.setRevision(0)
+        if (completeSave) {
+          await lock.notifySaved(lastRevision)
+          if (prevKey === newScope.draftKey) lock.setRevision(0)
+        } else if (prevKey !== newScope.draftKey) {
+          // 新建/复制保存成功但试跑失败：旧 key 通知并释放，再在新 job:<id> 上重新取得写入权。
+          await lock.notifySaved(0)
+          lock = null
+          lockKeyBound = ''
+          if (disposed || myGen !== generation) return
+          const fresh = ensureManager(newScope)
+          await fresh.start()
+          if (disposed || myGen !== generation) return
+        } else {
+          // 同 key 的部分成功（依赖跳过/试跑失败）：继续持有锁；草稿已清空，revision 对齐到 0。
+          lock.setRevision(0)
+        }
       }
       return
     }
