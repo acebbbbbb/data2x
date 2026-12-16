@@ -30,8 +30,8 @@
   --chrome-hi: rgba(255, 255, 255, 0.52);
   --chrome-lo: rgba(255, 255, 255, 0.30);
   --surface: #ffffff;
-  --surface-2: rgba(247, 249, 253, 0.92);
-  --surface-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.84) 100%);
+  --surface-2: #f7f9fd;
+  --surface-tint: linear-gradient(180deg, #ffffff 0%, #f7f9fd 100%);
 
   --hover: rgba(15, 23, 42, 0.045);
   --sunken: rgba(15, 23, 42, 0.045);
@@ -87,13 +87,13 @@
      审计前全站出现 11/11.5/12/12.5/13/13.5/14/15/15.5/16/19/30 共 12 档，
      半像素档位（11.5/12.5/13.5/15.5）在不同页面互相错位，视觉上就是"不齐"。
      收敛成 7 档后，任何新代码都只能从这里挑。 */
-  --fs-xs: 11px;    /* 表头、徽标、微标签 */
-  --fs-sm: 12px;    /* 辅助说明、次级信息 */
-  --fs-md: 13px;    /* 正文、表格单元格（默认） */
-  --fs-base: 14px;  /* 卡片标题、强调行 */
-  --fs-lg: 15px;    /* 页面标题、弹层标题 */
-  --fs-xl: 19px;    /* 概览数字 */
-  --fs-2xl: 30px;   /* 大号 KPI */
+  --fs-xs: 11px;    /* 仅表头、徽标、时间戳等微标签，不用于常规正文 */
+  --fs-sm: 12px;    /* 辅助说明、次级信息（不低于 12px） */
+  --fs-md: 14px;    /* 正文、表格单元格、控件默认（不低于 14px） */
+  --fs-base: 15px;  /* 卡片标题、导航项、强调行 */
+  --fs-lg: 17px;    /* 页面标题、弹层标题（不低于 16px） */
+  --fs-xl: 21px;    /* 中号数字 */
+  --fs-2xl: 32px;   /* 大号 KPI */
 
   /* ── 间距阶梯（4 的倍数）── */
   --sp-1: 4px;
@@ -320,10 +320,10 @@ body::after {
   background: radial-gradient(120% 90% at 22% 6%, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.12) 38%, transparent 62%);
 }
 .brand .name { font-weight: 650; letter-spacing: 0.2px; }
-.brand .sub { font-size: var(--fs-xs); color: var(--muted); }
+.brand .sub { font-size: var(--fs-sm); color: var(--muted); }
 
 .nav { display: flex; flex-direction: column; gap: 4px; }
-.nav-label { font-size: var(--fs-xs); letter-spacing: 0.14em; color: var(--muted); padding: 14px 10px 6px; text-transform: uppercase; }
+.nav-label { font-size: var(--fs-sm); letter-spacing: 0.12em; color: var(--muted); padding: 14px 10px 6px; text-transform: uppercase; }
 .nav a {
   display: flex; align-items: center; gap: 11px;
   padding: 9px 11px; border-radius: var(--r-md);
@@ -451,7 +451,7 @@ body::after {
 /* 输入：跟按钮同一套材质——白高光边 + 极细的外部发丝线，不再用灰色硬描边 */
 .input, .select, .textarea {
   width: 100%; font-family: inherit; font-size: var(--fs-md); color: var(--ink);
-  background: rgba(255, 255, 255, 0.78);
+  background: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: var(--r-sm);
   padding: 8px 11px; height: var(--ctl-h);
@@ -497,10 +497,12 @@ label.field > span { letter-spacing: 0.02em; }
   padding: 18px;
   border-radius: var(--r-lg);
   position: relative;
-  /* 内容面：透色但不做 backdrop-filter。
+  /* 内容面：**不透明** surface（实色起渐变 + 白高光边 + 发丝线 + 贴地投影）。
+     不做 backdrop-filter，也不靠透明让背景透进来——透色卡在浅色雾面上会让
+     层次塌掉、文字对比随背景漂移；MD 的「两种物料」明确：surface 一律不透明。
      实测（tools/scroll_perf.py）在软件渲染下，卡片磨砂把滚动 p95 从 45ms 抬到 94ms；
      而背景是平滑渐变时，模糊在这层几乎看不出来——花钱买不到效果，所以不做。 */
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.74));
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%);
   border: 1px solid var(--hairline);
   box-shadow:
     var(--shadow-content),
@@ -523,7 +525,7 @@ label.field > span { letter-spacing: 0.02em; }
   padding: 18px 18px 16px;
   border-radius: var(--r-lg);
   position: relative; overflow: hidden;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.84), rgba(255, 255, 255, 0.72));
+  background: linear-gradient(180deg, #ffffff 0%, #f5f9ff 100%);
   border: 1px solid var(--hairline);
   box-shadow:
     var(--shadow-content),
@@ -626,6 +628,9 @@ button {
 /* 空状态 */
 .empty { display: grid; place-items: center; gap: 10px; padding: 54px 20px; color: var(--muted); text-align: center; }
 .empty .big { font-size: var(--fs-lg); color: var(--ink-2); }
+/* `<td class="empty">` 必须保持 table-cell：display:grid 会让单元格脱离表格行高计算，
+   空表时内容溢出进 .tbl-wrap（overflow-x:auto 同时变成纵向滚动容器），在手机上形成嵌套滚动条。 */
+.tbl td.empty { display: table-cell; height: auto; }
 
 /* 弹层：遮罩压暗（不做全屏模糊，那是之前 1 秒卡顿的元凶） */
 .overlay {
@@ -804,3 +809,33 @@ html.lite .pill.run .dot { animation: none !important; }
 html.lite .card, html.lite .stat { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important; }
 
 @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ============================================================
+   响应式外壳（≤1024 抽屉导览 / ≤640 紧凑）
+   App.vue 的 scoped 样式负责「抽屉/顶栏按钮」的显隐，这里负责
+   全局内容区与弹层：顶栏高度与 .view 的 padding-top 必须严格相等，
+   否则滚动时内容会从玻璃顶栏下方露出一条缝（2026-12-02 真机回归）。
+   ============================================================ */
+@media (max-width: 1024px) {
+  :root { --pad-page: 12px; }
+  .view { padding: 62px var(--pad-page) 16px; }
+  .topbar { height: 62px; padding: 0 calc(var(--pad-page) - 1px); }
+  /* 弹层从顶栏底边（shell 10 + 顶栏 62 = 72）再留 8px 呼吸位 */
+  .overlay { padding: 80px 14px 16px; }
+  .sheet { max-height: calc(100vh - 104px); }
+  .sheet-body { max-height: calc(100vh - 152px); }
+  .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  :root { --pad-page: 10px; }
+  .view { padding: 54px var(--pad-page) 12px; }
+  .topbar { height: 54px; border-radius: var(--r-md); }
+  /* 顶栏底边（shell 8 + 顶栏 54 = 62）再留 8px */
+  .overlay { padding: 70px 10px 12px; align-items: start; }
+  .sheet, .sheet.wide { width: calc(100vw - 20px); max-height: calc(100vh - 84px); padding: 16px; border-radius: var(--r-lg); }
+  .sheet-body { max-height: calc(100vh - 138px); }
+  .grid-2, .grid-3, .grid-4 { grid-template-columns: minmax(0, 1fr); }
+  .card { padding: 14px; }
+  .card-head { flex-wrap: wrap; }
+  .row { flex-wrap: wrap; }
+}

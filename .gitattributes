@@ -4,3 +4,11 @@ crates/data2x-server/src/api/perms.rs whitespace=cr-at-eol
 
 # DataApi.vue 上游同样以 CRLF 入库；第二轮只做局部修改，保留原行尾，避免整文件换行噪音。
 web/src/views/DataApi.vue whitespace=cr-at-eol
+
+# 前端集中整改：Metrics.vue / Quality.vue 与 HEAD 一样保留 CRLF 行尾（只改必要行），
+# cr-at-eol 让 `git diff --check` 不把行尾 CR 误报为尾随空格。
+web/src/views/Metrics.vue whitespace=cr-at-eol
+web/src/views/Quality.vue whitespace=cr-at-eol
+
+# .gitignore 上游也是 CRLF；本轮只追加 3 行（.qa-orig.txt 不入库），保留原行尾。
+.gitignore whitespace=cr-at-eol

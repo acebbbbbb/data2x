@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { confirmDialog, toast, toastError } from '../lib/feedback'
 import {
   api,
   type AlertRule,
@@ -11,24 +12,52 @@ import {
 } from '../api'
 
 // ---------------------------------------------------------------------------
-// v0.9.0 设置：三个分区
-//  1) 告警规则（stats/rules CRUD）
-//  2) 备份（system/backup*）
-//  3) 权限（perms 表级授权 + 列脱敏；用户来自 /api/users，表列来自 connections 浏览接口）
-// 页面按分段控件切换，每块内容都是 surface（不透明），弹层是 chrome 玻璃 —— 不套玻璃。
+// 设置：三个分区按需加载（告警规则 / 备份 / 用户与权限）
+//  - 告警规则：stats/rules CRUD
+//  - 备份：system/backup*（删除不可恢复，必须二次确认）
+//  - 权限：perms 表级授权 + 列脱敏；用户来自 /api/users，表列来自 connections 浏览接口
+// 页面根节点不能用 .view（Shell 已经提供 .view 负责滚动）；内容卡是 surface，
+// 只有规则弹窗是 chrome 玻璃 —— 不套玻璃、不新增 backdrop-filter、不做嵌套滚动。
 // ---------------------------------------------------------------------------
 
 type Tab = 'rules' | 'backup' | 'perms'
-const tab = ref<Tab>('rules')
 const TAB_ITEMS: { k: Tab; label: string }[] = [
   { k: 'rules', label: '告警规则' },
   { k: 'backup', label: '备份' },
   { k: 'perms', label: '权限' },
 ]
+const tab = ref<Tab>('rules')
+const visited = reactive<Record<Tab, boolean>>({ rules: true, backup: false, perms: false })
+const tabBtnId = (k: Tab) => `settings-tab-${k}`
+const tabPanelId = (k: Tab) => `settings-panel-${k}`
 
-const err = ref('')
-const flash = ref('')
-function say(msg: string) { flash.value = msg; window.setTimeout(() => { if (flash.value === msg) flash.value = '' }, 4000) }
+function ensureLoaded(k: Tab) {
+  if (k === 'backup') void loadBackups()
+  else if (k === 'perms') void loadPermsBase()
+}
+async function selectTab(k: Tab, focus = false) {
+  tab.value = k
+  const firstVisit = !visited[k]
+  visited[k] = true
+  // 先触发加载（同步置 busy），再等重渲染后聚焦，避免用户/连接区闪现“手填 ID”
+  if (firstVisit) ensureLoaded(k)
+  if (focus) {
+    await nextTick()
+    document.getElementById(tabBtnId(k))?.focus()
+  }
+}
+function onTabKey(e: KeyboardEvent, i: number) {
+  const n = TAB_ITEMS.length
+  let next = -1
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (i + 1) % n
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (i - 1 + n) % n
+  else if (e.key === 'Home') next = 0
+  else if (e.key === 'End') next = n - 1
+  if (next < 0) return
+  e.preventDefault()
+  void selectTab(TAB_ITEMS[next].k, true)
+}
+
 function errText(e: any): string {
   const msg = String(e?.message || e)
   if (msg.includes('404') || msg.includes('not found')) return '接口还不存在（404）：后端 v0.9.0 对应接口还没实现。'
@@ -53,7 +82,9 @@ function fmtTs(v: any): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
+// 各分区独立失败：某块加载失败只在本块提示，不清空其它区已加载的数据。
 const conns = ref<Connection[]>([])
+const connsFail = ref(false)
 
 // ============================ 1. 告警规则 =================================
 const METRICS: { v: string; label: string }[] = [
@@ -72,6 +103,7 @@ const metricLabel = (m: string) => METRICS.find((x) => x.v === m)?.label || m
 const rules = ref<AlertRule[]>([])
 const rulesBusy = ref(false)
 const rulesErr = ref('')
+const ruleToggling = ref(0)
 
 async function loadRules() {
   rulesBusy.value = true
@@ -79,8 +111,9 @@ async function loadRules() {
   try {
     rules.value = await api.stats.rules()
   } catch (e: any) {
+    // 保留旧列表；错误提示留在本区顶部
     rulesErr.value = errText(e)
-    rules.value = []
+    toastError(e, '读取告警规则失败')
   } finally {
     rulesBusy.value = false
   }
@@ -100,10 +133,15 @@ function openRule(r?: AlertRule) {
   ruleForm.value = r ? { ...r } : blankRule()
   ruleDlg.open = true
 }
+function closeRule() {
+  if (!ruleSaving.value) ruleDlg.open = false
+}
 async function saveRule() {
+  if (ruleSaving.value) return
   const f = ruleForm.value
   if (!f.name.trim()) { ruleErr.value = '规则名称不能为空'; return }
   if (!Number.isFinite(Number(f.threshold))) { ruleErr.value = '阈值必须是数字'; return }
+  const editId = ruleDlg.editId
   ruleSaving.value = true
   ruleErr.value = ''
   const body: AlertRule = {
@@ -117,32 +155,54 @@ async function saveRule() {
     message: (f.message || '').trim(),
   }
   try {
-    if (ruleDlg.editId) await api.stats.updateRule(ruleDlg.editId, body)
+    if (editId) await api.stats.updateRule(editId, body)
     else await api.stats.createRule(body)
     ruleDlg.open = false
-    say(ruleDlg.editId ? '规则已更新' : '规则已创建')
+    toast(editId ? '规则已更新' : '规则已创建')
     await loadRules()
   } catch (e: any) {
     ruleErr.value = errText(e)
+    toastError(e, '保存规则失败')
   } finally {
     ruleSaving.value = false
   }
 }
 async function toggleRule(r: AlertRule) {
-  if (!r.id) return
+  if (!r.id || ruleToggling.value) return
+  ruleToggling.value = r.id
+  rulesErr.value = ''
+  const next = !r.enabled
   try {
-    await api.stats.updateRule(r.id, { ...r, enabled: !r.enabled })
+    await api.stats.updateRule(r.id, { ...r, enabled: next })
+    toast(next ? `已启用「${r.name}」` : `已停用「${r.name}」`)
     await loadRules()
-  } catch (e: any) { say(errText(e)) }
+  } catch (e: any) {
+    rulesErr.value = errText(e)
+    toastError(e, next ? '启用规则失败' : '停用规则失败')
+  } finally {
+    ruleToggling.value = 0
+  }
 }
 async function dropRule(r: AlertRule) {
   if (!r.id) return
-  if (!window.confirm(`删除告警规则「${r.name}」？`)) return
+  const ok = await confirmDialog({
+    title: '删除告警规则',
+    message: `删除规则「${r.name}」？`,
+    detail: '删除后不再按这条规则触发告警或通知，且无法恢复。',
+    confirmText: '删除规则',
+    cancelText: '保留',
+    danger: true,
+  })
+  if (!ok) return
+  rulesErr.value = ''
   try {
     await api.stats.removeRule(r.id)
-    say('规则已删除')
+    toast('规则已删除')
     await loadRules()
-  } catch (e: any) { say(errText(e)) }
+  } catch (e: any) {
+    rulesErr.value = errText(e)
+    toastError(e, '删除规则失败')
+  }
 }
 
 // ================================ 2. 备份 =================================
@@ -158,31 +218,45 @@ async function loadBackups() {
     backups.value = await api.system.backups(50)
   } catch (e: any) {
     backupsErr.value = errText(e)
-    backups.value = []
+    toastError(e, '读取备份列表失败')
   } finally {
     backupsBusy.value = false
   }
 }
 async function backupNow() {
+  if (backing.value) return
   backing.value = true
   backupsErr.value = ''
   try {
     const r = await api.system.backup()
-    say(`备份完成：${r.file || '—'}（${fmtBytes(r.bytes)}，integrity=${r.integrity || '—'}）`)
+    toast(`备份完成：${r.file || '—'}（${fmtBytes(r.bytes)}，完整性 ${r.integrity || '未知'}）`)
     await loadBackups()
   } catch (e: any) {
     backupsErr.value = errText(e)
+    toastError(e, '备份失败')
   } finally {
     backing.value = false
   }
 }
 async function dropBackup(b: BackupItem) {
-  if (!window.confirm(`删除备份「${b.file}」？此操作不可恢复。`)) return
+  const ok = await confirmDialog({
+    title: '删除备份',
+    message: `删除备份「${b.file}」？`,
+    detail: '此操作不可恢复：备份文件会从服务端数据目录中永久删除，之后无法下载或还原。需要时只能重新执行备份。',
+    confirmText: '永久删除',
+    cancelText: '保留备份',
+    danger: true,
+  })
+  if (!ok) return
+  backupsErr.value = ''
   try {
     await api.system.removeBackup(b.file)
-    say('备份已删除')
+    toast('备份已删除')
     await loadBackups()
-  } catch (e: any) { say(errText(e)) }
+  } catch (e: any) {
+    backupsErr.value = errText(e)
+    toastError(e, '删除备份失败')
+  }
 }
 function downloadBackup(b: BackupItem) {
   const a = document.createElement('a')
@@ -204,13 +278,135 @@ const users = ref<AppUser[]>([])
 const usersFail = ref(false)
 const me = ref<{ role: string; all?: boolean } | null>(null)
 const permUser = ref(0)
-const permsBusy = ref(false)
+const permsLoading = ref(false)
+const permsSaving = ref(false)
+const permsBusy = computed(() => permsLoading.value || permsSaving.value)
 const permsErr = ref('')
+const permsBaseBusy = ref(false)
+const permsBaseLoaded = ref(false)
+const permLoaded = ref(false)
+const permSnapshot = ref('')
 const grants = ref<PermTableGrant[]>([])
 const masks = ref<PermMaskGrant[]>([])
 
 const ACTIONS = ['read', 'write']
 const MASK_KINDS = ['full', 'phone', 'id', 'amount', 'hash']
+
+/** 权限清单的规范化指纹：只关心授权语义，不关心对象属性顺序，用于判断是否有未保存修改。 */
+function permsFingerprint(): string {
+  return JSON.stringify({
+    tables: grants.value.map((g) => [g.conn_id, g.schema, g.tbl, g.action]),
+    masks: masks.value.map((m) => [m.conn_id, m.schema, m.tbl, m.column, m.mask]),
+  })
+}
+const permDirty = computed(() => !!permUser.value && permLoaded.value && permsFingerprint() !== permSnapshot.value)
+const permUserLabel = computed(() => users.value.find((u) => u.id === permUser.value)?.username || '—')
+
+/** 用户、连接、当前账号角色：三者互相独立，任何一个失败不阻塞权限编辑（用户列表失败可手填 ID）。 */
+async function loadPermsBase() {
+  if (permsBaseBusy.value) return
+  permsBaseBusy.value = true
+  try {
+    const [cs, us, ms] = await Promise.allSettled([api.conns.list(), api.users.list(), api.perms.me()])
+    if (cs.status === 'fulfilled') {
+      conns.value = cs.value || []
+      connsFail.value = false
+    } else {
+      connsFail.value = true
+    }
+    if (us.status === 'fulfilled') {
+      users.value = us.value || []
+      usersFail.value = false
+    } else {
+      users.value = []
+      usersFail.value = true
+    }
+    if (ms.status === 'fulfilled') {
+      const m: any = ms.value
+      me.value = { role: m?.role || '', all: !!m?.all }
+    } else {
+      me.value = null
+    }
+    // 刷新后当前选中用户已不在列表里：清空，避免误把旧清单保存到不存在的用户上
+    if (users.value.length && permUser.value && !users.value.some((u) => u.id === permUser.value)) {
+      permUser.value = 0
+      grants.value = []
+      masks.value = []
+      permLoaded.value = false
+      permSnapshot.value = permsFingerprint()
+    }
+  } finally {
+    permsBaseLoaded.value = true
+    permsBaseBusy.value = false
+  }
+}
+async function reloadPermsBase() {
+  if (permsBaseBusy.value) return
+  permsBaseLoaded.value = false
+  await loadPermsBase()
+}
+
+/**
+ * 读取选中用户的权限。
+ * 失败时置 permLoaded=false：不显示可编辑列表、禁用保存，避免把空清单误覆盖到服务端。
+ */
+async function pickUser() {
+  if (permsLoading.value) return
+  permsErr.value = ''
+  grants.value = []
+  masks.value = []
+  permLoaded.value = false
+  permSnapshot.value = permsFingerprint()
+  if (!permUser.value) return
+  permsLoading.value = true
+  try {
+    const p = await api.perms.get(permUser.value)
+    grants.value = p.tables || []
+    masks.value = p.masks || []
+    permLoaded.value = true
+  } catch (e: any) {
+    permsErr.value = errText(e)
+    toastError(e, '读取用户权限失败')
+  } finally {
+    permSnapshot.value = permsFingerprint()
+    permsLoading.value = false
+  }
+}
+async function agreeDiscardPermEdits(): Promise<boolean> {
+  if (!permDirty.value) return true
+  return confirmDialog({
+    title: '当前修改尚未保存',
+    message: '切换用户会载入对方的权限配置，当前尚未保存的修改将丢失。',
+    detail: '想保留修改，请先点「留在此处」，再点「保存权限」。',
+    confirmText: '放弃修改并切换',
+    cancelText: '留在此处',
+    danger: true,
+  })
+}
+async function onUserPick(e: Event) {
+  const sel = e.target as HTMLSelectElement
+  const next = Number(sel.value) || 0
+  if (next === permUser.value) return
+  if (!(await agreeDiscardPermEdits())) {
+    sel.value = String(permUser.value || 0)
+    return
+  }
+  permUser.value = next
+  await pickUser()
+}
+/** /api/users 缺席时的兜底：手填 ID 后照常拉该用户的授权 */
+async function onManualUser(e: Event) {
+  const inp = e.target as HTMLInputElement
+  const raw = Number(inp.value)
+  const next = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0
+  if (next === permUser.value) return
+  if (!(await agreeDiscardPermEdits())) {
+    inp.value = permUser.value ? String(permUser.value) : ''
+    return
+  }
+  permUser.value = next
+  await pickUser()
+}
 
 // 表授权：conn/schema/表勾选
 const gp = reactive({ conn_id: 0, schema: '', tbls: [] as string[] })
@@ -218,75 +414,75 @@ const gpSchemas = ref<string[]>([])
 const gpTables = ref<string[]>([])
 const gpLoading = ref(false)
 const gpFilter = ref('')
+const PICK_PAGE = 36
+const gpLimit = ref(PICK_PAGE)
+let gpSeq = 0
+watch(gpFilter, () => { gpLimit.value = PICK_PAGE })
 
-async function loadUsers() {
-  try {
-    users.value = await api.users.list()
-    usersFail.value = false
-  } catch {
-    users.value = []
-    usersFail.value = true
-  }
-  try {
-    const m: any = await api.perms.me()
-    me.value = { role: m?.role || '', all: !!m?.all }
-  } catch { me.value = null }
-}
-/** /api/users 缺席时的兜底：手填 ID 后照常拉该用户的授权 */
-function onManualUser(e: Event) {
-  const v = Number((e.target as HTMLInputElement).value)
-  permUser.value = Number.isFinite(v) && v > 0 ? Math.floor(v) : 0
-  pickUser()
-}
-async function pickUser() {
-  permsErr.value = ''
-  grants.value = []
-  masks.value = []
-  if (!permUser.value) return
-  permsBusy.value = true
-  try {
-    const p = await api.perms.get(permUser.value)
-    grants.value = p.tables || []
-    masks.value = p.masks || []
-  } catch (e: any) {
-    permsErr.value = errText(e)
-  } finally {
-    permsBusy.value = false
-  }
-}
 async function gpLoadSchemas() {
+  const req = ++gpSeq
   gp.schema = ''
   gp.tbls = []
   gpSchemas.value = []
   gpTables.value = []
+  gpFilter.value = ''
+  gpLimit.value = PICK_PAGE
   const c = gp.conn_id
-  if (!c) return
+  if (!c) { gpLoading.value = false; return }
   gpLoading.value = true
   try {
-    gpSchemas.value = await api.conns.schemas(c)
+    const list = await api.conns.schemas(c)
+    if (req !== gpSeq) return
+    gpSchemas.value = list || []
     if (gpSchemas.value.length) {
       gp.schema = gpSchemas.value[0]
       await gpLoadTables()
     }
-  } catch (e: any) { permsErr.value = errText(e) } finally { gpLoading.value = false }
+  } catch (e: any) {
+    if (req !== gpSeq) return
+    permsErr.value = errText(e)
+    toastError(e, '读取 schema 失败')
+  } finally {
+    if (req === gpSeq) gpLoading.value = false
+  }
 }
 async function gpLoadTables() {
+  const req = ++gpSeq
   gp.tbls = []
   gpTables.value = []
-  if (!gp.conn_id || !gp.schema) return
+  gpFilter.value = ''
+  gpLimit.value = PICK_PAGE
+  if (!gp.conn_id || !gp.schema) { gpLoading.value = false; return }
   gpLoading.value = true
   try {
     const r = await api.conns.tables(gp.conn_id, gp.schema, '', 500)
+    if (req !== gpSeq) return
     gpTables.value = (r.items || []).map((t: any) => t.tbl ?? t.name ?? String(t))
-  } catch (e: any) { permsErr.value = errText(e) } finally { gpLoading.value = false }
+  } catch (e: any) {
+    if (req !== gpSeq) return
+    permsErr.value = errText(e)
+    toastError(e, '读取表列表失败')
+  } finally {
+    if (req === gpSeq) gpLoading.value = false
+  }
 }
-const gpFiltered = computed(() => gpFilter.value ? gpTables.value.filter((t) => t.toLowerCase().includes(gpFilter.value.toLowerCase())) : gpTables.value)
+const gpFiltered = computed(() => {
+  const q = gpFilter.value.trim().toLowerCase()
+  return q ? gpTables.value.filter((t) => t.toLowerCase().includes(q)) : gpTables.value
+})
+const gpVisible = computed(() => gpFiltered.value.slice(0, gpLimit.value))
+function gpShowMore() { gpLimit.value += PICK_PAGE }
 function gpToggle(t: string) {
   const i = gp.tbls.indexOf(t)
   if (i >= 0) gp.tbls.splice(i, 1)
   else gp.tbls.push(t)
 }
-function gpAll() { gp.tbls = [...gpFiltered.value] }
+/** 全选“当前筛选结果”（包含尚未展开显示的）；保留此前已勾选但被筛选隐藏的表。 */
+function gpAll() {
+  const set = new Set(gp.tbls)
+  gpFiltered.value.forEach((t) => set.add(t))
+  gp.tbls = [...set]
+}
 function gpNone() { gp.tbls = [] }
 function addGrants(action: string) {
   if (!gp.conn_id || !gp.schema || !gp.tbls.length) return
@@ -305,35 +501,71 @@ const mpSchemas = ref<string[]>([])
 const mpTables = ref<string[]>([])
 const mpColumns = ref<string[]>([])
 const mpLoading = ref(false)
+let mpSeq = 0
 
 async function mpLoadSchemas() {
-  mp.schema = ''; mp.tbl = ''; mp.column = ''
-  mpSchemas.value = []; mpTables.value = []; mpColumns.value = []
-  if (!mp.conn_id) return
+  const req = ++mpSeq
+  mp.schema = ''
+  mp.tbl = ''
+  mp.column = ''
+  mpSchemas.value = []
+  mpTables.value = []
+  mpColumns.value = []
+  if (!mp.conn_id) { mpLoading.value = false; return }
   mpLoading.value = true
   try {
-    mpSchemas.value = await api.conns.schemas(mp.conn_id)
-    if (mpSchemas.value.length) { mp.schema = mpSchemas.value[0]; await mpLoadTables() }
-  } catch (e: any) { permsErr.value = errText(e) } finally { mpLoading.value = false }
+    const list = await api.conns.schemas(mp.conn_id)
+    if (req !== mpSeq) return
+    mpSchemas.value = list || []
+    if (mpSchemas.value.length) {
+      mp.schema = mpSchemas.value[0]
+      await mpLoadTables()
+    }
+  } catch (e: any) {
+    if (req !== mpSeq) return
+    permsErr.value = errText(e)
+    toastError(e, '读取 schema 失败')
+  } finally {
+    if (req === mpSeq) mpLoading.value = false
+  }
 }
 async function mpLoadTables() {
-  mp.tbl = ''; mp.column = ''
-  mpTables.value = []; mpColumns.value = []
-  if (!mp.conn_id || !mp.schema) return
+  const req = ++mpSeq
+  mp.tbl = ''
+  mp.column = ''
+  mpTables.value = []
+  mpColumns.value = []
+  if (!mp.conn_id || !mp.schema) { mpLoading.value = false; return }
   mpLoading.value = true
   try {
     const r = await api.conns.tables(mp.conn_id, mp.schema, '', 500)
+    if (req !== mpSeq) return
     mpTables.value = (r.items || []).map((t: any) => t.tbl ?? t.name ?? String(t))
-  } catch (e: any) { permsErr.value = errText(e) } finally { mpLoading.value = false }
+  } catch (e: any) {
+    if (req !== mpSeq) return
+    permsErr.value = errText(e)
+    toastError(e, '读取表列表失败')
+  } finally {
+    if (req === mpSeq) mpLoading.value = false
+  }
 }
 async function mpLoadColumns() {
-  mp.column = ''; mpColumns.value = []
-  if (!mp.conn_id || !mp.schema || !mp.tbl) return
+  const req = ++mpSeq
+  mp.column = ''
+  mpColumns.value = []
+  if (!mp.conn_id || !mp.schema || !mp.tbl) { mpLoading.value = false; return }
   mpLoading.value = true
   try {
     const cols = await api.conns.columns(mp.conn_id, mp.schema, mp.tbl)
+    if (req !== mpSeq) return
     mpColumns.value = (cols || []).map((c: any) => c.column ?? c.name ?? String(c))
-  } catch (e: any) { permsErr.value = errText(e) } finally { mpLoading.value = false }
+  } catch (e: any) {
+    if (req !== mpSeq) return
+    permsErr.value = errText(e)
+    toastError(e, '读取列列表失败')
+  } finally {
+    if (req === mpSeq) mpLoading.value = false
+  }
 }
 function addMask() {
   if (!mp.conn_id || !mp.schema || !mp.tbl || !mp.column) return
@@ -345,285 +577,405 @@ function addMask() {
 function dropMask(i: number) { masks.value.splice(i, 1) }
 
 async function savePerms() {
-  if (!permUser.value) return
-  permsBusy.value = true
+  if (!permUser.value || !permLoaded.value || permsSaving.value) return
+  permsSaving.value = true
   permsErr.value = ''
   try {
     const r = await api.perms.put(permUser.value, { tables: grants.value, masks: masks.value })
-    say(`权限已保存：表授权 ${r.tables} 条，列脱敏 ${r.masks} 条`)
+    permSnapshot.value = permsFingerprint()
+    toast(`权限已保存：表授权 ${r.tables} 条，列脱敏 ${r.masks} 条`)
   } catch (e: any) {
     permsErr.value = errText(e)
+    toastError(e, '保存权限失败')
   } finally {
-    permsBusy.value = false
+    permsSaving.value = false
   }
 }
-const permUserLabel = computed(() => users.value.find((u) => u.id === permUser.value)?.username || '—')
 
-onMounted(async () => {
-  try { conns.value = await api.conns.list() } catch { conns.value = [] }
-  await Promise.all([loadRules(), loadBackups(), loadUsers()])
+onMounted(() => {
+  // 只加载首屏可见的告警规则；备份 / 权限首次切换过去时才加载。
+  void loadRules()
 })
 </script>
 
 <template>
-  <div class="view">
-    <div class="row wrap" style="gap: 10px; margin-bottom: 14px; align-items: flex-end">
-      <div class="grow">
-        <h1 style="margin: 0">设置</h1>
-        <div class="small muted" style="margin-top: 4px">告警规则、数据库备份、行列级权限。所有改动立即生效。</div>
+  <div class="col settings-page">
+    <div class="settings-bar">
+      <div class="segmented" role="tablist" aria-label="设置分区" aria-orientation="horizontal">
+        <button
+          v-for="(t, i) in TAB_ITEMS"
+          :id="tabBtnId(t.k)"
+          :key="t.k"
+          type="button"
+          class="seg"
+          :class="{ on: tab === t.k }"
+          role="tab"
+          :aria-selected="tab === t.k"
+          :aria-controls="tabPanelId(t.k)"
+          :tabindex="tab === t.k ? 0 : -1"
+          @click="selectTab(t.k)"
+          @keydown="onTabKey($event, i)"
+        >
+          {{ t.label }}
+        </button>
       </div>
-      <div class="segmented" role="tablist" aria-label="设置分区">
-        <button v-for="t in TAB_ITEMS" :key="t.k" class="seg" :class="{ on: tab === t.k }" role="tab"
-          :aria-selected="tab === t.k" @click="tab = t.k">{{ t.label }}</button>
-      </div>
+      <p class="small muted settings-note">告警规则、备份与用户权限分区管理。分区按需加载，切换分区不会丢失当前输入或已加载的数据。</p>
     </div>
 
-    <div v-if="flash" class="banner small">{{ flash }}</div>
-
     <!-- ============================ 告警规则 ============================ -->
-    <section v-if="tab === 'rules'" class="card sect">
-      <div class="sect-head">
-        <div>
+    <section
+      v-if="visited.rules"
+      v-show="tab === 'rules'"
+      :id="tabPanelId('rules')"
+      class="card sect"
+      role="tabpanel"
+      :aria-labelledby="tabBtnId('rules')"
+      :aria-busy="rulesBusy"
+    >
+      <header class="sect-head">
+        <div class="sect-title-wrap">
           <h2 class="sect-title">告警规则</h2>
-          <div class="small muted">指标越过阈值并持续 for_secs 秒后触发；同一规则 cooldown 秒内不重复通知。</div>
+          <p class="small muted sect-desc">指标越过阈值并持续 for_secs 秒后触发；同一规则在 cooldown 秒内不重复通知。启用、停用或删除会立即生效。</p>
         </div>
-        <div class="row" style="gap: 8px">
-          <button class="btn btn-sm" :disabled="rulesBusy" @click="loadRules">{{ rulesBusy ? '刷新中…' : '刷新' }}</button>
-          <button class="btn btn-sm btn-primary" @click="openRule()">新建规则</button>
+        <div class="sect-actions">
+          <button type="button" class="btn btn-sm" :disabled="rulesBusy" :aria-busy="rulesBusy" @click="loadRules()">{{ rulesBusy ? '刷新中…' : '刷新' }}</button>
+          <button type="button" class="btn btn-sm btn-primary" @click="openRule()">新建规则</button>
         </div>
+      </header>
+      <div v-if="rulesErr" class="banner err sect-banner" role="alert">{{ rulesErr }}</div>
+
+      <div class="tblwrap">
+        <table class="tbl rules-tbl">
+          <colgroup>
+            <col />
+            <col style="width: 32%" />
+            <col style="width: 15%" />
+            <col style="width: 92px" />
+            <col style="width: 144px" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>规则</th>
+              <th>触发条件</th>
+              <th>通知渠道</th>
+              <th>状态</th>
+              <th class="col-actions"><span class="sr-only">操作</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in rules" :key="r.id">
+              <td>
+                <div class="rule-name">{{ r.name }}</div>
+                <div v-if="r.message" class="small muted ellip rule-msg" :title="r.message">{{ r.message }}</div>
+              </td>
+              <td>
+                <div class="small rule-cond"><span class="mono cond-val">{{ r.op === 'gt' ? '>' : '<' }} {{ r.threshold }}</span><span class="muted"> · {{ r.label || metricLabel(r.metric) }}</span></div>
+                <div class="small muted">持续 {{ r.for_secs }}s · 冷却 {{ r.cooldown }}s</div>
+              </td>
+              <td class="small chan">{{ r.channels || '默认渠道' }}</td>
+              <td>
+                <button
+                  type="button"
+                  class="pill state-toggle"
+                  :class="r.enabled ? 'ok' : 'idle'"
+                  :disabled="ruleToggling !== 0"
+                  :aria-busy="ruleToggling === r.id"
+                  :aria-label="`${r.name}：${r.enabled ? '已启用，点击停用' : '已停用，点击启用'}`"
+                  :title="r.enabled ? '点击停用' : '点击启用'"
+                  @click="toggleRule(r)"
+                >
+                  <span class="dot" />{{ r.enabled ? '启用' : '停用' }}
+                </button>
+              </td>
+              <td class="col-actions">
+                <div class="row-actions">
+                  <button type="button" class="btn btn-sm btn-ghost" @click="openRule(r)">编辑</button>
+                  <button type="button" class="btn btn-sm btn-ghost act-del" @click="dropRule(r)">删除</button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="rulesBusy && !rules.length">
+              <td colspan="5" class="empty">正在读取告警规则…</td>
+            </tr>
+            <tr v-else-if="!rules.length">
+              <td colspan="5" class="empty">
+                {{ rulesErr ? '告警规则暂时不可用，请检查服务状态后点「刷新」重试。' : '还没有告警规则。点「新建规则」添加第一条，例如：进程内存 > 800MB，持续 300 秒。' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <div v-if="rulesErr" class="banner err small" style="margin: 0 14px 10px">{{ rulesErr }}</div>
-      <table class="tbl">
-        <thead>
-          <tr>
-            <th>规则</th>
-            <th>指标</th>
-            <th>条件</th>
-            <th class="num">持续</th>
-            <th class="num">冷却</th>
-            <th>渠道</th>
-            <th>状态</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="r in rules" :key="r.id">
-            <td>
-              <div style="font-weight: 540">{{ r.name }}</div>
-              <div v-if="r.message" class="small muted ellip" :title="r.message">{{ r.message }}</div>
-            </td>
-            <td class="small" :title="r.metric">{{ r.label || metricLabel(r.metric) }}</td>
-            <td class="mono small">{{ r.op === 'gt' ? '>' : '<' }} {{ r.threshold }}</td>
-            <td class="num mono small">{{ r.for_secs }}s</td>
-            <td class="num mono small">{{ r.cooldown }}s</td>
-            <td class="small">{{ r.channels || '—' }}</td>
-            <td>
-              <button class="pill" :class="r.enabled ? 'ok' : 'idle'" style="border: 0; cursor: pointer"
-                :title="r.enabled ? '点击停用' : '点击启用'" @click="toggleRule(r)">
-                <span class="dot" />{{ r.enabled ? '启用' : '停用' }}
-              </button>
-            </td>
-            <td class="num" style="white-space: nowrap">
-              <button class="btn btn-sm btn-ghost" @click="openRule(r)">编辑</button>
-              <button class="btn btn-sm btn-ghost" style="color: var(--err-ink, #c0362c)" @click="dropRule(r)">删除</button>
-            </td>
-          </tr>
-          <tr v-if="!rules.length">
-            <td colspan="8" class="empty">
-              {{ rulesErr ? '规则接口还没就绪，先看到的是空列表。' : '还没有告警规则。点「新建规则」加第一条（例如 proc.rss_mb > 800 持续 300s）。' }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
     </section>
 
     <!-- ============================== 备份 ============================== -->
-    <section v-if="tab === 'backup'" class="card sect">
-      <div class="sect-head">
-        <div>
+    <section
+      v-if="visited.backup"
+      v-show="tab === 'backup'"
+      :id="tabPanelId('backup')"
+      class="card sect"
+      role="tabpanel"
+      :aria-labelledby="tabBtnId('backup')"
+      :aria-busy="backupsBusy || backing"
+    >
+      <header class="sect-head">
+        <div class="sect-title-wrap">
           <h2 class="sect-title">数据库备份</h2>
-          <div class="small muted">备份 = VACUUM INTO + integrity_check 校验，落在服务端数据目录；删除不可恢复。</div>
+          <p class="small muted sect-desc">备份 = VACUUM INTO + integrity_check 校验，文件保存在服务端数据目录，大库可能需要几十秒。<b class="warn-text">删除备份不可恢复</b>，需要时只能重新执行备份。</p>
         </div>
-        <div class="row" style="gap: 8px">
-          <button class="btn btn-sm" :disabled="backupsBusy" @click="loadBackups">{{ backupsBusy ? '刷新中…' : '刷新' }}</button>
-          <button class="btn btn-sm btn-primary" :disabled="backing" @click="backupNow">{{ backing ? '备份中…（大库可能要几十秒）' : '立即备份' }}</button>
+        <div class="sect-actions">
+          <button type="button" class="btn btn-sm" :disabled="backupsBusy || backing" :aria-busy="backupsBusy" @click="loadBackups()">{{ backupsBusy ? '刷新中…' : '刷新' }}</button>
+          <button type="button" class="btn btn-sm btn-primary" :disabled="backing" :aria-busy="backing" title="大库可能需要几十秒" @click="backupNow()">{{ backing ? '备份中…' : '立即备份' }}</button>
         </div>
+      </header>
+      <div v-if="backupsErr" class="banner err sect-banner" role="alert">{{ backupsErr }}</div>
+
+      <div class="tblwrap">
+        <table class="tbl backup-tbl">
+          <colgroup>
+            <col />
+            <col style="width: 92px" />
+            <col style="width: 150px" />
+            <col style="width: 108px" />
+            <col style="width: 140px" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>备份文件</th>
+              <th class="num">大小</th>
+              <th>备份时间</th>
+              <th>完整性</th>
+              <th class="col-actions"><span class="sr-only">操作</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="b in backups" :key="b.file">
+              <td>
+                <div class="mono small file-name">{{ b.file }}</div>
+                <div class="small muted">触发方式：{{ b.trigger || '—' }}</div>
+              </td>
+              <td class="num mono small nowrap">{{ fmtBytes(b.bytes) }}</td>
+              <td class="small muted tm">{{ fmtTs(b.at) }}</td>
+              <td>
+                <span class="pill" :class="integrityCls(b.integrity)"><span class="dot" />{{ b.integrity || 'unknown' }}</span>
+              </td>
+              <td class="col-actions">
+                <div class="row-actions">
+                  <button type="button" class="btn btn-sm btn-ghost" @click="downloadBackup(b)">下载</button>
+                  <button type="button" class="btn btn-sm btn-ghost act-del" @click="dropBackup(b)">删除</button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="backupsBusy && !backups.length">
+              <td colspan="5" class="empty">正在读取备份列表…</td>
+            </tr>
+            <tr v-else-if="!backups.length">
+              <td colspan="5" class="empty">
+                {{ backupsErr ? '备份列表暂时不可用，请检查服务状态后点「刷新」重试。' : '还没有备份。点「立即备份」生成第一份。' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <div v-if="backupsErr" class="banner err small" style="margin: 0 14px 10px">{{ backupsErr }}</div>
-      <table class="tbl">
-        <thead>
-          <tr>
-            <th>文件</th>
-            <th class="num">大小</th>
-            <th>时间</th>
-            <th>完整性</th>
-            <th>触发方式</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="b in backups" :key="b.file">
-            <td class="mono small">{{ b.file }}</td>
-            <td class="num mono small">{{ fmtBytes(b.bytes) }}</td>
-            <td class="small muted">{{ fmtTs(b.at) }}</td>
-            <td><span class="pill" :class="integrityCls(b.integrity)"><span class="dot" />{{ b.integrity || 'unknown' }}</span></td>
-            <td class="small">{{ b.trigger || '—' }}</td>
-            <td class="num" style="white-space: nowrap">
-              <button class="btn btn-sm btn-ghost" @click="downloadBackup(b)">下载</button>
-              <button class="btn btn-sm btn-ghost" style="color: var(--err-ink, #c0362c)" @click="dropBackup(b)">删除</button>
-            </td>
-          </tr>
-          <tr v-if="!backups.length">
-            <td colspan="6" class="empty">{{ backupsErr ? '备份接口还没就绪。' : '还没有备份。点「立即备份」生成第一份。' }}</td>
-          </tr>
-        </tbody>
-      </table>
     </section>
 
-    <!-- ============================== 权限 ============================== -->
-    <div v-if="tab === 'perms'" class="perms">
-      <section class="card sect">
-        <div class="sect-head">
-          <div>
-            <h2 class="sect-title">行列权限</h2>
-            <div class="small muted">
-              选择用户后编辑表级授权与列脱敏，保存时整体替换该用户当前配置。
-              <span v-if="me?.all" class="tag" style="margin-left: 6px">你当前是 {{ me?.role }}（全量权限）</span>
-              <span v-else-if="me?.role" class="tag" style="margin-left: 6px">你的角色：{{ me.role }}</span>
-            </div>
-          </div>
-          <div class="row" style="gap: 8px; align-items: center">
-            <select
-              v-if="users.length"
-              v-model.number="permUser"
-              class="select"
-              style="width: 190px"
-              aria-label="选择用户"
-              @change="pickUser"
-            >
+    <!-- ============================ 用户与权限 ============================ -->
+    <section
+      v-if="visited.perms"
+      v-show="tab === 'perms'"
+      :id="tabPanelId('perms')"
+      class="card sect"
+      role="tabpanel"
+      :aria-labelledby="tabBtnId('perms')"
+      :aria-busy="permsBusy || permsBaseBusy"
+    >
+      <header class="sect-head">
+        <div class="sect-title-wrap">
+          <h2 class="sect-title">用户与权限</h2>
+          <p class="small muted sect-desc">
+            选择用户后编辑表级授权与列脱敏；「保存权限」会用当前清单整体替换该用户的配置。
+            <span v-if="me?.all" class="tag role-tag">你当前是 {{ me.role }}（全量权限）</span>
+            <span v-else-if="me?.role" class="tag role-tag">你的角色：{{ me.role }}</span>
+          </p>
+        </div>
+        <div class="sect-actions perms-actions">
+          <template v-if="permsBaseBusy && !permsBaseLoaded">
+            <span class="small muted" role="status">正在加载用户与连接…</span>
+          </template>
+          <template v-else>
+            <button v-if="usersFail || connsFail" type="button" class="btn btn-sm btn-ghost" :disabled="permsBaseBusy" :aria-busy="permsBaseBusy" @click="reloadPermsBase">{{ permsBaseBusy ? '加载中…' : '重试加载用户与连接' }}</button>
+            <select v-if="users.length" :value="permUser" class="select user-pick" aria-label="选择用户" :disabled="permsBusy" @change="onUserPick">
               <option :value="0">选择用户…</option>
               <option v-for="u in users" :key="u.id" :value="u.id">{{ u.username }}（{{ u.role }}）</option>
             </select>
             <template v-else>
-              <input
-                :value="permUser || ''"
-                class="input"
-                type="number"
-                min="1"
-                placeholder="用户 ID"
-                style="width: 132px"
-                aria-label="用户 ID"
-                title="用户列表接口不可用，直接填用户 ID"
-                @change="onManualUser"
-              />
+              <input :value="permUser || ''" class="input user-pick" type="number" min="1" step="1" inputmode="numeric" placeholder="用户 ID" aria-label="用户 ID" title="用户列表不可用，可直接填用户 ID" :disabled="permsBusy" @change="onManualUser" />
               <span v-if="usersFail" class="tag">用户列表不可用 · 手填 ID</span>
             </template>
-            <button class="btn btn-sm btn-primary" :disabled="!permUser || permsBusy" @click="savePerms">
-              {{ permsBusy ? '处理中…' : '保存权限' }}
-            </button>
-          </div>
+            <button type="button" class="btn btn-sm btn-primary" :disabled="!permUser || !permLoaded || permsBusy" :aria-busy="permsSaving" @click="savePerms">{{ permsSaving ? '保存中…' : '保存权限' }}</button>
+          </template>
         </div>
-        <div v-if="permsErr" class="banner err small" style="margin: 0 14px 10px">{{ permsErr }}</div>
-        <div v-if="!permUser" class="empty">先在上方选择一个用户。</div>
-        <template v-else>
-          <div class="split2">
-            <!-- 表授权编辑 -->
-            <div class="panel inner">
-              <div class="inner-title">表授权 · 勾选表后加为 read / write</div>
-              <div class="row wrap" style="gap: 8px">
-                <select v-model.number="gp.conn_id" class="select" style="width: 170px" aria-label="连接" @change="gpLoadSchemas">
-                  <option :value="0">连接…</option>
-                  <option v-for="c in conns" :key="c.id" :value="c.id">{{ c.name }}</option>
-                </select>
-                <select v-model="gp.schema" class="select" style="width: 150px" aria-label="schema" @change="gpLoadTables">
-                  <option value="">schema…</option>
-                  <option v-for="s in gpSchemas" :key="s" :value="s">{{ s }}</option>
-                </select>
-                <input v-model="gpFilter" class="input" style="width: 150px" placeholder="过滤表名…" aria-label="过滤表名" />
-                <button class="btn btn-sm btn-ghost" @click="gpAll">全选</button>
-                <button class="btn btn-sm btn-ghost" @click="gpNone">清空</button>
-              </div>
-              <div class="tblpick" :class="{ dim: gpLoading }">
-                <label v-for="t in gpFiltered" :key="t" class="opt">
+      </header>
+      <div v-if="permsErr" class="banner err sect-banner" role="alert">{{ permsErr }}</div>
+
+      <div v-if="permUser && permLoaded" class="perm-status">
+        <span>正在编辑：<b>{{ permUserLabel }}</b></span>
+        <span class="muted">表授权 {{ grants.length }} 条 · 列脱敏 {{ masks.length }} 条</span>
+        <span v-if="permDirty" class="pill warn" role="status"><span class="dot" />有未保存的修改</span>
+        <span v-else class="pill ok"><span class="dot" />与服务端一致</span>
+      </div>
+
+      <div v-if="!permUser" class="empty" role="status">
+        <template v-if="permsBaseBusy && !permsBaseLoaded">正在加载用户与连接…</template>
+        <template v-else>先在上方选择一个用户，再配置表授权与列脱敏。</template>
+      </div>
+      <div v-else-if="permsLoading" class="empty" role="status">正在读取该用户的权限…</div>
+      <div v-else-if="!permLoaded" class="empty">
+        <div class="empty-title">读取该用户的权限配置失败</div>
+        <div class="small muted">当前未显示可编辑的授权列表，避免误保存覆盖现有配置。</div>
+        <button type="button" class="btn btn-sm" @click="pickUser()">重新读取</button>
+      </div>
+
+      <fieldset v-else class="plain-fieldset" :disabled="permsBusy">
+        <div class="split2">
+          <!-- 表授权 -->
+          <div class="subpanel">
+            <div class="sub-head">
+              <h3 class="sub-title">表授权</h3>
+              <p class="small muted sub-desc">从连接和 schema 中勾选表，批量加为只读（read）或读写（write）；已有授权可在下方逐条调整。</p>
+            </div>
+            <div class="pickbar">
+              <select v-model.number="gp.conn_id" class="select" aria-label="表授权：连接" @change="gpLoadSchemas">
+                <option :value="0">连接…</option>
+                <option v-for="c in conns" :key="c.id" :value="c.id">{{ c.name }}</option>
+              </select>
+              <select v-model="gp.schema" class="select" aria-label="表授权：schema" @change="gpLoadTables">
+                <option value="">schema…</option>
+                <option v-for="s in gpSchemas" :key="s" :value="s">{{ s }}</option>
+              </select>
+              <input v-model="gpFilter" class="input" placeholder="过滤表名…" aria-label="过滤表名" />
+            </div>
+            <div v-if="connsFail" class="small hint-warn">
+              连接列表暂时不可用，无法选择新表；已有授权仍可编辑和保存。
+              <button type="button" class="btn btn-sm btn-ghost" :disabled="permsBaseBusy" @click="reloadPermsBase">重新加载连接</button>
+            </div>
+            <div class="pick-toolbar">
+              <button type="button" class="btn btn-sm btn-ghost" :disabled="!gpFiltered.length" @click="gpAll">全选筛选结果</button>
+              <button type="button" class="btn btn-sm btn-ghost" :disabled="!gp.tbls.length" @click="gpNone">清空已选</button>
+              <span class="small muted" role="status">已选 {{ gp.tbls.length }} 张{{ gpFiltered.length ? ` · 筛选命中 ${gpFiltered.length} 张` : '' }}</span>
+            </div>
+            <div class="tblpick" :class="{ dim: gpLoading }">
+              <div v-if="gpLoading && !gpTables.length" class="pick-empty small muted" role="status">加载中…</div>
+              <template v-else>
+                <label v-for="t in gpVisible" :key="t" class="opt" :title="t">
                   <input type="checkbox" :checked="gp.tbls.includes(t)" @change="gpToggle(t)" />
                   <span class="mono ellip">{{ t }}</span>
                 </label>
-                <div v-if="!gpFiltered.length" class="small muted" style="padding: 10px">
-                  {{ gp.conn_id ? (gpLoading ? '加载表…' : '没有匹配的表') : '先选连接和 schema' }}
+                <div v-if="!gpFiltered.length" class="pick-empty small muted">
+                  {{ gp.conn_id ? (gp.schema ? (gpFilter.trim() ? '没有匹配的表' : '当前 schema 下没有可用的表') : '先选择 schema') : '先选择连接和 schema' }}
                 </div>
-              </div>
-              <div class="row" style="gap: 8px; margin-top: 8px">
-                <button class="btn btn-sm" :disabled="!gp.tbls.length" @click="addGrants('read')">加为只读（{{ gp.tbls.length }}）</button>
-                <button class="btn btn-sm" :disabled="!gp.tbls.length" @click="addGrants('write')">加为读写（{{ gp.tbls.length }}）</button>
-              </div>
-              <table class="tbl" style="margin-top: 10px">
-                <thead><tr><th>表</th><th style="width: 110px">动作</th><th /></tr></thead>
+                <div v-else-if="gpFiltered.length > gpVisible.length" class="pick-more">
+                  <span class="small muted">已显示 {{ gpVisible.length }} / {{ gpFiltered.length }} 张</span>
+                  <button type="button" class="btn btn-sm btn-ghost" @click="gpShowMore">再显示 {{ Math.min(PICK_PAGE, gpFiltered.length - gpVisible.length) }} 张</button>
+                </div>
+              </template>
+            </div>
+            <div class="addbar">
+              <button type="button" class="btn btn-sm" :disabled="!gp.tbls.length" @click="addGrants('read')">加为只读 read（{{ gp.tbls.length }}）</button>
+              <button type="button" class="btn btn-sm" :disabled="!gp.tbls.length" @click="addGrants('write')">加为读写 write（{{ gp.tbls.length }}）</button>
+            </div>
+            <div class="inner-hint small muted">加入下方清单只是草稿；点右上角「保存权限」后才会写入服务端。</div>
+
+            <div class="tblwrap inner-tblwrap">
+              <table class="tbl inner-tbl">
+                <thead>
+                  <tr>
+                    <th>已授权表</th>
+                    <th style="width: 96px">动作</th>
+                    <th style="width: 64px"><span class="sr-only">移除</span></th>
+                  </tr>
+                </thead>
                 <tbody>
                   <tr v-for="(g, i) in grants" :key="`${g.conn_id}/${g.schema}/${g.tbl}`">
-                    <td class="mono small">{{ g.conn_id }} · {{ g.schema }}.{{ g.tbl }}</td>
+                    <td class="mono small"><span class="path-text">{{ g.conn_id }} · {{ g.schema }}.{{ g.tbl }}</span></td>
                     <td>
-                      <select v-model="g.action" class="select" style="width: 92px" aria-label="动作">
+                      <select v-model="g.action" class="select select-sm" aria-label="授权动作">
                         <option v-for="a in ACTIONS" :key="a" :value="a">{{ a }}</option>
                       </select>
                     </td>
-                    <td class="num"><button class="btn btn-sm btn-ghost" @click="dropGrant(i)">移除</button></td>
+                    <td class="num"><button type="button" class="btn btn-sm btn-ghost" @click="dropGrant(i)">移除</button></td>
                   </tr>
-                  <tr v-if="!grants.length"><td colspan="3" class="empty">还没有表授权。</td></tr>
-                </tbody>
-              </table>
-            </div>
-
-            <!-- 列脱敏编辑 -->
-            <div class="panel inner">
-              <div class="inner-title">列脱敏 · 指定列的 mask 方式</div>
-              <div class="row wrap" style="gap: 8px">
-                <select v-model.number="mp.conn_id" class="select" style="width: 150px" aria-label="连接" @change="mpLoadSchemas">
-                  <option :value="0">连接…</option>
-                  <option v-for="c in conns" :key="c.id" :value="c.id">{{ c.name }}</option>
-                </select>
-                <select v-model="mp.schema" class="select" style="width: 130px" aria-label="schema" @change="mpLoadTables">
-                  <option value="">schema…</option>
-                  <option v-for="s in mpSchemas" :key="s" :value="s">{{ s }}</option>
-                </select>
-                <select v-model="mp.tbl" class="select" style="width: 160px" aria-label="表" @change="mpLoadColumns">
-                  <option value="">表…</option>
-                  <option v-for="t in mpTables" :key="t" :value="t">{{ t }}</option>
-                </select>
-                <select v-model="mp.column" class="select" style="width: 150px" aria-label="列">
-                  <option value="">列…</option>
-                  <option v-for="c in mpColumns" :key="c" :value="c">{{ c }}</option>
-                </select>
-                <select v-model="mp.mask" class="select" style="width: 110px" aria-label="脱敏方式">
-                  <option v-for="m in MASK_KINDS" :key="m" :value="m">{{ m }}</option>
-                </select>
-                <button class="btn btn-sm" :disabled="!mp.column" @click="addMask">添加</button>
-              </div>
-              <div class="small muted" style="margin: 6px 0 2px">
-                full=整体遮掉，phone/id/amount=保留结构局部遮，hash=稳定哈希替换。
-              </div>
-              <table class="tbl" style="margin-top: 8px">
-                <thead><tr><th>列</th><th style="width: 100px">mask</th><th /></tr></thead>
-                <tbody>
-                  <tr v-for="(m, i) in masks" :key="`${m.conn_id}/${m.schema}/${m.tbl}/${m.column}`">
-                    <td class="mono small">{{ m.conn_id }} · {{ m.schema }}.{{ m.tbl }}.{{ m.column }}</td>
-                    <td>
-                      <select v-model="m.mask" class="select" style="width: 92px" aria-label="脱敏方式">
-                        <option v-for="k in MASK_KINDS" :key="k" :value="k">{{ k }}</option>
-                      </select>
-                    </td>
-                    <td class="num"><button class="btn btn-sm btn-ghost" @click="dropMask(i)">移除</button></td>
+                  <tr v-if="!grants.length">
+                    <td colspan="3" class="empty empty-sm">还没有表授权。在上方勾选表，再点「加为只读 / 读写」。</td>
                   </tr>
-                  <tr v-if="!masks.length"><td colspan="3" class="empty">还没有列脱敏。</td></tr>
                 </tbody>
               </table>
             </div>
           </div>
-        </template>
-      </section>
-    </div>
 
-    <!-- 规则弹窗：chrome 玻璃壳 + 内部 surface 表单 -->
-    <div v-if="ruleDlg.open" class="overlay" v-sheet @click.self="ruleDlg.open = false">
+          <!-- 列脱敏 -->
+          <div class="subpanel">
+            <div class="sub-head">
+              <h3 class="sub-title">列脱敏</h3>
+              <p class="small muted sub-desc">按列配置脱敏方式；已脱敏列可在下方调整方式或移除。添加或修改后点右上角「保存权限」生效。</p>
+            </div>
+            <div class="pickbar maskbar">
+              <select v-model.number="mp.conn_id" class="select" aria-label="列脱敏：连接" @change="mpLoadSchemas">
+                <option :value="0">连接…</option>
+                <option v-for="c in conns" :key="c.id" :value="c.id">{{ c.name }}</option>
+              </select>
+              <select v-model="mp.schema" class="select" aria-label="列脱敏：schema" @change="mpLoadTables">
+                <option value="">schema…</option>
+                <option v-for="s in mpSchemas" :key="s" :value="s">{{ s }}</option>
+              </select>
+              <select v-model="mp.tbl" class="select" aria-label="列脱敏：表" @change="mpLoadColumns">
+                <option value="">表…</option>
+                <option v-for="t in mpTables" :key="t" :value="t">{{ t }}</option>
+              </select>
+              <select v-model="mp.column" class="select" aria-label="列脱敏：列">
+                <option value="">列…</option>
+                <option v-for="c in mpColumns" :key="c" :value="c">{{ c }}</option>
+              </select>
+              <select v-model="mp.mask" class="select narrow" aria-label="列脱敏：脱敏方式">
+                <option v-for="k in MASK_KINDS" :key="k" :value="k">{{ k }}</option>
+              </select>
+              <button type="button" class="btn btn-sm" :disabled="!mp.column || !mp.tbl" @click="addMask">添加</button>
+            </div>
+            <div v-if="mpLoading" class="small muted pick-hint" role="status">正在加载可选项…</div>
+            <div v-if="connsFail" class="small hint-warn">连接列表暂时不可用，无法选择新的脱敏列；已有脱敏仍可编辑和保存。</div>
+            <div class="inner-hint small muted">full = 整体遮掉；phone / id / amount = 保留结构局部遮；hash = 稳定哈希替换。</div>
+
+            <div class="tblwrap inner-tblwrap">
+              <table class="tbl inner-tbl">
+                <thead>
+                  <tr>
+                    <th>已脱敏列</th>
+                    <th style="width: 92px">方式</th>
+                    <th style="width: 64px"><span class="sr-only">移除</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(m, i) in masks" :key="`${m.conn_id}/${m.schema}/${m.tbl}/${m.column}`">
+                    <td class="mono small"><span class="path-text">{{ m.conn_id }} · {{ m.schema }}.{{ m.tbl }}.{{ m.column }}</span></td>
+                    <td>
+                      <select v-model="m.mask" class="select select-sm" aria-label="脱敏方式">
+                        <option v-for="k in MASK_KINDS" :key="k" :value="k">{{ k }}</option>
+                      </select>
+                    </td>
+                    <td class="num"><button type="button" class="btn btn-sm btn-ghost" @click="dropMask(i)">移除</button></td>
+                  </tr>
+                  <tr v-if="!masks.length">
+                    <td colspan="3" class="empty empty-sm">还没有列脱敏。在上方选好连接、表、列与方式后点「添加」。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </fieldset>
+    </section>
+
+    <!-- 规则弹窗：chrome 玻璃壳 + 内部 surface 表单（沿用全局 v-sheet：焦点捕获 / Esc / 焦点归还） -->
+    <div v-if="ruleDlg.open" class="overlay" v-sheet @click.self="closeRule">
       <div class="sheet">
         <div class="sheet-head">
           <div>
@@ -632,7 +984,7 @@ onMounted(async () => {
           </div>
         </div>
         <div class="sheet-body">
-          <div v-if="ruleErr" class="field-err">{{ ruleErr }}</div>
+          <div v-if="ruleErr" class="field-err" role="alert">{{ ruleErr }}</div>
           <div class="grid2">
             <label class="field"><span>规则名称</span>
               <input v-model="ruleForm.name" class="input" placeholder="例如 进程内存过高" />
@@ -670,8 +1022,8 @@ onMounted(async () => {
           </label>
         </div>
         <div class="sheet-foot">
-          <button class="btn" @click="ruleDlg.open = false">取消</button>
-          <button class="btn btn-primary" :disabled="ruleSaving" @click="saveRule">{{ ruleSaving ? '保存中…' : '保存' }}</button>
+          <button type="button" class="btn" :disabled="ruleSaving" @click="closeRule">取消</button>
+          <button type="button" class="btn btn-primary" :disabled="ruleSaving" :aria-busy="ruleSaving" @click="saveRule">{{ ruleSaving ? '保存中…' : '保存' }}</button>
         </div>
       </div>
     </div>
@@ -679,53 +1031,185 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.settings-page { gap: 12px; }
+.settings-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+  padding: 2px 2px 0;
+}
+.settings-note { margin: 0; flex: 1 1 260px; min-width: 0; line-height: 1.55; }
+
 .banner {
+  display: flex; align-items: center; gap: 8px;
   padding: 9px 12px;
   border-radius: var(--r-md);
   background: rgba(47, 107, 255, .07);
   border: 1px solid rgba(47, 107, 255, .16);
   color: var(--ink-2);
-  margin-bottom: 10px;
 }
-.banner.err { background: rgba(192, 54, 44, .07); border-color: rgba(192, 54, 44, .22); color: var(--err-ink, #c0362c); margin: 0 14px 10px; }
-.sect { padding: 0 0 4px; overflow: hidden; }
+.banner.err { background: rgba(163, 36, 58, .07); border-color: rgba(163, 36, 58, .22); color: var(--err-ink, #a3243a); }
+.sect-banner { margin: 10px 14px 0; line-height: 1.55; }
+
+/* 内容卡：沿用全局 .card（surface 实色渐变），这里只负责去掉卡片内边距并管理内部结构。
+   不设 overflow:hidden，避免裁掉键盘焦点环；表格只在自身 .tblwrap 内横向滚动。 */
+.sect { padding: 0 0 6px; }
 .sect-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
-  padding: 14px 16px 12px; border-bottom: 1px solid var(--hairline); flex-wrap: wrap;
+  display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 16px 16px 13px;
+  border-bottom: 1px solid var(--line);
 }
+.sect-title-wrap { flex: 1 1 340px; min-width: 0; }
 .sect-title { margin: 0 0 4px; font-size: var(--fs-lg); letter-spacing: -.01em; }
-.perms { display: flex; flex-direction: column; gap: 14px; }
-.split2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 12px 16px 16px; }
-.inner { padding: 12px; }
-.inner-title { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); margin-bottom: 10px; }
-.tblpick {
-  margin-top: 8px; max-height: 240px; overflow: auto;
+.sect-desc { margin: 0; line-height: 1.55; }
+.role-tag { margin-left: 3px; vertical-align: 1px; }
+.sect-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 0 1 auto; }
+.perms-actions { justify-content: flex-end; }
+.user-pick { width: 210px; max-width: 100%; }
+
+/* 表格：全局 .tbl th 是 sticky（给普通整页表格用）；这里的表在卡片内、上方有标题栏，
+   必须 static，否则滚动时表头会钻到浮动的 topbar 下方。滚动的只有 .tblwrap 的横向方向。 */
+.tblwrap { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.tbl th { position: static; }
+.tbl td { padding-top: 9px; padding-bottom: 9px; vertical-align: middle; }
+.tbl td.empty { display: table-cell; padding: 34px 16px; height: auto; color: var(--muted); text-align: center; }
+.rules-tbl { min-width: 820px; table-layout: fixed; }
+.rules-tbl th:nth-child(4) { padding-left: 10px; padding-right: 10px; }
+.backup-tbl { min-width: 680px; table-layout: fixed; }
+.col-actions { text-align: right; }
+.row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; white-space: nowrap; }
+.row-actions .btn-sm { padding-left: 9px; padding-right: 9px; }
+.rule-name { font-weight: 540; overflow-wrap: anywhere; }
+.rule-msg { max-width: 100%; margin-top: 2px; }
+.rule-cond { overflow-wrap: anywhere; }
+.cond-val { font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.chan { overflow-wrap: anywhere; }
+.file-name { overflow-wrap: anywhere; line-height: 1.45; }
+.tm { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
+.act-del { color: var(--err-ink, #a3243a); }
+.act-del:hover { color: var(--err-ink, #a3243a); background: rgba(163, 36, 58, .08); }
+.act-del:active { background: rgba(163, 36, 58, .14); }
+.warn-text { color: var(--warn-ink, #7d5100); font-weight: 560; }
+
+/* 状态 pill 作为按钮：保留 pill 的颜色与胶囊形状，补齐四态 */
+.state-toggle {
+  border: 0; cursor: pointer; height: 26px; padding: 0 11px;
+  font: inherit; font-size: var(--fs-xs);
+  transition: transform .14s ease, box-shadow .14s ease, filter .14s ease;
+}
+.state-toggle:hover:not(:disabled) { filter: brightness(.97); box-shadow: 0 1px 4px rgba(15, 23, 42, .14); }
+.state-toggle:active:not(:disabled) { transform: scale(.96); filter: brightness(.92); box-shadow: inset 0 1px 3px rgba(15, 23, 42, .2); }
+.state-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.state-toggle:disabled { cursor: progress; opacity: .62; }
+
+.empty-title { font-weight: 560; color: var(--ink-2); font-size: var(--fs-base); }
+.empty-sm { padding: 18px 10px; }
+.plain-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+
+/* 权限：状态条 + 两列内嵌面板（实色 surface-2，不是玻璃，也没有内部滚动容器） */
+.perm-status {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  padding: 10px 16px 0;
+}
+.perm-status b { color: var(--ink); font-weight: 600; }
+.split2 {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px;
+  padding: 14px 16px 16px;
+}
+.subpanel {
+  min-width: 0;
+  padding: 14px;
   border-radius: var(--r-md);
-  background: var(--surface-2, #f7f8fb);
-  border: 1px solid var(--hair, rgba(15, 23, 42, .07));
-  padding: 4px;
+  background: var(--surface-2, #f7f9fd);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8);
+}
+.sub-head { margin-bottom: 10px; }
+.sub-title { margin: 0 0 3px; font-size: var(--fs-base); font-weight: 620; color: var(--ink); letter-spacing: -.005em; }
+.sub-desc { margin: 0; line-height: 1.55; }
+
+.pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pickbar .select,
+.pickbar .input { flex: 1 1 128px; width: auto; min-width: 108px; }
+.maskbar .select { flex: 1 1 104px; min-width: 100px; }
+.maskbar .select.narrow { flex: 0 1 96px; min-width: 84px; }
+.hint-warn { margin-top: 8px; line-height: 1.55; color: var(--warn-ink, #7d5100); }
+.hint-warn .btn { margin-left: 4px; }
+.pick-hint { margin-top: 6px; }
+.pick-toolbar,
+.addbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; }
+.pick-toolbar .btn-sm,
+.addbar .btn-sm { padding-left: 10px; padding-right: 10px; }
+.inner-hint { margin-top: 6px; line-height: 1.55; }
+
+/* 表选择：网格平铺 + 分页展开，替代原来的 max-height:240px;overflow:auto 嵌套滚动 */
+.tblpick {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 2px 4px;
+  margin-top: 8px;
+  padding: 5px;
+  border-radius: var(--r-sm);
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 2px rgba(30, 50, 90, .05);
 }
 .tblpick.dim { opacity: .6; }
 .opt {
   display: flex; align-items: center; gap: 8px;
-  padding: 6px 9px; border-radius: var(--r-sm); cursor: pointer;
-  font-size: var(--fs-sm);
+  min-width: 0;
+  padding: 6px 8px; border-radius: 8px;
+  font-size: var(--fs-sm); cursor: pointer;
+  transition: background .12s ease, color .12s ease;
 }
 .opt:hover { background: var(--hover, rgba(15, 23, 42, .05)); }
-.opt input { width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; }
-.opt:has(input:checked) { color: var(--accent); background: rgba(47, 107, 255, .07); }
+.opt input {
+  flex: 0 0 auto; width: 15px; height: 15px; margin: 0;
+  accent-color: var(--accent); cursor: pointer;
+}
+.opt input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.opt:has(input:checked) { color: var(--accent); background: var(--accent-soft, rgba(47, 107, 255, .1)); }
+.opt .ellip { flex: 1 1 auto; min-width: 0; }
+.pick-empty { grid-column: 1 / -1; padding: 10px 8px; line-height: 1.5; }
+.pick-more {
+  grid-column: 1 / -1;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin-top: 2px; padding: 5px 4px 2px;
+  border-top: 1px solid var(--line-soft);
+}
+.pick-more .btn-sm { padding-left: 10px; padding-right: 10px; }
+
+.inner-tblwrap { margin-top: 10px; }
+.inner-tbl { margin-top: 0; }
+.inner-tbl th {
+  height: 32px; padding: 0 10px;
+  font-size: var(--fs-xs); background: rgba(15, 23, 42, .035);
+  border-bottom: 1px solid var(--line);
+}
+.inner-tbl td { height: auto; padding: 7px 10px; font-size: var(--fs-sm); }
+.inner-tbl td.empty { padding: 16px 10px; }
+.inner-tbl .btn-sm { height: 28px; padding-left: 9px; padding-right: 9px; }
+.select-sm { width: auto; height: 30px; padding: 3px 8px; font-size: var(--fs-sm); }
+.path-text { overflow-wrap: anywhere; word-break: break-word; }
+
+/* 规则弹窗表单 */
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sw { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-md); color: var(--ink-2); cursor: pointer; }
 .sw input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
 .sw input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sub { margin: 4px 0 0; color: var(--muted); font-size: var(--fs-sm); }
-.ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dim { opacity: .6; }
 
-@media (max-width: 1080px) {
-  .split2 { grid-template-columns: 1fr; }
+@media (max-width: 860px) {
+  .split2 { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
+  .settings-note { flex-basis: 100%; }
+  .sect-head { padding: 14px 12px 12px; }
+  .sect-actions { width: 100%; }
+  .perms-actions .user-pick { flex: 1 1 150px; width: auto; min-width: 0; }
+  .sect-banner { margin: 10px 12px 0; }
+  .perm-status { padding: 10px 12px 0; }
+  .split2 { padding: 12px; gap: 12px; }
+  .subpanel { padding: 12px; }
   .grid2 { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {

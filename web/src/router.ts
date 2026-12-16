@@ -11,7 +11,10 @@ const router = createRouter({
     { path: '/jobs', name: 'jobs', component: () => import('./views/Jobs.vue'), meta: { title: '同步任务' } },
     { path: '/jobs/new', name: 'job-new', component: () => import('./views/JobDesigner.vue'), meta: { title: '新建任务' } },
     { path: '/jobs/:id', name: 'job-edit', component: () => import('./views/JobDesigner.vue'), meta: { title: '编辑任务' } },
-    { path: '/metrics', name: 'metrics', component: () => import('./views/Metrics.vue'), meta: { title: '指标（语义层）' } },
+  // 注意：后端 GET /metrics 是 Prometheus 文本抓取端点（非 /api 前缀，Public）。
+  // 如果这里继续用 /metrics，浏览器刷新/直达会被后端拦截并显示纯文本指标。
+  // 因此语义层指标页使用独立路径；Prometheus 采集契约保持不变。
+  { path: '/metric-definitions', name: 'metrics', component: () => import('./views/Metrics.vue'), meta: { title: '指标（语义层）' } },
     { path: '/lineage', name: 'lineage', component: () => import('./views/Lineage.vue'), meta: { title: '血缘' } },
     { path: '/quality', name: 'quality', component: () => import('./views/Quality.vue'), meta: { title: '数据质量' } },
     { path: '/health', name: 'health', component: () => import('./views/DataHealth.vue'), meta: { title: '数据健康' } },

@@ -63,8 +63,9 @@ async function submit() {
             class="input"
             :class="{ bad: !!err }"
             autocomplete="username"
-            placeholder="admin"
+            placeholder="请输入账号"
             spellcheck="false"
+            autocapitalize="off"
             autofocus
           />
         </label>
@@ -77,7 +78,7 @@ async function submit() {
             :class="{ bad: !!err }"
             type="password"
             autocomplete="current-password"
-            placeholder="admin"
+            placeholder="请输入口令"
           />
         </label>
 
@@ -89,7 +90,7 @@ async function submit() {
         </button>
 
         <p class="small muted login-hint">
-          默认账号 <b>admin</b> / 口令 <b>admin</b>（后端首次启动自动创建）。
+          账号与口令由部署方初始化，不提供公开默认口令。首次登录请查看部署启动日志中的初始凭据，或联系部署管理员。
         </p>
       </form>
     </section>

@@ -13,6 +13,8 @@ defineProps<{
   name:
     | 'overview' | 'connections' | 'jobs' | 'modeling' | 'dataapi' | 'bell' | 'runs' | 'plus'
     | 'metrics' | 'lineage' | 'quality' | 'catalog' | 'settings' | 'health' | 'mv'
+    | 'menu' | 'close' | 'chevron-down' | 'chevron-right' | 'search' | 'check' | 'warning'
+    | 'info' | 'more' | 'trash' | 'arrow-left'
   size?: number
 }>()
 </script>
@@ -134,6 +136,83 @@ defineProps<{
       <template v-else-if="name === 'plus'">
         <rect x="10.7" y="4.2" width="2.6" height="15.6" rx="1.3" />
         <rect x="4.2" y="10.7" width="15.6" height="2.6" rx="1.3" />
+      </template>
+
+      <!-- 菜单/折叠：三条圆角横杠 -->
+      <template v-else-if="name === 'menu'">
+        <rect x="4" y="6.2" width="16" height="2.6" rx="1.3" />
+        <rect x="4" y="10.7" width="16" height="2.6" rx="1.3" opacity=".72" />
+        <rect x="4" y="15.2" width="11" height="2.6" rx="1.3" opacity=".55" />
+      </template>
+
+      <!-- 关闭：两段交叉的圆角条 -->
+      <template v-else-if="name === 'close'">
+        <rect x="10.8" y="4.4" width="2.4" height="15.2" rx="1.2"
+              transform="rotate(45 12 12)" />
+        <rect x="10.8" y="4.4" width="2.4" height="15.2" rx="1.2"
+              transform="rotate(-45 12 12)" opacity=".72" />
+      </template>
+
+      <template v-else-if="name === 'chevron-down'">
+        <rect x="5.2" y="9.2" width="13.6" height="2.6" rx="1.3"
+              transform="rotate(42 12 11.5)" />
+        <rect x="5.2" y="9.2" width="13.6" height="2.6" rx="1.3"
+              transform="rotate(-42 12 11.5)" opacity=".8" />
+      </template>
+
+      <template v-else-if="name === 'chevron-right'">
+        <rect x="9.2" y="5.2" width="2.6" height="13.6" rx="1.3"
+              transform="rotate(-42 11.5 12)" />
+        <rect x="5.2" y="9.2" width="13.6" height="2.6" rx="1.3"
+              transform="rotate(42 11.5 12)" opacity=".8" />
+      </template>
+
+      <template v-else-if="name === 'arrow-left'">
+        <rect x="4" y="11" width="16" height="2.4" rx="1.2" />
+        <rect x="4.4" y="7.2" width="8.4" height="2.4" rx="1.2"
+              transform="rotate(-45 8.6 8.4)" opacity=".8" />
+        <rect x="4.4" y="14.4" width="8.4" height="2.4" rx="1.2"
+              transform="rotate(45 8.6 15.6)" opacity=".8" />
+      </template>
+
+      <!-- 搜索：圆环 + 短手柄，全部填充 -->
+      <template v-else-if="name === 'search'">
+        <circle cx="10.8" cy="10.8" r="6.4" opacity=".25" />
+        <circle cx="10.8" cy="10.8" r="4.2" opacity=".75" />
+        <circle cx="10.8" cy="10.8" r="2.1" />
+        <rect x="14.2" y="15.4" width="6" height="2.8" rx="1.4"
+              transform="rotate(45 17.2 16.8)" />
+      </template>
+
+      <template v-else-if="name === 'check'">
+        <circle cx="12" cy="12" r="9.4" opacity=".18" />
+        <path d="M9.6 16.4 5.7 12.5l1.7-1.7 2.2 2.2 6.9-6.9 1.7 1.7z" />
+      </template>
+
+      <template v-else-if="name === 'warning'">
+        <circle cx="12" cy="12" r="9.4" opacity=".2" />
+        <rect x="10.7" y="6.4" width="2.6" height="8.2" rx="1.3" />
+        <circle cx="12" cy="17.2" r="1.6" />
+      </template>
+
+      <template v-else-if="name === 'info'">
+        <circle cx="12" cy="12" r="9.4" opacity=".2" />
+        <circle cx="12" cy="7.6" r="1.5" />
+        <rect x="10.7" y="10.6" width="2.6" height="7.4" rx="1.3" />
+      </template>
+
+      <template v-else-if="name === 'more'">
+        <circle cx="5.2" cy="12" r="1.9" opacity=".55" />
+        <circle cx="12" cy="12" r="1.9" />
+        <circle cx="18.8" cy="12" r="1.9" opacity=".55" />
+      </template>
+
+      <!-- 删除：圆角桶身 + 提手 + 盖沿 -->
+      <template v-else-if="name === 'trash'">
+        <rect x="4.6" y="6.8" width="14.8" height="2.2" rx="1.1" />
+        <rect x="9.2" y="3.6" width="5.6" height="2.4" rx="1.2" opacity=".65" />
+        <rect x="6.6" y="10.4" width="10.8" height="9.4" rx="2.6" opacity=".62" />
+        <rect x="10.8" y="12.6" width="2.4" height="5.2" rx="1.2" opacity=".55" />
       </template>
     </g>
   </svg>

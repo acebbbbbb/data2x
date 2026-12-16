@@ -2,15 +2,16 @@
 // 推送设置：渠道 + 模板 + 场景开关 + 发送记录。
 // 一个页面解决「发给谁、什么时候发、发成什么样」——分开就又要来回切。
 import { computed, onMounted, ref } from 'vue'
-import { announce } from '../lib/live'
 import { api, type NotifyChannel, type NotifyLog, type NotifyTemplate, fmtTime } from '../api'
+import { confirmDialog, toast, toastError } from '../lib/feedback'
 
 const channels = ref<NotifyChannel[]>([])
 const logs = ref<NotifyLog[]>([])
 const tpl = ref<NotifyTemplate | null>(null)
 const busy = ref(false)
-const toast = ref('')
 const err = ref('')
+const actionErr = ref('')
+const formErr = ref('')
 
 const onFail = ref(true)
 const onAll = ref(false)
@@ -34,11 +35,6 @@ const KIND_NAME: Record<string, string> = {
   wecomapp: '企业微信自建应用',
   wechat: '微信公众号',
   webhook: '通用 Webhook',
-}
-
-function say(m: string) {
-  toast.value = m
-  setTimeout(() => (toast.value = ''), 2600)
 }
 
 async function load() {
@@ -73,17 +69,21 @@ async function sceneOn(k: string): Promise<boolean> {
 
 function openNew() {
   editing.value = { name: '', kind: 'wecom', webhook: '', enabled: true, mention: '', remark: '' }
+  formErr.value = ''
   editOpen.value = true
 }
 function openEdit(c: NotifyChannel) {
   editing.value = { ...c, secret: '' }
+  formErr.value = ''
   editOpen.value = true
 }
 
 async function saveChannel() {
   const e = editing.value
+  formErr.value = ''
   if (!e.name?.trim()) {
-    say('先给渠道起个名字')
+    formErr.value = '先给渠道起个名字'
+    toast('先给渠道起个名字', 'warning')
     return
   }
   busy.value = true
@@ -105,23 +105,43 @@ async function saveChannel() {
     else await api.notify.createChannel(body)
     editOpen.value = false
     await load()
-    say('已保存')
+    toast('渠道已保存')
   } catch (x: any) {
-    say(x?.message || '保存失败')
+    formErr.value = x?.message || '保存失败'
+    toastError(x, '保存失败')
   } finally {
     busy.value = false
   }
 }
 
 async function toggle(c: NotifyChannel) {
-  await api.notify.updateChannel(c.id, { ...c, enabled: !c.enabled, secret: '' })
-  await load()
+  try {
+    await api.notify.updateChannel(c.id, { ...c, enabled: !c.enabled, secret: '' })
+    await load()
+    toast(`${c.name}：已${c.enabled ? '停用' : '启用'}`)
+  } catch (e: any) {
+    toastError(e, '切换渠道状态失败')
+  }
 }
 
 async function removeChannel(c: NotifyChannel) {
-  if (!confirm(`删除渠道「${c.name}」？`)) return
-  await api.notify.removeChannel(c.id)
-  await load()
+  const ok = await confirmDialog({
+    title: `删除渠道「${c.name}」？`,
+    message: '删除后该渠道不再接收任务推送，已有的历史发送记录仍会保留；此操作不可撤销。',
+    danger: true,
+    confirmText: '删除',
+    cancelText: '取消',
+  })
+  if (!ok) return
+  actionErr.value = ''
+  try {
+    await api.notify.removeChannel(c.id)
+    await load()
+    toast(`已删除渠道「${c.name}」`)
+  } catch (e: any) {
+    actionErr.value = e?.message || '删除失败'
+    toastError(e, '删除失败')
+  }
 }
 
 const testing = ref(0)
@@ -129,11 +149,11 @@ async function sendTest(c: NotifyChannel, status: string) {
   testing.value = c.id
   try {
     const r = await api.notify.testChannel(c.id, status)
-    announce(r.ok ? `测试消息已发送到 ${c.name}` : `测试消息发送失败：${r.name || c.name}`)
-    say(r.ok ? `已发送（${r.ms}ms）` : `没发成功：${r.response.slice(0, 120)}`)
+    if (r.ok) toast(`测试消息已发送到 ${c.name}（${r.ms}ms）`)
+    else toast(`没发成功（${r.name || c.name}）：${r.response.slice(0, 120)}`, 'error')
     await load()
   } catch (e: any) {
-    say(e?.message || '发送失败')
+    toastError(e, '发送失败')
   } finally {
     testing.value = 0
   }
@@ -153,9 +173,9 @@ async function saveTpl() {
       on_all: onAll.value,
       on_change: onChange.value,
     })
-    say('模板已保存，下一轮就生效')
+    toast('模板已保存，下一轮就生效')
   } catch (e: any) {
-    say(e?.message || '保存失败')
+    toastError(e, '保存失败')
   } finally {
     busy.value = false
   }
@@ -193,7 +213,11 @@ onMounted(load)
       <button class="btn btn-primary" @click="openNew">新增渠道</button>
     </div>
 
-    <div v-if="err" class="warn-box">{{ err }}</div>
+    <div v-if="err" class="warn-box" role="alert">{{ err }}</div>
+    <div v-if="actionErr" class="warn-box" role="alert">
+      {{ actionErr }}
+      <button type="button" class="btn btn-sm btn-ghost" style="margin-left:8px" @click="actionErr = ''">知道了</button>
+    </div>
 
     <!-- 场景开关 -->
     <div class="scenes">
@@ -244,9 +268,9 @@ onMounted(load)
     </div>
 
     <div class="segmented">
-      <button class="seg" :class="{ on: scene === 'fail' }" @click="scene = 'fail'; doPreview()">失败通知</button>
-      <button class="seg" :class="{ on: scene === 'all' }" @click="scene = 'all'; doPreview()">成功通知</button>
-      <button class="seg" :class="{ on: scene === 'change' }" @click="scene = 'change'; doPreview()">变更通知</button>
+      <button class="seg" type="button" :class="{ on: scene === 'fail' }" :aria-pressed="scene === 'fail'" @click="scene = 'fail'; doPreview()">失败通知</button>
+      <button class="seg" type="button" :class="{ on: scene === 'all' }" :aria-pressed="scene === 'all'" @click="scene = 'all'; doPreview()">成功通知</button>
+      <button class="seg" type="button" :class="{ on: scene === 'change' }" :aria-pressed="scene === 'change'" @click="scene = 'change'; doPreview()">变更通知</button>
     </div>
 
     <div class="grid2">
@@ -366,6 +390,7 @@ onMounted(load)
       </label>
 
       <label class="sw"><input type="checkbox" :checked="editing.enabled !== false" @change="editing.enabled = ($event.target as HTMLInputElement).checked" /><span>启用这个渠道</span></label>
+      <div v-if="formErr" class="field-err" role="alert">{{ formErr }}</div>
       </div>
 
       <div class="sheet-foot">
@@ -374,10 +399,6 @@ onMounted(load)
       </div>
     </div>
   </div>
-
-  <transition name="fade">
-    <div v-if="toast" class="toast">{{ toast }}</div>
-  </transition>
 </template>
 
 <style scoped>
@@ -427,10 +448,6 @@ onMounted(load)
   color: var(--ink-1); font-family: inherit; white-space: pre-wrap; }
 
 .warn-box { padding: 10px 12px; border-radius: var(--r-md); background: #fff4f2; color: #9b2c2c; font-size: var(--fs-md); margin-bottom: 12px; }
-.toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); padding: 10px 18px; border-radius: var(--r-capsule);
-  background: rgba(22, 28, 45, .92); color: #fff; font-size: var(--fs-md); z-index: 80; }
-.fade-enter-active, .fade-leave-active { transition: opacity .18s ease; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
