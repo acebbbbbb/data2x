@@ -657,13 +657,17 @@ async function runAuthFlow(browser, report) {
       await page.waitForSelector('main.view', { timeout: 15000 });
       step('刷新后会话保持', page.url().endsWith('/settings') && (await page.locator('main.view').count()) === 1, page.url());
       // 4) 退出 → 登录页，再回受保护页仍拦截
-      const out = page.locator('.logout-btn');
-      step('登录态可见退出按钮', (await out.count()) === 1);
-      if (await out.count()) {
-        await out.click();
-        await page.waitForURL((u) => u.pathname === '/login', { timeout: 15000 });
-        authPhase = 'unauth';
-        step('退出后到登录页', page.url().includes('/login'), page.url());
+    const out = page.locator('.logout-btn');
+    step('登录态可见退出按钮', (await out.count()) === 1);
+    if (await out.count()) {
+      // 点击退出即进入未登录过渡：退出请求会清 cookie，设置页 pagehide/visibilitychange
+      // 触发的诊断 beacon（POST /api/diag/jank）可能在地址栏已变 /login 但 waitForURL 尚未
+      // resolve 时返回 401。此后本流程不再有登录后请求，401 属未登录阶段预期；
+      // 登录成功后到点击退出之前的 401 仍保持 authed 并失败。
+      authPhase = 'unauth';
+      await out.click();
+      await page.waitForURL((u) => u.pathname === '/login', { timeout: 15000 });
+      step('退出后到登录页', page.url().includes('/login'), page.url());
         authAudit.markNavigation(AUTH_BASE + '/runs');
         await page.goto(AUTH_BASE + '/runs', { waitUntil: 'domcontentloaded' });
         await page.waitForSelector('.login-card', { timeout: 10000 });
