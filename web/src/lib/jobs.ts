@@ -58,6 +58,26 @@ export interface FormIssue {
   message: string
 }
 
+/**
+ * 上游依赖的读取状态机（P1-03）。
+ * - idle：尚未开始；loading：请求中；loaded：已拿到服务端真实依赖，可编辑；error：读取失败/超时，禁止编辑。
+ * 只有 loaded 才能把 `upstreamIds` 解释为“用户选择”，也只有 loaded 且相对 baseline 确有变更才 PUT 依赖。
+ */
+export type DepsLoadState = 'idle' | 'loading' | 'loaded' | 'error'
+
+/**
+ * 保存结果的分项回报（P1-04）：
+ * 任务主体保存成功、上游依赖保存失败/被跳过、保存并试跑启动失败必须分别反馈，不能互相误报。
+ */
+export interface JobSavedMeta {
+  /** 主体 + 依赖 + 试跑全部成功（可以安全地自动关闭弹框 / 程序化跳转）。 */
+  ok: boolean
+  bodySaved: boolean
+  depsSaveOk: boolean
+  depsSkipped: boolean
+  runOk: boolean
+}
+
 export interface CronPreset {
   label: string
   value: string
@@ -290,6 +310,53 @@ export function validateDraft(d: JobDraft): FormIssue[] {
   return out
 }
 
+// ── dirty 快照（P1-02） ───────────────────────────────────────────────────────
+// 所有会写入后端任务配置的字段都在这里：任务主体 draft（含每张表的字段映射/过滤/切片/关联/派生列、
+// 调度、启停、并行度、SLA、告警、推送、TRUNCATE）与上游依赖 upstreamIds。
+// `sourceSchema` 只是源对象浏览器的 UI 定位状态，不会随任务保存，因此不纳入快照。
+// 行数 / 字段候选 / exist 对齐缓存都是只读派生数据，也不纳入。
+
+/** 规范化依赖 id：去重、数字、升序（比较时不受勾选顺序影响）。 */
+export function normalizeIds(ids: Iterable<number>): number[] {
+  const out: number[] = []
+  const seen = new Set<number>()
+  for (const raw of ids) {
+    const n = Math.trunc(Number(raw))
+    if (!Number.isFinite(n) || n <= 0 || seen.has(n)) continue
+    seen.add(n)
+    out.push(n)
+  }
+  return out.sort((a, b) => a - b)
+}
+
+/** 两个依赖集合是否等价（与勾选顺序无关）。 */
+export function sameIdSet(a: Iterable<number>, b: Iterable<number>): boolean {
+  const x = normalizeIds(a)
+  const y = normalizeIds(b)
+  if (x.length !== y.length) return false
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false
+  return true
+}
+
+/** 任务主体（draft）快照：键顺序稳定的 JSON 文本。 */
+export function draftSnapshot(d: JobDraft): string {
+  try {
+    return JSON.stringify(d)
+  } catch {
+    return ''
+  }
+}
+
+/** 上游依赖快照：排序后的 id 数组 JSON（只改依赖也会改变它）。 */
+export function depsSnapshot(ids: Iterable<number>): string {
+  return JSON.stringify(normalizeIds(ids))
+}
+
+/** 完整可持久化快照（任务主体 + 上游依赖）。dirty 判定 / 调试用；baseline 分开维护。 */
+export function jobSnapshot(d: JobDraft, upstreamIds: Iterable<number>): string {
+  return JSON.stringify({ draft: d, upstreamIds: normalizeIds(upstreamIds) })
+}
+
 // ── 展示文案（列表页 / 表单共用） ──────────────────────────────────────────
 
 export function cronText(cron?: string | null): string {
@@ -308,47 +375,48 @@ export type PillKind = 'ok' | 'err' | 'run' | 'warn' | 'idle'
 
 export interface PillInfo {
   cls: PillKind
-  label: string
+  /** 模板（Jobs.vue / JobsRow.vue）里读取的是 `.text`，这里与调用方保持一致。 */
+  text: string
 }
 
 export function statePill(state?: string | null): PillInfo {
   switch (state) {
     case 'SUCCEEDED':
-      return { cls: 'ok', label: '成功' }
+      return { cls: 'ok', text: '成功' }
     case 'FAILED':
-      return { cls: 'err', label: '失败' }
+      return { cls: 'err', text: '失败' }
     case 'RUNNING':
-      return { cls: 'run', label: '运行中' }
+      return { cls: 'run', text: '运行中' }
     case 'PENDING':
     case 'QUEUED':
-      return { cls: 'warn', label: '排队中' }
+      return { cls: 'warn', text: '排队中' }
     case 'SKIPPED':
-      return { cls: 'idle', label: '已跳过' }
+      return { cls: 'idle', text: '已跳过' }
     case 'CANCELLED':
-      return { cls: 'idle', label: '已取消' }
+      return { cls: 'idle', text: '已取消' }
     default:
-      return { cls: 'idle', label: state || '未运行' }
+      return { cls: 'idle', text: state || '未运行' }
   }
 }
 
 /** 总任务（父任务）的状态：任一子任务失败→有失败，运行中→运行中，全成功→全部成功，否则待运行。 */
 export function groupState(kids: Job[], lastState: Record<number, string>): PillInfo {
-  if (kids.some((k) => lastState[k.id] === 'FAILED')) return { cls: 'err', label: '有失败' }
-  if (kids.some((k) => lastState[k.id] === 'RUNNING')) return { cls: 'run', label: '运行中' }
-  if (kids.length && kids.every((k) => lastState[k.id] === 'SUCCEEDED')) return { cls: 'ok', label: '全部成功' }
-  return { cls: 'idle', label: '待运行' }
+  if (kids.some((k) => lastState[k.id] === 'FAILED')) return { cls: 'err', text: '有失败' }
+  if (kids.some((k) => lastState[k.id] === 'RUNNING')) return { cls: 'run', text: '运行中' }
+  if (kids.length && kids.every((k) => lastState[k.id] === 'SUCCEEDED')) return { cls: 'ok', text: '全部成功' }
+  return { cls: 'idle', text: '待运行' }
 }
 
 export function chainState(last?: string | null): PillInfo {
   switch (last) {
     case 'SUCCEEDED':
-      return { cls: 'ok', label: '成功' }
+      return { cls: 'ok', text: '成功' }
     case 'FAILED':
-      return { cls: 'err', label: '失败' }
+      return { cls: 'err', text: '失败' }
     case 'RUNNING':
-      return { cls: 'run', label: '运行中' }
+      return { cls: 'run', text: '运行中' }
     default:
-      return { cls: 'idle', label: last || '待运行' }
+      return { cls: 'idle', text: last || '待运行' }
   }
 }
 

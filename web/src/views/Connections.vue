@@ -225,7 +225,7 @@ const dorisRisk = computed(() => {
           <label class="field"><span>密码</span><input class="input" type="password" v-model="form.password" :placeholder="editing ? '留空表示不修改' : ''" /></label>
           <label class="field"><span>备注</span><input class="input" v-model="form.remark" placeholder="可选" /></label>
         </div>
-        <div class="row" style="margin-top:14px; gap:10px; align-items:flex-start; padding:10px 12px; border-radius:14px; background:var(--bg-soft, rgba(127,127,127,.08))">
+      <div class="row" style="margin-top:14px; gap:10px; align-items:flex-start; padding:10px 12px; border-radius:14px; background:var(--sunken)">
           <input id="conn-data-readonly" type="checkbox" v-model="form.data_readonly" style="margin-top:3px" />
           <label for="conn-data-readonly" class="grow" style="cursor:pointer">
             <span style="font-weight:600">启用 Data API 只读访问（使用下方专属只读账号）</span>

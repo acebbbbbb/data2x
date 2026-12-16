@@ -65,8 +65,6 @@ const groups: NavGroup[] = [
   },
 ]
 
-const allItems = groups.flatMap((g) => g.items)
-
 function routeMatches(to: string): boolean {
   if (to === '/') return route.path === '/'
   return route.path === to || route.path.startsWith(to + '/')
@@ -100,6 +98,8 @@ const menuBtn = ref<HTMLButtonElement | null>(null)
 const drawerCloseBtn = ref<HTMLButtonElement | null>(null)
 const viewEl = ref<HTMLElement | null>(null)
 const railCollapsed = computed(() => collapsed.value && !isNarrow.value)
+/** 点击抽屉里的导航后，等路由真正落定再关抽屉并把焦点交给新页面。 */
+const drawerNavPending = ref(false)
 
 function isClosed(id: string): boolean {
   return !railCollapsed.value && closedGroups.value.includes(id)
@@ -119,9 +119,33 @@ function toggleCollapsed() {
   try { localStorage.setItem(COLLAPSE_KEY, collapsed.value ? '1' : '0') } catch { /* 忽略 */ }
 }
 
+function drawerFocusables(): HTMLElement[] {
+  const root = railEl.value
+  if (!root) return []
+  return [...root.querySelectorAll<HTMLElement>(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  )].filter((el) => el.offsetParent !== null || el === document.activeElement)
+}
+
+/** 把焦点交到新页面：优先内容区可见 h1（临时 tabindex=-1），否则退回 main.view。 */
+async function focusPageAfterDrawer() {
+  await nextTick()
+  const view = viewEl.value
+  if (!view) return
+  const heading = [...view.querySelectorAll<HTMLElement>('h1, .page-title, .hero-title, .dh-title')].find((el) => {
+    const r = el.getBoundingClientRect()
+    const cs = getComputedStyle(el)
+    return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && cs.display !== 'none'
+  })
+  const target = heading ?? view
+  if (target === heading && !heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1')
+  target.focus({ preventScroll: true })
+}
+
 function openDrawer() {
-  if (!isNarrow.value) return
+  if (!isNarrow.value || mobileOpen.value) return
   mobileOpen.value = true
+  drawerNavPending.value = false
   nextTick(() => {
     const target = railEl.value?.querySelector<HTMLElement>('.nav a.router-link-active')
       ?? railEl.value?.querySelector<HTMLElement>('.nav a')
@@ -129,20 +153,61 @@ function openDrawer() {
   })
 }
 
-function closeDrawer(restoreFocus = true) {
-  if (!mobileOpen.value) return
+/**
+ * 关闭抽屉。
+ * @param restoreFocus true 时把焦点还给「打开导航」按钮（Esc / 遮罩 / 关闭按钮）
+ * @param focusPage    true 时把焦点交给新页面标题（点导航完成跳转后）
+ */
+function closeDrawer(restoreFocus = true, focusPage = false) {
+  if (!mobileOpen.value && !drawerNavPending.value) return
   mobileOpen.value = false
+  drawerNavPending.value = false
   if (restoreFocus) nextTick(() => menuBtn.value?.focus({ preventScroll: true }))
+  if (focusPage) void focusPageAfterDrawer()
 }
 
-function onNavClick() {
-  if (mobileOpen.value) closeDrawer(false)
+function onNavClick(ev: MouseEvent, to: string) {
+  if (!mobileOpen.value) return
+  // 新标签页/中键/带修饰键的点击交给浏览器，不按 SPA 抽屉处理。
+  if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return
+  if (route.path === to) {
+    // 点的是当前页：没有路由变化可等，直接关抽屉并把焦点给页面标题。
+    closeDrawer(false, true)
+    return
+  }
+  // 其余情况等 route.fullPath 的 watch 落定后再关抽屉/交焦点：导航被 dirty guard
+  // 取消时抽屉应保持打开、焦点仍留在触发链接上，不能提前 inert 掉。
+  drawerNavPending.value = true
 }
 
 function onShellKeydown(ev: KeyboardEvent) {
-  if (ev.key === 'Escape' && mobileOpen.value) {
+  if (!mobileOpen.value) return
+  if (ev.key === 'Escape') {
     ev.preventDefault()
+    ev.stopPropagation()
     closeDrawer()
+    return
+  }
+  if (ev.key !== 'Tab') return
+  const list = drawerFocusables()
+  const root = railEl.value
+  if (!root || !list.length) {
+    ev.preventDefault()
+    drawerCloseBtn.value?.focus({ preventScroll: true })
+    return
+  }
+  const first = list[0]
+  const last = list[list.length - 1]
+  const active = document.activeElement as HTMLElement | null
+  const inside = !!active && root.contains(active)
+  if (ev.shiftKey) {
+    if (!inside || active === first) {
+      ev.preventDefault()
+      last.focus({ preventScroll: true })
+    }
+  } else if (!inside || active === last) {
+    ev.preventDefault()
+    first.focus({ preventScroll: true })
   }
 }
 
@@ -160,8 +225,13 @@ watch(
       closedGroups.value = closedGroups.value.filter((x) => x !== gid)
       try { localStorage.setItem(GROUPS_KEY, JSON.stringify(closedGroups.value)) } catch { /* 忽略 */ }
     }
+    const cameFromDrawer = mobileOpen.value || drawerNavPending.value
     mobileOpen.value = false
-    nextTick(() => viewEl.value?.scrollTo({ top: 0, behavior: 'auto' }))
+    drawerNavPending.value = false
+    nextTick(() => {
+      viewEl.value?.scrollTo({ top: 0, behavior: 'auto' })
+      if (cameFromDrawer) void focusPageAfterDrawer()
+    })
   },
 )
 
@@ -169,8 +239,29 @@ watch(
 let detach: Array<() => void> = []
 let mq: MediaQueryList | null = null
 function syncNarrow(e?: MediaQueryListEvent) {
-  isNarrow.value = e ? e.matches : Boolean(mq?.matches)
-  if (!isNarrow.value) mobileOpen.value = false
+  const next = e ? e.matches : Boolean(mq?.matches)
+  const prev = isNarrow.value
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  const hadDrawer = mobileOpen.value || drawerNavPending.value
+  const inRail = !!active && !!railEl.value?.contains(active)
+  isNarrow.value = next
+  mobileOpen.value = false
+  drawerNavPending.value = false
+  if (next && prev !== next && inRail) {
+    // 桌面 → 窄屏：原侧栏立刻变 inert，焦点必须迁到新出现的「打开导航」。
+    nextTick(() => menuBtn.value?.focus({ preventScroll: true }))
+  } else if (!next && prev !== next && (hadDrawer || inRail)) {
+    // 窄屏 → 桌面：抽屉关闭按钮消失、抽屉状态清掉；焦点若丢了，落到当前导航或主内容。
+    nextTick(() => {
+      const ae = document.activeElement
+      if (!ae || ae === document.body || !document.contains(ae)) {
+        const target = railEl.value?.querySelector<HTMLElement>('.nav a.router-link-active')
+          ?? railEl.value?.querySelector<HTMLElement>('.nav a')
+          ?? viewEl.value
+        target?.focus({ preventScroll: true })
+      }
+    })
+  }
   nextTick(applyLens)
 }
 function applyLens() {
@@ -211,7 +302,12 @@ onBeforeUnmount(() => {
     :class="{ 'rail-collapsed': railCollapsed, narrow: isNarrow, 'drawer-open': mobileOpen }"
     @keydown="onShellKeydown"
   >
-    <a class="skip-link" href="#main-view" @click.prevent="viewEl?.focus()">跳到主要内容</a>
+    <a
+      class="skip-link"
+      href="#main-view"
+      :inert="mobileOpen ? true : undefined"
+      @click.prevent="viewEl?.focus()"
+    >跳到主要内容</a>
 
     <div
       v-if="isNarrow && mobileOpen"
@@ -224,7 +320,9 @@ onBeforeUnmount(() => {
       id="app-rail"
       ref="railEl"
       class="rail glass"
-      :aria-label="'主导航'"
+      :role="isNarrow && mobileOpen ? 'dialog' : undefined"
+      :aria-modal="isNarrow && mobileOpen ? 'true' : undefined"
+      :aria-label="isNarrow ? '主导航抽屉' : undefined"
       :inert="isNarrow && !mobileOpen ? true : undefined"
     >
       <div class="rail-head">
@@ -289,7 +387,7 @@ onBeforeUnmount(() => {
                 :title="railCollapsed ? `${n.label} — ${n.hint}` : n.hint"
                 :exact-active-class="n.to === '/' ? 'router-link-active' : ''"
                 :aria-current="routeMatches(n.to) ? 'page' : undefined"
-                @click="onNavClick"
+                @click="onNavClick($event, n.to)"
               >
                 <AppIcon class="ico" :name="n.icon" :size="19" />
                 <span v-if="!railCollapsed" class="nav-txt">{{ n.label }}</span>
@@ -344,13 +442,23 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .skip-link {
-  position: fixed; top: 10px; left: 12px; z-index: 100;
+  position: fixed; top: 10px; left: 12px; z-index: var(--z-skip);
   padding: 8px 14px; border-radius: var(--capsule);
   background: #fff; color: var(--ink); font-size: var(--fs-md); font-weight: 600;
   box-shadow: var(--shadow-float);
   transform: translateY(-160%); transition: transform 0.16s var(--ease);
 }
 .skip-link:focus { transform: none; outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 抽屉导航完成后焦点落在内容区 h1（tabindex=-1 的程序化焦点）：给出与全站一致的可见焦点。 */
+:deep(main.view h1:focus),
+:deep(main.view .page-title:focus),
+:deep(main.view .hero-title:focus),
+:deep(main.view .dh-title:focus) {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
 
 .shell.rail-collapsed { grid-template-columns: 76px minmax(0, 1fr); }
 
@@ -427,7 +535,7 @@ onBeforeUnmount(() => {
 
 .drawer-scrim {
   display: none;
-  position: fixed; inset: 0; z-index: 55;
+  position: fixed; inset: 0; z-index: var(--z-scrim);
   /* 遮罩层不用 backdrop-filter（全屏模糊会拖慢弹层打开）；只做半透明压暗 */
   background: var(--overlay-bg);
 }
@@ -435,8 +543,8 @@ onBeforeUnmount(() => {
 @media (max-width: 1024px) {
   .shell { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 10px; }
   .menu-btn { display: inline-grid; }
-  .rail {
-    position: fixed; z-index: 60;
+.rail {
+  position: fixed; z-index: var(--z-rail);
     top: 10px; left: 10px; bottom: 10px;
     width: min(86vw, 304px);
     transform: translateX(calc(-100% - 18px));

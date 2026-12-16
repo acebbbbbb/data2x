@@ -150,7 +150,7 @@ async function sendTest(c: NotifyChannel, status: string) {
   try {
     const r = await api.notify.testChannel(c.id, status)
     if (r.ok) toast(`测试消息已发送到 ${c.name}（${r.ms}ms）`)
-    else toast(`没发成功（${r.name || c.name}）：${r.response.slice(0, 120)}`, 'error')
+    else toast(`没发成功（${c.name}）：${r.response.slice(0, 120)}`, 'error')
     await load()
   } catch (e: any) {
     toastError(e, '发送失败')
@@ -228,11 +228,12 @@ onMounted(load)
     </div>
 
     <!-- 渠道列表 -->
-    <table class="tbl">
-      <thead>
-        <tr><th>名称</th><th>类型</th><th>地址</th><th>状态</th><th style="width:260px">操作</th></tr>
-      </thead>
-      <tbody>
+    <div class="tbl-scroll">
+      <table class="tbl">
+        <thead>
+          <tr><th>名称</th><th>类型</th><th>地址</th><th>状态</th><th style="width:260px">操作</th></tr>
+        </thead>
+        <tbody>
         <tr v-if="!channels.length">
           <td colspan="5" class="empty">还没有渠道。企业微信群里加一个「群机器人」，把它的 Webhook 地址粘过来就行。</td>
         </tr>
@@ -253,8 +254,9 @@ onMounted(load)
             <button class="btn btn-sm danger" @click="removeChannel(c)">删除</button>
           </td>
         </tr>
-      </tbody>
-    </table>
+        </tbody>
+      </table>
+    </div>
   </div>
 
   <!-- 模板 -->
@@ -305,20 +307,22 @@ onMounted(load)
       </div>
       <button class="btn" @click="load">刷新</button>
     </div>
-    <table class="tbl">
-      <thead><tr><th>时间</th><th>渠道</th><th>事件</th><th>结果</th><th>耗时</th><th>返回</th></tr></thead>
-      <tbody>
-        <tr v-if="!logs.length"><td colspan="6" class="empty">还没有发送记录</td></tr>
-        <tr v-for="l in logs" :key="l.id">
-          <td class="small">{{ fmtTime(l.at) }}</td>
-          <td>{{ l.channel }}</td>
-          <td class="small">{{ l.event === 'run' ? '任务结束' : l.event === 'change' ? '变更队列' : '测试' }}</td>
-          <td><span class="pill" :class="l.ok ? 'ok' : 'err'">{{ l.ok ? '成功' : '失败' }}</span></td>
-          <td class="small">{{ l.ms }}ms</td>
-          <td class="small clip">{{ l.body }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="tbl-scroll">
+      <table class="tbl">
+        <thead><tr><th>时间</th><th>渠道</th><th>事件</th><th>结果</th><th>耗时</th><th>返回</th></tr></thead>
+        <tbody>
+          <tr v-if="!logs.length"><td colspan="6" class="empty">还没有发送记录</td></tr>
+          <tr v-for="l in logs" :key="l.id">
+            <td class="small">{{ fmtTime(l.at) }}</td>
+            <td>{{ l.channel }}</td>
+            <td class="small">{{ l.event === 'run' ? '任务结束' : l.event === 'change' ? '变更队列' : '测试' }}</td>
+            <td><span class="pill" :class="l.ok ? 'ok' : 'err'">{{ l.ok ? '成功' : '失败' }}</span></td>
+            <td class="small">{{ l.ms }}ms</td>
+            <td class="small clip" :title="l.body">{{ l.body }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 
   <!-- 渠道编辑弹层 -->
@@ -422,6 +426,13 @@ onMounted(load)
 .empty { text-align: center; color: var(--ink-3); padding: 26px 10px !important; }
 .mono { font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
 .clip { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbl-scroll {
+  position: relative; /* 防止内部横滚表的 scrollWidth 汇总到 main.view */
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
 .small { font-size: var(--fs-sm); }
 .muted { color: var(--ink-3); }
 .ops { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -450,5 +461,8 @@ onMounted(load)
 .warn-box { padding: 10px 12px; border-radius: var(--r-md); background: #fff4f2; color: #9b2c2c; font-size: var(--fs-md); margin-bottom: 12px; }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}
+@media (max-width: 1024px) {
+  .tok { min-height: 34px; padding-top: 7px; padding-bottom: 7px; }
 }
 </style>

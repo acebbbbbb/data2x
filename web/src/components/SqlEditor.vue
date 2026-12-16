@@ -153,15 +153,15 @@ defineExpose({ focus })
   border: 1px solid var(--hair);
   background: var(--surface-2, #fff);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
-  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out),
-    background var(--dur-fast) var(--ease-out);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease);
 }
 .sql-editor:focus-within .sql-body {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft, rgba(0, 113, 227, 0.18));
 }
 .sql-editor.has-error .sql-body {
-  border-color: var(--danger, #c0392b);
+  border-color: var(--err-ink);
 }
 .sql-editor.is-disabled .sql-body {
   opacity: 0.62;
@@ -172,7 +172,7 @@ defineExpose({ focus })
   max-height: 60vh;
   overflow: hidden;
   padding: 10px 8px 10px 10px;
-  background: var(--fill-1, rgba(0, 0, 0, 0.035));
+  background: var(--sunken);
   border-right: 1px solid var(--hair);
   color: var(--ink-3, #6e6e73);
   font-family: var(--mono);
@@ -186,7 +186,7 @@ defineExpose({ focus })
   min-height: 1.65em;
 }
 .sql-ln.bad {
-  color: var(--danger, #c0392b);
+  color: var(--err-ink);
   font-weight: 700;
 }
 .sql-input {
@@ -236,8 +236,8 @@ defineExpose({ focus })
   gap: 6px;
   padding: 7px 9px;
   border-radius: var(--r-sm);
-  background: var(--danger-bg, rgba(192, 57, 43, 0.08));
-  color: var(--danger, #c0392b);
+  background: var(--err-bg);
+  color: var(--err-ink);
   font-size: var(--fs-sm);
   line-height: 1.5;
 }

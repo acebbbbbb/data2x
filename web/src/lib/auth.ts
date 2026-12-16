@@ -68,7 +68,7 @@ export async function me(): Promise<D2xUser | null> {
     res = await raw('/api/auth/me')
   } catch (e: any) {
     session.value = { user: null, mode: 'on', checked: true }
-    throw new Error(`连不上后端（${e?.message || 'network error'}）`)
+    throw new Error(`连不上后端（${e?.message || 'network error'}）`, { cause: e })
   }
   const text = await res.text()
   const body = jbody(text)

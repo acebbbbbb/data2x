@@ -222,7 +222,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
   })
   const text = await res.text()
-  let data: any = null
+  let data: any
   try { data = text ? JSON.parse(text) : null } catch { data = text }
   if (!res.ok) {
     // 401=会话过期/没登录：统一交给 auth 层清状态并跳登录页（鉴权关着时它会自己跳过）
@@ -373,6 +373,13 @@ export type NotifyChannel = {
   created_at: string
   updated_at: string
 }
+/**
+ * 渠道写入体：读取接口只回 `has_secret`，但创建/更新接口接受 `secret` 明文（只写不读）。
+ * 见 crates/data2x-server/src/notify.rs 的 ChannelIn。
+ */
+export type NotifyChannelInput = Partial<
+  Omit<NotifyChannel, 'id' | 'has_secret' | 'created_at' | 'updated_at'>
+> & { secret?: string }
 export type NotifyLog = {
   id: number
   at: string
@@ -907,9 +914,9 @@ export const api = {
     req<ImpactResult>(`/api/impact?schema=${encodeURIComponent(schema)}&table=${encodeURIComponent(table)}`),
   notify: {
     channels: () => req<{ items: NotifyChannel[] }>('/api/notify/channels').then(r => r.items),
-    createChannel: (b: Partial<NotifyChannel>) =>
+    createChannel: (b: NotifyChannelInput) =>
       req<NotifyChannel>('/api/notify/channels', { method: 'POST', body: JSON.stringify(b) }),
-    updateChannel: (id: number, b: Partial<NotifyChannel>) =>
+    updateChannel: (id: number, b: NotifyChannelInput) =>
       req<NotifyChannel>(`/api/notify/channels/${id}`, { method: 'PUT', body: JSON.stringify(b) }),
     removeChannel: (id: number) => req(`/api/notify/channels/${id}`, { method: 'DELETE' }),
     testChannel: (id: number, status = 'SUCCEEDED') =>

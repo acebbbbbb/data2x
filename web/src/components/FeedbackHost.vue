@@ -85,7 +85,7 @@ function iconOf(kind: string): 'check' | 'warning' | 'info' | 'close' {
 </template>
 
 <style scoped>
-.sf-confirm-overlay { z-index: 70; }
+.sf-confirm-overlay { z-index: var(--z-confirm); }
 .sf-confirm {
   width: min(460px, calc(100vw - 32px));
   padding: 22px;
@@ -113,7 +113,7 @@ function iconOf(kind: string): 'check' | 'warning' | 'info' | 'close' {
 .sf-confirm .sheet-foot { margin-top: 4px; }
 
 .sf-toasts {
-  position: fixed; top: 20px; right: 20px; z-index: 90;
+  position: fixed; top: 20px; right: 20px; z-index: var(--z-toast);
   display: flex; flex-direction: column; align-items: flex-end; gap: 9px;
   width: min(390px, calc(100vw - 28px));
   pointer-events: none;

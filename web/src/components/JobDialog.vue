@@ -10,6 +10,7 @@ import { computed, ref } from 'vue'
 import JobForm from './jobs/JobForm.vue'
 import JobsModal from './jobs/JobsModal.vue'
 import type { Job } from '../api'
+import type { JobSavedMeta } from '../lib/jobs'
 
 const props = withDefaults(
   defineProps<{
@@ -46,7 +47,10 @@ function requestClose() {
   else emit('close')
 }
 
-function onSaved(job: Job) {
+function onSaved(job: Job, meta?: JobSavedMeta) {
+  // 部分成功（任务主体已保存，但依赖未保存 / 试跑启动失败）：留在弹框里显示持久错误与重试入口，
+  // 不把 saved 交给列表页（列表页会关闭弹框并统一提示“已保存”，会掩盖未完成的分项）。
+  if (meta && meta.ok === false) return
   emit('saved', job)
   emit('close')
 }

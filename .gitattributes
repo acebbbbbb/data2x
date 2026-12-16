@@ -12,3 +12,6 @@ web/src/views/Quality.vue whitespace=cr-at-eol
 
 # .gitignore 上游也是 CRLF；本轮只追加 3 行（.qa-orig.txt 不入库），保留原行尾。
 .gitignore whitespace=cr-at-eol
+
+# Dashboard.vue 上游为 CRLF 入库；本轮只改必要行，保留原行尾（cr-at-eol 不把行尾 CR 误报为尾随空格）。
+web/src/views/Dashboard.vue whitespace=cr-at-eol

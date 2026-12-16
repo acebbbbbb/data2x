@@ -324,7 +324,7 @@ onMounted(load)
   stroke-width: 1;
   filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.14));
 }
-.node .label { fill: #fff; font-size: 11.5px; font-weight: 600; letter-spacing: 0.2px; pointer-events: none; }
+.node .label { fill: #fff; font-size: 12px; font-weight: 600; letter-spacing: 0.2px; pointer-events: none; }
 
 .node.k-source .box { fill: #12b48a; }
 .node.k-model .box { fill: #2f6bff; }

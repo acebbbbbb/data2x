@@ -10,6 +10,8 @@ import type { ObjectPage, TablePage } from '../api'
 
 /** 源对象浏览器每页条数（表 / 视图 / 存储过程共用）。 */
 export const BROWSER_PAGE_SIZE = 30
+/** 目标 Doris 表 picker 每页条数（服务端分页；首屏最多渲染这一页，绝不一次拉 1000 条）。 */
+export const TARGET_PAGE_SIZE = 40
 
 function reasonOf(status: number, raw: string): string {
   // 注意：api.ts 的 reasonOf 会把含「任务不存在」的 404 统一改写；这里保留后端原文，
@@ -33,7 +35,7 @@ async function getJson<T>(path: string): Promise<T> {
     throw new Error('无法连接服务，请确认服务正在运行')
   }
   const text = await res.text()
-  let data: any = null
+  let data: any
   try {
     data = text ? JSON.parse(text) : null
   } catch {

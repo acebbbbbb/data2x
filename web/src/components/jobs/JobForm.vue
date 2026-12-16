@@ -4,13 +4,19 @@
  *
  * 两个入口共用这一份：
  *   - JobDialog.vue    → 弹框外壳（JobsModal + 本组件 mode="dialog"，底部操作条在 JobDialog）；
- *   - JobDesigner.vue  → 整页外壳（/jobs/new 与 /jobs/:id，mode="page"，自带底部操作条）。
+ *   - JobDesigner.vue  → 整页外壳（/jobs/new 与 /jobs/:id，mode="page"，自带底部操作条 + 路由离开守卫）。
  *
  * 字段、校验、对象发现、字段映射、关联、同步模式、上游依赖、调度、失败策略、预览 / DDL、
  * 保存（含试跑）全部只在这里实现一次；外壳不复制任何规则。
  *
- * 分区：1 任务与数据源 → 2 选择源表 → 每张表的写入目标与同步方式 → 3 调度与启用
- *       → 上游依赖 → 数据量 → 4 写入与失败策略。
+ * 可靠性要点（P1-01 ~ P1-04）：
+ * - dirty 快照 = 任务主体 draft（所有可持久化字段）+ 上游依赖 upstreamIds；主体 baseline 与依赖 baseline 分开维护，
+ *   均只来自最近一次成功加载或成功提交的服务端状态（保存成功后用「提交时冻结的快照」推进，而不是当前 snapshot）。
+ * - 上游依赖是显式状态机 idle|loading|loaded|error：只有 loaded 才可编辑；GET 失败/超时绝不用 [] 覆盖旧依赖，
+ *   保存主体时跳过依赖 PUT，保留可见错误与重试入口；依赖 PUT 失败保留持久错误 + 独立「重试保存依赖」。
+ * - 保存期间 formLocked 锁定全部可编辑控件；提交前冻结 payload / snapshot；主体、依赖、试跑分别反馈，互不误报。
+ * - 离开保护（页面路由守卫、关闭按钮、弹框 Esc/遮罩、beforeunload）全部走 confirmLeave 这一份 policy；
+ *   保存成功后的程序化跳转用「一次性放行信号」，用后即清，绝不永久 allowLeave。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -40,14 +46,20 @@ import {
   cronText,
   draftForCopy,
   draftFromJob,
+  draftSnapshot,
   draftToPayload,
   emptyDraft,
   guessLinkCol,
+  jobSnapshot,
   matchColumns,
   newTableDraft,
+  normalizeIds,
+  sameIdSet,
   validateDraft,
+  type DepsLoadState,
   type FormIssue,
   type JobDraft,
+  type JobSavedMeta,
   type JobTableDraft,
 } from '../../lib/jobs'
 
@@ -71,12 +83,16 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'saved', job: Job): void
+  /** meta 分项回报主体 / 依赖 / 试跑结果；弹框与整页据此决定是否自动关闭 / 跳转。 */
+  (e: 'saved', job: Job, meta: JobSavedMeta): void
 }>()
 
 const router = useRouter()
-const editing = computed(() => !!props.job)
-const isCopy = computed(() => !props.job && !!props.copyFrom)
+/** 本次编辑会话对应的任务 id：props.job（已有）或本次成功创建后的 savedJobId（新建任务在试跑失败后继续编辑/再保存）。 */
+const savedJobId = ref<number | null>(null)
+const effectiveJobId = computed<number | null>(() => props.job?.id ?? savedJobId.value ?? null)
+const editing = computed(() => !!props.job || savedJobId.value != null)
+const isCopy = computed(() => !editing.value && !!props.copyFrom)
 
 const loading = ref(true)
 const loadErr = ref('')
@@ -84,11 +100,18 @@ const conns = ref<Connection[]>([])
 const connsErr = ref('')
 
 const draft = reactive<JobDraft>(emptyDraft())
-const baseline = ref('')
+/** 任务主体 baseline（draft 的 JSON 快照）：最近一次成功加载或成功提交的服务端主体状态。 */
+const bodyBaseline = ref('')
 /** 初始化回填期间，watcher 不要清空/触发额外加载。 */
 const hydrating = ref(true)
 let disposed = false
-let allowLeave = false
+
+/**
+ * 一次性路由放行信号：只在「保存成功后的程序化跳转」/「用户确认放弃后的返回」后短暂有效（目标路径 + 2s 过期）。
+ * 由 confirmLeave 消费一次即清，绝不永久 allowLeave。
+ */
+let leaveAllowance: { path: string; at: number } | null = null
+let leaveAllowTimer: ReturnType<typeof setTimeout> | null = null
 
 const sourceSchema = ref('')
 const schemas = ref<string[]>([])
@@ -103,21 +126,30 @@ const exists = reactive<Record<string, ExistInfo>>({})
 const rowCounts = reactive<Record<string, number | null | undefined>>({})
 const rowBusy = new Set<string>()
 
-const targetTables = ref<TableInfo[]>([])
-const targetTablesTotal = ref(0)
-const targetTablesLoading = ref(false)
-const targetTablesError = ref('')
-
 const allJobs = ref<Job[]>([])
 const allJobsErr = ref('')
 const upstreamIds = ref<number[]>([])
-const depsLoaded = ref(false)
-const depsLoading = ref(false)
+/** 上游依赖读取状态机（P1-03）。 */
+const depsState = ref<DepsLoadState>('idle')
+/** 依赖 baseline：最近一次成功 GET / PUT 的服务端依赖集合；未成功读取前为 null（未知，不等于空）。 */
+const depsBaseline = ref<number[] | null>(null)
 const depsErr = ref('')
+const depsSaveErr = ref('')
+const depsSaving = ref(false)
+const depsLoading = computed(() => depsState.value === 'loading')
+let depsSeq = 0
+const DEPS_LOAD_TIMEOUT_MS = 10000
 
 const saving = ref(false)
 const running = ref(false)
+/** 任务主体保存失败（服务端错误）。 */
 const saveErr = ref('')
+/** 保存并试跑：任务主体已保存，但启动运行失败（不误报成保存失败）。 */
+const runErr = ref('')
+/** 任务主体已保存，但上游依赖未保存 / 未读取成功的持久提示（不自动消失）。 */
+const saveNotice = ref('')
+/** 保存期间又出现了未包含在提交快照里的新修改（锁定失效时的兜底提示）。 */
+const staleSaveNotice = ref('')
 const showIssues = ref(false)
 
 const previewOpen = ref(false)
@@ -139,7 +171,10 @@ const parallelInput = ref<HTMLInputElement | null>(null)
 const slaInput = ref<HTMLInputElement | null>(null)
 const alertInput = ref<HTMLInputElement | null>(null)
 
-const busy = computed(() => saving.value || running.value)
+/** 保存中（主体 / 依赖重试 / 试跑启动）都算 busy；也只在这段时间锁定表单。 */
+const busy = computed(() => saving.value || running.value || depsSaving.value)
+/** P1-04：保存期间传播到所有可编辑控件 / 复合组件的锁。 */
+const formLocked = computed(() => busy.value)
 
 const sourceConns = computed(() => conns.value.filter((c) => c.kind !== 'doris'))
 const targetConns = computed(() => conns.value.filter((c) => c.kind === 'doris'))
@@ -150,16 +185,32 @@ const isHana = computed(() => sourceConn.value?.kind === 'hana')
 
 const liveIssues = computed<FormIssue[]>(() => validateDraft(draft))
 const liveIssue = computed(() => liveIssues.value[0]?.message || '')
-const bannerVisible = computed(() => !!saveErr.value || (showIssues.value && liveIssues.value.length > 0))
+const bannerVisible = computed(
+  () =>
+    !!saveErr.value ||
+    !!runErr.value ||
+    !!saveNotice.value ||
+    !!staleSaveNotice.value ||
+    (showIssues.value && liveIssues.value.length > 0),
+)
 
 const jobOptions = computed(() => {
-  const selfId = props.job?.id ?? 0
+  const selfId = props.job?.id ?? savedJobId.value ?? 0
   return allJobs.value.filter((j) => j.id !== selfId).slice().sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
 })
 
 const selectedKeys = computed(() => draft.tables.map((t) => `${t.source_schema}.${t.source_table}`))
 const totalRows = computed(() => draft.tables.reduce((sum, t) => sum + (typeof rowCounts[tKey(t)] === 'number' ? (rowCounts[tKey(t)] as number) : 0), 0))
 const unknownRows = computed(() => draft.tables.some((t) => rowCounts[tKey(t)] == null))
+
+/** P1-02 / P1-03：主体 dirty 与依赖 dirty 分开算，任一为 true 就是有未保存修改。 */
+const bodyDirty = computed(
+  () => !loading.value && !loadErr.value && bodyBaseline.value !== '' && draftSnapshot(draft) !== bodyBaseline.value,
+)
+const depsDirty = computed(
+  () => depsState.value === 'loaded' && depsBaseline.value !== null && !sameIdSet(upstreamIds.value, depsBaseline.value),
+)
+const isDirty = computed(() => bodyDirty.value || depsDirty.value)
 
 const cronHint = computed(() => {
   const c = draft.cron.trim()
@@ -191,8 +242,6 @@ const pageSub = computed(() => {
   return '选择数据源与表 → 配置每张表的字段与同步方式 → 设定调度与告警；保存后按调度自动跑。'
 })
 
-const isDirty = computed(() => !loading.value && !loadErr.value && baseline.value !== '' && snapshot() !== baseline.value)
-
 // ── 工具 ──────────────────────────────────────────────────────────────────────
 function errMsg(e: unknown): string {
   if (e instanceof Error) return e.message || '未知错误'
@@ -211,9 +260,10 @@ function tKey(t: { source_schema: string; source_table: string }): string {
 function mapKey(t: JobTableDraft): string {
   return `${draft.source_conn_id}|${t.source_schema}|${t.source_table}`
 }
+/** 完整可持久化快照：任务主体 draft + 上游依赖 upstreamIds（只改依赖也会变）。 */
 function snapshot(): string {
   try {
-    return JSON.stringify(draft)
+    return jobSnapshot(draft, upstreamIds.value)
   } catch {
     return ''
   }
@@ -228,6 +278,7 @@ function resetCaches() {
   rowBusy.clear()
   showIssues.value = false
   saveErr.value = ''
+  runErr.value = ''
 }
 
 function rowCountOf(t: JobTableDraft): number | null | undefined {
@@ -254,9 +305,17 @@ async function init() {
   connsErr.value = ''
   allJobsErr.value = ''
   depsErr.value = ''
-  depsLoaded.value = false
+  depsSaveErr.value = ''
+  saveNotice.value = ''
+  staleSaveNotice.value = ''
+  runErr.value = ''
+  bodyBaseline.value = ''
+  savedJobId.value = null
+  clearOneShotLeave()
+  depsSeq++
+  depsState.value = 'idle'
+  depsBaseline.value = null
   upstreamIds.value = []
-  allowLeave = false
   resetCaches()
   try {
     let cs: Connection[]
@@ -264,7 +323,7 @@ async function init() {
       cs = await api.conns.list()
     } catch (e) {
       connsErr.value = errMsg(e)
-      throw new Error(`读取连接列表失败：${errMsg(e)}`)
+      throw new Error(`读取连接列表失败：${errMsg(e)}`, { cause: e })
     }
     conns.value = cs
     try {
@@ -291,29 +350,32 @@ async function init() {
     Object.assign(draft, d)
     sourceSchema.value = d.tables[0]?.source_schema || ''
 
-    // 上游依赖（与主数据并行；失败不挡编辑）
+    // 上游依赖与主体数据并行加载（同步置为 loading/loaded，失败只影响依赖区状态，不挡主体编辑）
     void loadDeps()
 
     await loadSchemas()
     if (!sourceSchema.value && schemas.value.length) {
       sourceSchema.value = schemas.value.includes('SAPHANADB') ? 'SAPHANADB' : schemas.value[0]
     }
-    // 先把已选表的字段映射拉回来，再做已有表对齐与行数
+    // 先把已选表的字段映射拉回来，再做已有表的字段对齐与行数
     if (draft.tables.length) {
       await Promise.all(draft.tables.map((t) => loadMap(t)))
-      if (draft.target_conn_id && draft.target_db.trim()) await loadTargetTables(true)
+      if (draft.target_conn_id && draft.target_db.trim()) {
+        // 仅初始化回填时按目标表对齐一次；只覆盖字段对齐结果，不改 target_table
+        for (const t of draft.tables) {
+          if (!t.create_table && t.target_table.trim()) await applyExisting(t)
+        }
+      }
       for (const t of draft.tables) void ensureRowCount(t)
-    } else if (draft.target_conn_id && draft.target_db.trim()) {
-      void loadTargetTables(false)
     }
-    baseline.value = snapshot()
+    // 主体 baseline：只包含 draft（依赖 baseline 由 loadDeps 单独维护，互不串扰）
+    bodyBaseline.value = draftSnapshot(draft)
   } catch (e) {
     loadErr.value = errMsg(e)
   } finally {
     loading.value = false
     await nextTick()
     hydrating.value = false
-    if (!loadErr.value && baseline.value === '') baseline.value = snapshot()
   }
 }
 
@@ -342,78 +404,99 @@ async function loadSchemas() {
 }
 let schemasSeq = 0
 
-let targetSeq = 0
-let targetDebounce: ReturnType<typeof setTimeout> | null = null
-async function loadTargetTables(realign = false) {
-  const my = ++targetSeq
-  const connId = draft.target_conn_id
-  const db = draft.target_db.trim()
-  if (!connId || !db) {
-    targetTables.value = []
-    targetTablesTotal.value = 0
-    targetTablesError.value = ''
-    targetTablesLoading.value = false
+// ── 上游依赖状态机（P1-03） ────────────────────────────────────────────────────
+/**
+ * 读取上游依赖：
+ * - 新建 / 复制：从 loaded + 空依赖开始（不复制原任务的依赖）；
+ * - 编辑旧任务：只有 GET 成功才进入 loaded 并设置 baseline；失败/超时进入 error，保留 upstreamIds（不拿 [] 当“想清空”）。
+ * 注意：finally 绝不无条件置 loaded；只有成功分支才 loaded。
+ */
+async function loadDeps() {
+  const my = ++depsSeq
+  const job = props.job
+  depsErr.value = ''
+  depsSaveErr.value = ''
+  if (!job) {
+    upstreamIds.value = []
+    depsBaseline.value = []
+    depsState.value = 'loaded'
     return
   }
-  targetTablesLoading.value = true
-  targetTablesError.value = ''
+  depsState.value = 'loading'
+  depsBaseline.value = null
+  let timer: ReturnType<typeof setTimeout> | null = null
   try {
-    const page = await api.conns.tables(connId, db, '', 1000)
-    if (disposed || my !== targetSeq) return
-    targetTables.value = page.items || []
-    targetTablesTotal.value = Number(page.total) || targetTables.value.length
-    if (realign) {
-      for (const t of draft.tables) {
-        if (!t.create_table && t.target_table.trim()) await applyExisting(t)
-      }
-    }
+    const d = await Promise.race([
+      api.jobs.deps(job.id),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('__deps_timeout__')), DEPS_LOAD_TIMEOUT_MS)
+      }),
+    ])
+    if (disposed || my !== depsSeq) return
+    const ids = normalizeIds((d?.upstream || []).map((u) => Number(u?.id)))
+    upstreamIds.value = ids
+    depsBaseline.value = [...ids]
+    depsState.value = 'loaded'
+    // 读取重试成功后，之前“依赖未读取/未保存”的跳过提示不再需要；若仍有依赖 PUT 错误则保留
+    if (saveNotice.value.startsWith('任务主体已保存，但上游依赖') && !depsSaveErr.value) saveNotice.value = ''
+    depsErr.value = ''
   } catch (e) {
-    if (disposed || my !== targetSeq) return
-    targetTables.value = []
-    targetTablesTotal.value = 0
-    targetTablesError.value = errMsg(e)
+    if (disposed || my !== depsSeq) return
+    const m = errMsg(e)
+    if (m === '__deps_timeout__') {
+      depsErr.value = `上游依赖读取超时（${Math.round(DEPS_LOAD_TIMEOUT_MS / 1000)} 秒），请重试；读取成功前不会改动依赖。`
+    } else if (m.includes('404') || m.includes('未实现')) {
+      depsErr.value = '依赖接口未就绪（后端可能还没实现）；读取成功前不能编辑依赖，本次保存也不会覆盖现有依赖。'
+    } else {
+      depsErr.value = `上游依赖读取失败：${m}`
+    }
+    depsState.value = 'error'
+    depsBaseline.value = null
+    // 关键：失败时保留 upstreamIds 原值，不改 depsBaseline，也不把 [] 当成用户想清空
   } finally {
-    if (my === targetSeq) targetTablesLoading.value = false
+    if (timer) clearTimeout(timer)
   }
 }
 
-// 目标库输入后（防抖）刷新目标表下拉；hydrating 期间跳过，避免覆盖回填。
-watch(
-  () => draft.target_db,
-  () => {
-    if (hydrating.value) return
-    if (targetDebounce) clearTimeout(targetDebounce)
-    targetDebounce = setTimeout(() => {
-      targetDebounce = null
-      if (disposed) return
-      void loadTargetTables(true)
-    }, 420)
-  },
-)
+function retryLoadDeps() {
+  if (busy.value || loading.value || depsState.value === 'loading') return
+  void loadDeps()
+}
 
-async function loadDeps() {
-  depsErr.value = ''
-  depsLoaded.value = false
-  const job = props.job
-  if (!job) {
-    upstreamIds.value = []
-    depsLoaded.value = true
+/**
+ * 仅重试保存上游依赖（不重存任务主体）。
+ * 只有依赖读取成功（loaded）且任务已有 id 时可用；成功后才推进 depsBaseline，失败则保持 dirty + 持久错误。
+ */
+async function retrySaveDeps() {
+  if (busy.value || loading.value || depsState.value !== 'loaded') return
+  const id = effectiveJobId.value
+  if (id == null) {
+    void save(false)
     return
   }
-  depsLoading.value = true
+  if (depsBaseline.value !== null && sameIdSet(upstreamIds.value, depsBaseline.value) && !depsSaveErr.value) return
+  const my = ++depsSeq
+  const target = normalizeIds(upstreamIds.value)
+  depsSaving.value = true
+  depsSaveErr.value = ''
   try {
-    const d = await api.jobs.deps(job.id)
-    if (disposed) return
-    upstreamIds.value = (d.upstream || []).map((u) => u.id)
+    await api.jobs.saveDeps(id, target)
+    if (disposed || my !== depsSeq) return
+    depsBaseline.value = [...target]
+    depsSaveErr.value = ''
+    if (depsState.value === 'loaded' && sameIdSet(upstreamIds.value, target)) {
+      // 当前依赖与本次保存一致 → dirty 清除；若用户在保存期间又改了依赖（正常情况下被锁定），则仍保持 dirty
+      saveNotice.value = ''
+    }
+    toast('上游依赖已保存', 'success')
   } catch (e) {
+    if (disposed || my !== depsSeq) return
     const m = errMsg(e)
-    depsErr.value =
-      m.includes('404') || m.includes('未实现')
-        ? '依赖接口未就绪（后端可能还没实现）：上游选项仍可勾选，保存时会尝试提交'
-        : `上游依赖读取失败：${m}`
+    depsSaveErr.value = `上游依赖保存失败：${m}`
+    saveNotice.value = `任务主体已保存，但上游依赖仍未保存：${m}。可点「重试保存依赖」单独重试，不需要重新保存整个任务。`
+    toastError(e, '上游依赖保存失败，请重试')
   } finally {
-    depsLoading.value = false
-    depsLoaded.value = true
+    if (my === depsSeq) depsSaving.value = false
   }
 }
 
@@ -496,6 +579,7 @@ async function ensureRowCount(t: JobTableDraft) {
 
 // ── 加表 / 删表 / 模式切换 / 字段选择 ────────────────────────────────────────
 function addTable(t: TableInfo) {
+  if (formLocked.value) return
   const key = `${t.schema}.${t.name}`
   if (draft.tables.some((x) => tKey(x) === key)) return
   const row = newTableDraft(t.schema, t.name)
@@ -507,6 +591,7 @@ function addTable(t: TableInfo) {
 }
 
 function addDeps(list: DepTable[]) {
+  if (formLocked.value) return
   let added = 0
   let skipped = 0
   for (const d of list) {
@@ -539,6 +624,7 @@ function isCustomized(t: JobTableDraft): boolean {
 }
 
 async function removeTable(t: JobTableDraft) {
+  if (formLocked.value) return
   if (isCustomized(t)) {
     const ok = await confirmDialog({
       title: '移除这张源表？',
@@ -554,6 +640,7 @@ async function removeTable(t: JobTableDraft) {
 }
 
 function removeTableNow(t: JobTableDraft) {
+  if (formLocked.value) return
   const i = draft.tables.indexOf(t)
   if (i < 0) return
   const name = t.source_table
@@ -571,11 +658,13 @@ function removeTableNow(t: JobTableDraft) {
 }
 
 function unpick(p: { schema: string; name: string }) {
+  if (formLocked.value) return
   const t = draft.tables.find((x) => x.source_schema === p.schema && x.source_table === p.name)
   if (t) void removeTable(t)
 }
 
 async function clearAllTables() {
+  if (formLocked.value) return
   if (!draft.tables.length) return
   const ok = await confirmDialog({
     title: '清空已选表？',
@@ -593,7 +682,7 @@ async function clearAllTables() {
 }
 
 async function setCreate(t: JobTableDraft, v: boolean) {
-  if (t.create_table === v) return
+  if (formLocked.value || t.create_table === v) return
   t.create_table = v
   delete expanded[mapKey(t)]
   delete exists[tKey(t)]
@@ -605,15 +694,13 @@ async function setCreate(t: JobTableDraft, v: boolean) {
   } else {
     t.all_columns = false
     t.columns = []
-    if (!targetTables.value.length && !targetTablesLoading.value) await loadTargetTables(false)
-    const listComplete = targetTablesError.value === '' && targetTablesTotal.value <= targetTables.value.length
-    if (t.target_table && listComplete && !targetTables.value.some((x) => x.name === t.target_table)) {
-      t.target_table = ''
-    }
+    // 切到「写入已有表」：保留已填的 target_table（不静默清空）；有值就按它重新对齐字段
+    if (t.target_table.trim()) void applyExisting(t)
   }
 }
 
 function setMode(t: JobTableDraft, m: 'full' | 'slice') {
+  if (formLocked.value) return
   if (m === 'slice' && !isHana.value) {
     toast('按列切片仅支持 HANA 源', 'info')
     return
@@ -622,12 +709,14 @@ function setMode(t: JobTableDraft, m: 'full' | 'slice') {
 }
 
 function toggleOpen(t: JobTableDraft) {
+  if (formLocked.value) return
   const k = mapKey(t)
   expanded[k] = !expanded[k]
   if (expanded[k] && !(maps[k]?.length > 0)) void loadMap(t)
 }
 
 function toggleCol(t: JobTableDraft, name: string) {
+  if (formLocked.value) return
   const rows = mapOf(t)
   if (!rows.length) return
   if (t.all_columns) {
@@ -646,6 +735,7 @@ function toggleCol(t: JobTableDraft, name: string) {
 }
 
 function allCols(t: JobTableDraft) {
+  if (formLocked.value) return
   if (!t.create_table) {
     void applyExisting(t)
     return
@@ -656,11 +746,13 @@ function allCols(t: JobTableDraft) {
 }
 
 function noCols(t: JobTableDraft) {
+  if (formLocked.value) return
   t.columns = []
   t.all_columns = false
 }
 
 function enableLink(t: JobTableDraft) {
+  if (formLocked.value) return
   const main = draft.tables.find((x) => x !== t)
   if (!main) {
     toast('先添加另一张表作为关联主表，再把当前表设为关联子表', 'info')
@@ -678,11 +770,22 @@ function clearSelectionState() {
   resetCaches()
 }
 
+/** 目标连接 / 目标库变化时，旧的“字段对齐结果”不再可信；但 target_table 与字段映射一律保留。 */
+function clearExistsForExistingTables() {
+  for (const t of draft.tables) {
+    if (!t.create_table) delete exists[tKey(t)]
+  }
+}
+
 async function onSourceChange(ev: Event) {
   const el = ev.target as HTMLSelectElement
   const next = Number(el.value) || 0
   const prev = draft.source_conn_id
   if (next === prev) return
+  if (formLocked.value) {
+    el.value = String(prev)
+    return
+  }
   if (draft.tables.length) {
     const ok = await confirmDialog({
       title: '切换源连接？',
@@ -712,6 +815,10 @@ async function onSchemaChange(ev: Event) {
   const next = el.value
   const prev = sourceSchema.value
   if (next === prev) return
+  if (formLocked.value) {
+    el.value = prev
+    return
+  }
   if (draft.tables.length) {
     const ok = await confirmDialog({
       title: '切换 Schema？',
@@ -730,10 +837,14 @@ async function onSchemaChange(ev: Event) {
   toast('已切换 Schema，已清空原来的已选表', 'info')
 }
 
-async function onTargetChange(ev: Event) {
+function onTargetChange(ev: Event) {
   const next = Number((ev.target as HTMLSelectElement).value) || 0
   const prev = draft.target_conn_id
   if (next === prev) return
+  if (formLocked.value) {
+    ;(ev.target as HTMLSelectElement).value = String(prev)
+    return
+  }
   const oldConn = conns.value.find((c) => c.id === prev)
   const newConn = conns.value.find((c) => c.id === next)
   draft.target_conn_id = next
@@ -741,14 +852,35 @@ async function onTargetChange(ev: Event) {
   if (newConn && (!db || db === (oldConn?.database || '').trim())) {
     draft.target_db = newConn.database || ''
   }
-  await loadTargetTables(true)
+  // 只清掉旧的对齐展示；target_table 与字段映射由用户明确决定是否更改
+  clearExistsForExistingTables()
 }
 
+// 目标库输入变化：旧的字段对齐结果失效，但绝不自动清空 target_table / 字段映射
+watch(
+  () => draft.target_db,
+  () => {
+    if (hydrating.value) return
+    clearExistsForExistingTables()
+  },
+)
+
 // ── 上游依赖 ──────────────────────────────────────────────────────────────────
-function toggleUpstream(id: number) {
+function toggleUpstream(id: number, ev?: Event) {
+  if (formLocked.value || depsState.value !== 'loaded') {
+    // 禁用期间（读取中/失败/保存中）拒绝修改；把原生复选框状态回滚
+    const el = ev?.target as HTMLInputElement | undefined
+    if (el) el.checked = upstreamIds.value.includes(id)
+    return
+  }
   const i = upstreamIds.value.indexOf(id)
   if (i >= 0) upstreamIds.value.splice(i, 1)
   else upstreamIds.value.push(id)
+  // 如果用户把依赖改回了服务端 baseline，就不再有待保存依赖：清掉过期的依赖保存错误
+  if (depsBaseline.value !== null && sameIdSet(upstreamIds.value, depsBaseline.value)) {
+    depsSaveErr.value = ''
+    if (saveNotice.value.startsWith('任务主体已保存，但上游依赖')) saveNotice.value = ''
+  }
 }
 
 // ── 校验定位 / 保存 / 关闭 ────────────────────────────────────────────────────
@@ -776,81 +908,269 @@ async function focusIssue(first: FormIssue) {
   }
 }
 
+/** 收起顶部提示条：deps 卡片的持久错误/重试入口不受影响。 */
 function dismissBanner() {
   saveErr.value = ''
+  runErr.value = ''
+  saveNotice.value = ''
+  staleSaveNotice.value = ''
   showIssues.value = false
 }
 
+/**
+ * 保存（P1-03 / P1-04）。
+ * 顺序：校验 → 冻结提交 payload / 提交快照 → 锁表单 → 保存主体 → 按需保存依赖 → 按需试跑 →
+ *      分项更新 baseline（主体 = 提交时快照；依赖 = 本次提交的依赖快照）→ 分项反馈 → 全成功才跳转。
+ */
 async function save(andRun = false): Promise<void> {
-  if (busy.value || loading.value) return
+  if (busy.value || loading.value || previewBusy.value || ddlBusy.value) return
   saveErr.value = ''
+  runErr.value = ''
+  saveNotice.value = ''
+  staleSaveNotice.value = ''
   showIssues.value = true
   const list = validateDraft(draft)
   if (list.length) {
     await focusIssue(list[0])
     return
   }
-  saving.value = true
-  try {
-    const payload = draftToPayload(draft)
-    const j = props.job ? await api.jobs.update(props.job.id, payload) : await api.jobs.create(payload)
-    let depsWarn = ''
-    if (depsLoaded.value) {
-      try {
-        await api.jobs.saveDeps(j.id, upstreamIds.value)
-      } catch (e) {
-        depsWarn = `任务已保存，但上游依赖没有写入：${errMsg(e)}`
-      }
-    }
-    allowLeave = true
-    baseline.value = snapshot()
-    if (depsWarn) toast(depsWarn, 'warning')
-    else toast(props.job ? `任务「${j.name}」已保存` : `任务「${j.name}」已创建`, 'success')
 
-    let runOk = true
+  // 1) 冻结提交：payload 与提交快照都取此刻的草稿；响应回来后 baseline 只推进到这份快照
+  const submittedDraftSnapshot = draftSnapshot(draft)
+  const submittedPayload = draftToPayload(draft)
+  const submittedDeps: number[] | null = depsState.value === 'loaded' ? normalizeIds(upstreamIds.value) : null
+  const depsBaselineAtSubmit: number[] | null = depsBaseline.value ? [...depsBaseline.value] : null
+  const depsChanged =
+    submittedDeps !== null && depsBaselineAtSubmit !== null && !sameIdSet(submittedDeps, depsBaselineAtSubmit)
+  const bodyId = effectiveJobId.value
+  const wasCreate = bodyId == null
+
+  saving.value = true
+  let job: Job
+  let depsSaveOk = true
+  let depsSkipped = false
+  let runOk = true
+  try {
+    // 2) 任务主体
+    try {
+      job = bodyId == null ? await api.jobs.create(submittedPayload) : await api.jobs.update(bodyId, submittedPayload)
+    } catch (e) {
+      saveErr.value = errMsg(e)
+      toastError(e, '保存失败，请检查填写内容')
+      await nextTick()
+      errBanner.value?.focus()
+      return
+    }
+    savedJobId.value = job.id
+    // 3) 主体 baseline 只推进到本次实际提交的 draft 快照（不是当前 snapshot）
+    bodyBaseline.value = submittedDraftSnapshot
+
+    // 4) 上游依赖：仅「读取成功 + 相对 deps baseline 确有变更」才 PUT；
+    //    读取失败 / 超时 / 仍在读 → 绝不拿 [] 覆盖，跳过依赖 PUT 并保留可见错误 + 重试入口
+    if (submittedDeps === null) {
+      depsSkipped = true
+      if (depsState.value === 'error') {
+        saveNotice.value =
+          '任务主体已保存，但上游依赖读取失败，本次没有改动依赖关系。请先在「上游依赖」里点「重试读取依赖」，读取成功后再确认依赖。'
+      } else {
+        saveNotice.value = '任务主体已保存，但上游依赖仍在读取中，本次没有改动依赖关系；读取完成后可再保存依赖。'
+      }
+    } else if (depsChanged) {
+      depsSaving.value = true
+      try {
+        await api.jobs.saveDeps(job.id, submittedDeps)
+        depsBaseline.value = [...submittedDeps]
+        depsSaveErr.value = ''
+        if (saveNotice.value.startsWith('任务主体已保存，但上游依赖')) saveNotice.value = ''
+      } catch (e) {
+        depsSaveOk = false
+        const m = errMsg(e)
+        depsSaveErr.value = `上游依赖保存失败：${m}`
+        saveNotice.value = `任务主体已保存，但上游依赖尚未保存：${m}。可点「重试保存依赖」单独重试，不需要重新保存整个任务。`
+      } finally {
+        depsSaving.value = false
+      }
+    } else {
+      // 读取成功且依赖未变：不调用依赖 PUT
+      depsSaveErr.value = ''
+    }
+
+    // 5) 保存并试跑：只有主体保存成功后才启动运行；run 失败绝不重新 POST/PUT 任务主体
     if (andRun) {
       running.value = true
       try {
-        const r = await api.jobs.run(j.id)
-        toast(r.group ? '已按顺序开始运行整组子任务' : `任务「${j.name}」已开始运行`, 'success')
+        const r = await api.jobs.run(job.id)
+        toast(r.group ? '已按顺序开始运行整组子任务' : `任务「${job.name}」已开始运行`, 'success')
       } catch (e) {
         runOk = false
         const m = errMsg(e)
-        saveErr.value = `任务已保存，但启动运行失败：${m}`
+        runErr.value = `任务已保存，但启动运行失败：${m}`
         toastError(e, `任务已保存，但启动运行失败：${m}`)
       } finally {
         running.value = false
       }
     }
-    emit('saved', j)
-    if (props.mode === 'page') {
-      if (runOk) await router.push(andRun ? '/runs' : '/jobs')
-      else await nextTick().then(() => errBanner.value?.focus())
+
+    // 6) 分项反馈（主体 / 依赖 / 运行 不互相误报）
+    if (!andRun) {
+      if (depsSkipped) {
+        toast(
+          wasCreate ? `任务「${job.name}」已创建，请留意上游依赖状态` : `任务主体「${job.name}」已保存，请留意上游依赖状态`,
+          'info',
+        )
+      } else if (depsSaveOk) {
+        toast(wasCreate ? `任务「${job.name}」已创建` : `任务「${job.name}」已保存`, 'success')
+      }
     }
-  } catch (e) {
-    saveErr.value = errMsg(e)
-    toastError(e, '保存失败，请检查填写内容')
-    await nextTick()
-    errBanner.value?.focus()
+
+    // 8) 兜底竞态：baseline 只推进到提交快照；若保存期间仍有新修改（例如未来解除锁定策略），
+    //    当前内容仍保持 dirty，不自动跳转/关弹框，也不把它误标成已保存。
+    const stillDirty =
+      draftSnapshot(draft) !== bodyBaseline.value ||
+      (depsState.value === 'loaded' &&
+        depsBaseline.value !== null &&
+        !sameIdSet(upstreamIds.value, depsBaseline.value))
+    if (stillDirty && runOk && depsSaveOk && !depsSkipped) {
+      staleSaveNotice.value = '保存期间检测到新的修改（未包含在本次提交中），当前内容仍是未保存状态，请确认后再次保存。'
+    }
+
+    const ok = runOk && depsSaveOk && !depsSkipped && !stillDirty
+    const meta: JobSavedMeta = { ok, bodySaved: true, depsSaveOk, depsSkipped, runOk }
+    // 7) 分项结果交给外壳：整页成功才跳转；弹框仅全部成功才自动关闭；部分成功留在原地展示错误/重试
+    emit('saved', job, meta)
+
+    if (props.mode === 'page') {
+      if (ok) {
+        const target = andRun ? '/runs' : '/jobs'
+        // 一次性放行本次程序化跳转（目标路径 + 2s 过期；被守卫消费一次即清）
+        armOneShotLeave(target)
+        try {
+          await router.push(target)
+        } finally {
+          // 路由若被别的守卫拦下 / 失败，不留下放行信号（下一次离开仍要确认）
+          if (leaveAllowance && leaveAllowance.path === target) clearOneShotLeave()
+        }
+      } else {
+        await nextTick()
+        errBanner.value?.focus()
+      }
+    }
   } finally {
     saving.value = false
   }
 }
 
-async function requestClose() {
-  if (busy.value) return
-  if (isDirty.value) {
+// ── 统一离开保护 policy（路由守卫 / 关闭按钮 / 弹框 Esc·遮罩 / beforeunload 共用） ──
+function armOneShotLeave(targetPath: string) {
+  if (leaveAllowTimer) clearTimeout(leaveAllowTimer)
+  leaveAllowance = { path: targetPath, at: Date.now() }
+  leaveAllowTimer = setTimeout(() => {
+    leaveAllowance = null
+    leaveAllowTimer = null
+  }, 2000)
+}
+
+function clearOneShotLeave() {
+  if (leaveAllowTimer) {
+    clearTimeout(leaveAllowTimer)
+    leaveAllowTimer = null
+  }
+  leaveAllowance = null
+}
+
+function consumeLeaveAllowance(targetPath?: string): boolean {
+  if (!leaveAllowance) return false
+  if (Date.now() - leaveAllowance.at > 2000) {
+    clearOneShotLeave()
+    return false
+  }
+  // 目标路径不同（例如用户已改点其他导航）不算本次放行
+  if (targetPath && leaveAllowance.path && targetPath !== leaveAllowance.path) return false
+  clearOneShotLeave()
+  return true
+}
+
+/** dirty 文案：区分「只有依赖未保存」「主体 + 依赖」「只有主体」。 */
+function describeDirty(): { message: string; detail: string } {
+  const taskName = draft.name.trim() || props.job?.name || '未命名任务'
+  if (depsDirty.value && !bodyDirty.value) {
+    return {
+      message: '上游依赖的修改还没保存，离开后这次改动会丢失。',
+      detail: `任务「${taskName}」· 上游依赖未保存`,
+    }
+  }
+  if (depsDirty.value && bodyDirty.value) {
+    return {
+      message: '表单和上游依赖都有还没保存的修改，离开后会丢失。',
+      detail: `任务「${taskName}」· 任务主体与上游依赖未保存`,
+    }
+  }
+  return {
+    message: '表单里有还没保存的修改，离开后会丢失。',
+    detail: `任务「${taskName}」· 已修改，未保存`,
+  }
+}
+
+let leavePromptOpen = false
+
+/**
+ * 统一的 dirty / confirm policy。返回 true = 可以离开 / 关闭；false = 用户取消或当前不允许离开。
+ * 由 JobDesigner 的路由守卫（onBeforeRouteLeave / onBeforeRouteUpdate）、JobForm.requestClose、
+ * JobDialog（Esc / 遮罩 / 关闭按钮）与 JobForm.requestClose 共用；JobDialog 模式也走这里。
+ */
+async function confirmLeave(targetPath?: string): Promise<boolean> {
+  // 一次性放行（保存成功后的程序化跳转 / 用户刚确认放弃后的返回）：优先消费，之后立即恢复保护
+  if (consumeLeaveAllowance(targetPath)) return true
+  if (busy.value) {
+    toast('正在保存，请稍候再离开', 'info')
+    return false
+  }
+  if (!isDirty.value) return true
+  if (leavePromptOpen) return false
+  leavePromptOpen = true
+  const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  try {
+    const info = describeDirty()
     const ok = await confirmDialog({
       title: '放弃未保存的修改？',
-      message: '表单里有还没保存的修改，关闭后会丢失。',
+      message: info.message,
+      detail: info.detail,
       confirmText: '放弃修改',
       cancelText: '继续编辑',
       danger: true,
     })
-    if (!ok) return
+    if (!ok) {
+      // 取消离开：URL / 表单 / 已选对象 / 依赖状态 / 滚动位置都不动；把焦点还给触发前元素（不滚动）
+      await nextTick()
+      if (prevFocus && document.contains(prevFocus)) {
+        try {
+          prevFocus.focus({ preventScroll: true })
+        } catch {
+          /* ignore */
+        }
+      }
+      return false
+    }
+    return true
+  } finally {
+    leavePromptOpen = false
   }
-  allowLeave = true
-  emit('close')
+}
+
+async function requestClose() {
+  if (busy.value) {
+    toast('正在保存，请稍候再离开', 'info')
+    return
+  }
+  const ok = await confirmLeave()
+  if (!ok) return
+  if (props.mode === 'page') {
+    // 走整页外壳的 backToList → router.push('/jobs')；给紧接着的这次路由跳转放行一次
+    armOneShotLeave('/jobs')
+    emit('close')
+  } else {
+    emit('close')
+  }
 }
 
 // ── 预览配置 / 建表语句 ───────────────────────────────────────────────────────
@@ -919,7 +1239,8 @@ async function copyAllDdl() {
 
 // ── 生命周期 / 离开提醒 ───────────────────────────────────────────────────────
 function onBeforeUnload(e: BeforeUnloadEvent) {
-  if (props.mode === 'page' && isDirty.value && !allowLeave) {
+  // 浏览器刷新 / 关闭：SPA 路由守卫覆盖不到，单独用 beforeunload；一次性放行信号只在导航瞬间存在
+  if (props.mode === 'page' && isDirty.value && !leaveAllowance) {
     e.preventDefault()
     e.returnValue = ''
   }
@@ -943,16 +1264,48 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true
   schemasSeq++
-  targetSeq++
-  if (targetDebounce) clearTimeout(targetDebounce)
+  depsSeq++
+  clearOneShotLeave()
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
-defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, loading, liveIssue })
+defineExpose({
+  save,
+  openPreview,
+  openDdl,
+  requestClose,
+  confirmLeave,
+  snapshot,
+  saving,
+  running,
+  busy,
+  formLocked,
+  loading,
+  liveIssue,
+  isDirty,
+  bodyDirty,
+  depsDirty,
+  depsState,
+})
 </script>
 
+
 <template>
-  <div class="jf" :class="`jf--${props.mode}`">
+  <div
+    class="jf"
+    :class="`jf--${props.mode}`"
+    data-job-form
+    :data-mode="props.mode"
+    :data-dirty="isDirty ? '1' : '0'"
+    :data-body-dirty="bodyDirty ? '1' : '0'"
+    :data-deps-dirty="depsDirty ? '1' : '0'"
+    :data-deps-state="depsState"
+    :data-form-locked="formLocked ? '1' : '0'"
+    :data-saving="saving ? '1' : '0'"
+    :data-running="running ? '1' : '0'"
+    :data-deps-saving="depsSaving ? '1' : '0'"
+    :data-job-id="effectiveJobId ?? ''"
+  >
     <!-- 整页模式：页头；弹框模式由 JobDialog 的 JobsModal 提供标题 -->
     <header v-if="props.mode === 'page'" class="jf-pagehead">
       <div class="jf-pagehead-main">
@@ -964,7 +1317,8 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
       </div>
       <div class="jf-pagehead-side">
         <span class="tag">{{ editing ? '编辑现有任务' : isCopy ? '复制为新任务' : '新建任务' }}</span>
-        <span v-if="isDirty" class="tag jf-dirty">有未保存修改</span>
+        <span v-if="isDirty" class="tag jf-dirty" data-dirty-tag>有未保存修改</span>
+        <span v-if="saving" class="tag" data-saving-tag>保存中…</span>
       </div>
     </header>
 
@@ -981,18 +1335,32 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
       </div>
       <div class="jf-state-acts">
         <button type="button" class="btn btn-sm" @click="init">重试</button>
-        <button type="button" class="btn btn-sm btn-ghost" @click="emit('close')">返回</button>
+        <button type="button" class="btn btn-sm btn-ghost" @click="requestClose">返回</button>
       </div>
     </div>
 
     <template v-else>
       <!-- 错误 / 校验汇总：始终放在表单顶部，保存失败后聚焦 -->
-      <div v-if="bannerVisible" ref="errBanner" class="jf-banner" :class="saveErr ? 'err' : 'warn'" role="alert" tabindex="-1">
-        <AppIcon :name="saveErr ? 'warning' : 'info'" :size="17" />
+      <div
+        v-if="bannerVisible"
+        ref="errBanner"
+        class="jf-banner"
+        :class="saveErr || runErr ? 'err' : 'warn'"
+        role="alert"
+        tabindex="-1"
+        data-form-banner
+      >
+        <AppIcon :name="saveErr || runErr ? 'warning' : 'info'" :size="17" />
         <div class="jf-banner-body">
           <strong v-if="saveErr">保存没有成功</strong>
+          <strong v-else-if="runErr">启动运行失败（任务主体已保存）</strong>
+          <strong v-else-if="saveNotice">任务主体已保存，依赖尚未完成</strong>
+          <strong v-else-if="staleSaveNotice">保存期间检测到新的修改（未保存）</strong>
           <strong v-else>还有 {{ liveIssues.length }} 项没填完 / 需要修正</strong>
           <p v-if="saveErr" class="jf-banner-msg">{{ saveErr }}</p>
+          <p v-if="runErr" class="jf-banner-msg" data-run-error>{{ runErr }}</p>
+          <p v-if="saveNotice" class="jf-banner-msg" data-save-notice>{{ saveNotice }}</p>
+          <p v-if="staleSaveNotice" class="jf-banner-msg" data-residual-notice>{{ staleSaveNotice }}</p>
           <ul v-if="showIssues && liveIssues.length" class="jf-issues">
             <li v-for="(it, i) in liveIssues.slice(0, 6)" :key="i">{{ it.message }}</li>
             <li v-if="liveIssues.length > 6" class="jf-issues-more">…还有 {{ liveIssues.length - 6 }} 项，修正上面的后会自动消失</li>
@@ -1026,6 +1394,7 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
                   maxlength="120"
                   placeholder="例如：VBAK 销售订单增量"
                   autocomplete="off"
+                  :disabled="formLocked"
                   @input="saveErr = ''"
                 />
                 <span class="jf-hint">列表、运行记录与告警里都用这个名字；复制 / 编辑时保持可辨识</span>
@@ -1038,6 +1407,7 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
                   class="select"
                   :class="{ bad: showIssues && liveIssues.some((i) => i.field === 'source_conn_id') }"
                   :value="draft.source_conn_id"
+                  :disabled="formLocked"
                   @change="onSourceChange"
                 >
                   <option :value="0" disabled>选择源连接（HANA / MySQL）</option>
@@ -1055,7 +1425,7 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
                 <select
                   class="select"
                   :value="sourceSchema"
-                  :disabled="!draft.source_conn_id || schemasLoading || (!schemas.length && !schemasError)"
+                  :disabled="formLocked || !draft.source_conn_id || schemasLoading || (!schemas.length && !schemasError)"
                   @change="onSchemaChange"
                 >
                   <option value="">
@@ -1066,7 +1436,7 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
                 </select>
                 <span v-if="schemasError" class="jf-hint jf-warn">
                   Schema 读取失败：{{ schemasError }}
-                  <button type="button" class="jf-linkbtn" @click="loadSchemas">重试</button>
+                  <button type="button" class="jf-linkbtn" :disabled="formLocked" @click="loadSchemas">重试</button>
                 </span>
                 <span v-else class="jf-hint">对象搜索与选表都以这个 Schema 为准；切换会清空已选表（会先确认）</span>
               </label>
@@ -1078,6 +1448,7 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
                   class="select"
                   :class="{ bad: showIssues && liveIssues.some((i) => i.field === 'target_conn_id') }"
                   :value="draft.target_conn_id"
+                  :disabled="formLocked"
                   @change="onTargetChange"
                 >
                   <option :value="0" disabled>选择目标 Doris 连接</option>
@@ -1100,6 +1471,7 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
                   placeholder="例如 SAPDATA"
                   autocomplete="off"
                   spellcheck="false"
+                  :disabled="formLocked"
                 />
                 <span class="jf-hint">Doris 里的数据库名；留空会回落到目标连接的默认库</span>
               </label>
@@ -1124,7 +1496,7 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
               :schema="sourceSchema"
               :source-kind="sourceKindUpper"
               :selected-keys="selectedKeys"
-              :disabled="loading"
+              :disabled="loading || formLocked"
               @pick="addTable"
               @unpick="unpick"
               @add-deps="addDeps"
@@ -1136,13 +1508,13 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
                   已选 <b>{{ draft.tables.length }}</b> 张源表
                   <span class="jf-hint">首张为主表；其余可设为关联子表或独立同步</span>
                 </span>
-                <button type="button" class="btn btn-sm btn-ghost jf-remove-txt" @click="clearAllTables">清空已选</button>
+                <button type="button" class="btn btn-sm btn-ghost jf-remove-txt" :disabled="formLocked" @click="clearAllTables">清空已选</button>
               </div>
               <ul class="jf-chips" aria-label="已选源表">
                 <li v-for="(t, i) in draft.tables" :key="tKey(t)" class="jf-chip" :class="{ main: i === 0 }">
                   <span class="jf-chip-role">{{ i === 0 ? '主表' : `子表 ${i + 1}` }}</span>
                   <span class="jf-chip-name mono">{{ t.source_schema }}.{{ t.source_table }}</span>
-                  <button type="button" class="jf-chip-x" :aria-label="`移除 ${t.source_table}`" :title="`移除 ${t.source_table}`" @click="removeTable(t)">
+                  <button type="button" class="jf-chip-x" :aria-label="`移除 ${t.source_table}`" :title="`移除 ${t.source_table}`" :disabled="formLocked" @click="removeTable(t)">
                     <AppIcon name="close" :size="11" />
                   </button>
                 </li>
@@ -1177,18 +1549,16 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
               :map-loading="mapBusyOf(t)"
               :map-error="mapErrOf(t)"
               :exist="exists[tKey(t)] || null"
-              :target-tables="targetTables"
-              :target-tables-loading="targetTablesLoading"
-              :target-tables-error="targetTablesError"
+              :target-conn-id="draft.target_conn_id"
               :target-conn-name="targetConn?.name || ''"
               :target-db="draft.target_db.trim()"
               :row-count="rowCountOf(t)"
               :open-cols="!!expanded[mapKey(t)]"
               :link-targets="linkTargetsFor(i)"
+              :locked="formLocked"
               @remove="removeTable(t)"
               @set-create="(v: boolean) => setCreate(t, v)"
               @apply-existing="applyExisting(t)"
-              @reload-targets="loadTargetTables(true)"
               @toggle-open="toggleOpen(t)"
               @toggle-col="(name: string) => toggleCol(t, name)"
               @all-cols="allCols(t)"
@@ -1220,6 +1590,7 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
                 :class="{ on: draft.cron.trim() === p.value }"
                 :aria-pressed="draft.cron.trim() === p.value"
                 :title="p.hint"
+                :disabled="formLocked"
                 @click="draft.cron = p.value"
               >
                 {{ p.label }}
@@ -1234,11 +1605,12 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
                 placeholder="*/15 * * * *；留空 = 仅手动"
                 autocomplete="off"
                 spellcheck="false"
+                :disabled="formLocked"
               />
               <span class="jf-hint"><b class="jf-hint-strong">{{ cronSummary }}</b> · {{ cronHint }}</span>
             </label>
             <label class="jf-check jf-gap">
-              <input v-model="draft.enabled" type="checkbox" />
+              <input v-model="draft.enabled" type="checkbox" :disabled="formLocked" />
               <span>
                 <b>启用调度</b>
                 <span class="jf-hint-inline">启用后按 cron 自动运行；关闭则只能手动运行 / 被变更队列触发</span>
@@ -1246,26 +1618,59 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
             </label>
           </section>
 
-          <!-- 上游依赖 -->
-          <section class="card jf-card">
+          <!-- 上游依赖（显式状态机 idle|loading|loaded|error；读取成功前禁止编辑；错误持久可见 + 独立重试） -->
+          <section class="card jf-card" :data-deps-state="depsState">
             <div class="card-head jf-cardhead">
               <div>
-                <div class="card-title">上游依赖 <span v-if="upstreamIds.length" class="jf-count">{{ upstreamIds.length }}</span></div>
+                <div class="card-title">上游依赖 <span v-if="depsState === 'loaded' && upstreamIds.length" class="jf-count">{{ upstreamIds.length }}</span></div>
                 <div class="card-sub">上游全部成功后才触发本任务；不选 = 无上游，按自己的调度跑</div>
               </div>
             </div>
-            <div v-if="depsErr" class="jf-deps-err"><AppIcon name="warning" :size="14" /><span>{{ depsErr }}</span></div>
+            <div v-if="depsState === 'error'" class="jf-deps-err" role="alert" tabindex="-1" data-deps-error>
+              <AppIcon name="warning" :size="14" />
+              <div class="jf-deps-err-body">
+                <span>{{ depsErr }}</span>
+                <span class="jf-deps-err-hint">读取成功后才能编辑上游依赖；本次保存不会覆盖现有依赖。</span>
+              </div>
+              <button type="button" class="btn btn-sm" :disabled="formLocked || depsLoading" data-deps-action="retry-load" @click="retryLoadDeps">
+                重试读取依赖
+              </button>
+            </div>
+            <div v-if="depsSaveErr" class="jf-deps-err" role="alert" tabindex="-1" data-deps-save-error>
+              <AppIcon name="warning" :size="14" />
+              <div class="jf-deps-err-body">
+                <span>{{ depsSaveErr }}</span>
+                <span class="jf-deps-err-hint">任务主体已保存，依赖仍未保存；重试只提交依赖，不会重存任务。</span>
+              </div>
+            </div>
             <div v-if="allJobsErr" class="jf-deps-err"><AppIcon name="warning" :size="14" /><span>{{ allJobsErr }}</span></div>
-            <div v-if="depsLoading" class="jf-hint">正在读取已有依赖…</div>
+            <div v-if="depsLoading" class="jf-hint" role="status">正在读取已有依赖…（读取成功后才能编辑）</div>
             <div v-else-if="!jobOptions.length" class="jf-hint">{{ allJobs.length ? '没有其他可选任务（已排除自身）' : '还没有其他任务可选' }}</div>
-            <div v-else class="jf-deps">
-              <label v-for="o in jobOptions" :key="o.id" class="jf-dep" :class="{ on: upstreamIds.includes(o.id) }">
-                <input type="checkbox" :checked="upstreamIds.includes(o.id)" @change="toggleUpstream(o.id)" />
+            <div v-else class="jf-deps" :class="{ 'jf-deps--locked': depsState !== 'loaded' || formLocked }">
+              <label
+                v-for="o in jobOptions"
+                :key="o.id"
+                class="jf-dep"
+                :class="{ on: depsState === 'loaded' && upstreamIds.includes(o.id), off: depsState !== 'loaded' || formLocked }"
+              >
+                <input
+                  type="checkbox"
+                  :checked="depsState === 'loaded' && upstreamIds.includes(o.id)"
+                  :disabled="formLocked || depsState !== 'loaded'"
+                  :data-upstream-id="o.id"
+                  @change="toggleUpstream(o.id, $event)"
+                />
                 <span class="jf-dep-name">{{ o.name }} <span class="jf-dep-id">#{{ o.id }}</span></span>
                 <span class="pill" :class="o.enabled ? 'ok' : 'idle'"><span class="dot" />{{ o.enabled ? '启用' : '停用' }}</span>
               </label>
             </div>
-            <p class="jf-hint jf-gap">依赖在任务保存后单独写入；写入失败不会回滚任务本身，会给出提示。</p>
+            <div v-if="depsState === 'loaded' && depsDirty && effectiveJobId != null" class="jf-deps-actions">
+              <button type="button" class="btn btn-sm" :disabled="formLocked" data-deps-action="retry-save" @click="retrySaveDeps">
+                {{ depsSaving ? '依赖保存中…' : depsSaveErr ? '重试保存依赖' : '仅保存依赖' }}
+              </button>
+              <span class="jf-hint">只提交上游依赖，不会重存任务主体。</span>
+            </div>
+            <p class="jf-hint jf-gap">依赖在任务保存后单独写入；写入失败不会回滚任务本身，会保留错误与重试入口。</p>
           </section>
 
           <!-- 数据量 -->
@@ -1301,7 +1706,7 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
               <span class="jf-step" aria-hidden="true">4</span>
             </div>
             <label class="jf-check jf-gap jf-danger-check">
-              <input v-model="draft.truncate_before" type="checkbox" />
+              <input v-model="draft.truncate_before" type="checkbox" :disabled="formLocked" />
               <span>
                 <b>写入前清空目标表（TRUNCATE · 全量覆盖）</b>
                 <span class="jf-hint-inline">每张非切片表写入前先 TRUNCATE 目标表。只在你确定要整表重灌时开启；切片表不参与 TRUNCATE。</span>
@@ -1319,12 +1724,13 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
                   :min="PARALLELISM_MIN"
                   :max="PARALLELISM_MAX"
                   step="1"
+                  :disabled="formLocked"
                 />
                 <span class="jf-hint">同一任务内并发写入表的数量（{{ PARALLELISM_MIN }}–{{ PARALLELISM_MAX }}）</span>
               </label>
               <label class="jf-f">
                 <span class="jf-l">推送策略</span>
-                <select v-model="draft.notify" class="select">
+                <select v-model="draft.notify" class="select" :disabled="formLocked">
                   <option v-for="o in NOTIFY_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
                 </select>
                 <span class="jf-hint">渠道与消息样式在「推送设置」页配；这里只决定这个任务推不推</span>
@@ -1339,6 +1745,7 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
                   type="number"
                   min="0"
                   step="5"
+                  :disabled="formLocked"
                 />
                 <span class="jf-hint">超过这个时长还没跑完就告警</span>
               </label>
@@ -1353,12 +1760,13 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
                   min="1"
                   max="99"
                   step="1"
+                  :disabled="formLocked"
                 />
                 <span class="jf-hint">连续失败达到这个次数才推送，默认 3</span>
               </label>
             </div>
             <label class="jf-check jf-gap">
-              <input v-model="draft.verify_rows" type="checkbox" />
+              <input v-model="draft.verify_rows" type="checkbox" :disabled="formLocked" />
               <span>
                 <b>运行后校验行数</b>
                 <span class="jf-hint-inline">对源 / 目标各做一次 COUNT(*)，结果写进运行记录，便于发现丢行</span>
@@ -1375,17 +1783,17 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
           <template v-else><AppIcon name="check" :size="14" /><span>必填项已就绪，可保存{{ draft.tables.length ? ` · ${draft.tables.length} 张表` : '' }}</span></template>
         </div>
         <div class="jf-actionbar-btns">
-          <button type="button" class="btn btn-ghost" :disabled="busy" @click="requestClose">取消</button>
-          <button type="button" class="btn" :disabled="busy || !draft.tables.length || previewBusy" @click="openPreview">
+          <button type="button" class="btn btn-ghost" :disabled="busy || previewBusy || ddlBusy" @click="requestClose">取消</button>
+          <button type="button" class="btn" :disabled="busy || ddlBusy || !draft.tables.length || previewBusy" @click="openPreview">
             {{ previewBusy ? '生成中…' : '预览配置' }}
           </button>
-          <button type="button" class="btn" :disabled="busy || !draft.tables.length || ddlBusy" @click="openDdl">
+          <button type="button" class="btn" :disabled="busy || previewBusy || !draft.tables.length || ddlBusy" @click="openDdl">
             {{ ddlBusy ? '生成中…' : '生成建表语句' }}
           </button>
-          <button type="button" class="btn" :disabled="busy" @click="save(false)">
+          <button type="button" class="btn" :disabled="busy || previewBusy || ddlBusy" data-action="save" @click="save(false)">
             {{ saving ? '保存中…' : editing ? '保存修改' : '创建任务' }}
           </button>
-          <button type="button" class="btn btn-primary" :disabled="busy" @click="save(true)">
+          <button type="button" class="btn btn-primary" :disabled="busy || previewBusy || ddlBusy" data-action="save-run" @click="save(true)">
             {{ running ? '启动中…' : editing ? '保存并试跑' : '创建并试跑' }}
           </button>
         </div>
@@ -2012,6 +2420,7 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
   display: flex;
   align-items: flex-start;
   gap: 6px;
+  flex-wrap: wrap;
   padding: 8px 9px;
   border-radius: 9px;
   background: rgba(184, 117, 0, 0.08);
@@ -2019,6 +2428,43 @@ defineExpose({ save, openPreview, openDdl, requestClose, saving, running, busy, 
   font-size: var(--fs-xs);
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+.jf-deps-err:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.jf-deps-err-body {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.jf-deps-err-hint {
+  color: var(--ink-2);
+}
+.jf-deps-err .btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.jf-deps-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.jf-deps--locked .jf-dep,
+.jf-dep.off {
+  cursor: not-allowed;
+  opacity: 0.66;
+}
+.jf-deps--locked .jf-dep:hover,
+.jf-dep.off:hover {
+  background: transparent;
+}
+.jf-dep input[type='checkbox']:disabled {
+  cursor: not-allowed;
 }
 .jf-deps-err > :deep(svg) {
   flex: 0 0 auto;

@@ -15,11 +15,22 @@
  * DataHealth 的 schema/表列表与 Runs 的 view 记录用 page.route 拦截成确定性数据，
  * 不连接任何真实 HANA/Doris。
  */
-import { createRequire } from 'node:module'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import {
+  loadPlaywright,
+  collectEnvironment,
+  collectSourceState,
+  sourceReportFields,
+  collectServedFrontend,
+  collectLocalWebDist,
+  compareServedToLocal,
+  commandInfo,
+  normalizeRepoRel,
+  EVIDENCE_OUTPUT_EXCLUDES,
+} from './lib/audit-meta.mjs'
+import { createHttpAuditor, buildAllowlistRules, instrumentPageRoutes } from './lib/http-audit.mjs'
 
-const require = createRequire(import.meta.url)
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
     const i = a.indexOf('=')
@@ -27,28 +38,26 @@ const args = Object.fromEntries(
   }),
 )
 const BASE = (args.base || process.env.DATA2X_UI_BASE || 'http://127.0.0.1:18877').replace(/\/$/, '')
-const OUT = path.resolve(args.json || 'docs/audit/frontend-behavior.json')
+// 默认输出到 -final，避免误覆盖旧证据 docs/audit/frontend-behavior.json。
+const OUT = path.resolve(args.json || 'docs/audit/frontend-behavior-final.json')
 const EDGE = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
-
-function loadPlaywright() {
-  const candidates = [
-    'playwright',
-    'playwright-core',
-    path.join(process.env.APPDATA || '', 'npm/node_modules/@playwright/mcp/node_modules/playwright'),
-    path.join(process.env.APPDATA || '', 'npm/node_modules/playwright'),
-    path.join(process.env.APPDATA || '', 'npm/node_modules/playwright-core'),
-  ]
-  for (const c of candidates) {
-    try {
-      return require(c)
-    } catch {
-      /* try next */
-    }
-  }
-  throw new Error('找不到 playwright 模块：请 npm i -D playwright 或设置 NODE_PATH')
+const QA_ALLOW =
+  args['qa-allow-unreachable-doris'] === '1' ||
+  args['qa-allow-unreachable-doris'] === 'true' ||
+  process.env.DATA2X_QA_ALLOW_UNREACHABLE_DORIS === '1'
+const AUTH_MODE = String(args['auth-mode'] || process.env.DATA2X_AUTH_MODE || 'off').toLowerCase() === 'on' ? 'on' : 'off'
+const BEHAVIOR_CONTEXT = {
+  viewport: { width: 1440, height: 900 },
+  locale: 'zh-CN',
+  color_scheme: 'light',
+  device_scale_factor: 1,
+  reduced_motion: 'no-preference',
+  headless: true,
+  extra_viewports_tested: ['768x1024', '390x844'],
 }
 
-const pw = loadPlaywright()
+const pwInfo = loadPlaywright()
+const pw = pwInfo.pw
 const results = []
 const failures = []
 let currentGroup = 'general'
@@ -115,17 +124,64 @@ async function waitFor(fn, timeout = 8000, interval = 100) {
   throw new Error(`等待超时（${timeout}ms）`)
 }
 
+function pagePath(page) {
+  try {
+    const u = new URL(page.url())
+    return u.pathname + u.search
+  } catch {
+    return ''
+  }
+}
+
 const main = async () => {
-  const browser = await pw.chromium.launch({
-    headless: true,
-    executablePath: existsSync(EDGE) ? EDGE : undefined,
-    args: ['--disable-gpu', '--force-device-scale-factor=1'],
-  })
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' })
-  const page = await context.newPage()
-  const pageErrors = []
-  const browserDialogs = []
-  const requests = []
+  const startedAt = new Date().toISOString()
+  const sourceExcludes = [...EVIDENCE_OUTPUT_EXCLUDES, OUT]
+  const sourceStart = collectSourceState({ exclude: sourceExcludes })
+  const localStart = collectLocalWebDist()
+  const servedStart = await collectServedFrontend(BASE, { assetPaths: localStart.assets.map((a) => a.path) })
+  const servedLocalStart = compareServedToLocal(servedStart, localStart)
+  let httpResult = null
+  const auditWarnings = []
+  let browser
+  let browserVersion = null
+  let context
+  let page
+  let pageErrors = []
+  let browserDialogs = []
+  let requests = []
+  let viewportLabel = '1440x900'
+  try {
+    browser = await pw.chromium.launch({
+      headless: true,
+      executablePath: existsSync(EDGE) ? EDGE : undefined,
+      args: ['--disable-gpu', '--force-device-scale-factor=1'],
+    })
+    browserVersion = browser.version()
+    context = await browser.newContext(BEHAVIOR_CONTEXT)
+    page = await context.newPage()
+  } catch (e) {
+    // 启动失败：写出带 source 快照的 fatal 报告（exit 2），避免旧的通过 JSON 被误读。
+    const fatal = {
+      audit_schema: 'data2x.frontend-behavior/v2',
+      generatedAt: new Date().toISOString(),
+      started_at: startedAt,
+      base: BASE,
+      fatal: String(e && e.stack ? e.stack : e).slice(0, 8000),
+      exit_code: 2,
+      total: 0,
+      passed: 0,
+      failed: 1,
+      failures: [`fatal: ${String(e && e.message ? e.message : e).slice(0, 300)}`],
+      results: [],
+      ...sourceReportFields(sourceStart, null),
+      command: commandInfo(process.argv),
+    }
+    mkdirSync(path.dirname(OUT), { recursive: true })
+    writeFileSync(OUT, JSON.stringify(fatal, null, 2))
+    console.error(e)
+    process.exitCode = 2
+    return
+  }
   page.on('pageerror', (e) => pageErrors.push(String(e)))
   page.on('dialog', async (d) => {
     browserDialogs.push(`${d.type()}: ${d.message().slice(0, 120)}`)
@@ -133,7 +189,54 @@ const main = async () => {
   })
   page.on('request', (r) => requests.push(r.url()))
 
+  const auditor = createHttpAuditor({
+    base: BASE,
+    name: 'behavior',
+    allowlist: buildAllowlistRules({ authMode: AUTH_MODE, qaAllowUnreachableDoris: QA_ALLOW }),
+    authMode: AUTH_MODE,
+    qaAllowUnreachableDoris: QA_ALLOW,
+    getContext: () => ({ route: pagePath(page), page: pagePath(page), group: currentGroup, viewport: viewportLabel }),
+  })
+  await auditor.attach(page)
+  // 记录 page.route.fulfill 的响应（mocked=true），避免把 mock 的 200 当成真实后端成功。
+  instrumentPageRoutes(page, auditor)
+
+  // ── QA 元数据 fixture（page.route mock，不是白名单；返回确定性 200，审计 JSON 标 mocked=true）──
+  // QA 库的内网 HANA/Doris 不可达或存储口令不可解密（真实请求会 500）。行为用例只验证前端，
+  // 这些元数据用 route.fulfill。更具体的 P2-03 / P2-11 mock 在其 block 内后注册（Playwright LIFO 优先）。
+  // 注意：不 mock /api/users、/api/perms/me、/api/auth/* 等认证/权限端点（401 必须真实暴露）。
+  // 用 RegExp 而不是与 P2-03/P2-11 相同的字符串 pattern：Playwright 的 page.unroute(pattern) 会移除
+  // “相同 pattern 字符串”的全部 handler（含后注册的全局兜底），用 RegExp 可保证测试 block 结束后
+  // 全局 fixture 仍然生效（P2-03 的 `**/api/jobs/column-map`、P2-11 的 `**/api/connections/*/schemas` 等 unroute 不会误删）。
+  await page.route(/\/api\/connections\/\d+\/schemas(?:\?|$)/, async (route) => {
+    const u = new URL(route.request().url())
+    if (!/\/schemas$/.test(u.pathname)) return route.continue()
+    const m = u.pathname.match(/\/api\/connections\/(\d+)\/schemas$/)
+    const id = m ? Number(m[1]) : 0
+    if (id === 1) return route.fulfill({ json: ['SAPDATA'] })
+    if (id === 6) return route.fulfill({ json: ['SAPHANADB'] })
+    if (id === 3) return route.fulfill({ json: ['warehouses', 'QA_UI_TEST'] })
+    return route.continue()
+  })
+  await page.route(/\/api\/jobs\/column-map(?:\?|$)/, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    return route.fulfill({
+      json: {
+        columns: [{ name: 'MANDT', source_type: 'NVARCHAR(3)', doris_type: 'VARCHAR(3)', nullable: false, key: true, comment: '客户端' }],
+        key_columns: ['MANDT'],
+      },
+    })
+  })
+  await page.route(/\/api\/connections\/\d+\/schemas\/[^/]+\/tables(?:\/|\?|$)/, async (route) => {
+    const u = new URL(route.request().url())
+    if (/\/columns$/.test(u.pathname)) return route.continue()
+    return route.fulfill({ json: { total: 0, items: [] } })
+  })
+
   const go = async (url) => {
+    // 仅 instrumentation：切换页面前等在途请求静默，避免把正常在途响应记到下一页；不改变任何用例行为。
+    await auditor.waitForIdle({ quietMs: 120, timeoutMs: 1500 })
+    auditor.markNavigation(BASE + url)
     await page.goto(BASE + url, { waitUntil: 'domcontentloaded', timeout: 30000 })
     await page.waitForSelector('main.view', { timeout: 20000 })
   }
@@ -164,7 +267,9 @@ const main = async () => {
      * ===================================================================== */
     group('P2-01 统一任务编辑器')
     const jobs = await api('GET', '/api/jobs')
-    const sampleJob = jobs.find((j) => j && j.id && j.name)
+    // 测试数据稳定性：优先选非 `qa_*` 的种子任务（job-core/其它测试的 qa_jc_* 临时任务可能并发创建/清理，
+    // 若选中它们会导致 P2-01f / P2-05c 的 sampleJob/token 在运行中途失效）。断言与测试意图不变。
+    const sampleJob = jobs.find((j) => j && j.id && j.name && !/^qa_/i.test(j.name)) || jobs.find((j) => j && j.id && j.name)
     {
       await go('/jobs')
       await page.waitForSelector('.jobs-filter')
@@ -709,6 +814,19 @@ const main = async () => {
       const connA = conns[0]
       const connB = conns[1]
       assert(connA && connB, 'QA 库至少需要 2 个连接')
+      // 测试 fixture 白名单（精确 method+path+status+fixture 错误文案；预期恰好命中 1 次）：
+      // 本组用例会故意让 connB 的首次 schema GET 返回 500，以验证「错误提示 + 重试」。
+      auditor.addRule({
+        id: 'behavior-fixture-schema-500',
+        kind: 'test_fixture',
+        method: 'GET',
+        path: `/api/connections/${connB.id}/schemas`,
+        query: {},
+        status: 500,
+        bodyIncludes: '模拟 schema 读取失败（前端验证）',
+        expected_hits: 1,
+        comment: '行为用例 P2-11c 注入：切换连接后首次 schema 请求返回 500，验证错误提示与重试；仅匹配该连接+GET+500+fixture 文案，预期 1 次。',
+      })
       const routeSchemas = '**/api/connections/*/schemas'
       const routeTables = '**/api/connections/*/schemas/*/tables*'
       await page.route(routeSchemas, async (route) => {
@@ -991,6 +1109,7 @@ const main = async () => {
       const sql2 = page.locator('.model-sheet textarea.sql-input')
       await sql2.fill((await sql2.inputValue()) + '\n-- qa dirty marker\n')
       await page.waitForSelector('.unsaved-tag')
+      auditor.markNavigation('history-back')
       await page.goBack().catch(() => {})
       await page.waitForSelector('.sf-confirm', { timeout: 6000 })
       const t5 = await confirmTitle()
@@ -1006,6 +1125,18 @@ const main = async () => {
       })
 
       // 6) 保存失败：拦截 PUT → 500，输入保留、错误可见
+      // 测试 fixture 白名单：精确 PUT + path + 500 + fixture 错误文案，预期恰好命中 1 次。
+      auditor.addRule({
+        id: 'behavior-fixture-modeling-save-500',
+        kind: 'test_fixture',
+        method: 'PUT',
+        path: '/api/modeling/models/qa_ui_probe',
+        query: {},
+        status: 500,
+        bodyIncludes: '模拟保存失败（前端验证）',
+        expected_hits: 1,
+        comment: '行为用例 P1-02g 注入：保存模型 PUT 返回 500，验证错误留在编辑器/输入不丢；仅匹配 PUT+该路径+500+fixture 文案，预期 1 次。',
+      })
       await page.route('**/api/modeling/models/qa_ui_probe', async (route) => {
         if (route.request().method() === 'PUT') {
           return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: '模拟保存失败（前端验证）' }) })
@@ -1117,6 +1248,277 @@ const main = async () => {
       }
     }
 
+    /* =====================================================================
+     * §6.3 移动端导航抽屉（390×844 / 768×1024）+ dirty 任务抽屉导航保护
+     * ===================================================================== */
+    group('§6.3 移动端导航抽屉')
+    {
+      const setVp = async (w, h, label) => {
+        await page.setViewportSize({ width: w, height: h })
+        viewportLabel = label
+        await page.waitForTimeout(450)
+      }
+      const drawerState = async () =>
+        page.evaluate(() => {
+          const ae = document.activeElement
+          const main = document.querySelector('main.view')
+          // App.vue 的 inert 设在 <div class="main"> 包裹层（同时覆盖 topbar），不是 main.view 本身。
+          const mainWrap = document.querySelector('.main')
+          const rail = document.querySelector('#app-rail')
+          const shell = document.querySelector('.shell')
+          const heading = main
+            ? [...main.querySelectorAll('h1, .page-title, .hero-title, .dh-title')].find((el) => {
+                const r = el.getBoundingClientRect()
+                const cs = getComputedStyle(el)
+                return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && cs.display !== 'none'
+              })
+            : null
+          const text = String(ae?.getAttribute?.('aria-label') || ae?.textContent || '')
+            .trim()
+            .replace(/\s+/g, ' ')
+            .slice(0, 50)
+          return {
+            url: location.pathname + location.search,
+            width: innerWidth,
+            height: innerHeight,
+            shellCls: shell?.className || '',
+            scrim: !!document.querySelector('.drawer-scrim'),
+            railRole: rail?.getAttribute('role') || null,
+            ariaModal: rail?.getAttribute('aria-modal') || null,
+            railLabel: rail?.getAttribute('aria-label') || null,
+            railInert: !!rail?.hasAttribute('inert'),
+            mainInert: !!mainWrap?.hasAttribute('inert') || !!main?.closest('[inert]'),
+            skipInert: !!document.querySelector('.skip-link')?.hasAttribute('inert'),
+            focusInRail: !!rail && !!ae && rail.contains(ae),
+            focusInMain: !!main && !!ae && main.contains(ae),
+            focusInDialog: !!ae && !!ae.closest('.sf-confirm'),
+            inertAncestor: !!ae && !!ae.closest('[inert]'),
+            activeTag: ae?.tagName?.toLowerCase() || '',
+            activeClass: String(ae?.className || '').slice(0, 70),
+            activeLabel: ae?.getAttribute?.('aria-label') || '',
+            activeText: text,
+            isHeading: !!ae && !!heading && (ae === heading || heading.contains(ae)),
+            onMenuBtn: !!ae && ae.classList.contains('menu-btn'),
+          }
+        })
+      const openDrawer = async () => {
+        await page.locator('.menu-btn[aria-label="打开导航"]').click()
+        await page.waitForSelector('.shell.drawer-open .drawer-scrim', { timeout: 5000 })
+        await page
+          .waitForFunction(() => {
+            const r = document.querySelector('#app-rail')
+            return !!r && !!document.activeElement && r.contains(document.activeElement)
+          }, null, { timeout: 3000 })
+          .catch(() => {})
+        await page.waitForTimeout(320)
+      }
+      const waitDrawerClosed = async () => {
+        await page.waitForFunction(() => !document.querySelector('.shell')?.classList.contains('drawer-open'), null, { timeout: 5000 })
+        await page.waitForTimeout(380)
+      }
+
+      // 390×844：打开 → 语义/焦点 → Tab 陷阱 → Esc → 遮罩 → 导航跳转
+      await setVp(390, 844, '390x844')
+      await go('/')
+      await page.waitForSelector('.menu-btn[aria-label="打开导航"]', { timeout: 10000 })
+      await openDrawer()
+      const s1 = await drawerState()
+      await check('DRAWER-01', '390 打开抽屉：dialog/aria-modal/aria-label、遮罩、焦点进入抽屉、main+skip-link inert', async () => {
+        assert(s1.shellCls.includes('drawer-open'), `shell=${s1.shellCls}`)
+        assert(s1.scrim, '缺少 .drawer-scrim')
+        assert(s1.railRole === 'dialog' && s1.ariaModal === 'true' && s1.railLabel === '主导航抽屉', `role=${s1.railRole} aria-modal=${s1.ariaModal} label=${s1.railLabel}`)
+        assert(s1.focusInRail, `焦点不在抽屉: ${s1.activeTag}.${s1.activeClass} ${s1.activeText}`)
+        assert(s1.mainInert && s1.skipInert, `main inert=${s1.mainInert} skip-link inert=${s1.skipInert}`)
+        return `focus=${s1.activeTag}.${s1.activeClass} / ${s1.activeText}`
+      })
+      await check('DRAWER-02', '抽屉内 Tab / Shift+Tab 各 24 次焦点均不逃逸（trap）', async () => {
+        let escaped = ''
+        for (let i = 0; i < 24; i++) {
+          await page.keyboard.press('Tab')
+          const st = await drawerState()
+          if (!st.focusInRail) {
+            escaped = `Tab#${i + 1}→${st.activeTag}.${st.activeClass} ${st.activeText}`
+            break
+          }
+        }
+        if (!escaped) {
+          for (let i = 0; i < 24; i++) {
+            await page.keyboard.press('Shift+Tab')
+            const st = await drawerState()
+            if (!st.focusInRail) {
+              escaped = `Shift+Tab#${i + 1}→${st.activeTag}.${st.activeClass} ${st.activeText}`
+              break
+            }
+          }
+        }
+        assert(!escaped, escaped)
+        return '48 次 Tab 循环全部留在 #app-rail 内'
+      })
+      await page.keyboard.press('Escape')
+      await waitDrawerClosed()
+      const s2 = await drawerState()
+      await check('DRAWER-03', 'Esc 关闭抽屉：焦点回「打开导航」，scrim/inert/aria-modal 清理', async () => {
+        assert(!s2.shellCls.includes('drawer-open'), `shell=${s2.shellCls}`)
+        assert(!s2.scrim, 'scrim 残留')
+        assert(s2.onMenuBtn, `焦点未回菜单按钮: ${s2.activeTag}.${s2.activeClass} ${s2.activeText}`)
+        assert(!s2.mainInert && !s2.skipInert, `main inert=${s2.mainInert} skip inert=${s2.skipInert}`)
+        assert(s2.railInert, '关闭态窄屏侧栏应 inert')
+        assert(!s2.railRole && !s2.ariaModal, `role=${s2.railRole} aria-modal=${s2.ariaModal}`)
+        return s2.activeLabel || s2.activeText
+      })
+      await openDrawer()
+      await page.locator('.drawer-scrim').click({ position: { x: 372, y: 420 } })
+      await waitDrawerClosed()
+      const s3 = await drawerState()
+      await check('DRAWER-04', '点遮罩关闭抽屉：焦点回到「打开导航」，inert 清理', async () => {
+        assert(!s3.shellCls.includes('drawer-open') && !s3.scrim, '遮罩未关闭抽屉')
+        assert(s3.onMenuBtn, `焦点=${s3.activeTag}.${s3.activeClass} ${s3.activeText}`)
+        assert(!s3.mainInert && !s3.skipInert && s3.railInert, `mainInert=${s3.mainInert} skipInert=${s3.skipInert} railInert=${s3.railInert}`)
+        return 'scrim 点击 → closed → focus menu-btn'
+      })
+      await openDrawer()
+      await page.locator('#app-nav a[href="/runs"]').click()
+      await page.waitForURL((u) => u.pathname === '/runs', { timeout: 10000 })
+      await waitDrawerClosed()
+      await page.waitForTimeout(350)
+      const s4 = await drawerState()
+      await check('DRAWER-05', '点抽屉导航：跳到 /runs、抽屉关闭、焦点落到新页标题/main.view、inert 清理', async () => {
+        assert(s4.url.startsWith('/runs'), `url=${s4.url}`)
+        assert(!s4.shellCls.includes('drawer-open') && !s4.scrim, '抽屉未关闭')
+        assert(!s4.inertAncestor, '焦点仍在 inert 节点')
+        assert(s4.focusInMain && (s4.isHeading || s4.activeTag === 'main'), `焦点=${s4.activeTag}.${s4.activeClass} inMain=${s4.focusInMain} isHeading=${s4.isHeading}`)
+        assert(!s4.mainInert && !s4.skipInert, 'inert 残留')
+        return `focus=${s4.activeTag}.${s4.activeClass} "${s4.activeText.slice(0, 24)}"`
+      })
+
+      // 768×1024：打开/焦点陷阱/Esc
+      await setVp(768, 1024, '768x1024')
+      await go('/')
+      await page.waitForSelector('.menu-btn', { timeout: 10000 })
+      await openDrawer()
+      const s5 = await drawerState()
+      await check('DRAWER-06', '768 抽屉：打开后焦点进入、dialog 语义、main+skip-link inert', async () => {
+        assert(s5.width === 768, `width=${s5.width}`)
+        assert(s5.shellCls.includes('drawer-open') && s5.scrim, '抽屉未打开')
+        assert(s5.focusInRail, `焦点不在抽屉: ${s5.activeTag}.${s5.activeClass}`)
+        assert(s5.railRole === 'dialog' && s5.ariaModal === 'true', `role=${s5.railRole} aria-modal=${s5.ariaModal}`)
+        assert(s5.mainInert && s5.skipInert, 'inert 不完整')
+        return '768 drawer open + focus in rail'
+      })
+      await check('DRAWER-07', '768 抽屉 Tab / Shift+Tab 循环不逃逸', async () => {
+        let escaped = ''
+        for (let i = 0; i < 20; i++) {
+          await page.keyboard.press('Tab')
+          const st = await drawerState()
+          if (!st.focusInRail) {
+            escaped = `Tab#${i + 1}→${st.activeTag}.${st.activeClass}`
+            break
+          }
+        }
+        if (!escaped) {
+          for (let i = 0; i < 20; i++) {
+            await page.keyboard.press('Shift+Tab')
+            const st = await drawerState()
+            if (!st.focusInRail) {
+              escaped = `Shift+Tab#${i + 1}→${st.activeTag}.${st.activeClass}`
+              break
+            }
+          }
+        }
+        assert(!escaped, escaped)
+        return '40 次 Tab 循环全部留在抽屉'
+      })
+      await page.keyboard.press('Escape')
+      await waitDrawerClosed()
+      const s6 = await drawerState()
+      await check('DRAWER-08', '768 Esc 关闭抽屉：焦点回菜单按钮，inert 清理', async () => {
+        assert(!s6.shellCls.includes('drawer-open') && s6.onMenuBtn, `closed=${!s6.shellCls.includes('drawer-open')} focus=${s6.activeTag}.${s6.activeClass}`)
+        assert(!s6.mainInert && !s6.skipInert && s6.railInert, 'inert 残留')
+        return s6.activeLabel || s6.activeText
+      })
+
+      // 断点切换：窄屏抽屉打开 → 桌面；桌面聚焦侧栏 → 窄屏
+      await openDrawer()
+      await setVp(1440, 900, '1440x900')
+      const s7 = await drawerState()
+      await check('DRAWER-09', '390 抽屉打开时切到桌面：drawer/scrim/inert/aria 全清，焦点不留在 inert 节点', async () => {
+        assert(s7.width === 1440, `width=${s7.width}`)
+        assert(!s7.shellCls.includes('drawer-open'), `shell=${s7.shellCls}`)
+        assert(!s7.scrim, 'scrim 残留')
+        assert(!s7.mainInert && !s7.skipInert && !s7.railInert, `mainInert=${s7.mainInert} skipInert=${s7.skipInert} railInert=${s7.railInert}`)
+        assert(!s7.railRole && !s7.ariaModal, `role=${s7.railRole} aria-modal=${s7.ariaModal}`)
+        assert(!s7.inertAncestor, '焦点仍在 inert 节点')
+        assert(s7.activeTag !== 'body', '焦点丢到 body')
+        return `focus=${s7.activeTag}.${s7.activeClass}`
+      })
+      await page.locator('#app-nav a[href="/runs"]').focus()
+      const focusBefore = await drawerState()
+      await setVp(390, 844, '390x844')
+      const s8 = await drawerState()
+      await check('DRAWER-10', '桌面侧栏链接有焦点时切窄屏：侧栏 inert 后焦点迁到「打开导航」', async () => {
+        assert(focusBefore.focusInRail && !focusBefore.railInert, `pre: inRail=${focusBefore.focusInRail} railInert=${focusBefore.railInert}`)
+        assert(s8.width === 390 && s8.railInert && !s8.mainInert, `width=${s8.width} railInert=${s8.railInert} mainInert=${s8.mainInert}`)
+        assert(s8.onMenuBtn, `焦点未迁到菜单按钮: ${s8.activeTag}.${s8.activeClass} ${s8.activeText}`)
+        assert(!s8.inertAncestor, '焦点仍在 inert 节点')
+        return 'focus → .menu-btn'
+      })
+
+      // dirty 任务整页编辑 + 抽屉导航：统一未保存确认；取消保留；确认放弃才导航
+      await go('/jobs/new')
+      await page.waitForSelector('.jf--page .jf-card', { timeout: 20000 })
+      const drawerJobName = page.locator('.jf--page input[placeholder*="VBAK"]').first()
+      await drawerJobName.fill('qa_drawer_dirty_probe')
+      await page.waitForSelector('.jf--page [data-dirty-tag], .jf--page .jf-dirty', { timeout: 8000 })
+      await page.waitForTimeout(200)
+      await openDrawer()
+      await page.locator('#app-nav a[href="/runs"]').click()
+      await page.waitForSelector('.sf-confirm', { timeout: 8000 })
+      await page
+        .waitForFunction(() => !!document.querySelector('.sf-confirm')?.contains(document.activeElement), null, { timeout: 3000 })
+        .catch(() => {})
+      const dc = await page.evaluate(() => ({
+        title: (document.querySelector('.sf-confirm h2')?.textContent || '').trim(),
+        text: (document.querySelector('.sf-confirm')?.innerText || '').replace(/\s+/g, ' '),
+      }))
+      const s9 = await drawerState()
+      await check('DRAWER-11', 'dirty 任务在抽屉点导航：先弹统一未保存确认；URL 仍 /jobs/new、抽屉保持打开、不直接离开', async () => {
+        assert(dc.title.includes('放弃未保存的修改'), `确认标题=${dc.title}`)
+        assert(/未保存/.test(dc.text) && dc.text.includes('放弃修改') && dc.text.includes('继续编辑'), `确认文案=${dc.text.slice(0, 100)}`)
+        assert(s9.url === '/jobs/new', `url=${s9.url}`)
+        assert(s9.shellCls.includes('drawer-open') && s9.scrim, '确认期间抽屉被提前关闭')
+        assert(s9.focusInDialog, `焦点不在确认框: ${s9.activeTag}.${s9.activeClass}`)
+        return dc.title
+      })
+      await clickConfirm('继续编辑')
+      await page.waitForSelector('.sf-confirm', { state: 'detached', timeout: 5000 })
+      await page.waitForTimeout(350)
+      const s10 = await drawerState()
+      const keptName = await page.locator('.jf--page input[placeholder*="VBAK"]').first().inputValue()
+      await check('DRAWER-12', '取消离开：仍在 /jobs/new、抽屉仍开、任务名保留、焦点回抽屉触发链接', async () => {
+        assert(s10.url === '/jobs/new', `url=${s10.url}`)
+        assert(s10.shellCls.includes('drawer-open') && s10.scrim, '取消后抽屉未保持打开')
+        assert(keptName === 'qa_drawer_dirty_probe', `任务名=${keptName}`)
+        assert(s10.focusInRail, `焦点未回抽屉链接: ${s10.activeTag}.${s10.activeClass} ${s10.activeText}`)
+        assert(s10.mainInert && s10.skipInert, '抽屉打开时 main/skip-link 应仍 inert')
+        return `url=/jobs/new drawer=open name=${keptName}`
+      })
+      await page.locator('#app-nav a[href="/runs"]').click()
+      await page.waitForSelector('.sf-confirm', { timeout: 8000 })
+      await clickConfirm('放弃修改')
+      await page.waitForURL((u) => u.pathname === '/runs', { timeout: 10000 })
+      await waitDrawerClosed()
+      await page.waitForTimeout(350)
+      const s11 = await drawerState()
+      await check('DRAWER-13', '确认放弃：才跳转 /runs；抽屉关闭、焦点落到新页标题/main.view、inert 清理', async () => {
+        assert(s11.url.startsWith('/runs'), `url=${s11.url}`)
+        assert(!s11.shellCls.includes('drawer-open') && !s11.scrim, '抽屉未关闭')
+        assert(!s11.mainInert && !s11.skipInert, 'inert 残留')
+        assert(!s11.inertAncestor, '焦点仍在 inert 节点')
+        assert(s11.focusInMain && (s11.isHeading || s11.activeTag === 'main'), `焦点=${s11.activeTag}.${s11.activeClass} inMain=${s11.focusInMain} isHeading=${s11.isHeading}`)
+        return `focus=${s11.activeTag}.${s11.activeClass} "${s11.activeText.slice(0, 24)}"`
+      })
+    }
+
     await check('GLOBAL-1', '全流程无页面 JS 异常', async () => {
       eq(pageErrors.length, 0, 'pageerror')
       return 'pageerror = 0'
@@ -1126,35 +1528,165 @@ const main = async () => {
       eq(native.length, 0, '原生对话框')
       return 'native dialogs = 0'
     })
+
+    /* =====================================================================
+     * HTTP 响应 / requestfailed / console 审计门禁（§1.4 / §6.4）
+     * 原 56 条用例与判定逻辑保持不变；以下 3 条为新增门禁（ID 以 AUDIT- 开头）。
+     * ===================================================================== */
+    const idleInfo = await auditor.waitForIdle({ quietMs: 250, timeoutMs: 3000 })
+    if (!idleInfo.idle) auditWarnings.push(`末尾网络未完全静默（pending=${idleInfo.pending}, tasks=${idleInfo.tasks}）；HTTP 记录可能不完整`)
+    httpResult = await auditor.finalize()
+    group('AUDIT HTTP 响应/控制台')
+    await check('AUDIT-HTTP-1', '全流程无未豁免的 HTTP 4xx/5xx（默认失败；仅精确白名单放行，fixture 命中次数校验）', async () => {
+      const list = httpResult.failures.filter((f) => f.kind !== 'console_error' && f.kind !== 'requestfailed')
+      assert(list.length === 0, list.map((f) => f.message).slice(0, 4).join(' | '))
+      const hitSummary = httpResult.allowlist.rules.filter((r) => r.hit_count > 0).map((r) => `${r.id}×${r.hit_count}`).join(', ')
+      return `responses=${httpResult.totals.responses}, 4xx=${httpResult.totals.responses_4xx}, 5xx=${httpResult.totals.responses_5xx}, allowlisted=${httpResult.totals.allowlisted} [${hitSummary}]`
+    })
+    await check('AUDIT-HTTP-2', '全流程无真实 requestfailed（显式 abort/导航卸载取消仅记录、不误报）', async () => {
+      const list = httpResult.requestfailed.failed
+      assert(list.length === 0, list.map((f) => `${f.method} ${f.path} ${f.failure}`).slice(0, 4).join(' | '))
+      return `failed=0, canceled=${httpResult.requestfailed.canceled.length}${httpResult.requestfailed.canceled.length ? ' [' + [...new Set(httpResult.requestfailed.canceled.map((f) => f.canceled_reason))].join(', ') + ']' : ''}`
+    })
+    await check('AUDIT-CONSOLE-1', '全流程无未豁免 console.error（与白名单 HTTP 关联的预期资源日志不计；与已失败 HTTP 同源不重复计）', async () => {
+      const list = httpResult.console_errors.filter((c) => c.verdict === 'unexpected')
+      assert(list.length === 0, list.map((c) => `${c.text} @ ${c.location && c.location.path}`).slice(0, 4).join(' | '))
+      return `total=${httpResult.console_errors.length}, unexpected=0, expected_allowlisted=${httpResult.totals.console_errors_expected_allowlisted}, correlated_http_failure=${httpResult.totals.console_errors_correlated_http_failure}, correlated_requestfailed=${httpResult.totals.console_errors_correlated_requestfailed}`
+    })
   } finally {
+    auditor.markClosing()
     await context.close()
     await browser.close()
   }
 
+  // ── 证据元数据（§1.5）：源码状态、环境、被测前端构建摘要、退出码 ──────────
+  const sourceEnd = collectSourceState({ exclude: sourceExcludes })
+  const sourceFields = sourceReportFields(sourceStart, sourceEnd)
+  const warnings = [...auditWarnings]
+  if (httpResult) warnings.push(...(httpResult.warnings || []))
+  if (!sourceFields.source_stable) {
+    warnings.push('源码在审计执行期间发生变化（source_start 与 source_end 指纹不同）；本结果绑定到开始快照，请冻结改动后重跑')
+  }
+  const localEnd = collectLocalWebDist()
+  const servedEnd = await collectServedFrontend(BASE, { assetPaths: localEnd.assets.map((a) => a.path) })
+  const servedStable =
+    servedEnd.index_sha256 === servedStart.index_sha256 && servedEnd.assets_manifest_sha256 === servedStart.assets_manifest_sha256
+  const localStable = localEnd.index_sha256 === localStart.index_sha256 && localEnd.manifest_sha256 === localStart.manifest_sha256
+  if (!servedStable) warnings.push('被测服务返回的前端构建在审计期间发生变化（start/end 摘要不同）；请冻结前端重建后重跑')
+  if (!localStable) warnings.push('本地 web/dist 在审计期间发生变化（start/end 摘要不同）；请冻结构建后重跑')
+  if (servedLocalStart.comparable && (!servedLocalStart.index_matches || servedLocalStart.changed_assets.length || servedLocalStart.only_served.length || servedLocalStart.only_local.length)) {
+    warnings.push(`被测服务返回的前端 dist 与本地 web/dist 不一致：index_matches=${servedLocalStart.index_matches}, changed_assets=${JSON.stringify(servedLocalStart.changed_assets)}, only_served=${JSON.stringify(servedLocalStart.only_served)}, only_local=${JSON.stringify(servedLocalStart.only_local)}（服务可能仍在用旧构建）`)
+  }
+  if (servedStart.errors && servedStart.errors.length) warnings.push(`采集 served frontend 时出现错误: ${servedStart.errors.join(' | ')}`)
+
+  const legacy = results.filter((r) => !String(r.id).startsWith('AUDIT-'))
+  const legacyPassed = legacy.filter((r) => r.ok).length
+  const auditChecks = results.filter((r) => String(r.id).startsWith('AUDIT-'))
+  const exitCode = failures.length ? 1 : 0
   const report = {
+    audit_schema: 'data2x.frontend-behavior/v2',
     generatedAt: new Date().toISOString(),
+    started_at: startedAt,
+    completed_at: new Date().toISOString(),
     base: BASE,
     browser: EDGE,
+    qa_allow_unreachable_doris: QA_ALLOW,
+    base_auth_mode: AUTH_MODE,
+    context: BEHAVIOR_CONTEXT,
     total: results.length,
     passed: results.filter((r) => r.ok).length,
     failed: failures.length,
+    legacy_total: legacy.length,
+    legacy_passed: legacyPassed,
+    legacy_failed: legacy.length - legacyPassed,
+    audit_checks_total: auditChecks.length,
+    audit_checks_passed: auditChecks.filter((r) => r.ok).length,
+    exit_code: exitCode,
     failures,
+    warnings,
     results,
     pageErrors,
     browserDialogs,
+    http: httpResult,
+    consoleErrors: httpResult ? httpResult.console_errors.map((c) => c.text) : [],
+    consoleErrorDetails: httpResult ? httpResult.console_errors : [],
+    pageErrorDetails: httpResult ? httpResult.page_errors : [],
+    allowlist_hits: httpResult ? httpResult.allowlist.hits : [],
+    requestfailed: httpResult ? httpResult.requestfailed : null,
+    environment: {
+      ...collectEnvironment(pwInfo),
+      browser: { name: 'chromium', version: browserVersion, executable: existsSync(EDGE) ? EDGE : 'playwright-default', headless: true },
+      context: BEHAVIOR_CONTEXT,
+    },
+    command: commandInfo(process.argv),
+    served_frontend: servedStart,
+    served_frontend_end: {
+      checked_at: servedEnd.checked_at,
+      index_sha256: servedEnd.index_sha256,
+      assets_manifest_sha256: servedEnd.assets_manifest_sha256,
+      health_version: servedEnd.health ? servedEnd.health.version : null,
+    },
+    local_web_dist: localStart,
+    served_matches_local: servedLocalStart,
+    served_stable: servedStable,
+    local_web_dist_stable: localStable,
+    ...sourceFields,
+    summary: {
+      total: results.length,
+      passed: results.filter((r) => r.ok).length,
+      failed: failures.length,
+      legacy_total: legacy.length,
+      legacy_passed: legacyPassed,
+      audit_checks_total: auditChecks.length,
+      audit_checks_passed: auditChecks.filter((r) => r.ok).length,
+      warnings: warnings.length,
+      source_stable: sourceFields.source_stable,
+      served_stable: servedStable,
+      http: httpResult ? httpResult.totals : null,
+      allowlist_hits: httpResult ? httpResult.allowlist_hits.length : 0,
+      ok: failures.length === 0,
+    },
   }
   mkdirSync(path.dirname(OUT), { recursive: true })
   writeFileSync(OUT, JSON.stringify(report, null, 2))
-  console.log(`\nfrontend_behavior: ${report.passed}/${report.total} passed, ${report.failed} failed`)
+  console.log(`\nfrontend_behavior: ${report.passed}/${report.total} passed, ${report.failed} failed (legacy ${legacyPassed}/${legacy.length}, audit ${auditChecks.filter((r) => r.ok).length}/${auditChecks.length})`)
+  if (httpResult) {
+    console.log(
+      `http: responses=${httpResult.totals.responses}, 4xx=${httpResult.totals.responses_4xx}, 5xx=${httpResult.totals.responses_5xx}, allowlisted=${httpResult.totals.allowlisted}, failed=${httpResult.totals.failed_responses}, requestfailed_failed=${httpResult.totals.requestfailed_failed}, canceled=${httpResult.totals.canceled}, console_unexpected=${httpResult.totals.console_errors_unexpected}`,
+    )
+    for (const r of httpResult.allowlist.rules) console.log(`  allowlist ${r.id} [${r.kind}] hits=${r.hit_count}`)
+  }
   console.log('JSON: ' + OUT)
   if (failures.length) {
     console.log('FAILURES:')
     for (const f of failures) console.log(' - ' + f)
-    process.exitCode = 1
   }
+  process.exitCode = exitCode
 }
 
 main().catch((e) => {
   console.error(e)
+  // 中途失败时用 fatal 报告覆盖输出路径，避免上一轮通过的 JSON 被误当作本轮证据。
+  try {
+    const source = collectSourceState({ exclude: [...EVIDENCE_OUTPUT_EXCLUDES, OUT] })
+    const fatal = {
+      audit_schema: 'data2x.frontend-behavior/v2',
+      generatedAt: new Date().toISOString(),
+      base: BASE,
+      fatal: String(e && e.stack ? e.stack : e).slice(0, 8000),
+      exit_code: 2,
+      total: 0,
+      passed: 0,
+      failed: 1,
+      failures: [`fatal: ${String(e && e.message ? e.message : e).slice(0, 500)}`],
+      results: [],
+      ...sourceReportFields(source, null),
+      command: commandInfo(process.argv),
+    }
+    mkdirSync(path.dirname(OUT), { recursive: true })
+    writeFileSync(OUT, JSON.stringify(fatal, null, 2))
+  } catch {
+    /* best effort */
+  }
   process.exitCode = 2
 })

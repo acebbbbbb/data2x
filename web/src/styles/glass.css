@@ -9,10 +9,10 @@
      玻璃在后面找不到对比，模糊和不模糊看起来一样——这就是“没有玻璃感”的根因。
      换成有彩度的雾面光斑（仍然浅、仍然不抢字），chrome 才真正透出色来。 */
   --bg-grad:
-    radial-gradient(58% 46% at 4% 0%, rgba(64, 112, 255, 0.78), transparent 62%),
-    radial-gradient(50% 44% at 96% 2%, rgba(40, 186, 255, 0.70), transparent 60%),
-    radial-gradient(60% 52% at 82% 96%, rgba(20, 205, 160, 0.58), transparent 62%),
-    radial-gradient(48% 44% at 18% 90%, rgba(142, 112, 255, 0.58), transparent 61%),
+    radial-gradient(58% 46% at 4% 0%, rgba(64, 112, 255, 0.62), transparent 62%),
+    radial-gradient(50% 44% at 96% 2%, rgba(40, 186, 255, 0.54), transparent 60%),
+    radial-gradient(60% 52% at 82% 96%, rgba(20, 205, 160, 0.42), transparent 62%),
+    radial-gradient(48% 44% at 18% 90%, rgba(142, 112, 255, 0.44), transparent 61%),
     radial-gradient(70% 60% at 52% 44%, rgba(255, 255, 255, 0.55), transparent 70%),
     linear-gradient(158deg, #e4ecfb 0%, #dde7f7 46%, #e2f1ec 100%);
   --ink: #0f172a;
@@ -37,12 +37,16 @@
   --sunken: rgba(15, 23, 42, 0.045);
   --sunken-strong: rgba(15, 23, 42, 0.065);
 
-  --accent: #2f6bff;
+  --accent: #2458e6;
   --accent-2: #12b48a;
   --accent-soft: rgba(47, 107, 255, 0.12);
+  --selected: rgba(47, 107, 255, 0.10);
+  --focus: var(--accent);
+  --disabled-ink: #5f6b82;
   --ok: #0f9d68;
   --warn: #b87500;
   --err: #d03b57;
+  --warn-bg: rgba(184, 117, 0, 0.10);
 
   /* 浅底上的文字色（比状态色更深一档才看得清） */
   --ok-ink: #07714c;
@@ -66,7 +70,6 @@
   /* ---- 兼容别名：这些名字在视图里被引用了 60 多次但从未定义（靠 var() fallback 生效） ---- */
   --r-capsule: var(--capsule);
   --ink-1: var(--ink);
-  --ink-2: var(--ink);
   --ink-3: var(--muted);
   --hair: var(--hairline);
   --acc: var(--accent);
@@ -87,7 +90,7 @@
      审计前全站出现 11/11.5/12/12.5/13/13.5/14/15/15.5/16/19/30 共 12 档，
      半像素档位（11.5/12.5/13.5/15.5）在不同页面互相错位，视觉上就是"不齐"。
      收敛成 7 档后，任何新代码都只能从这里挑。 */
-  --fs-xs: 11px;    /* 仅表头、徽标、时间戳等微标签，不用于常规正文 */
+  --fs-xs: 11px;    /* 仅限徽标、时间戳、行内 code 等微元信息；表头/表单标签/正文不得用 */
   --fs-sm: 12px;    /* 辅助说明、次级信息（不低于 12px） */
   --fs-md: 14px;    /* 正文、表格单元格、控件默认（不低于 14px） */
   --fs-base: 15px;  /* 卡片标题、导航项、强调行 */
@@ -108,7 +111,7 @@
      以前按钮有的 34px 有的 28px、表格行高从 43.9 到 89.2 全都有，
      同一功能的控件在不同页面长得不一样。这里把"页面级"和"行内级"各定一档。 */
   --pad-page: 20px;      /* 内容区左右留白（即标题与卡片的对齐基线） */
-  --gap-page: 16px;      /* 页面内卡片之间的间距 */
+  --gap-page: 14px;      /* 页面内卡片/分区之间的间距（.col / .grid / shell 骨架共用） */
   --ctl-h: 34px;         /* 页面级按钮 / 输入框 */
   --ctl-h-sm: 28px;      /* 表格行内、工具条里的密集按钮 */
   --row-h: 48px;         /* 表格数据行基线 */
@@ -135,6 +138,17 @@
   --overlay-bg: rgba(16, 24, 42, 0.34);
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 0.16s;
+  /* 浮层层级：所有遮罩/抽屉/弹窗/确认/Toast 都从这里取，禁止再写 999999 这类魔法数。 */
+  --z-sticky: 2;
+  --z-topbar: 20;
+  --z-overlay: 50;
+  --z-scrim: 55;
+  --z-rail: 60;
+  --z-menu: 70;
+  --z-confirm: 70;
+  --z-toast: 90;
+  --z-skip: 100;
   /* 唯一的界面字体：中文在前面，拉丁字母与数字也从它出——这就是"一行字只有一个字体"。
      Noto Sans SC（思源黑体）是 Windows 上最接近苹方观感的系统字体；
      macOS 上退到 PingFang SC，都没有则退到微软雅黑，始终只有一个家族在画。 */
@@ -258,7 +272,7 @@ body::after {
      表现为「表一多，右下角的按钮就点不到了」。 */
   grid-template-columns: 252px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  gap: 14px;
+  gap: var(--gap-page);
   padding: 14px;
 }
 .main {
@@ -306,7 +320,7 @@ body::after {
 .brand .logo {
   width: 34px; height: 34px; border-radius: 11px; flex: 0 0 auto;
   position: relative; isolation: isolate; overflow: hidden;
-  background: linear-gradient(150deg, var(--accent-2) 0%, var(--accent) 78%);
+  background: linear-gradient(150deg, #0c7f60 0%, #2458e6 78%);
   box-shadow:
     0 10px 22px -10px rgba(47, 107, 255, 0.65),
     inset 0 1px 0 rgba(255, 255, 255, 0.62),
@@ -356,7 +370,7 @@ body::after {
   --blur: 12px;
   position: absolute;
   top: 0; left: 0; right: 0;
-  z-index: 20;
+  z-index: var(--z-topbar);
   /* 高度必须 ≥ .view 的 padding-top（76px）：两者不一致时，滚动中会有一条
      14px 的缝让内容露出并被切成半行（2026-12-02 真机截图发现的）。
      多出来的 14px 用 padding-top 吃掉，标题的垂直位置不变。 */
@@ -370,6 +384,8 @@ body::after {
 }
 .topbar h1 { font-size: var(--fs-lg); font-weight: 620; margin: 0; letter-spacing: 0.2px; }
 .topbar .crumb { color: var(--muted); font-size: var(--fs-sm); }
+/* 页面内主标题：与顶栏 17px 标题形成稳定的 22px 层级（Jobs hero / DataHealth / Catalog / Mv）。 */
+.view h1, .view .page-title { font-size: 22px; font-weight: 680; letter-spacing: -0.01em; line-height: 1.3; color: var(--ink); }
 .spacer { flex: 1; }
 
 /* 按钮：Regular Glass 控件
@@ -409,14 +425,20 @@ body::after {
     0 1px 1px rgba(17, 24, 39, 0.05);
 }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.btn:disabled {
-  opacity: 0.42; cursor: not-allowed; transform: none;
+.btn:disabled,
+.btn:disabled:hover,
+.btn:disabled:active {
+  opacity: 1; cursor: not-allowed; transform: none;
+  color: var(--disabled-ink);
+  background: #eef1f7;
+  border-color: var(--line);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 /* 主按钮：有色玻璃（Prominent Glass）——还是玻璃，只是染了强调色 */
 .btn-primary {
   border-color: rgba(255, 255, 255, 0.5);
-  background: linear-gradient(180deg, rgba(104, 156, 255, 0.97), rgba(47, 107, 255, 0.95));
+  /* 白字要与最高（最浅）的渐变端点也保持 ≥4.5:1；旧的 #689cff 只有 2.6:1。 */
+  background: linear-gradient(180deg, #2a62f2, #1f4fd8);
   color: #fff; font-weight: 620;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.6),
@@ -425,7 +447,7 @@ body::after {
     0 12px 26px -16px rgba(47, 107, 255, 0.95);
 }
 .btn-primary:hover {
-  background: linear-gradient(180deg, rgba(122, 170, 255, 0.99), rgba(60, 118, 255, 0.97));
+  background: linear-gradient(180deg, #336af6, #2458e6);
 }
 .btn-primary:active {
   box-shadow:
@@ -514,7 +536,7 @@ label.field > span { letter-spacing: 0.02em; }
 .card-title { font-size: var(--fs-base); font-weight: 620; letter-spacing: 0.2px; }
 .card-sub { font-size: var(--fs-sm); color: var(--muted); }
 
-.grid { display: grid; gap: 14px; }
+.grid { display: grid; gap: var(--gap-page); }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -532,9 +554,9 @@ label.field > span { letter-spacing: 0.02em; }
     inset 0 1px 0 rgba(255, 255, 255, 0.9),
     0 0 0 1px rgba(15, 23, 42, 0.045);
 }
-.stat .k { font-size: var(--fs-sm); color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+.stat .k { font-size: var(--fs-sm); color: var(--ink-2); font-weight: 600; letter-spacing: 0.01em; }
 .stat .v { font-size: var(--fs-2xl); font-weight: 640; letter-spacing: -0.02em; margin-top: 6px; font-variant-numeric: tabular-nums; }
-.stat .d { font-size: var(--fs-sm); color: var(--muted); margin-top: 4px; }
+.stat .d { font-size: var(--fs-sm); color: var(--muted); margin-top: 4px; line-height: 1.5; overflow-wrap: anywhere; }
 .stat .glow { position: absolute; right: -30px; top: -40px; width: 130px; height: 130px; border-radius: 50%; filter: blur(30px); opacity: 0.32; }
 
 /* 状态胶囊：胶囊形 + 细高光边，圆点带一圈柔光环 */
@@ -579,11 +601,11 @@ button {
 
 .tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--fs-md); }
 .tbl th {
-  text-align: left; font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase;
-  color: var(--muted); font-weight: 560; padding: 0 14px; height: var(--head-h);
+  text-align: left; font-size: var(--fs-sm); letter-spacing: 0.01em;
+  color: var(--ink-2); font-weight: 600; padding: 0 14px; height: var(--head-h);
   background: var(--surface-2);
   border-bottom: 1px solid var(--line);
-  position: sticky; top: 0; z-index: 1;
+  position: sticky; top: 0; z-index: var(--z-sticky);
   white-space: nowrap;
 }
 /* 数字列统一右对齐 + 等宽数字：以前有的表右对齐、有的左对齐，扫列时对不上 */
@@ -634,7 +656,7 @@ button {
 
 /* 弹层：遮罩压暗（不做全屏模糊，那是之前 1 秒卡顿的元凶） */
 .overlay {
-  position: fixed; inset: 0; z-index: 50;
+  position: fixed; inset: 0; z-index: var(--z-overlay);
   background: var(--overlay-bg);
   backdrop-filter: none;
   display: grid;
@@ -697,7 +719,7 @@ input[type='checkbox'] { width: 15px; height: 15px; accent-color: var(--accent);
 
 /* 布局工具 */
 .row { display: flex; align-items: center; gap: 10px; }
-.col { display: flex; flex-direction: column; gap: 12px; }
+.col { display: flex; flex-direction: column; gap: var(--gap-page); }
 .wrap { flex-wrap: wrap; }
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-sm); }
@@ -735,12 +757,12 @@ pre.code {
 /* 键盘焦点：全站统一。玻璃控件没有焦点环在浅色底上几乎看不出来，
    HIG 要求所有可交互元素都有可见焦点。 */
 :where(a, button, [tabindex], summary, [role="button"]):focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
   border-radius: var(--capsule);
 }
 input:focus-visible, select:focus-visible, textarea:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
@@ -825,6 +847,12 @@ html.lite .card, html.lite .stat { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) 
   .sheet { max-height: calc(100vh - 104px); }
   .sheet-body { max-height: calc(100vh - 152px); }
   .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 触屏/小桌面：页面级按钮/输入至少 40px，高频表格操作至少 34px；相邻控件保留至少 6–8px 间距。 */
+  .btn { height: 40px; padding: 0 14px; }
+  .btn-sm { height: 34px; padding: 0 11px; }
+  .btn-icon { width: 40px; padding: 0; }
+  .input, .select { height: 40px; }
+  .seg { height: 34px; }
 }
 @media (max-width: 640px) {
   :root { --pad-page: 10px; }

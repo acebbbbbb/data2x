@@ -255,7 +255,6 @@ function goPage(p: number) {
 function kidsOf(g: Job): Job[] {
   return jobs.value.filter((j) => j.parent_id === g.id)
 }
-const taskIds = computed(() => new Set(jobs.value.map((j) => j.id)))
 function hasKids(id: number) {
   return jobs.value.some((j) => j.parent_id === id)
 }
@@ -588,7 +587,7 @@ onBeforeUnmount(() => {
           <AppIcon name="jobs" :size="14" />
           <span>调度与同步</span>
         </div>
-        <h1 id="jobs-title" class="hero-title">同步任务</h1>
+        <h2 id="jobs-title" class="hero-title">同步任务</h2>
         <p class="hero-sub">一个任务包含多张表；可以把若干任务收进「总任务」统管，子任务仍各自按自己的调度与启停状态运行。</p>
         <div v-if="jobs.length" class="hero-stats" aria-label="任务统计">
           <span class="stat"><b>{{ stats.tasks }}</b> 个任务</span>
@@ -1020,7 +1019,7 @@ onBeforeUnmount(() => {
 }
 .hero-title {
   margin: 0;
-  font-size: clamp(20px, 2.2vw, 26px);
+  font-size: 22px;
   font-weight: 680;
   letter-spacing: -0.02em;
   line-height: 1.25;
@@ -1192,7 +1191,7 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .ff-label {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--muted);
   letter-spacing: 0.01em;
@@ -1596,7 +1595,7 @@ onBeforeUnmount(() => {
   padding: 11px 12px;
   max-height: 300px;
   overflow: auto;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   line-height: 1.6;
   white-space: pre;
   tab-size: 2;
@@ -1727,7 +1726,7 @@ onBeforeUnmount(() => {
   height: 22px;
   padding: 0 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 1;
   color: var(--ink-2);
   background: var(--surface-2);
@@ -1814,9 +1813,9 @@ onBeforeUnmount(() => {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-  .ff-label {
-    font-size: 11px;
-  }
+.ff-label {
+  font-size: var(--fs-sm);
+}
   .search-row {
     flex-wrap: wrap;
   }
@@ -1848,8 +1847,8 @@ onBeforeUnmount(() => {
     margin-left: auto;
   }
   .page-num {
-    min-width: 30px;
-    height: 30px;
+    min-width: 36px;
+    height: 36px;
   }
   .chain {
     padding: 11px 12px;
@@ -1863,9 +1862,9 @@ onBeforeUnmount(() => {
   .action-err {
     flex-wrap: wrap;
   }
-  .ddl-code {
-    max-height: 240px;
-    font-size: 11px;
-  }
+.ddl-code {
+  max-height: 240px;
+  font-size: var(--fs-sm);
+}
 }
 </style>

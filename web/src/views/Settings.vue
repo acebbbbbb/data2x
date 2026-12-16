@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { confirmDialog, toast, toastError } from '../lib/feedback'
+import { session } from '../lib/auth'
 import {
   api,
   type AlertRule,
@@ -284,6 +285,8 @@ const permsBusy = computed(() => permsLoading.value || permsSaving.value)
 const permsErr = ref('')
 const permsBaseBusy = ref(false)
 const permsBaseLoaded = ref(false)
+/** 本地 AUTH=off：没有登录态，/api/users 与 /api/perms/me 会 401；权限管理在本模式下不可用。 */
+const authOffMode = computed(() => session.value.mode === 'off')
 const permLoaded = ref(false)
 const permSnapshot = ref('')
 const grants = ref<PermTableGrant[]>([])
@@ -306,6 +309,21 @@ const permUserLabel = computed(() => users.value.find((u) => u.id === permUser.v
 async function loadPermsBase() {
   if (permsBaseBusy.value) return
   permsBaseBusy.value = true
+  if (authOffMode.value) {
+    // 不请求必然 401 的接口；连接列表仍可用，保留给只读展示/后续开启认证后的重试。
+    users.value = []
+    usersFail.value = false
+    me.value = null
+    try {
+      conns.value = (await api.conns.list()) || []
+      connsFail.value = false
+    } catch {
+      connsFail.value = true
+    }
+    permsBaseLoaded.value = true
+    permsBaseBusy.value = false
+    return
+  }
   try {
     const [cs, us, ms] = await Promise.allSettled([api.conns.list(), api.users.list(), api.perms.me()])
     if (cs.status === 'fulfilled') {
@@ -798,7 +816,10 @@ onMounted(() => {
           </p>
         </div>
         <div class="sect-actions perms-actions">
-          <template v-if="permsBaseBusy && !permsBaseLoaded">
+          <template v-if="authOffMode">
+            <span class="tag" title="DATA2X_AUTH=off 时没有登录用户，无法配置用户级权限">本地模式 · 不可用</span>
+          </template>
+          <template v-else-if="permsBaseBusy && !permsBaseLoaded">
             <span class="small muted" role="status">正在加载用户与连接…</span>
           </template>
           <template v-else>
@@ -815,6 +836,9 @@ onMounted(() => {
           </template>
         </div>
       </header>
+      <div v-if="authOffMode" class="banner sect-banner" role="status">
+        本地模式（AUTH=off）未启用用户与权限管理；开启 DATA2X_AUTH 并以管理员登录后可在此配置表级授权与列脱敏。
+      </div>
       <div v-if="permsErr" class="banner err sect-banner" role="alert">{{ permsErr }}</div>
 
       <div v-if="permUser && permLoaded" class="perm-status">
@@ -825,7 +849,11 @@ onMounted(() => {
       </div>
 
       <div v-if="!permUser" class="empty" role="status">
-        <template v-if="permsBaseBusy && !permsBaseLoaded">正在加载用户与连接…</template>
+        <template v-if="authOffMode">
+          <div class="empty-title">本地模式没有登录用户</div>
+          <div class="small muted">此模式仅用于本机联调；用户级权限与列脱敏不可用。</div>
+        </template>
+        <template v-else-if="permsBaseBusy && !permsBaseLoaded">正在加载用户与连接…</template>
         <template v-else>先在上方选择一个用户，再配置表授权与列脱敏。</template>
       </div>
       <div v-else-if="permsLoading" class="empty" role="status">正在读取该用户的权限…</div>
@@ -1068,7 +1096,7 @@ onMounted(() => {
 
 /* 表格：全局 .tbl th 是 sticky（给普通整页表格用）；这里的表在卡片内、上方有标题栏，
    必须 static，否则滚动时表头会钻到浮动的 topbar 下方。滚动的只有 .tblwrap 的横向方向。 */
-.tblwrap { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.tblwrap { position: relative; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .tbl th { position: static; }
 .tbl td { padding-top: 9px; padding-bottom: 9px; vertical-align: middle; }
 .tbl td.empty { display: table-cell; padding: 34px 16px; height: auto; color: var(--muted); text-align: center; }

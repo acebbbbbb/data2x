@@ -165,7 +165,7 @@ async function openDetail(t: CatalogItem) {
     // 详情接口没上时，至少让抽屉显示列表里的已有字段，不要白屏
     detailErr.value = errText(e)
     detail.value = { ...t }
-    edit.value = { layer: t.layer || '', owner: t.owner || '', sensitivity: t.sensitivity || '', description: t.description || '', tags: (t.tags || []).join(', ') }
+    edit.value = { layer: t.layer || '', owner: t.owner || '', sensitivity: t.sensitivity || '', description: t.description || '', tags: String(t.tags ?? '') }
   }
 }
 function closeDetail() { drawer.value = false }
@@ -174,7 +174,9 @@ async function saveDetail() {
   if (!detail.value) return
   detailBusy.value = true
   detailErr.value = ''
-  const tags = edit.value.tags.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+  // 后端 catalog.tags 是逗号分隔的 TEXT 字符串（CatalogPut.tags: Option<String>），
+  // 不是 string[]；按后端契约提交字符串，否则 PUT 会被 serde 拒绝。
+  const tags = edit.value.tags.split(/[,，]/).map((s) => s.trim()).filter(Boolean).join(', ')
   const patch = {
     layer: edit.value.layer.trim(),
     owner: edit.value.owner.trim(),
@@ -240,7 +242,7 @@ onMounted(async () => {
   <div class="page catalog-page">
     <div class="row wrap" style="gap: 10px; margin-bottom: 12px">
       <div class="grow">
-        <h1 style="margin: 0">资产目录</h1>
+        <h2 class="page-title" style="margin: 0">资产目录</h2>
         <div class="small muted" style="margin-top: 4px">
           按连接 / schema 浏览全库表元数据；点表可维护图层、负责人、敏感度和标签，并查看关联任务、指标与质量结果。
         </div>
