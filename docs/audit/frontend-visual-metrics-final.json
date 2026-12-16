@@ -1,5 +1,7 @@
 {
-  "generatedAt": "2026-12-16T09:36:21.027Z",
+  "audit_schema": "data2x.frontend-visual-metrics/v1",
+  "generatedAt": "2026-12-16T09:45:04.365Z",
+  "started_at": "2026-12-16T09:45:04.365Z",
   "base": "http://127.0.0.1:18877",
   "browser": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
   "viewports": [
@@ -11,7 +13,7 @@
           "innerWidth": 1440,
           "docScrollWidth": 1440,
           "contrast": {
-            "checked": 26,
+            "checked": 67,
             "badCount": 0,
             "sample": []
           },
@@ -75,7 +77,7 @@
             "delta": 0,
             "topbarLeft": 300
           },
-          "primaryTop": 134,
+          "primaryTop": 126,
           "name": "dashboard"
         },
         {
@@ -141,7 +143,7 @@
             "delta": 0,
             "topbarLeft": 300
           },
-          "primaryTop": 119,
+          "primaryTop": 121,
           "name": "connections"
         },
         {
@@ -197,7 +199,7 @@
           "innerWidth": 1440,
           "docScrollWidth": 1440,
           "contrast": {
-            "checked": 26,
+            "checked": 50,
             "badCount": 0,
             "sample": []
           },
@@ -231,7 +233,7 @@
             "delta": 0,
             "topbarLeft": 300
           },
-          "primaryTop": 143,
+          "primaryTop": 140,
           "name": "health"
         },
         {
@@ -239,7 +241,7 @@
           "innerWidth": 1440,
           "docScrollWidth": 1440,
           "contrast": {
-            "checked": 26,
+            "checked": 98,
             "badCount": 0,
             "sample": []
           },
@@ -291,7 +293,7 @@
             "delta": 0,
             "topbarLeft": 300
           },
-          "primaryTop": 110,
+          "primaryTop": 109,
           "name": "jobs"
         },
         {
@@ -605,7 +607,7 @@
           "innerWidth": 1440,
           "docScrollWidth": 1440,
           "contrast": {
-            "checked": 26,
+            "checked": 52,
             "badCount": 0,
             "sample": []
           },
@@ -675,7 +677,7 @@
             "delta": 0,
             "topbarLeft": 300
           },
-          "primaryTop": 147,
+          "primaryTop": 139,
           "name": "dataapi"
         },
         {
@@ -683,7 +685,7 @@
           "innerWidth": 1440,
           "docScrollWidth": 1440,
           "contrast": {
-            "checked": 26,
+            "checked": 40,
             "badCount": 0,
             "sample": []
           },
@@ -729,7 +731,7 @@
             "delta": 0,
             "topbarLeft": 300
           },
-          "primaryTop": 133,
+          "primaryTop": 125,
           "name": "metrics"
         },
         {
@@ -923,7 +925,7 @@
           "innerWidth": 1440,
           "docScrollWidth": 1440,
           "contrast": {
-            "checked": 26,
+            "checked": 39,
             "badCount": 0,
             "sample": []
           },
@@ -987,7 +989,7 @@
             "delta": 0,
             "topbarLeft": 300
           },
-          "primaryTop": 165,
+          "primaryTop": 157,
           "name": "settings"
         }
       ]
@@ -1000,7 +1002,7 @@
           "innerWidth": 1280,
           "docScrollWidth": 1280,
           "contrast": {
-            "checked": 22,
+            "checked": 56,
             "badCount": 0,
             "sample": []
           },
@@ -1064,7 +1066,7 @@
             "delta": 0,
             "topbarLeft": 300
           },
-          "primaryTop": 134,
+          "primaryTop": 126,
           "name": "dashboard"
         },
         {
@@ -1138,7 +1140,7 @@
           "innerWidth": 1280,
           "docScrollWidth": 1280,
           "contrast": {
-            "checked": 22,
+            "checked": 35,
             "badCount": 0,
             "sample": []
           },
@@ -1178,7 +1180,7 @@
             "delta": 0,
             "topbarLeft": 300
           },
-          "primaryTop": 107,
+          "primaryTop": 99,
           "name": "catalog"
         },
         {
@@ -1510,7 +1512,7 @@
           "innerWidth": 1280,
           "docScrollWidth": 1280,
           "contrast": {
-            "checked": 50,
+            "checked": 22,
             "badCount": 0,
             "sample": []
           },
@@ -1574,7 +1576,7 @@
             "delta": 0,
             "topbarLeft": 300
           },
-          "primaryTop": 594,
+          "primaryTop": 598,
           "name": "modeling"
         },
         {
@@ -1706,7 +1708,7 @@
             "delta": 0,
             "topbarLeft": 300
           },
-          "primaryTop": 125,
+          "primaryTop": 131,
           "name": "metrics"
         },
         {
@@ -1714,7 +1716,7 @@
           "innerWidth": 1280,
           "docScrollWidth": 1280,
           "contrast": {
-            "checked": 39,
+            "checked": 22,
             "badCount": 0,
             "sample": []
           },
@@ -2045,7 +2047,7 @@
           "innerWidth": 1024,
           "docScrollWidth": 1024,
           "contrast": {
-            "checked": 14,
+            "checked": 41,
             "badCount": 0,
             "sample": []
           },
@@ -2290,7 +2292,7 @@
           "innerWidth": 1024,
           "docScrollWidth": 1024,
           "contrast": {
-            "checked": 3,
+            "checked": 18,
             "badCount": 0,
             "sample": []
           },
@@ -2317,7 +2319,7 @@
             "delta": 0,
             "topbarLeft": 76
           },
-          "primaryTop": 499,
+          "primaryTop": 497,
           "name": "quality"
         },
         {
@@ -2540,7 +2542,7 @@
           "innerWidth": 768,
           "docScrollWidth": 768,
           "contrast": {
-            "checked": 14,
+            "checked": 56,
             "badCount": 0,
             "sample": []
           },
@@ -2750,7 +2752,7 @@
           "innerWidth": 768,
           "docScrollWidth": 768,
           "contrast": {
-            "checked": 17,
+            "checked": 3,
             "badCount": 0,
             "sample": []
           },
@@ -2855,7 +2857,7 @@
           "innerWidth": 768,
           "docScrollWidth": 768,
           "contrast": {
-            "checked": 16,
+            "checked": 3,
             "badCount": 0,
             "sample": []
           },
@@ -3035,7 +3037,7 @@
           "innerWidth": 390,
           "docScrollWidth": 390,
           "contrast": {
-            "checked": 35,
+            "checked": 33,
             "badCount": 0,
             "sample": []
           },
@@ -3394,5 +3396,109 @@
     "overflow": [],
     "touchBadMobile": [],
     "contrastTop": []
+  },
+  "completed_at": "2026-12-16T09:47:09.983Z",
+  "exit_code": 0,
+  "command": {
+    "script": "scripts/frontend_visual_metrics.mjs",
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_visual_metrics.mjs",
+      "--base=http://127.0.0.1:18877",
+      "--json=docs/audit/frontend-visual-metrics-final.json"
+    ],
+    "argv_masked": true,
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x"
+  },
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": {
+      "version": "1.60.0-alpha-1774999321000",
+      "module": "playwright"
+    },
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+    "browser": {
+      "name": "Microsoft Edge (Playwright Chromium)",
+      "executable": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+      "version": "159.0.4402.55"
+    },
+    "context": {
+      "locale": "zh-CN",
+      "colorScheme": "light",
+      "deviceScaleFactor": 1,
+      "viewports": [
+        "1440x900",
+        "1280x720",
+        "1024x768",
+        "768x1024",
+        "390x844"
+      ]
+    }
+  },
+  "git_head": "68e8fd31f0d1ada61ad029936137a012e4f9277b",
+  "git_branch": "main",
+  "worktree_clean": false,
+  "source_state": "dirty",
+  "git_diff_binary_sha256": "021be098ce4e8241520bc2cf77465be64d1f9b89986ac47770915c2bcdef0382",
+  "git_diff_sha256": "021be098ce4e8241520bc2cf77465be64d1f9b89986ac47770915c2bcdef0382",
+  "git_diff_bytes": 3815,
+  "tracked_changed_files": [
+    {
+      "status": "M",
+      "path": "scripts/frontend_visual_metrics.mjs",
+      "orig": null
+    }
+  ],
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_files": [],
+  "source_fingerprint_sha256": "5e55451d754ff62937a040d2eb603d48ab36c7ec5463f545780223d0b498dd44",
+  "source_stable": true,
+  "source": {
+    "collected_at": "2026-12-16T09:45:04.262Z",
+    "git_head": "68e8fd31f0d1ada61ad029936137a012e4f9277b",
+    "git_branch": "main",
+    "worktree_clean": false,
+    "source_state": "dirty",
+    "git_diff_binary_sha256": "021be098ce4e8241520bc2cf77465be64d1f9b89986ac47770915c2bcdef0382",
+    "git_diff_sha256": "021be098ce4e8241520bc2cf77465be64d1f9b89986ac47770915c2bcdef0382",
+    "git_diff_bytes": 3815,
+    "tracked_changed_files": [
+      {
+        "status": "M",
+        "path": "scripts/frontend_visual_metrics.mjs",
+        "orig": null
+      }
+    ],
+    "untracked_files_count": 0,
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit/frontend-visual-metrics-final.json"
+    ],
+    "source_fingerprint_sha256": "5e55451d754ff62937a040d2eb603d48ab36c7ec5463f545780223d0b498dd44"
+  },
+  "source_end": {
+    "collected_at": "2026-12-16T09:47:13.299Z",
+    "git_head": "68e8fd31f0d1ada61ad029936137a012e4f9277b",
+    "git_branch": "main",
+    "worktree_clean": false,
+    "source_state": "dirty",
+    "git_diff_binary_sha256": "021be098ce4e8241520bc2cf77465be64d1f9b89986ac47770915c2bcdef0382",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "5e55451d754ff62937a040d2eb603d48ab36c7ec5463f545780223d0b498dd44",
+    "untracked_files_count": 0
   }
 }
