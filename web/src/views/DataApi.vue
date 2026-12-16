@@ -25,12 +25,23 @@ import {
 import { copyText } from '../clipboard'
 import { confirmDialog, toast, toastError } from '../lib/feedback'
 import { customPlaceholders, guessColumns, guessType, scanPlaceholders } from '../lib/sqlmeta'
+import {
+  buildCurlExample,
+  buildDataApiPayload,
+  mergeParamPreview,
+  parseKeyLimits,
+  validateApiName,
+  validateApiNumberFields,
+  validateApiSql,
+  validateExtraParamRows,
+  type ApiColType as ColType,
+  type ApiFormState,
+  type ApiParamRow as ParamRow,
+} from '../lib/dataApiModel'
 import AppIcon from '../components/AppIcon.vue'
 import SqlEditor from '../components/SqlEditor.vue'
 import DataApiColumnDialog from '../components/DataApiColumnDialog.vue'
 
-type ParamRow = { name: string; type: string; required: boolean; default: string; desc: string }
-type ColType = 'string' | 'number' | 'date'
 type TabKey = 'apis' | 'builder' | 'keys' | 'calls'
 type ColDlgState = { mode: 'add' | 'edit'; name: string; type: ColType; existing: string[] }
 
@@ -213,19 +224,9 @@ async function makeKey() {
     keyNameInput.value?.focus()
     return
   }
-  const perMinute = Number(keyForm.value.per_minute)
-  const qps = Number(keyForm.value.qps)
-  const quota = Number(keyForm.value.quota_per_day)
-  if (!Number.isFinite(perMinute) || perMinute < 1) {
-    keyErr.value = '每分钟次数至少为 1'
-    return
-  }
-  if (!Number.isFinite(qps) || qps < 0) {
-    keyErr.value = 'QPS 不能小于 0（0 表示不限）'
-    return
-  }
-  if (!Number.isFinite(quota) || quota < 0) {
-    keyErr.value = '日配额不能小于 0（0 表示不限）'
+  const limits = parseKeyLimits(keyForm.value)
+  if (!limits.ok) {
+    keyErr.value = limits.error
     return
   }
   keyCreating.value = true
@@ -233,9 +234,7 @@ async function makeKey() {
     const r = await api.dataapi.createKey({
       name,
       apis: keyForm.value.apis.trim(),
-      per_minute: perMinute,
-      qps,
-      quota_per_day: quota,
+      ...limits.value,
     })
     shownKey.value = r.key
     keyForm.value = { name: '', apis: '', per_minute: 60, qps: 0, quota_per_day: 0 }
@@ -307,19 +306,9 @@ async function saveKeyEdit() {
     return
   }
   const f = keyEdit.value
-  const perMinute = Number(f.per_minute)
-  const qps = Number(f.qps)
-  const quota = Number(f.quota_per_day)
-  if (!Number.isFinite(perMinute) || perMinute < 1) {
-    keyEditErr.value = '每分钟次数至少为 1'
-    return
-  }
-  if (!Number.isFinite(qps) || qps < 0) {
-    keyEditErr.value = 'QPS 不能小于 0（0 表示不限）'
-    return
-  }
-  if (!Number.isFinite(quota) || quota < 0) {
-    keyEditErr.value = '日配额不能小于 0（0 表示不限）'
+  const limits = parseKeyLimits(f)
+  if (!limits.ok) {
+    keyEditErr.value = limits.error
     return
   }
   keyEditBusy.value = true
@@ -327,9 +316,7 @@ async function saveKeyEdit() {
     await api.dataapi.updateKey(f.id, {
       name: f.name.trim(),
       apis: f.apis.trim(),
-      per_minute: perMinute,
-      qps,
-      quota_per_day: quota,
+      ...limits.value,
       enabled: f.enabled,
     })
     keyEdit.value.open = false
@@ -368,7 +355,7 @@ async function dropKey(k: DataApiKey) {
 }
 
 // ───────────────────────── 接口编排：表单与派生状态 ─────────────────────────
-function freshForm() {
+function freshForm(): ApiFormState {
   return {
     name: '',
     title: '',
@@ -420,20 +407,7 @@ const inferredCols = computed(() => guessColumns(form.value.sql))
 
 /** 真正的入参列表：占位符 + 别名过滤 + 手写额外 */
 const paramPreview = computed(() => {
-  const seen = new Set<string>()
-  const out: ParamRow[] = []
-  const push = (p: ParamRow) => {
-    if (p.name && !seen.has(p.name)) {
-      seen.add(p.name)
-      out.push(p)
-    }
-  }
-  paramRows.value.forEach(push)
-  if (!hasPlaceholder.value && filterCol.value) {
-    push({ name: filterCol.value, type: 'string', required: false, default: '', desc: '按这一列过滤' })
-  }
-  extraRows.value.forEach(push)
-  return out
+  return mergeParamPreview(paramRows.value, extraRows.value, filterCol.value, hasPlaceholder.value)
 })
 
 // ───── 输出列类型（本机提示） ─────
@@ -515,39 +489,10 @@ watch(
 )
 
 // ───── 校验 ─────
-const nameErr = computed(() => {
-  const v = form.value.name.trim()
-  if (!v) return '请填写接口名（用于 /open/<接口名>）'
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(v)) return '接口名只能使用字母、数字、下划线或短横线，1–64 位'
-  return ''
-})
-const sqlErr = computed(() => {
-  const s = form.value.sql.trim()
-  if (!s) return '请填写 SQL（只允许 SELECT / WITH 开头的只读查询）'
-  if (!/^(select|with)\b/i.test(s)) return '只允许 SELECT / WITH 开头的只读查询'
-  if (s.includes(';')) return 'SQL 里不能有分号（一次只执行一条语句）'
-  return ''
-})
-const numErr = computed(() => {
-  const maxRows = Number(form.value.max_rows)
-  if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > 10000) return '最多返回行数需为 1–10000 的整数'
-  const timeout = Number(form.value.timeout_secs)
-  if (!Number.isInteger(timeout) || timeout < 1 || timeout > 60) return '超时需为 1–60 秒的整数'
-  const cache = Number(form.value.cache_secs)
-  if (!Number.isFinite(cache) || cache < 0 || cache > 3600) return '缓存需为 0–3600 秒'
-  return ''
-})
-const extrasErr = computed(() => {
-  const seen = new Set<string>()
-  for (let i = 0; i < extraRows.value.length; i++) {
-    const v = extraRows.value[i].name.trim()
-    if (!v) return `「其它参数」第 ${i + 1} 行还没填参数名，请补上或删除这一行`
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(v)) return `「其它参数」第 ${i + 1} 行的参数名只能使用字母、数字、下划线，且不能以数字开头`
-    if (seen.has(v)) return `「其它参数」里有重复的参数名「${v}」`
-    seen.add(v)
-  }
-  return ''
-})
+const nameErr = computed(() => validateApiName(form.value.name))
+const sqlErr = computed(() => validateApiSql(form.value.sql))
+const numErr = computed(() => validateApiNumberFields(form.value))
+const extrasErr = computed(() => validateExtraParamRows(extraRows.value))
 const nameErrShown = computed(() => (touched.name || saveAttempted.value ? nameErr.value : ''))
 const sqlErrShown = computed(() => (saveAttempted.value ? sqlErr.value : ''))
 const numErrShown = computed(() => (saveAttempted.value ? numErr.value : ''))
@@ -555,25 +500,7 @@ const extrasErrShown = computed(() => (saveAttempted.value ? extrasErr.value : '
 
 // ───── 草稿快照 / 脏检查 / 草稿切换 ─────
 function payload() {
-  const params = paramPreview.value.map(p => ({
-    name: p.name,
-    type: p.type || 'string',
-    required: !!p.required,
-    default: p.default || undefined,
-    desc: p.desc || undefined,
-  }))
-  return {
-    name: form.value.name.trim(),
-    title: form.value.title,
-    sql: form.value.sql,
-    params,
-    method: form.value.method,
-    columns: [...outCols.value],
-    max_rows: form.value.max_rows,
-    timeout_secs: form.value.timeout_secs,
-    cache_secs: form.value.cache_secs,
-    enabled: form.value.enabled,
-  }
+  return buildDataApiPayload(form.value, paramPreview.value, outCols.value)
 }
 const dirty = computed(() => savedSnapshot.value !== '' && JSON.stringify(payload()) !== savedSnapshot.value)
 function snapshotDraft() {
@@ -734,7 +661,7 @@ async function save() {
   busy.value = 'save'
   try {
     const body = payload()
-    const d = cur.value ? await api.dataapi.update(cur.value.id, body) : await api.dataapi.create(body as any)
+    const d = cur.value ? await api.dataapi.update(cur.value.id, body) : await api.dataapi.create(body)
     cur.value = d
     writeColMeta(d.id, { ...colMeta.value })
     toast(`接口「${d.name}」已保存`)
@@ -857,24 +784,16 @@ async function runTry() {
 }
 
 // ───── curl 示例 ─────
-function queryOf() {
-  return paramPreview.value
-    .filter(p => p.name !== filterCol.value || hasPlaceholder.value)
-    .map(p => `${p.name}=${encodeURIComponent(tryVals.value[p.name] || p.default || '…')}`)
-    .join('&')
-}
-function bodyOf() {
-  const o: Record<string, string> = {}
-  for (const p of paramPreview.value) o[p.name] = tryVals.value[p.name] || p.default || ''
-  return JSON.stringify(o)
-}
 function curlOf(d: { name: string; method?: string }) {
-  const isPost = (d.method || form.value.method).toUpperCase() === 'POST'
-  if (isPost) {
-    return `curl -X POST -H "Authorization: Bearer <你的密钥>" -H "Content-Type: application/json" -d '${bodyOf()}' "${origin}/open/${d.name}"`
-  }
-  const q = queryOf()
-  return `curl -H "Authorization: Bearer <你的密钥>" "${origin}/open/${d.name}${q ? '?' + q : ''}"`
+  return buildCurlExample({
+    name: d.name,
+    method: d.method || form.value.method,
+    origin,
+    params: paramPreview.value,
+    tryVals: tryVals.value,
+    filterCol: filterCol.value,
+    hasPlaceholder: hasPlaceholder.value,
+  })
 }
 const curlText = computed(() => curlOf(cur.value ?? { name: form.value.name || '<接口名>', method: form.value.method }))
 
@@ -1093,7 +1012,7 @@ onMounted(async () => {
     >
       <div class="card-head">
         <div>
-          <h2 class="card-title">数据接口</h2>
+            <h2 class="card-title">已发布接口</h2>
           <p class="card-sub">
             一条只读 SQL = 一个 HTTP 接口。行数下推、超时、每分钟配额、调用审计都由服务端兜底；停用的接口对外返回 403。点接口名进入「接口编排」。
           </p>

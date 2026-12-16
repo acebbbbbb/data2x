@@ -256,3 +256,18 @@ export function clampPage(page: number, total: number, size: number): number {
   const max = pageCountOf(total, size)
   return Math.min(Math.max(1, Math.trunc(page) || 1), max)
 }
+
+export type PageToken = number | 'l' | 'r'
+
+/** 分页器页码序列：总页数 ≤ 7 全列；否则保留首尾 + 当前页前后各 1 页，中间用 'l' / 'r' 表示省略。 */
+export function pageList(cur: number, total: number): PageToken[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
+  const out: PageToken[] = [1]
+  const start = Math.max(2, cur - 1)
+  const end = Math.min(total - 1, cur + 1)
+  if (start > 2) out.push('l')
+  for (let i = start; i <= end; i++) out.push(i)
+  if (end < total - 1) out.push('r')
+  out.push(total)
+  return out
+}

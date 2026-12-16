@@ -3,6 +3,7 @@ import App from './App.vue'
 import router from './router'
 import './styles/glass.css'
 import { installJankWatch } from './lib/jankwatch'
+import { installPerfRouter } from './lib/perf-runtime'
 import { vSheet } from './lib/sheetDirective'
 import { ensureLive } from './lib/live'
 
@@ -17,8 +18,10 @@ try {
   /* 无痕模式下 localStorage 可能抛错，忽略即可 */
 }
 
-// 主线程卡顿记录器（`?nojank=1` 关掉）
+// 运行时性能监控（Long Tasks / LoAF / INP / 资源 / 内存 / 操作 marks；`?nojank=1` 关掉，`?perf=1` 100% 采样）
 installJankWatch()
+// 路由切换（含打开任务编辑器）记录 d2x:route:change measure 并更新当前路由
+installPerfRouter(router)
 
 // 「高像素负载」自动降级（`?lite=1` 强制开、`?lite=0` 强制关）。
 // 4K + 175% 缩放时设备像素宽度约 7168，玻璃每帧重采样把合成器拖到几百毫秒一帧，

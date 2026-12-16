@@ -3,6 +3,19 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'v
 import { api, type Connection, type HealthContract, type TableInfo } from '../api'
 import AppIcon from './AppIcon.vue'
 import { toast, toastError } from '../lib/feedback'
+import {
+  TABLE_LIMIT,
+  buildContractPayload,
+  contractFormFrom,
+  contractTableHint,
+  emptyContractErrors,
+  kindLabel,
+  matchConnection,
+  schemaOptionsWithFallback,
+  tableOptionsWithFallback,
+  validateContract,
+  type ContractFieldKey as ErrKey,
+} from '../lib/dataHealthContract'
 
 /**
  * 数据契约编辑器。
@@ -16,43 +29,18 @@ const emit = defineEmits<{
   (e: 'saved', info: { created: boolean; label: string }): void
 }>()
 
-/** 单次表列表请求上限；后端支持 offset，但前端 api wrapper 没有暴露，UI 只能取前 N 条并如实提示。 */
-const TABLE_LIMIT = 200
-const LAG_SECONDS_MAX = 2_000_000_000
-
 function errText(e: unknown): string {
   const x = e as { message?: string; error?: string } | null | undefined
   return x?.message || x?.error || String(e)
 }
 
-const KIND_LABEL: Record<string, string> = { hana: 'HANA', mysql: 'MySQL', doris: 'Doris' }
-function kindLabel(kind: string): string {
-  return KIND_LABEL[kind] ?? (kind || '未知类型')
-}
-
-const init = props.contract
-const form = reactive({
-  id: init.id ?? null,
-  kind: init.kind === 'mv' ? 'mv' : 'table',
-  conn_id: Number(init.conn_id) || 0,
-  schema: init.schema || '',
-  tbl: init.tbl || '',
-  date_col: init.date_col || '',
-  key_cols: init.key_cols || '',
-  row_delta_pct: init.row_delta_pct ?? 30,
-  enabled: init.enabled !== false,
-  note: init.note || '',
-  src_conn_id: Number(init.src_conn_id) || 0,
-  src_schema: init.src_schema || '',
-  src_tbl: init.src_tbl || '',
-})
-const lagHours = ref<number | string>(Number(init.max_lag_secs ?? 0) / 3600)
+// 初始值归一化（id / kind / 默认值 / 小时换算）在 lib/dataHealthContract.ts，保持原有语义。
+const initial = contractFormFrom(props.contract)
+const form = reactive(initial.form)
+const lagHours = ref<number | string>(initial.lagHours)
 const isEdit = computed(() => form.id != null)
 
-type ErrKey = 'conn' | 'schema' | 'tbl' | 'lag' | 'delta' | 'src_schema' | 'src_tbl'
-const fieldErrs = reactive<Record<ErrKey, string>>({
-  conn: '', schema: '', tbl: '', lag: '', delta: '', src_schema: '', src_tbl: '',
-})
+const fieldErrs = reactive<Record<ErrKey, string>>(emptyContractErrors())
 const formError = ref('')
 const saveErr = ref('')
 const saving = ref(false)
@@ -92,22 +80,13 @@ const connById = computed(() => {
 const targetConn = computed(() => connById.value.get(form.conn_id) ?? null)
 const srcConn = computed(() => connById.value.get(form.src_conn_id) ?? null)
 
-function matchConn(c: Connection, kw: string): boolean {
-  if (!kw) return true
-  const hay = `${c.name ?? ''} ${c.kind ?? ''} ${kindLabel(c.kind ?? '')} #${c.id} ${c.id}`.toLowerCase()
-  return hay.includes(kw)
-}
-
 // —— 目标连接 combobox ——
 const connOpen = ref(false)
 const connQuery = ref('')
 const connComboEl = ref<HTMLElement | null>(null)
 const connTriggerEl = ref<HTMLButtonElement | null>(null)
 const connSearchEl = ref<HTMLInputElement | null>(null)
-const filteredConns = computed(() => {
-  const kw = connQuery.value.trim().toLowerCase()
-  return conns.value.filter((c) => matchConn(c, kw))
-})
+const filteredConns = computed(() => conns.value.filter((c) => matchConnection(c, connQuery.value)))
 const connFoot = computed(() => {
   const kw = connQuery.value.trim()
   if (kw) return `匹配 ${filteredConns.value.length} / 共 ${conns.value.length} 个连接`
@@ -127,10 +106,7 @@ const srcConnQuery = ref('')
 const srcConnComboEl = ref<HTMLElement | null>(null)
 const srcConnTriggerEl = ref<HTMLButtonElement | null>(null)
 const srcConnSearchEl = ref<HTMLInputElement | null>(null)
-const filteredSrcConns = computed(() => {
-  const kw = srcConnQuery.value.trim().toLowerCase()
-  return conns.value.filter((c) => matchConn(c, kw))
-})
+const filteredSrcConns = computed(() => conns.value.filter((c) => matchConnection(c, srcConnQuery.value)))
 const showNoSrcOption = computed(() => !srcConnQuery.value.trim())
 const srcConnFoot = computed(() => {
   const kw = srcConnQuery.value.trim()
@@ -248,11 +224,7 @@ const tableQuery = ref('')
 let tablesSeq = 0
 let tableDebounce: number | undefined
 
-const schemaOptions = computed(() => {
-  const list = schemas.value.slice()
-  if (form.schema && !list.includes(form.schema)) list.unshift(form.schema)
-  return list
-})
+const schemaOptions = computed(() => schemaOptionsWithFallback(schemas.value, form.schema))
 const schemaPlaceholder = computed(() => {
   if (!form.conn_id) return '先选择连接'
   if (schemasLoading.value) return '正在加载 schema…'
@@ -264,11 +236,7 @@ const schemaDisabled = computed(
   () => !form.conn_id || schemasLoading.value || !!schemasErr.value || !schemaOptions.value.length,
 )
 
-const tableOptions = computed(() => {
-  const list = tables.value.map((t) => ({ name: t.name, comment: t.comment ?? '' }))
-  if (form.tbl && !list.some((t) => t.name === form.tbl)) list.unshift({ name: form.tbl, comment: '' })
-  return list
-})
+const tableOptions = computed(() => tableOptionsWithFallback(tables.value, form.tbl))
 const tablePlaceholder = computed(() => {
   if (!form.schema) return '先选择 schema'
   if (tablesLoading.value) return '正在读取表…'
@@ -279,14 +247,16 @@ const tablePlaceholder = computed(() => {
 const tableDisabled = computed(
   () => !form.schema || tablesLoading.value || !!tablesErr.value || !tableOptions.value.length,
 )
-const tableHint = computed(() => {
-  if (!form.schema || tablesLoading.value || tablesErr.value || tableTotal.value <= 0) return ''
-  const q = tableQuery.value.trim()
-  if (tableTotal.value > tables.value.length) {
-    return `匹配 ${tableTotal.value} 张表，仅显示前 ${tables.value.length} 张（单次上限 ${TABLE_LIMIT} 张）${q ? '；可继续输入关键词缩小范围。' : '；可输入关键词缩小范围。'}`
-  }
-  return q ? `匹配 ${tableTotal.value} 张表` : `共 ${tableTotal.value} 张表`
-})
+const tableHint = computed(() =>
+  contractTableHint({
+    schema: form.schema,
+    loading: tablesLoading.value,
+    error: tablesErr.value,
+    total: tableTotal.value,
+    loaded: tables.value.length,
+    query: tableQuery.value,
+  }),
+)
 
 function clearTargetTableState() {
   tablesSeq++
@@ -434,11 +404,7 @@ const srcTableQuery = ref('')
 let srcTablesSeq = 0
 let srcTableDebounce: number | undefined
 
-const srcSchemaOptions = computed(() => {
-  const list = srcSchemas.value.slice()
-  if (form.src_schema && !list.includes(form.src_schema)) list.unshift(form.src_schema)
-  return list
-})
+const srcSchemaOptions = computed(() => schemaOptionsWithFallback(srcSchemas.value, form.src_schema))
 const srcSchemaPlaceholder = computed(() => {
   if (!form.src_conn_id) return '先选择源连接'
   if (srcSchemasLoading.value) return '正在加载源 schema…'
@@ -450,11 +416,7 @@ const srcSchemaDisabled = computed(
   () => !form.src_conn_id || srcSchemasLoading.value || !!srcSchemasErr.value || !srcSchemaOptions.value.length,
 )
 
-const srcTableOptions = computed(() => {
-  const list = srcTables.value.map((t) => ({ name: t.name, comment: t.comment ?? '' }))
-  if (form.src_tbl && !list.some((t) => t.name === form.src_tbl)) list.unshift({ name: form.src_tbl, comment: '' })
-  return list
-})
+const srcTableOptions = computed(() => tableOptionsWithFallback(srcTables.value, form.src_tbl))
 const srcTablePlaceholder = computed(() => {
   if (!form.src_schema) return '先选择源 schema'
   if (srcTablesLoading.value) return '正在读取源表…'
@@ -465,14 +427,17 @@ const srcTablePlaceholder = computed(() => {
 const srcTableDisabled = computed(
   () => !form.src_schema || srcTablesLoading.value || !!srcTablesErr.value || !srcTableOptions.value.length,
 )
-const srcTableHint = computed(() => {
-  if (!form.src_schema || srcTablesLoading.value || srcTablesErr.value || srcTableTotal.value <= 0) return ''
-  const q = srcTableQuery.value.trim()
-  if (srcTableTotal.value > srcTables.value.length) {
-    return `匹配 ${srcTableTotal.value} 张表，仅显示前 ${srcTables.value.length} 张（单次上限 ${TABLE_LIMIT} 张）；可输入关键词缩小范围。`
-  }
-  return q ? `匹配 ${srcTableTotal.value} 张表` : `共 ${srcTableTotal.value} 张表`
-})
+const srcTableHint = computed(() =>
+  contractTableHint({
+    schema: form.src_schema,
+    loading: srcTablesLoading.value,
+    error: srcTablesErr.value,
+    total: srcTableTotal.value,
+    loaded: srcTables.value.length,
+    query: srcTableQuery.value,
+    source: true,
+  }),
+)
 
 function clearSrcTableState() {
   srcTablesSeq++
@@ -605,74 +570,16 @@ function clearSrcTableSearch() {
 }
 
 // ────────────────────────────── 校验 / 保存 ──────────────────────────────
-
-function validate(): string {
-  if (!form.conn_id) fieldErrs.conn = '请选择目标连接'
-  if (!form.schema) fieldErrs.schema = '请选择 schema'
-  if (!form.tbl) fieldErrs.tbl = '请选择要巡检的表'
-
-  const lagRaw = String(lagHours.value ?? '').trim()
-  if (lagRaw !== '') {
-    const lagNum = Number(lagRaw)
-    if (!Number.isFinite(lagNum) || lagNum < 0) {
-      fieldErrs.lag = '请填写不小于 0 的小时数，或留空表示不限制'
-    } else if (Math.round(lagNum * 3600) > LAG_SECONDS_MAX) {
-      fieldErrs.lag = '滞后上限过大，请填写更小的小时数'
-    }
-  }
-
-  const deltaRaw = String(form.row_delta_pct ?? '').trim()
-  const deltaNum = Number(deltaRaw)
-  if (deltaRaw === '' || !Number.isFinite(deltaNum) || deltaNum < 0 || deltaNum > 100) {
-    fieldErrs.delta = '请填写 0–100 之间的跌幅百分比'
-  }
-
-  if (form.src_conn_id > 0) {
-    if (!form.src_schema) fieldErrs.src_schema = '启用源端对账时，请选择源 schema'
-    if (!form.src_tbl) fieldErrs.src_tbl = '启用源端对账时，请选择源表'
-  }
-
-  const order: [ErrKey, string][] = [
-    ['conn', 'dhc-conn-trigger'],
-    ['schema', 'dhc-schema'],
-    ['tbl', 'dhc-tbl'],
-    ['lag', 'dhc-lag'],
-    ['delta', 'dhc-delta'],
-    ['src_schema', 'dhc-src-schema'],
-    ['src_tbl', 'dhc-src-tbl'],
-  ]
-  for (const [k, id] of order) {
-    if (fieldErrs[k]) return id
-  }
-  return ''
-}
-
-function buildPayload(): Partial<HealthContract> {
-  const lagRaw = String(lagHours.value ?? '').trim()
-  const lagNum = lagRaw === '' ? 0 : Number(lagRaw)
-  return {
-    kind: form.kind === 'mv' ? 'mv' : 'table',
-    conn_id: Number(form.conn_id),
-    schema: form.schema.trim(),
-    tbl: form.tbl,
-    date_col: form.date_col.trim(),
-    key_cols: form.key_cols.trim(),
-    max_lag_secs: Math.round(lagNum * 3600),
-    row_delta_pct: Number(form.row_delta_pct),
-    src_conn_id: form.src_conn_id ? Number(form.src_conn_id) : 0,
-    src_schema: form.src_conn_id ? form.src_schema : '',
-    src_tbl: form.src_conn_id ? form.src_tbl : '',
-    enabled: !!form.enabled,
-    note: form.note.trim(),
-  }
-}
+// 校验、焦点顺序与 payload 字段映射在 lib/dataHealthContract.ts；这里只负责把错误写回响应式状态并请求保存。
 
 async function save() {
   if (saving.value) return
   formError.value = ''
   saveErr.value = ''
   for (const k of Object.keys(fieldErrs) as ErrKey[]) fieldErrs[k] = ''
-  const firstInvalid = validate()
+  const validation = validateContract(form, lagHours.value)
+  Object.assign(fieldErrs, validation.errors)
+  const firstInvalid = validation.firstInvalidId
   if (firstInvalid) {
     formError.value = '还有必填项未完成或格式不正确，请检查标红的字段后再保存。'
     toast('请先补全数据契约的必填项。', 'warning')
@@ -680,7 +587,7 @@ async function save() {
     document.getElementById(firstInvalid)?.focus()
     return
   }
-  const payload = buildPayload()
+  const payload = buildContractPayload(form, lagHours.value)
   const created = !isEdit.value
   saving.value = true
   try {

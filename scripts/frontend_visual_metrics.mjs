@@ -15,6 +15,7 @@
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import {
   loadPlaywright,
   collectSourceState,
@@ -32,6 +33,8 @@ const args = Object.fromEntries(
 const BASE = (args.base || process.env.DATA2X_UI_BASE || 'http://127.0.0.1:18877').replace(/\/$/, '')
 const OUT = path.resolve(args.json || 'docs/audit/frontend-visual-metrics-final.json')
 const EDGE = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+// selftest 用：只缩短每页稳定等待，不改变检查逻辑；正式运行默认 650ms。
+const WAIT_MS = Math.max(0, Number(args['wait-ms'] ?? 650))
 const VIEWPORTS = [
   { name: '1440x900', width: 1440, height: 900 },
   { name: '1280x720', width: 1280, height: 720 },
@@ -182,12 +185,47 @@ const collect = () => {
   return {
     route: location.pathname + location.search,
     innerWidth, docScrollWidth: document.documentElement.scrollWidth,
+    // main.view 自己是纵向滚动容器；若它出现横向滚动（scrollWidth > clientWidth），
+    // document.scrollWidth 看不出来（正文被 .view 吞掉），但用户确实会横向滚动，必须算 overflow。
+    viewScrollWidth: view ? view.scrollWidth : null,
+    viewClientWidth: view ? view.clientWidth : null,
     contrast: { checked: textChecked, badCount: contrastBad.length, sample: contrastSample },
     touch: { badCount: touchBad.length, sample: touchSample },
     headings: { h1s, h1Count: h1s.length },
     align: { contentLeft, firstLeft, delta: firstLeft == null ? null : firstLeft - contentLeft, topbarLeft },
     primaryTop,
   }
+}
+
+/**
+ * 纯函数：把汇总结果转成可执行的质量门禁 failures（导出供 selftest 做反向用例）。
+ * 任何一项真实异常都必须让 CLI exit 1，不能只打印数字后返回成功。
+ */
+export function buildVisualFailures(summary, routeChecksActual, routeChecksExpected) {
+  const failures = []
+  const fail = (id, message) => failures.push({ id, message })
+  if (routeChecksActual !== routeChecksExpected) {
+    fail('ROUTE-COUNT', `实际检查 ${routeChecksActual} 条 ≠ 预期 ${routeChecksExpected}（有路由未加载或被跳过）`)
+  }
+  if ((summary.contrastBadTotal || 0) > 0) {
+    fail('CONTRAST', `WCAG 对比度不达标 ${summary.contrastBadTotal} 处（正常文字需 ≥4.5:1，大号文字 ≥3:1）：` + (summary.contrastTop || []).slice(0, 3).map((x) => `${x.sel} ${x.ratio}:1 "${String(x.text || '').slice(0, 18)}"`).join(' | '))
+  }
+  if ((summary.touchBadTotal || 0) > 0) {
+    fail('TOUCH', `触控目标 <32px 的控件 ${summary.touchBadTotal} 个（≤1024 视口）`)
+  }
+  if ((summary.h1Missing || []).length > 0) {
+    fail('H1-MISSING', `缺少 h1 的页面：${summary.h1Missing.join(', ')}`)
+  }
+  if ((summary.h1Duplicate || []).length > 0) {
+    fail('H1-DUPLICATE', `h1 重复（应每页 1 个）：${summary.h1Duplicate.join(', ')}`)
+  }
+  if ((summary.alignMismatch || []).length > 0) {
+    fail('ALIGN', `内容左边缘与 .view padding 不一致：${summary.alignMismatch.join(', ')}`)
+  }
+  if ((summary.overflow || []).length > 0) {
+    fail('OVERFLOW', `页面级横向溢出：${summary.overflow.join(', ')}`)
+  }
+  return failures
 }
 
 async function main() {
@@ -215,7 +253,7 @@ async function main() {
           }
         }
         await page.waitForSelector('main.view', { timeout: 20000 }).catch(() => {})
-        await page.waitForTimeout(650)
+        await page.waitForTimeout(WAIT_MS)
         const m = await page.evaluate(collect)
         m.name = name
         routes.push(m)
@@ -238,7 +276,15 @@ async function main() {
     h1Missing: allRoutes.filter((r) => r.headings.h1Count === 0).map((r) => `${r.viewport} ${r.route}`),
     h1Duplicate: allRoutes.filter((r) => r.headings.h1Count > 1).map((r) => `${r.viewport} ${r.route}`),
     alignMismatch: allRoutes.filter((r) => r.align.delta != null && Math.abs(r.align.delta) > 1).map((r) => `${r.viewport} ${r.route}: delta=${r.align.delta}`),
-    overflow: allRoutes.filter((r) => r.docScrollWidth > r.innerWidth + 1).map((r) => `${r.viewport} ${r.route}: ${r.docScrollWidth}>${r.innerWidth}`),
+    overflow: allRoutes.filter((r) =>
+      r.docScrollWidth > r.innerWidth + 1 ||
+      (r.viewScrollWidth != null && r.viewClientWidth != null && r.viewScrollWidth > r.viewClientWidth + 1),
+    ).map((r) => {
+      const parts = []
+      if (r.docScrollWidth > r.innerWidth + 1) parts.push(`doc ${r.docScrollWidth}>${r.innerWidth}`)
+      if (r.viewScrollWidth != null && r.viewClientWidth != null && r.viewScrollWidth > r.viewClientWidth + 1) parts.push(`view ${r.viewScrollWidth}>${r.viewClientWidth}`)
+      return `${r.viewport} ${r.route}: ${parts.join('; ')}`
+    }),
     touchBadMobile: allRoutes.filter((r) => r.viewport === '390x844' || r.viewport === '768x1024').flatMap((r) => r.touch.sample.map((x) => `${r.viewport} ${r.route}: ${x.sel} ${x.w}x${x.h} ${x.text}`)),
     contrastTop: (() => {
       const m = new Map()
@@ -250,8 +296,15 @@ async function main() {
       return [...m.values()].sort((a, b) => a.ratio - b.ratio).slice(0, 30)
     })(),
   }
+  // 质量门禁：把汇总异常转成 failures + 真实退出码（复审 P2-01：此前无条件 exit 0）。
+  const expectedRouteChecks = VIEWPORTS.length * ROUTES.length
+  const sm = report.summary
+  const failures = buildVisualFailures(sm, allRoutes.length, expectedRouteChecks)
+  report.route_checks = allRoutes.length
+  report.route_checks_expected = expectedRouteChecks
+  report.failures = failures
+  report.exit_code = failures.length > 0 ? 1 : 0
   report.completed_at = new Date().toISOString()
-  report.exit_code = 0
   report.command = commandInfo(process.argv)
   report.environment = {
     ...collectEnvironment({ version: pwVersion, module: 'playwright' }),
@@ -265,8 +318,17 @@ async function main() {
   console.log('contrast top:')
   for (const x of report.summary.contrastTop.slice(0, 12)) console.log(`  ${x.ratio} (need ${x.need}) ${x.sel} "${x.text}" fg=${x.fg} bg=${x.bg} @ ${x.seen.slice(0, 3).join(', ')}`)
   console.log('touch mobile sample:', report.summary.touchBadMobile.slice(0, 12))
+  if (failures.length) {
+    console.log(`FAILURES (${failures.length}):`)
+    for (const f of failures) console.log(`  - [${f.id}] ${f.message}`)
+  } else {
+    console.log('visual_metrics gate: passed (0 failures)')
+  }
   console.log('JSON: ' + OUT)
-  process.exitCode = 0
+  process.exitCode = report.exit_code
 }
 
-main().catch((e) => { console.error(e); process.exitCode = 2 })
+// 仅作为 CLI 执行入口时运行；被 selftest import（buildVisualFailures）时不启动浏览器。
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((e) => { console.error(e); process.exitCode = 2 })
+}

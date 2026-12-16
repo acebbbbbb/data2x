@@ -242,7 +242,7 @@ onMounted(async () => {
   <div class="page catalog-page">
     <div class="row wrap" style="gap: 10px; margin-bottom: 12px">
       <div class="grow">
-        <h2 class="page-title" style="margin: 0">资产目录</h2>
+        <h2 class="page-title" style="margin: 0">表资产与治理</h2>
         <div class="small muted" style="margin-top: 4px">
           按连接 / schema 浏览全库表元数据；点表可维护图层、负责人、敏感度和标签，并查看关联任务、指标与质量结果。
         </div>
