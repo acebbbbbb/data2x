@@ -181,7 +181,7 @@ onUnmounted(() => {
   <div class="page mv-page">
     <div class="row wrap" style="gap: 10px; margin-bottom: 12px">
       <div class="grow">
-        <h2 class="page-title" style="margin: 0">物化视图</h2>
+        <h2 class="page-title" style="margin: 0">Doris 物化视图作业</h2>
         <div class="small muted" style="margin-top: 4px">
           调度、刷新、暂停全部直接作用于 Doris 的原生作业（<code>ALTER MATERIALIZED VIEW … ON SCHEDULE</code>），
           这里看到的计划就是 Doris 真正会执行的计划；刷新历史来自 <code>tasks('type'='mv')</code>。

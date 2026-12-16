@@ -1,0 +1,266 @@
+<script setup lang="ts">
+/**
+ * 任务编辑本地草稿恢复条 / 告警条（P0 草稿恢复）。
+ *
+ * 只在两种时机出现：
+ *  - 首次加载完成后发现可恢复草稿（available / conflict），或用户恢复后（restored）；
+ *  - IndexedDB 不可用 / 写入失败 / 清理失败时的非阻断告警（warning）。
+ * 只负责展示与抛事件，状态与持久化由 useJobDraftRecovery 管理；不写网络、不写日志。
+ * 设计：内容层不透明 surface（实色渐变 + 发丝线），不叠 backdrop-filter；按钮沿用全站胶囊 .btn。
+ */
+import { computed } from 'vue'
+import AppIcon from '../AppIcon.vue'
+import type { JobDraftSaveState, JobDraftUiState } from '../../lib/jobDraft'
+
+const props = withDefaults(
+  defineProps<{
+    state: JobDraftUiState
+    savedAt?: number | null
+    saveState?: JobDraftSaveState | null
+    warning?: string
+    warningDismissed?: boolean
+    details?: string[]
+  }>(),
+  { savedAt: null, saveState: null, warning: '', warningDismissed: false, details: () => [] },
+)
+
+const emit = defineEmits<{
+  (e: 'restore'): void
+  (e: 'discard'): void
+  (e: 'load-server'): void
+  (e: 'dismiss-warning'): void
+  (e: 'dismiss'): void
+}>()
+
+const recoveryVisible = computed(() => props.state === 'available' || props.state === 'conflict' || props.state === 'restored')
+const showWarning = computed(() => !!props.warning && !props.warningDismissed)
+
+const title = computed(() => {
+  if (props.state === 'conflict') return '发现本地草稿，但服务端配置已更新'
+  if (props.state === 'available') return '发现未保存的本地草稿'
+  if (props.saveState === 'deps-pending') return '任务主体已保存，仅上游依赖草稿待保存'
+  if (props.saveState === 'save-failed') return '已恢复本地草稿（上次保存失败）'
+  return '已恢复本地草稿，尚未保存到服务器'
+})
+
+const restoredMessage = computed(() => {
+  if (props.saveState === 'deps-pending') {
+    return '任务主体已在服务端保存，草稿里只有尚未保存的上游依赖；核对后可点「仅保存依赖」，或放弃草稿还原为服务端版本。'
+  }
+  if (props.saveState === 'save-failed') {
+    return '上次向服务端保存没有成功，草稿里的修改仍未保存；请核对后重新保存。'
+  }
+  return '已把草稿内容填入表单，目前尚未保存到服务器；直接继续编辑或保存即可。'
+})
+
+const timeText = computed(() => {
+  const ts = props.savedAt
+  if (ts == null || !Number.isFinite(ts)) return ''
+  const d = new Date(ts)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`
+})
+</script>
+
+<template>
+  <div v-if="recoveryVisible || showWarning" class="jdb-stack">
+    <section
+      v-if="recoveryVisible"
+      class="jdb"
+      :class="[`jdb--${state}`, { 'jdb--warn': state === 'conflict' }]"
+      :role="state === 'conflict' ? 'alert' : 'status'"
+      :aria-live="state === 'conflict' ? 'assertive' : 'polite'"
+      data-draft-recovery
+      :data-draft-state="state"
+      :data-draft-save-state="saveState || ''"
+      :data-draft-conflict="state === 'conflict' ? '' : undefined"
+    >
+      <AppIcon :name="state === 'conflict' ? 'warning' : 'info'" :size="18" />
+      <div class="jdb-body">
+        <div class="jdb-head">
+          <strong class="jdb-title">{{ title }}</strong>
+          <span v-if="timeText" class="jdb-time">保存于 {{ timeText }}</span>
+        </div>
+        <p v-if="state === 'conflict'" class="jdb-msg">
+          服务端任务配置在你保存这份草稿之后发生了变化。恢复本地草稿只会填入表单、不会自动覆盖服务端；请核对后再保存，或直接载入服务端版本。
+        </p>
+        <p v-else-if="state === 'available'" class="jdb-msg">这份草稿基于当前服务端版本，尚未保存；恢复后需由你确认保存才会写入服务端。</p>
+        <p v-else class="jdb-msg">{{ restoredMessage }}</p>
+        <ul v-if="details.length" class="jdb-details">
+          <li v-for="(d, i) in details" :key="i">{{ d }}</li>
+        </ul>
+        <div class="jdb-actions">
+          <template v-if="state === 'available' || state === 'conflict'">
+            <button type="button" class="btn btn-sm btn-primary" data-draft-action="restore" @click="emit('restore')">
+              {{ state === 'conflict' ? '恢复本地草稿（仅填入表单）' : '恢复草稿' }}
+            </button>
+            <button v-if="state === 'conflict'" type="button" class="btn btn-sm" data-draft-action="load-server" @click="emit('load-server')">
+              载入服务端版本
+            </button>
+            <button type="button" class="btn btn-sm btn-ghost" data-draft-action="discard" @click="emit('discard')">放弃草稿</button>
+          </template>
+          <template v-else>
+            <button type="button" class="btn btn-sm btn-ghost" data-draft-action="discard" @click="emit('discard')">
+              放弃草稿并还原
+            </button>
+            <button type="button" class="btn btn-sm btn-ghost" data-draft-action="dismiss" @click="emit('dismiss')">收起</button>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <div v-if="showWarning" class="jdb jdb--warning" role="status" data-draft-warning>
+      <AppIcon name="warning" :size="16" />
+      <div class="jdb-body">
+        <p class="jdb-msg">{{ warning }}</p>
+      </div>
+      <button type="button" class="btn btn-sm btn-ghost jdb-warn-dismiss" data-draft-action="dismiss" @click="emit('dismiss-warning')">
+        知道了
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.jdb-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.jdb {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(36, 88, 230, 0.22);
+  background: linear-gradient(180deg, #f7faff, #eef4ff);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  min-width: 0;
+}
+.jdb > :deep(svg) {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--accent);
+}
+.jdb--conflict,
+.jdb--warning {
+  border-color: rgba(184, 117, 0, 0.28);
+  background: linear-gradient(180deg, #fffaf0, #fff5e2);
+}
+.jdb--conflict > :deep(svg),
+.jdb--warning > :deep(svg) {
+  color: var(--warn-ink);
+}
+.jdb--restored {
+  border-color: rgba(15, 157, 104, 0.24);
+  background: linear-gradient(180deg, #f6fdf9, #eefaf4);
+}
+.jdb--restored > :deep(svg) {
+  color: var(--ok-ink);
+}
+.jdb-body {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.jdb-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.jdb-title {
+  font-size: var(--fs-md);
+  font-weight: 640;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.jdb-time {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.jdb-msg {
+  margin: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.jdb-details {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.jdb-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.jdb-actions .btn {
+  min-height: 32px;
+  height: auto;
+  padding: 4px 12px;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.35;
+}
+.jdb-actions .btn:focus-visible,
+.jdb-warn-dismiss:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.jdb-warn-dismiss {
+  flex: 0 0 auto;
+  min-height: 32px;
+  height: auto;
+}
+@media (max-width: 640px) {
+  .jdb {
+    flex-wrap: wrap;
+    padding: 11px 12px;
+  }
+  .jdb-actions {
+    width: 100%;
+  }
+  .jdb-actions .btn,
+  .jdb-warn-dismiss {
+    min-height: 40px;
+  }
+  .jdb-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    text-align: center;
+  }
+  .jdb-warn-dismiss {
+    margin-left: auto;
+  }
+}
+@media (prefers-contrast: more) {
+  .jdb {
+    border-color: var(--ink);
+    background: var(--surface);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jdb,
+  .jdb * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+</style>

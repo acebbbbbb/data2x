@@ -27,6 +27,7 @@ const require = createRequire(import.meta.url);
 export const EVIDENCE_OUTPUT_EXCLUDES = [
   'docs/audit/frontend-audit-final.json',
   'docs/audit/frontend-behavior-final.json',
+  'docs/audit/frontend-job-safety-final.json',
   'docs/audit/frontend-audit-selftest.json',
   'docs/audit/frontend-visual-metrics-final.json',
   'docs/audit/frontend-visual-review.md',
@@ -34,6 +35,37 @@ export const EVIDENCE_OUTPUT_EXCLUDES = [
   'docs/audit/frontend-capture-final.json',
   'docs/audit/frontend-captures-final',
   'docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md',
+  // 本轮（2026-12-16 收尾轮）证据输出：同样属于生成物，不参与源码指纹/clean 判定。
+  'docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md',
+  'docs/audit/frontend-remediation-final.json',
+  'docs/audit/frontend-draft-recovery-final.json',
+  'docs/audit/frontend-performance-final.json',
+  'docs/audit/frontend-performance-review.md',
+  'docs/audit/frontend-review-final.json',
+  'docs/audit/frontend-review-screenshots-final',
+  'docs/audit/frontend-visual-metrics-selftest-final.json',
+  'docs/audit/frontend-audit-selftest-ci.json',
+  'docs/audit/frontend-visual-metrics-selftest-ci.json',
+  'docs/audit/frontend-behavior-ci.json',
+  'docs/audit/frontend-job-safety-ci.json',
+  'docs/audit/frontend-draft-recovery-ci.json',
+  'docs/audit/frontend-performance-ci.json',
+  'docs/audit/frontend-visual-metrics-ci.json',
+  // 2026-12-16 复审收尾轮：不改写上一轮 *-final 证据，本轮证据统一用 *-remediation-final 命名。
+  'docs/audit/frontend-audit-remediation-final.json',
+  'docs/audit/frontend-behavior-remediation-final.json',
+  'docs/audit/frontend-job-safety-remediation-final.json',
+  'docs/audit/frontend-visual-metrics-remediation-final.json',
+  'docs/audit/frontend-visual-metrics-selftest-remediation-final.json',
+  'docs/audit/frontend-audit-selftest-remediation-final.json',
+  'docs/audit/frontend-capture-remediation-final.json',
+  'docs/audit/frontend-draft-recovery-remediation-final.json',
+  'docs/audit/frontend-performance-remediation-final.json',
+  'docs/audit/frontend-review-remediation-final.json',
+  'docs/audit/frontend-screenshots-remediation-final',
+  'docs/audit/frontend-review-screenshots-remediation-final',
+  'docs/audit/frontend-visual-review-remediation-final.md',
+  'docs/audit/frontend-remediation-final.json',
 ];
 
 export function sha256Hex(data) {
@@ -238,6 +270,10 @@ export function loadPlaywright() {
     path.join(process.env.APPDATA || '', 'npm/node_modules/@playwright/mcp/node_modules/playwright'),
     path.join(process.env.APPDATA || '', 'npm/node_modules/playwright'),
     path.join(process.env.APPDATA || '', 'npm/node_modules/playwright-core'),
+    // CI：web/package.json 的 devDependency（锁定版本，npm ci 安装）；本机仍优先用已装的全局 Playwright。
+    path.join(process.cwd(), 'web/node_modules/playwright'),
+    path.join(process.cwd(), 'node_modules/playwright'),
+    path.join(process.cwd(), 'web/node_modules/playwright-core'),
   ];
   const tried = [];
   for (const c of candidates) {

@@ -1,0 +1,180 @@
+# DATA2X 前端质量工作流（待 workflow-scoped 凭据合入 main）
+#
+# 说明：当前 GitHub token scopes = gist / read:org / repo，缺少 `workflow` scope，
+# 含 `.github/workflows/**` 的提交会被 GitHub 拒绝（refusing to allow ... workflow）。
+# 该文件是完整可安装版本；在获得有 workflow 权限的凭据后：
+#   cp docs/audit/frontend-quality-ci-pending.yml .github/workflows/frontend-quality.yml
+# 再提交并 push 到 main。不要用 PAT 写进仓库/工作流绕过权限。
+#
+# 覆盖：
+#   - static: npm ci、typecheck+lint（npm run check）、Vitest 单元/组件测试、Vite 生产构建；
+#   - audit-fixtures: 不依赖 HANA/Doris 的 Playwright fixture 自检（HTTP/clip + visual metrics 门禁）；
+#   - qa-e2e（仅 workflow_dispatch 且配置 vars.DATA2X_QA_BASE_URL；使用 Environment `qa`）：
+#     behavior / job-safety / draft-recovery / performance / visual-metrics 浏览器回归（AUTH=off QA）。
+# 真实 HANA/Doris 不在普通 CI 中运行；需要时单独环境/权限配置，不外泄连接串/口令。
+name: Frontend Quality
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "scripts/frontend_*.mjs"
+      - "scripts/lib/**"
+      - "docs/audit/**"
+      - ".github/workflows/frontend-quality.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "scripts/frontend_*.mjs"
+      - "scripts/lib/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CI: "true"
+
+jobs:
+  static:
+    name: Frontend static / build / unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22 (npm authoritative; package-lock.json)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies (locked)
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck + ESLint
+        run: npm run check
+
+      - name: Unit / component tests (Vitest)
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Verify build output
+        run: test -s dist/index.html
+
+      - name: Upload frontend build
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: web/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  audit-fixtures:
+    name: Audit fixtures (HTTP/clip + visual-metrics gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: static
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies (locked; includes pinned Playwright)
+        run: npm ci --no-audit --no-fund
+        working-directory: web
+
+      - name: Install Playwright Chromium (pinned with devDependency)
+        run: npx playwright install --with-deps chromium
+        working-directory: web
+
+      - name: HTTP / clipping audit fixtures (does not need HANA/Doris)
+        run: node scripts/frontend_audit_selftest.mjs --json=docs/audit/frontend-audit-selftest-ci.json
+
+      - name: Visual metrics gate selftest (injects contrast/touch/overflow anomalies)
+        run: node scripts/frontend_visual_metrics_selftest.mjs --json=docs/audit/frontend-visual-metrics-selftest-ci.json
+
+      - name: Upload fixture audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-fixture-audit
+          path: docs/audit/*-ci.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  qa-e2e:
+    name: QA browser regressions (manual; needs Environment qa + vars.DATA2X_QA_BASE_URL)
+    # 不在普通 PR 强依赖任何 HANA/Doris/QA；仅手动触发且显式配置 QA 地址。
+    if: github.event_name == 'workflow_dispatch' && vars.DATA2X_QA_BASE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: static
+    environment: qa
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies (locked)
+        run: npm ci --no-audit --no-fund
+        working-directory: web
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: web
+
+      - name: Behavior (72 checks: legacy + drawer + audit gates)
+        run: node scripts/frontend_behavior.mjs --base="${{ vars.DATA2X_QA_BASE_URL }}" --qa-allow-unreachable-doris=1 --json=docs/audit/frontend-behavior-ci.json
+
+      - name: Job safety + target picker (JOB-SAFE/TARGET)
+        run: node scripts/frontend_job_safety.mjs --base="${{ vars.DATA2X_QA_BASE_URL }}" --json=docs/audit/frontend-job-safety-ci.json
+
+      - name: Draft recovery + page/dialog unload matrix
+        run: node scripts/frontend_draft_recovery.mjs --base="${{ vars.DATA2X_QA_BASE_URL }}" --json=docs/audit/frontend-draft-recovery-ci.json
+
+      - name: Runtime performance lab (software render; not GPU proof)
+        run: node scripts/frontend_performance.mjs --base="${{ vars.DATA2X_QA_BASE_URL }}" --json=docs/audit/frontend-performance-ci.json
+
+      - name: Visual / accessibility metrics (70 routes)
+        run: node scripts/frontend_visual_metrics.mjs --base="${{ vars.DATA2X_QA_BASE_URL }}" --json=docs/audit/frontend-visual-metrics-ci.json
+
+      - name: Upload QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-qa-evidence
+          path: docs/audit/*-ci.json
+          if-no-files-found: warn
+          retention-days: 14

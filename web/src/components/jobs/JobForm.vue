@@ -21,6 +21,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../AppIcon.vue'
+import JobDraftBanner from './JobDraftBanner.vue'
 import JobsModal from './JobsModal.vue'
 import SourceBrowser from './SourceBrowser.vue'
 import TableConfigCard from './TableConfigCard.vue'
@@ -37,6 +38,15 @@ import {
 import { confirmDialog, toast, toastError } from '../../lib/feedback'
 import { copyText as copy } from '../../clipboard'
 import { fmtInt } from '../../lib/format'
+import { session } from '../../lib/auth'
+import {
+  JOB_DRAFT_SCHEMA_VERSION,
+  jobDraftScopeFor,
+  jobDraftUserScope,
+  serverConfigVersion,
+  shouldGuardBeforeUnload,
+} from '../../lib/jobDraft'
+import { useJobDraftRecovery } from '../../lib/useJobDraftRecovery'
 import {
   CRON_PRESETS,
   MANUAL_CRON_HINT,
@@ -212,6 +222,58 @@ const depsDirty = computed(
 )
 const isDirty = computed(() => bodyDirty.value || depsDirty.value)
 
+// ── P0 本地草稿自动恢复（IndexedDB；白名单 / 版本冲突 / 依赖分项 / 非阻断告警） ──────────
+/** 非敏感用户隔离标识：user:<id> / username / AUTH=off 的 local；绝不使用 token。 */
+const draftUserScope = computed(() => jobDraftUserScope(session.value))
+/** 稳定草稿作用域：job:<id>；/jobs/new = new:page；弹框新建 = new:dialog；弹框复制 = copy:<srcId>:dialog。 */
+const draftScope = computed(() =>
+  jobDraftScopeFor({
+    mode: props.mode,
+    userScope: draftUserScope.value,
+    jobId: effectiveJobId.value,
+    copySourceId: props.copyFrom?.id ?? null,
+  }),
+)
+/** 当前载入（或刚保存返回）的服务端配置稳定哈希 —— 草稿 baseServerVersion 冲突判定用；新建 / 复制为 ''。 */
+const draftBaseVersion = ref('')
+const draftBaseCreatedAt = ref<string | null>(null)
+
+const {
+  state: draftState,
+  warning: draftWarning,
+  warningDismissed: draftWarningDismissed,
+  details: draftDetails,
+  persisted: draftPersisted,
+  savedAt: draftSavedAt,
+  saveState: draftSaveState,
+  draftKey: draftKeyRef,
+  serverVersion: draftServerVersion,
+  resetForLoad: resetDraftForLoad,
+  checkAfterLoad: checkDraftAfterLoad,
+  onFormChanged: onDraftFormChanged,
+  restore: restoreDraft,
+  discard: discardDraft,
+  loadServer: loadServerVersion,
+  dismissWarning: dismissDraftWarning,
+  dismissRestored: dismissRestoredDraft,
+  discardForLeave: discardDraftForLeave,
+  markSaveFailed: markDraftSaveFailed,
+  handleBodySaved: handleDraftBodySaved,
+  handleDepsSavedOnly: handleDraftDepsSavedOnly,
+} = useJobDraftRecovery({
+  scope: draftScope,
+  getDraft: () => draft,
+  getDeps: () => (depsState.value === 'loaded' ? normalizeIds(upstreamIds.value) : null),
+  getServerVersion: () => draftBaseVersion.value,
+  getServerCreatedAt: () => draftBaseCreatedAt.value,
+  canPersist: () => !loading.value && !loadErr.value && !hydrating.value && !busy.value,
+  isDirty: () => isDirty.value,
+  isBodyDirty: () => bodyDirty.value,
+  isDepsDirty: () => depsDirty.value,
+  applyDraft: (restored, deps) => applyRestoredDraft(restored, deps),
+  revertToServer: () => revertFormToServerBaseline(),
+})
+
 const cronHint = computed(() => {
   const c = draft.cron.trim()
   const hit = CRON_PRESETS.find((p) => p.value === c)
@@ -281,6 +343,61 @@ function resetCaches() {
   runErr.value = ''
 }
 
+/** 草稿恢复 / 还原后刷新只读派生缓存：源 schema 列表、字段候选、行数（不写服务端）。 */
+function refreshDraftDerivedCaches() {
+  sourceSchema.value = draft.tables[0]?.source_schema || ''
+  void loadSchemas()
+  for (const t of draft.tables) {
+    void loadMap(t)
+    void ensureRowCount(t)
+  }
+}
+
+/**
+ * 把恢复的草稿写入表单。baseline（bodyBaseline / depsBaseline）保持为当前服务端状态，
+ * 因此 bodyDirty / depsDirty 自然反映「恢复出来的内容相对服务端是否未保存」。
+ * 返回附加提示（依赖未读取成功时不会把草稿依赖悄悄套到未知状态上）。
+ */
+function applyRestoredDraft(restored: JobDraft, deps: number[] | null): string {
+  Object.assign(draft, restored)
+  resetCaches()
+  saveNotice.value = ''
+  staleSaveNotice.value = ''
+  depsSaveErr.value = ''
+  refreshDraftDerivedCaches()
+  let extra = ''
+  if (deps !== null) {
+    if (depsState.value === 'loaded') {
+      upstreamIds.value = normalizeIds(deps)
+    } else {
+      extra = '上游依赖当前尚未读取成功，草稿中的依赖选择没有应用；请先重试读取依赖，再核对并保存依赖。'
+    }
+  }
+  return extra
+}
+
+/** 放弃草稿 / 载入服务端版本：把表单还原到当前服务端基线（不重新请求、不改服务端）。 */
+function revertFormToServerBaseline() {
+  const parsed = ((): JobDraft | null => {
+    try {
+      return JSON.parse(bodyBaseline.value) as JobDraft
+    } catch {
+      return null
+    }
+  })()
+  if (parsed && Array.isArray(parsed.tables)) {
+    Object.assign(draft, parsed)
+  }
+  resetCaches()
+  saveNotice.value = ''
+  staleSaveNotice.value = ''
+  depsSaveErr.value = ''
+  if (depsState.value === 'loaded' && depsBaseline.value !== null) {
+    upstreamIds.value = [...depsBaseline.value]
+  }
+  refreshDraftDerivedCaches()
+}
+
 function rowCountOf(t: JobTableDraft): number | null | undefined {
   return rowCounts[tKey(t)]
 }
@@ -301,6 +418,7 @@ function linkTargetsFor(index: number): string[] {
 async function init() {
   hydrating.value = true
   loading.value = true
+  resetDraftForLoad()
   loadErr.value = ''
   connsErr.value = ''
   allJobsErr.value = ''
@@ -351,7 +469,7 @@ async function init() {
     sourceSchema.value = d.tables[0]?.source_schema || ''
 
     // 上游依赖与主体数据并行加载（同步置为 loading/loaded，失败只影响依赖区状态，不挡主体编辑）
-    void loadDeps()
+    const depsPromise = loadDeps()
 
     await loadSchemas()
     if (!sourceSchema.value && schemas.value.length) {
@@ -370,6 +488,12 @@ async function init() {
     }
     // 主体 baseline：只包含 draft（依赖 baseline 由 loadDeps 单独维护，互不串扰）
     bodyBaseline.value = draftSnapshot(draft)
+    draftBaseVersion.value = props.job ? serverConfigVersion(props.job) : ''
+    draftBaseCreatedAt.value = props.job?.created_at || null
+    // 首次服务端加载完成后才读取 / 比较草稿；等依赖读取落定（最多 1.5s；超时不阻塞页面，恢复时依赖未能应用会明确提示）。
+    await Promise.race([depsPromise, new Promise<void>((resolve) => setTimeout(resolve, 1500))])
+    if (disposed) return
+    await checkDraftAfterLoad()
   } catch (e) {
     loadErr.value = errMsg(e)
   } finally {
@@ -479,6 +603,7 @@ async function retrySaveDeps() {
   const target = normalizeIds(upstreamIds.value)
   depsSaving.value = true
   depsSaveErr.value = ''
+  let depsSavedOk = false
   try {
     await api.jobs.saveDeps(id, target)
     if (disposed || my !== depsSeq) return
@@ -489,6 +614,7 @@ async function retrySaveDeps() {
       saveNotice.value = ''
     }
     toast('上游依赖已保存', 'success')
+    depsSavedOk = true
   } catch (e) {
     if (disposed || my !== depsSeq) return
     const m = errMsg(e)
@@ -498,6 +624,8 @@ async function retrySaveDeps() {
   } finally {
     if (my === depsSeq) depsSaving.value = false
   }
+  // 依赖单独保存成功：若主体也已无未保存内容 → 完整收尾清理草稿；否则按新依赖基线刷新草稿。
+  if (depsSavedOk && !disposed) await handleDraftDepsSavedOnly()
 }
 
 // ── 字段映射 / 目标表对齐 / 行数 ──────────────────────────────────────────────
@@ -944,6 +1072,8 @@ async function save(andRun = false): Promise<void> {
     submittedDeps !== null && depsBaselineAtSubmit !== null && !sameIdSet(submittedDeps, depsBaselineAtSubmit)
   const bodyId = effectiveJobId.value
   const wasCreate = bodyId == null
+  /** 保存开始前的草稿作用域 key（新建 / 复制成功后需要从 new:* / copy:* 迁到 job:<id>）。 */
+  const draftKeyAtSubmit = draftKeyRef.value
 
   saving.value = true
   let job: Job
@@ -959,9 +1089,14 @@ async function save(andRun = false): Promise<void> {
       toastError(e, '保存失败，请检查填写内容')
       await nextTick()
       errBanner.value?.focus()
+      // 保存失败：保留输入；把本地草稿标记为 save-failed（仍以原服务端版本为基线）。
+      await markDraftSaveFailed()
       return
     }
     savedJobId.value = job.id
+    // 保存成功后，服务端基线版本推进为本次返回的 Job（部分成功时草稿要基于新版本继续）。
+    draftBaseVersion.value = serverConfigVersion(job)
+    draftBaseCreatedAt.value = job.created_at || null
     // 3) 主体 baseline 只推进到本次实际提交的 draft 快照（不是当前 snapshot）
     bodyBaseline.value = submittedDraftSnapshot
 
@@ -1025,14 +1160,24 @@ async function save(andRun = false): Promise<void> {
 
     // 8) 兜底竞态：baseline 只推进到提交快照；若保存期间仍有新修改（例如未来解除锁定策略），
     //    当前内容仍保持 dirty，不自动跳转/关弹框，也不把它误标成已保存。
-    const stillDirty =
-      draftSnapshot(draft) !== bodyBaseline.value ||
-      (depsState.value === 'loaded' &&
-        depsBaseline.value !== null &&
-        !sameIdSet(upstreamIds.value, depsBaseline.value))
+    const bodyDirtyAfter = draftSnapshot(draft) !== bodyBaseline.value
+    const depsDirtyAfter =
+      depsState.value === 'loaded' && depsBaseline.value !== null && !sameIdSet(upstreamIds.value, depsBaseline.value)
+    const stillDirty = bodyDirtyAfter || depsDirtyAfter
     if (stillDirty && runOk && depsSaveOk && !depsSkipped) {
       staleSaveNotice.value = '保存期间检测到新的修改（未包含在本次提交中），当前内容仍是未保存状态，请确认后再次保存。'
     }
+
+    // 9) 草稿收尾（P0）：完整成功 → 清理；主体成功 + 依赖失败 / 仍有未保存内容 → 只保留未保存部分并推进基线。
+    await handleDraftBodySaved({
+      job,
+      previousKey: draftKeyAtSubmit,
+      depsOk: depsSaveOk,
+      depsSkipped,
+      bodyDirtyAfter,
+      depsDirtyAfter,
+      runFailed: !runOk,
+    })
 
     const ok = runOk && depsSaveOk && !depsSkipped && !stillDirty
     const meta: JobSavedMeta = { ok, bodySaved: true, depsSaveOk, depsSkipped, runOk }
@@ -1151,6 +1296,8 @@ async function confirmLeave(targetPath?: string): Promise<boolean> {
       }
       return false
     }
+    // 用户明确确认「放弃修改」= 明确放弃草稿：清理当前作用域的本地草稿并暂停自动保存（离开途中不再写回）。
+    await discardDraftForLeave()
     return true
   } finally {
     leavePromptOpen = false
@@ -1239,8 +1386,10 @@ async function copyAllDdl() {
 
 // ── 生命周期 / 离开提醒 ───────────────────────────────────────────────────────
 function onBeforeUnload(e: BeforeUnloadEvent) {
-  // 浏览器刷新 / 关闭：SPA 路由守卫覆盖不到，单独用 beforeunload；一次性放行信号只在导航瞬间存在
-  if (props.mode === 'page' && isDirty.value && !leaveAllowance) {
+  // 浏览器刷新 / 关闭：SPA 路由守卫覆盖不到，页面与弹窗两种模式都靠它；一次性放行信号只在导航瞬间存在。
+  // 条件 = 确实有未保存内容（主体或依赖 dirty）或关键保存请求进行中（saving / running / depsSaving），且没有一次性放行。
+  // 注意：这里绝不写草稿（beforeunload 里异步 IndexedDB 不保证完成）；草稿由编辑期间的防抖自动保存负责。
+  if (shouldGuardBeforeUnload({ dirty: isDirty.value, busy: busy.value, hasLeaveAllowance: !!leaveAllowance })) {
     e.preventDefault()
     e.returnValue = ''
   }
@@ -1253,6 +1402,24 @@ watch(
       // 弹框里 job 变化通常意味着重新打开，由 v-if 重建；这里兜底重新初始化
       if (j && !loading.value) void init()
     }
+  },
+)
+
+// P0：编辑中持续写本地草稿（防抖 500ms）。任何影响主体 / 依赖的改动，或 loading / depsState 落定，都交给 composable 判定。
+watch(
+  () => [
+    draftSnapshot(draft),
+    JSON.stringify(normalizeIds(upstreamIds.value)),
+    depsState.value,
+    isDirty.value,
+    bodyDirty.value,
+    depsDirty.value,
+    loading.value,
+    hydrating.value,
+    loadErr.value,
+  ],
+  () => {
+    onDraftFormChanged()
   },
 )
 
@@ -1305,6 +1472,13 @@ defineExpose({
     :data-running="running ? '1' : '0'"
     :data-deps-saving="depsSaving ? '1' : '0'"
     :data-job-id="effectiveJobId ?? ''"
+    :data-draft-state="draftState"
+    :data-draft-key="draftKeyRef"
+    :data-draft-version="draftServerVersion"
+    :data-draft-schema-version="JOB_DRAFT_SCHEMA_VERSION"
+    :data-draft-persisted="draftPersisted ? '1' : '0'"
+    :data-draft-saved-at="draftSavedAt ?? ''"
+    :data-draft-save-state="draftSaveState ?? ''"
   >
     <!-- 整页模式：页头；弹框模式由 JobDialog 的 JobsModal 提供标题 -->
     <header v-if="props.mode === 'page'" class="jf-pagehead">
@@ -1340,6 +1514,21 @@ defineExpose({
     </div>
 
     <template v-else>
+      <!-- P0 本地草稿：可恢复提示 / 冲突处理 / 恢复结果 / IndexedDB 非阻断告警（两入口共用） -->
+      <JobDraftBanner
+        :state="draftState"
+        :saved-at="draftSavedAt"
+        :save-state="draftSaveState"
+        :warning="draftWarning"
+        :warning-dismissed="draftWarningDismissed"
+        :details="draftDetails"
+        @restore="restoreDraft"
+        @discard="discardDraft"
+        @load-server="loadServerVersion"
+        @dismiss-warning="dismissDraftWarning"
+        @dismiss="dismissRestoredDraft"
+      />
+
       <!-- 错误 / 校验汇总：始终放在表单顶部，保存失败后聚焦 -->
       <div
         v-if="bannerVisible"

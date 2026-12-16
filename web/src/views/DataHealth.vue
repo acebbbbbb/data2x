@@ -493,7 +493,7 @@ onBeforeUnmount(() => {
     <!-- 页头 -->
     <div class="dh-hero">
       <div class="dh-hero-text">
-          <h2 class="dh-title">数据健康</h2>
+          <h2 class="dh-title">巡检总览与数据契约</h2>
         <p class="dh-hero-desc">
           每 15 分钟巡检一次：Doris 物化视图的刷新状态与新鲜度、同步目标表的行数 / 主键 / 滞后；越界按契约阈值告警。
         </p>

@@ -8,7 +8,7 @@
  * - 新建 / 编辑 / 复制任务由 JobDialog → jobs/JobForm 完成；整页入口 JobDesigner 共用同一个 JobForm（P2-01）。
  * - 建表语句、对账（CompareSheet）、归组 / 子任务管理、变更队列、总任务运行 / 启停全部保留。
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import CompareSheet from '../components/CompareSheet.vue'
@@ -19,21 +19,9 @@ import { api, type ChainOut, type Connection, type DdlItem, type Job } from '../
 import { copyText as copy } from '../clipboard'
 import { confirmDialog, toast, toastError } from '../lib/feedback'
 import { chainState, cronText, everyText, groupState } from '../lib/jobs'
-import {
-  DEFAULT_FILTERS,
-  PAGE_SIZES,
-  buildJobsQuery,
-  buildJobsView,
-  clampPage,
-  hasActiveFilters,
-  listEntries,
-  pageCountOf,
-  parseJobsQuery,
-  sameQuery,
-  type JobsFilters,
-  type ListEntry,
-} from '../lib/jobsList'
+import { PAGE_SIZES } from '../lib/jobsList'
 import { announce } from '../lib/live'
+import { useJobsListModel } from './useJobsListModel'
 
 const route = useRoute()
 const router = useRouter()
@@ -109,147 +97,27 @@ onMounted(() => {
 })
 
 /* --------------------------- 筛选 / URL / 分页 --------------------------- */
-const filters = reactive<JobsFilters>(parseJobsQuery(route.query))
-const qInput = ref(filters.q)
-let searchTimer: ReturnType<typeof setTimeout> | null = null
-let syncingFromRoute = false
-
-const jview = computed(() => buildJobsView(jobs.value, chains.value, filters, lastState.value))
-const entries = computed<ListEntry[]>(() => listEntries(jview.value))
-const totalPages = computed(() => pageCountOf(entries.value.length, filters.size))
-const safePage = computed(() => clampPage(filters.page, entries.value.length, filters.size))
-const pageFrom = computed(() => (entries.value.length ? (safePage.value - 1) * filters.size + 1 : 0))
-const pageTo = computed(() => Math.min(entries.value.length, safePage.value * filters.size))
-/** 当前页真正渲染的条目：分页信息与列表必须共用同一份切片（否则翻页只改数字、列表还是全部）。 */
-const pagedEntries = computed<ListEntry[]>(() => {
-  const start = (safePage.value - 1) * filters.size
-  return entries.value.slice(start, start + filters.size)
-})
-const dirty = computed(() => hasActiveFilters(filters) || filters.sort !== 'default')
-
-/** 页码越界（删除了任务 / 换了每页条数 / 手改 URL）时收敛到最后一页。 */
-watchEffect(() => {
-  const safe = safePage.value
-  if (filters.page !== safe) filters.page = safe
-})
-
-function syncUrl() {
-  const next = buildJobsQuery(filters)
-  if (sameQuery(next, route.query)) return
-  void router.replace({ path: '/jobs', query: next }).catch(() => {})
-}
-
-// 筛选项（非搜索框）变化：回到第 1 页并写 URL。从 URL 回填时不同步，避免把 page 冲掉。
-watch(
-  () => [filters.status, filters.source, filters.mode, filters.sort, filters.size, filters.page],
-  (nv, ov) => {
-    if (syncingFromRoute) return
-    const pageOnly = ov && nv[5] !== ov[5] && nv.slice(0, 5).every((v, i) => v === ov[i])
-    if (!pageOnly) {
-      const safe = clampPage(1, entries.value.length, filters.size)
-      if (filters.page !== safe) {
-        filters.page = safe
-        return
-      }
-    }
-    syncUrl()
-  },
-  { flush: 'sync' },
-)
-
-// 浏览器后退 / 前进 / 手改地址栏 → 回填到界面
-watch(
-  () => route.query,
-  () => {
-    if (route.name !== 'jobs') return
-    const f = parseJobsQuery(route.query)
-    if (sameQuery(buildJobsQuery(f), buildJobsQuery(filters))) return
-    if (searchTimer) {
-      clearTimeout(searchTimer)
-      searchTimer = null
-    }
-    syncingFromRoute = true
-    Object.assign(filters, f)
-    syncingFromRoute = false
-    qInput.value = f.q
-  },
-  { deep: true },
-)
-
-// 搜索框输入：240ms 防抖后再写 URL；输入过程中列表不闪。
-watch(qInput, (v) => {
-  if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    searchTimer = null
-    const q = v.trim()
-    if (q === filters.q) return
-    if (filters.page !== 1) filters.page = 1
-    filters.q = q
-    syncUrl()
-  }, 240)
-})
-function commitSearch() {
-  if (searchTimer) {
-    clearTimeout(searchTimer)
-    searchTimer = null
-  }
-  const q = qInput.value.trim()
-  if (q === filters.q) return
-  if (filters.page !== 1) filters.page = 1
-  filters.q = q
-  syncUrl()
-}
-function clearSearch() {
-  if (searchTimer) {
-    clearTimeout(searchTimer)
-    searchTimer = null
-  }
-  qInput.value = ''
-  if (!filters.q) return
-  if (filters.page !== 1) filters.page = 1
-  filters.q = ''
-  syncUrl()
-}
-function resetFilters() {
-  if (searchTimer) {
-    clearTimeout(searchTimer)
-    searchTimer = null
-  }
-  qInput.value = ''
-  syncingFromRoute = true
-  Object.assign(filters, { ...DEFAULT_FILTERS, size: filters.size })
-  syncingFromRoute = false
-  syncUrl()
-}
-
-const sourceOptions = computed(() => {
-  const m = new Map<number, string>()
-  for (const c of conns.value) m.set(Number(c.id), c.name)
-  for (const j of jobs.value) if (!m.has(Number(j.source_conn_id))) m.set(Number(j.source_conn_id), `连接 #${j.source_conn_id}`)
-  if (filters.source !== 'all' && !m.has(Number(filters.source))) m.set(Number(filters.source), `连接 #${filters.source}`)
-  return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
-})
-
-function pageList(cur: number, total: number): (number | 'l' | 'r')[] {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
-  const out: (number | 'l' | 'r')[] = [1]
-  const start = Math.max(2, cur - 1)
-  const end = Math.min(total - 1, cur + 1)
-  if (start > 2) out.push('l')
-  for (let i = start; i <= end; i++) out.push(i)
-  if (end < total - 1) out.push('r')
-  out.push(total)
-  return out
-}
-const pages = computed(() => pageList(safePage.value, totalPages.value))
+// 列表状态、筛选、防抖搜索与 URL query 同步集中在 useJobsListModel；
+// 纯筛选 / 排序 / 分页规则在 lib/jobsList.ts。页面只保留数据加载与任务操作。
 const listRef = ref<HTMLElement | null>(null)
-function goPage(p: number) {
-  const next = clampPage(p, entries.value.length, filters.size)
-  if (next === safePage.value) return
-  filters.page = next
-  syncUrl()
-  listRef.value?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-}
+const {
+  filters,
+  qInput,
+  jview,
+  entries,
+  totalPages,
+  safePage,
+  pageFrom,
+  pageTo,
+  pagedEntries,
+  dirty,
+  sourceOptions,
+  pages,
+  commitSearch,
+  clearSearch,
+  resetFilters,
+  goPage,
+} = useJobsListModel({ route, router, jobs, chains, lastState, conns, scrollTarget: listRef })
 
 /* ------------------------------ 统计 ------------------------------ */
 function kidsOf(g: Job): Job[] {
@@ -573,7 +441,6 @@ async function onSaved(j: Job) {
 }
 
 onBeforeUnmount(() => {
-  if (searchTimer) clearTimeout(searchTimer)
   if (chainTimer) clearTimeout(chainTimer)
 })
 </script>
@@ -587,7 +454,8 @@ onBeforeUnmount(() => {
           <AppIcon name="jobs" :size="14" />
           <span>调度与同步</span>
         </div>
-        <h2 id="jobs-title" class="hero-title">同步任务</h2>
+        <!-- 顶栏 h1 已是「同步任务」；页内标题改为功能性副标题，避免首屏重复同一文案。 -->
+        <h2 id="jobs-title" class="hero-title">任务编排与调度</h2>
         <p class="hero-sub">一个任务包含多张表；可以把若干任务收进「总任务」统管，子任务仍各自按自己的调度与启停状态运行。</p>
         <div v-if="jobs.length" class="hero-stats" aria-label="任务统计">
           <span class="stat"><b>{{ stats.tasks }}</b> 个任务</span>
@@ -651,7 +519,7 @@ onBeforeUnmount(() => {
       <div class="filter-grid">
         <label class="ff">
           <span class="ff-label">状态</span>
-          <select v-model="filters.status" class="inp ff-inp" aria-label="按状态筛选">
+          <select v-model="filters.status" class="select ff-inp" aria-label="按状态筛选">
             <option value="all">全部状态</option>
             <option value="enabled">已启用</option>
             <option value="disabled">未启用</option>
@@ -661,14 +529,14 @@ onBeforeUnmount(() => {
         </label>
         <label class="ff">
           <span class="ff-label">数据源</span>
-          <select v-model="filters.source" class="inp ff-inp" aria-label="按数据源筛选">
+          <select v-model="filters.source" class="select ff-inp" aria-label="按数据源筛选">
             <option value="all">全部数据源</option>
             <option v-for="s in sourceOptions" :key="s.id" :value="s.id">{{ s.name }}</option>
           </select>
         </label>
         <label class="ff">
           <span class="ff-label">同步模式</span>
-          <select v-model="filters.mode" class="inp ff-inp" aria-label="按同步模式筛选">
+          <select v-model="filters.mode" class="select ff-inp" aria-label="按同步模式筛选">
             <option value="all">全部模式</option>
             <option value="full">全量任务</option>
             <option value="slice">含按列切片</option>
@@ -676,7 +544,7 @@ onBeforeUnmount(() => {
         </label>
         <label class="ff">
           <span class="ff-label">排序</span>
-          <select v-model="filters.sort" class="inp ff-inp" aria-label="排序方式">
+          <select v-model="filters.sort" class="select ff-inp" aria-label="排序方式">
             <option value="default">默认顺序</option>
             <option value="name">按名称</option>
             <option value="tables">按表数（多 → 少）</option>
@@ -850,7 +718,7 @@ onBeforeUnmount(() => {
               <span class="pager-arrow-txt">下一页</span>
               <AppIcon name="chevron-right" :size="13" />
             </button>
-            <select v-model="filters.size" class="inp size-sel" aria-label="每页显示条数">
+            <select v-model="filters.size" class="select size-sel" aria-label="每页显示条数">
               <option v-for="s in PAGE_SIZES" :key="s" :value="s">{{ s }} 条/页</option>
             </select>
           </div>
@@ -937,7 +805,7 @@ onBeforeUnmount(() => {
           <input
             v-model="picker.name"
             type="text"
-            class="inp"
+            class="input"
             maxlength="80"
             placeholder="例如：BSEG 表同步"
             :disabled="!!picker.id"
@@ -1199,8 +1067,6 @@ onBeforeUnmount(() => {
 .ff-inp {
   width: 100%;
   min-width: 0;
-  height: 36px;
-  font-size: var(--fs-sm);
   text-overflow: ellipsis;
 }
 .filter-foot {
@@ -1450,7 +1316,6 @@ onBeforeUnmount(() => {
   font-size: var(--fs-sm);
 }
 .size-sel {
-  height: 32px;
   padding: 0 8px;
   font-size: var(--fs-xs);
   border-radius: 999px;
@@ -1615,7 +1480,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 5px;
 }
-.fld .inp {
+.fld .input {
   height: 40px;
   font-size: var(--fs-md);
 }
