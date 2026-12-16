@@ -1,0 +1,269 @@
+{
+  "audit_schema": "data2x.frontend-remediation-final/v1",
+  "generatedAt": "2026-12-16T12:32:34.544926+00:00",
+  "task": "DATA2X frontend remediation round-2 (review report + AI remediation guide)",
+  "repo": "acebbbbbb/data2x",
+  "branch": "main",
+  "baseline_head": "e4cf1138deaefd2234ccff2753d9c7f8b94c11dd",
+  "code_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+  "evidence_git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+  "evidence_worktree_clean": true,
+  "evidence_source_stable": true,
+  "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d",
+  "served_index_sha256": "68a68f44ea1a10ce1769af43a2f31cd35ff89e8f0e4e04d81408e4d082b5cdfc",
+  "served_matches_local": {
+    "comparable": true,
+    "index_matches": true,
+    "assets_manifest_matches": true,
+    "only_served": [],
+    "only_local": [],
+    "changed_assets": []
+  },
+  "report": {
+    "file": "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+    "sha256": "7ca10b5fa98764d93dc41a1c9d1638f995b29dc48402bdf42c27f84f3d20b1e6",
+    "bytes": 46725
+  },
+  "visual_review": {
+    "file": "docs/audit/frontend-visual-review-remediation-final.md",
+    "sha256": "050f9be77c8d3e1af0688000e856c907028d0873ff34bf175719cb8973b29708",
+    "bytes": 7913
+  },
+  "evidence": {
+    "audit": {
+      "file": "docs/audit/frontend-audit-remediation-final.json",
+      "sha256": "4f4adb6aa36b843335f5cf6e4190abce4f13f20c840801e21627635af418fdba",
+      "bytes": 3361259,
+      "exit_code": 0,
+      "total": 735,
+      "passed": 735,
+      "failed": 0,
+      "warnings": 76,
+      "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+      "worktree_clean": true,
+      "source_stable": true,
+      "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d"
+    },
+    "audit_selftest": {
+      "file": "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "sha256": "2414694ec1f7061c3259a647d3f042184ba236626b8f5f6b52451dd5f9e731f6",
+      "bytes": 74457,
+      "exit_code": 0,
+      "total": 66,
+      "passed": 66,
+      "failed": 0,
+      "warnings": 0,
+      "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+      "worktree_clean": true,
+      "source_stable": true,
+      "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d",
+      "scenario_total": 17
+    },
+    "behavior": {
+      "file": "docs/audit/frontend-behavior-remediation-final.json",
+      "sha256": "2364c7bc5b87eb02e0dcaab7a36edf30b26eff0c5c54596d9a5f362bd091819c",
+      "bytes": 511482,
+      "exit_code": 0,
+      "total": 72,
+      "passed": 72,
+      "failed": 0,
+      "warnings": 1,
+      "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+      "worktree_clean": true,
+      "source_stable": true,
+      "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d"
+    },
+    "job_safety": {
+      "file": "docs/audit/frontend-job-safety-remediation-final.json",
+      "sha256": "de955688fbe5796fa635f4798c6c9e3cfca3e68183bd25a15cfe471576f31539",
+      "bytes": 11578,
+      "exit_code": 0,
+      "total": 19,
+      "passed": 19,
+      "failed": 0,
+      "warnings": 0,
+      "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+      "worktree_clean": true,
+      "source_stable": true,
+      "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d"
+    },
+    "draft_recovery": {
+      "file": "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "sha256": "ecc9b83ea164320734c9acd4f115c4929b957171b7bc1c66a64bbcae27c99387",
+      "bytes": 11511,
+      "exit_code": 0,
+      "total": 16,
+      "passed": 16,
+      "failed": 0,
+      "warnings": 0,
+      "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+      "worktree_clean": true,
+      "source_stable": true,
+      "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d"
+    },
+    "performance": {
+      "file": "docs/audit/frontend-performance-remediation-final.json",
+      "sha256": "be8eee13feddb0bab09a090f105181fc79080a5ef470659686e002411d1f84c2",
+      "bytes": 482166,
+      "exit_code": 0,
+      "total": 20,
+      "passed": 20,
+      "failed": 0,
+      "warnings": 57,
+      "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+      "worktree_clean": true,
+      "source_stable": true,
+      "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d"
+    },
+    "visual_metrics": {
+      "file": "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "sha256": "eec08b3c4e3ef17d762aba8d12712adf39935489c59423e69513e070ee24b631",
+      "bytes": 91964,
+      "exit_code": 0,
+      "total": 70,
+      "passed": 70,
+      "failed": 0,
+      "warnings": 0,
+      "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+      "worktree_clean": true,
+      "source_stable": true,
+      "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d"
+    },
+    "visual_metrics_selftest": {
+      "file": "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "sha256": "564ffe6dbb14f5ba04673d0eb53beb230c5c2486fbc6ddf46c6ea2279ea5175a",
+      "bytes": 12013,
+      "exit_code": 0,
+      "total": 21,
+      "passed": 21,
+      "failed": 0,
+      "warnings": 0,
+      "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+      "worktree_clean": true,
+      "source_stable": true,
+      "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d",
+      "scenario_total": 5
+    },
+    "review_checks": {
+      "file": "docs/audit/frontend-review-remediation-final.json",
+      "sha256": "66de2cb7adf5ac513d7137b89e715f5f231705e2235a27b456f8f52cf8ead8db",
+      "bytes": 48955,
+      "exit_code": 0,
+      "total": 80,
+      "passed": 80,
+      "failed": 0,
+      "warnings": 0,
+      "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+      "worktree_clean": true,
+      "source_stable": true,
+      "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d"
+    },
+    "capture": {
+      "file": "docs/audit/frontend-capture-remediation-final.json",
+      "sha256": "9112cc7a2866d2eb3e7ba775a1c0319dbf1eb0c1762a5a4e148203691f4e7dcc",
+      "bytes": 30450,
+      "exit_code": 0,
+      "total": 18,
+      "passed": 18,
+      "failed": 0,
+      "warnings": 0,
+      "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+      "worktree_clean": true,
+      "source_stable": true,
+      "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d"
+    }
+  },
+  "evidence_all_exit_zero": true,
+  "screenshots": {
+    "route_screenshots": {
+      "dir": "docs/audit/frontend-screenshots-remediation-final",
+      "files": 75,
+      "breakdown": "14 routes × 5 viewports=70 + drawer-open 3 + login 2"
+    },
+    "overlays": {
+      "dir": "docs/audit/frontend-screenshots-remediation-final/overlays",
+      "files": 18,
+      "breakdown": "9 overlay kinds × (1440x900,390x844)"
+    },
+    "review_selects": {
+      "dir": "docs/audit/frontend-review-screenshots-remediation-final",
+      "files": 6,
+      "breakdown": "Jobs filter default/focus/disabled ×2 viewports"
+    }
+  },
+  "tooling": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright_local": "1.60.0-alpha",
+    "playwright_ci_devdep": "1.66.0",
+    "edge": "159.0.4402.55",
+    "typecheck": "vue-tsc --noEmit exit 0",
+    "lint": "eslint . exit 0; 0 errors / 147 warnings (historical no-explicit-any)",
+    "unit_tests": {
+      "command": "npm test (vitest run)",
+      "files": 18,
+      "tests": 274,
+      "passed": 274,
+      "failed": 0,
+      "exit_code": 0
+    },
+    "npm_ci_exit": 0,
+    "build_exit": 0,
+    "dist_assets": 42,
+    "tools_added": {
+      "runtime": [
+        "web-vitals@6.2.3"
+      ],
+      "dev": [
+        "vitest@5.1.2",
+        "fake-indexeddb@6.2.9",
+        "@vue/test-utils@2.6.0",
+        "happy-dom@21.0.4",
+        "playwright@1.66.0"
+      ]
+    },
+    "lockfile": "web/package-lock.json (npm authoritative; web/pnpm-lock.yaml removed this round)"
+  },
+  "ci": {
+    "status": "blocked_by_token_workflow_scope",
+    "workflow_in_main": false,
+    "workflow_file_pending": "docs/audit/frontend-quality-ci-pending.yml",
+    "workflow_sha256": "f12768b47e1b69581115246724b4ece9bb13ef142726d55a77dac643fbf2a06a",
+    "local_branch": "ci-workflow-pending",
+    "local_branch_commit": "9af45a2",
+    "push_exit": 1,
+    "blocker": "GitHub OAuth token scopes = gist, read:org, repo (no workflow scope); push rejected: refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope",
+    "to_unblock": "push ci-workflow-pending with a workflow-scoped credential or copy docs/audit/frontend-quality-ci-pending.yml to .github/workflows/frontend-quality.yml on main"
+  },
+  "pagination": {
+    "status": "open_backend_not_implemented",
+    "contract": "docs/audit/DATA2X_API_PAGINATION_CONTRACT.md",
+    "contract_sha256": "4869a27762b601f55716ce812ad995fd16797f95a0c47277d30d778087fbf015",
+    "backend_todo": "docs/audit/DATA2X_API_PAGINATION_BACKEND_TODO.md",
+    "frontend_module": "web/src/lib/listPagination.ts",
+    "frontend_tests": 29,
+    "note": "No backend endpoint/UI loading changed; contract + compatibility module + tests only"
+  },
+  "open_items": [
+    "GitHub Actions workflow not on main / not executed (token lacks workflow scope)",
+    "Server-side cursor pagination for /api/jobs, /api/runs/all, /api/runs is NOT implemented (contract + TODO + frontend module delivered; still open)",
+    "Real HANA/Doris integration not verified (QA connections unavailable; mocks only; 10 QA Doris 5xx allowlisted under explicit flag)",
+    "Real hardware GPU not verified: sw SwiftShader; gpu requested falls back to WARP software; gpu_verified=false",
+    "Real screen reader, Chinese IME, physical touch, Safari/Firefox not verified; no dark theme (product has none)",
+    "Subjective human image review not performed (model has no image input); automated DOM/geometry/contrast/clipping metrics + screenshots provided",
+    "147 historical no-explicit-any warnings remain (non-blocking; new code adds none)",
+    "JobForm.vue still 2724 lines; draft recovery extracted, remaining state/deps/save/leave guard split is planned not done"
+  ],
+  "qa_final": {
+    "base": "http://127.0.0.1:18877",
+    "jobs": 123,
+    "models": 0,
+    "contracts": 0,
+    "temp_jobs_left": 0,
+    "auth_temp_18888_stopped": true,
+    "deployed": false,
+    "production_db_modified": false
+  }
+}
