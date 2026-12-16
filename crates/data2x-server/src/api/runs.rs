@@ -1501,7 +1501,8 @@ async fn all_cursor(
 
 /// 单测入口：用可注入的 `ViewSource`（例如 fake）跑真实的 cursor 参数解析、
 /// SQLite 查询、跨源合并逻辑。生产 handler 只用 `DorisViewSource`。
-#[cfg(test)]
+#[allow(clippy::non_minimal_cfg)]
+#[cfg(all(test))]
 pub(crate) async fn all_cursor_with_source(
     st: &AppState,
     raw_query: Option<&str>,

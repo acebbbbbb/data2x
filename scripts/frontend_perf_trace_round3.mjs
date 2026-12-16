@@ -32,6 +32,7 @@ import {
   collectLocalWebDist,
   compareServedToLocal,
   commandInfo,
+  EVIDENCE_OUTPUT_EXCLUDES,
 } from './lib/audit-meta.mjs'
 
 const args = Object.fromEntries(
@@ -1402,6 +1403,10 @@ async function main() {
     'docs/audit/frontend-perf-round3-comparison-preliminary.json',
     'docs/audit/frontend-perf-round3-comparison-preliminary.md',
     'docs/audit/frontend-perf-traces-round3',
+    // 其它 agent 的 round3 证据生成物也属于证据，不计入源码指纹/clean 判定
+    ...EVIDENCE_OUTPUT_EXCLUDES,
+    // 仅文档回填（pagination-rust 的测试记录，不是被测量的前后端代码）；若它仍在编辑中不阻塞 clean 判定，但会列入 excluded_from_source_hash 供审计
+    'docs/audit/DATA2X_PAGINATION_IMPLEMENTATION.md',
   ]
   const sourceStart = collectSourceState({ exclude: excludes })
   const { pw, version: pwVersion } = loadPlaywright()
