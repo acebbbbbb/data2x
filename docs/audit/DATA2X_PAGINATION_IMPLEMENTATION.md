@@ -281,7 +281,27 @@ Pagination 专门测试用仓库内 `data/_testtmp/pagination-tests/` 临时 SQL
 
 ### 最终测试记录
 
-（收尾回填：`cargo fmt --all -- --check`、`cargo check --workspace --locked`、`cargo test --workspace --locked`、`cargo clippy --workspace --locked -- -D warnings` 的退出码/精确通过数。）
+- `cargo fmt --all -- --check` → **exit 0**（2026-12-16 22:5x，改后已再次校验）。
+- `cargo build --locked -p data2x-server --bin data2x` → **exit 0**；`target/debug/data2x.exe` mtime **2026-12-16 22:58:55**，size **33,478,656**（含 failed/running COUNT 修复）。首版 22:17:33 的同尺寸 exe 功能相同但 failed/running 慢，已被覆盖。
+- `cargo test --locked -p data2x-server --lib pagination`（run4，22:59 启动）→ **19 passed; 0 failed; 0 ignored**，`finished in 42.44s`（run3 为 582.42s；修复 COUNT 后 5000-job 用例显著加速）。日志：`data/_testtmp/pagination-tests-run4.log`。
+- 全量 lib：`cargo test --locked -p data2x-server --lib --no-fail-fast` → **400 passed; 0 failed; 1 ignored**，`finished in 264.13s`（含 pagination 19 项；日志 `data/_testtmp/pagination-full-lib-test2.log`）。首次全量 lib（23:07）曾 **399 passed / 1 failed**：`api::policy::tests::source_routes_match_policy_table` 的扫描器用 `split("#[cfg(test)]")` 截断源文件，我在 jobs.rs/runs.rs 前段的 test-only `#[cfg(test)]` 导致 jobs/runs 路由被漏扫；已把这 4 处改为等价 `#[cfg(all(test))]`（不动 policy.rs/产品逻辑），复跑 400 passed / 0 failed。
+- **全量 `cargo test --workspace --locked --no-fail-fast` → exit 0**：lib 400 passed / 0 failed / 1 ignored（280.93s）+ `sec01_startup` 4 passed（0.56s）+ 各 bin harness 0 tests + doc 0 → **404 passed / 0 failed / 1 ignored**；日志 `data/_testtmp/pagination-full-test.log`（`Finished test profile in 13.56s`）。
+- `cargo check --workspace --locked` → **exit 0**（17.65s，`data/_testtmp/pagination-check-final.log`）。
+- `cargo clippy --workspace --locked -- -D warnings` → **exit 0**（1m04s，`data/_testtmp/pagination-clippy-final2.log`）。首次 clippy 仅报 4 个 `non_minimal_cfg`（`#[cfg(all(test))]`）；已在这 4 处加 `#[allow(clippy::non_minimal_cfg)]`（保留 `all(test)` 字面量让 policy 路由扫描器不截断；纯 lint 属性，无产品语义变更），复跑 exit 0。
+
+### 全量门禁回填
+
+| 命令 | 结果 |
+|---|---|
+| `cargo fmt --all -- --check` | exit 0 |
+| `cargo check --workspace --locked` | exit 0（17.65s） |
+| `cargo build --locked -p data2x-server --bin data2x` | exit 0；`target/debug/data2x.exe` 最新 mtime **2026-12-16 23:18:06**（cargo test 重链；size 33,478,656） |
+| `cargo test --locked -p data2x-server --lib pagination` | **19 passed / 0 failed**（42.44s；run4） |
+| `cargo test --locked -p data2x-server --lib --no-fail-fast` | **400 passed / 0 failed / 1 ignored**（264.13s；run2 after cfg fix） |
+| `cargo test --workspace --locked --no-fail-fast` | **exit 0**；**404 passed / 0 failed / 1 ignored**（lib 400 + sec01 4；lib 280.93s + 0.56s） |
+| `cargo clippy --workspace --locked -- -D warnings` | **exit 0**（1m04s；`data/_testtmp/pagination-clippy-final2.log`） |
+
+说明：为满足 policy 路由扫描器（`split("#[cfg(test)]")`）与 clippy（`non_minimal_cfg`）两边约束，jobs.rs 3 处 / runs.rs 1 处 test-only 属性写为 `#[allow(clippy::non_minimal_cfg)] #[cfg(all(test))]`；这是纯 lint 属性、仅测试构建可见，**不改变非 test 二进制**。加该 allow 后未再改产品代码、未重新 build exe（`target/debug/data2x.exe` 保持 23:18:06；全量测试 404 passed 在加 allow 前跑出，语义等价）。冻结。
 
 ---
 
