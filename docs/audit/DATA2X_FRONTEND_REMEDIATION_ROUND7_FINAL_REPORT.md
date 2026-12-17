@@ -5,7 +5,7 @@
 > 叙述性章节来自 spec.report_sections；本轮结构化数据来自 spec.round7_report。修改报告后必须重新运行生成器与 manifest（report hash 绑定）。
 
 - manifest：`docs/audit/frontend-remediation-round7-final.json`（schema `data2x.frontend-evidence-manifest/v3`，mode `round7-strict`）
-- code_head `d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd`；evidence_head `null`；report_commit `—`；branch `main`
+- code_head `d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd`；evidence_head `de53d232a0c9db47787a34a638bdf5b336220363`；report_commit `d41d9fd557cb2b028119c79df036fffe9947b99a`；branch `main`
 - runlog：`docs/audit/frontend-evidence-runlog-round7.json`（sha256 `29a7b92d5f1d02d8dc37ab1ce125695ddbefdfb24e8ff3fc91583847c7042558`；producer_runs=16，validator_runs=16）
 
 ## 1. 本轮 code_head / evidence_head / report_commit / branch / source fingerprint（自动）
@@ -13,9 +13,9 @@
 | 项 | 值 |
 |---|---|
 | code_head（被测源码 commit） | `d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd` |
-| evidence_head（证据 commit；含 evidence/runlog/截图/extra） | `—` |
-| report_commit（首次交付报告/manifest 的 commit） | `—` |
-| head_at_generation（manifest 生成时 HEAD） | `d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd`（role=code_head） |
+| evidence_head（证据 commit；含 evidence/runlog/截图/extra） | `de53d232a0c9db47787a34a638bdf5b336220363` |
+| report_commit（首次交付报告/manifest 的 commit） | `d41d9fd557cb2b028119c79df036fffe9947b99a` |
+| head_at_generation（manifest 生成时 HEAD） | `d41d9fd557cb2b028119c79df036fffe9947b99a`（role=post_evidence_generation_head） |
 | branch | `main` |
 | source_fingerprint_sha256 | `e87ff99c32032b8ca32a4d8ccd920e91a1d3443bca6c142ab62739a6bd191f87` |
 | worktree_clean / source_stable | true / true |
@@ -657,10 +657,6 @@ Round7 实测汇总（d93c3e9）：Web 594/594、check 0 errors/202 warnings、b
 
 Open items（manifest.open_items）：
 - 见报告 §13/§15 未完成/门槛未达项
-
-Manifest build_warnings：
-- evidence_head=null/pending（draft）：round7 strict checker 要求 evidence_head 为真实 commit SHA；请提交证据 commit 后用 --evidence-head=<sha> 重新生成本 manifest
-- report_commit 未回填：最终 round7 strict checker 要求 report_commit 为包含报告的真实 commit（先提交 delivery commit C=report commit，再用 --report-commit=C 重建 report/manifest → 后续 commit D 提交并运行 checker）
 
 headless Edge + SwiftShader 软件渲染；实验室小样本；mock cursor/oversized fixture 不代表生产/Doris/真实 GPU/RUM。
 Jobs/Runs INP 与性能数字为实验室测量，非真实用户/真实设备；viewport 模拟不是真机触屏。
