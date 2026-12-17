@@ -212,12 +212,13 @@ export function deriveEvidenceSummary(json, kind) {
     if (failuresArr) derive('failures', failuresArr.length, 'failures.length');
   };
   const finalizeExit = () => {
-    if (json.exit_code === undefined || json.exit_code === null) {
+    const evExit = json.exit_code ?? (json.result && typeof json.result.exit_code === 'number' ? json.result.exit_code : undefined);
+    if (evExit === undefined || evExit === null) {
       warn('exit-code-missing', 'evidence 无 exit_code，无法核对退出码');
       return;
     }
     if (expectedExit === null) return;
-    if (json.exit_code !== expectedExit) fail('exit-code', `exit_code 声明值 ${fmtVal(json.exit_code)} ≠ 由明细推导值 ${expectedExit}（0=failures 为 0，1=有失败）`);
+    if (evExit !== expectedExit) fail('exit-code', `exit_code 声明值 ${fmtVal(evExit)} ≠ 由明细推导值 ${expectedExit}（0=failures 为 0，1=有失败）`);
   };
 
   // 共用：http 聚合与明细数组核对（audit / behavior 的 http 结构一致）
@@ -292,6 +293,7 @@ export function deriveEvidenceSummary(json, kind) {
       check('summary-ok', 'summary.ok', sm.ok, failures === 0);
       check('summary-source-stable', 'summary.source_stable', sm.source_stable, json.source_stable, { optional: true });
       check('summary-served-stable', 'summary.served_stable', sm.served_stable, json.served_stable, { optional: true });
+      derive('ok', failures === 0, 'failures.length===0');
       derive('route_checks', routeChecks, 'sum(viewports[].routes.length)');
       derive('auth_steps', authSteps, 'auth.steps.length');
       derive('viewports', Array.isArray(json.viewports) ? json.viewports.length : undefined, 'viewports.length');
@@ -335,6 +337,7 @@ export function deriveEvidenceSummary(json, kind) {
       setFailures();
       setWarnings([]);
       check('summary-ok', 'summary.ok', sm.ok, failuresArr ? failuresArr.length === 0 && c.failed === 0 && scOut.failed === 0 : undefined, { optional: true });
+      derive('ok', c.failed === 0 && scOut.failed === 0 && (!failuresArr || failuresArr.length === 0), 'checks/scenarios/failures 全通过');
       expectedExit = c.failed > 0 || scOut.failed > 0 || (failuresArr && failuresArr.length > 0) ? 1 : 0;
       break;
     }
@@ -371,6 +374,7 @@ export function deriveEvidenceSummary(json, kind) {
       check('summary-ok', 'summary.ok', sm.ok, failuresArr ? failuresArr.length === 0 : undefined, { optional: true });
       check('summary-source-stable', 'summary.source_stable', sm.source_stable, json.source_stable, { optional: true });
       check('summary-served-stable', 'summary.served_stable', sm.served_stable, json.served_stable, { optional: true });
+      derive('ok', (failuresArr ? failuresArr.length : 0) === 0 && c.failed === 0, 'failures/results 全通过');
       expectedExit = (failuresArr ? failuresArr.length : 0) > 0 || c.failed > 0 ? 1 : 0;
       break;
     }
@@ -513,7 +517,8 @@ export function deriveEvidenceSummary(json, kind) {
       break;
     }
 
-    case 'review': {
+    case 'review':
+    case 'review_checks': {
       const checks = Array.isArray(json.checks) ? json.checks : [];
       const c = countOutcomes(checks);
       if (c.unknown) warn('unknown-ok', `checks 有 ${c.unknown}/${c.total} 项无布尔 ok`);
@@ -567,7 +572,34 @@ export function deriveEvidenceSummary(json, kind) {
       setFailures();
       setWarnings([]);
       check('summary-ok', 'summary.ok', sm.ok, failuresArr ? failuresArr.length === 0 && c.failed === 0 : undefined, { optional: true });
+      derive('ok', (failuresArr ? failuresArr.length : 0) === 0 && c.failed === 0, 'failures/results 全通过');
       expectedExit = failuresArr ? (failuresArr.length > 0 || c.failed > 0 ? 1 : 0) : null;
+      break;
+    }
+
+    case 'jobs_cursor':
+    case 'pagination': {
+      const sm = s || {};
+      const results = Array.isArray(json.results) ? json.results : [];
+      const c = countOutcomes(results);
+      if (c.unknown) warn('unknown-ok', `results 有 ${c.unknown}/${c.total} 项无布尔 ok`);
+      derive('total', c.total, 'results.length');
+      derive('passed', c.passed, 'results[].ok===true');
+      derive('failed', c.failed, 'results[].ok===false');
+      check('top-total', 'top-level total', json.total, c.total);
+      check('top-passed', 'top-level passed', json.passed, c.passed);
+      check('top-failed', 'top-level failed', json.failed, c.failed);
+      check('summary-total', 'summary.total', sm.total, c.total);
+      check('summary-passed', 'summary.passed', sm.passed, c.passed);
+      check('summary-failed', 'summary.failed', sm.failed, c.failed);
+      if (failuresArr) derive('failures', failuresArr.length, 'failures.length');
+      check('failed-vs-failures', 'failed vs failures.length', json.failed, failuresArr ? failuresArr.length : undefined, { optional: !failuresArr });
+      setWarnings([['summary.warnings', sm.warnings]]);
+      check('summary-ok', 'summary.ok', sm.ok, (failuresArr ? failuresArr.length : 0) === 0 && c.failed === 0, { optional: true });
+      if (typeof sm.ok === 'boolean') derive('ok', (failuresArr ? failuresArr.length : 0) === 0 && c.failed === 0, 'failures/results 全通过');
+      check('summary-source-stable', 'summary.source_stable', sm.source_stable, json.source_stable, { optional: true });
+      check('summary-served-stable', 'summary.served_stable', sm.served_stable, json.served_stable, { optional: true });
+      expectedExit = (failuresArr ? failuresArr.length : 0) > 0 || c.failed > 0 ? 1 : 0;
       break;
     }
 
@@ -621,6 +653,96 @@ export function deriveEvidenceSummary(json, kind) {
       } else {
         expectedExit = (failuresArr ? failuresArr.length : 0) > 0 || samplesOk < samplesTotal ? 1 : 0;
       }
+      break;
+    }
+
+    case 'jobs_perf':
+    case 'jobform_perf': {
+      // scripts/frontend_jobs_perf_round4.mjs / frontend_jobform_perf_round4.mjs：
+      // summary={phase,scenarios,expected_scenarios,warmup_runs,measured_runs,valid_measured_samples,anomalies,rows,trace_files}
+      // 无顶层 total/passed/failed；canonical total=scenarios.length，failed=失败场景数（failures[].scenario 去重），passed=total-failed。
+      const sm = s || {};
+      const scenarios = Array.isArray(json.scenarios) ? json.scenarios : [];
+      const failures = failuresArr || [];
+      const failScenarios = new Set(failures.map((f) => f && f.scenario).filter(Boolean));
+      const failedScenarios = failScenarios.size || failures.length;
+      derive('total', scenarios.length, 'scenarios.length');
+      derive('failed', failedScenarios, 'unique(failures[].scenario).size（无 scenario 时 failures.length）');
+      derive('passed', Math.max(0, scenarios.length - failedScenarios), 'scenarios.length - failed');
+      check('summary-scenarios', 'summary.scenarios', sm.scenarios, scenarios.length);
+      check('summary-expected-scenarios', 'summary.expected_scenarios', sm.expected_scenarios, scenarios.length);
+      derive('expected_scenarios', sm.expected_scenarios, 'declared');
+      if (failuresArr) derive('failures', failuresArr.length, 'failures.length');
+      if (warningsArr) derive('warnings', warningsArr.length, 'warnings.length');
+      else { derive('warnings', 0, 'warnings 数组缺失，按 0 记录'); }
+      setWarnings([['summary.warnings_count', sm.warnings_count], ['summary.warnings', sm.warnings]]);
+      if (typeof sm.valid_measured_samples === 'number') notes.push('summary.valid_measured_samples / anomalies / rows / trace_files 来自脚本统计，未独立重算 → builder 会列入 declared_only');
+      // 场景级 measured_ok 与 failures 的交叉核对：failures 非空时不应所有场景都 measured_ok==requested
+      expectedExit = failures.length > 0 || failedScenarios > 0 ? 1 : 0;
+      break;
+    }
+
+    case 'runs_virtual': {
+      // scripts/frontend_runs_virtual_round4.mjs：schema 字段为 json.schema；summary={scenario_count,measured_samples_total,measured_ok_total,source_stable,served_assets_stable,checks_total,checks_passed,checks_failed}
+      const sm = s || {};
+      const scenarios = Array.isArray(json.scenarios) ? json.scenarios : [];
+      const samplesTotal = scenarios.reduce((n, sc) => n + (typeof sc.measured_runs_completed === 'number' ? sc.measured_runs_completed : 0), 0);
+      const samplesOk = scenarios.reduce((n, sc) => n + (typeof sc.measured_runs_ok === 'number' ? sc.measured_runs_ok : 0), 0);
+      derive('scenario_count', scenarios.length, 'scenarios.length');
+      derive('total', samplesTotal, 'sum(scenarios[].measured_runs_completed)');
+      derive('passed', samplesOk, 'sum(scenarios[].measured_runs_ok)');
+      derive('failed', Math.max(0, samplesTotal - samplesOk), 'measured_samples_total - measured_ok_total');
+      check('summary-scenario-count', 'summary.scenario_count', sm.scenario_count, scenarios.length);
+      check('summary-samples-total', 'summary.measured_samples_total', sm.measured_samples_total, samplesTotal);
+      check('summary-samples-ok', 'summary.measured_ok_total', sm.measured_ok_total, samplesOk);
+      const checks = Array.isArray(json.checks) ? json.checks : null;
+      if (checks) {
+        const cTotal = checks.length;
+        const cPassed = checks.filter((c) => c && c.pass === true).length;
+        check('summary-checks-total', 'summary.checks_total', sm.checks_total, cTotal);
+        check('summary-checks-passed', 'summary.checks_passed', sm.checks_passed, cPassed);
+        check('summary-checks-failed', 'summary.checks_failed', sm.checks_failed, cTotal - cPassed);
+        derive('checks_total', cTotal, 'checks.length');
+        derive('checks_passed', cPassed, 'checks[].pass===true');
+        derive('checks_failed', cTotal - cPassed, 'checks.length - checks_passed');
+      } else if (typeof sm.checks_total === 'number') notes.push('checks 数组缺失；summary.checks_* 为声明值');
+      if (failuresArr) derive('failures', failuresArr.length, 'failures.length');
+      setWarnings([['summary.warnings_count', sm.warnings_count], ['summary.warnings', sm.warnings]]);
+      check('summary-source-stable', 'summary.source_stable', sm.source_stable, json.source_stable, { optional: true });
+      check('summary-served-stable', 'summary.served_assets_stable', sm.served_assets_stable, json.served_frontend?.served_assets_stable, { optional: true });
+      expectedExit = (failuresArr ? failuresArr.length : 0) > 0 || (checks ? checks.some((c) => c && c.pass === false) : false) ? 1 : 0;
+      break;
+    }
+
+    case 'doris': {
+      // scripts/doris_round4_integration.py（schema 字段为 json.schema；顶层 code_head 而非 git_head）：
+      // cases[].status ∈ passed|failed|blocked|skipped；summary={total_cases,passed,failed,blocked,skipped,failed_case_ids,blocked_case_ids,exit_code}；result.status/exit_code
+      const sm = s || {};
+      const cases = Array.isArray(json.cases) ? json.cases : [];
+      const st = (x) => String(x || '');
+      const passed = cases.filter((c) => st(c.status) === 'passed').length;
+      const failed = cases.filter((c) => st(c.status) === 'failed').length;
+      const blocked = cases.filter((c) => st(c.status) === 'blocked').length;
+      const skipped = cases.filter((c) => !['passed', 'failed', 'blocked'].includes(st(c.status))).length;
+      derive('total', cases.length, 'cases.length');
+      derive('passed', passed, 'cases[].status===passed');
+      derive('failed', failed, 'cases[].status===failed');
+      derive('blocked', blocked, 'cases[].status===blocked');
+      derive('skipped', skipped, 'cases[].status not in passed/failed/blocked');
+      check('summary-total-cases', 'summary.total_cases', sm.total_cases, cases.length);
+      check('summary-passed', 'summary.passed', sm.passed, passed);
+      check('summary-failed', 'summary.failed', sm.failed, failed);
+      check('summary-blocked', 'summary.blocked', sm.blocked, blocked);
+      check('summary-skipped', 'summary.skipped', sm.skipped, skipped);
+      if (Array.isArray(sm.failed_case_ids)) check('summary-failed-ids', 'summary.failed_case_ids', sm.failed_case_ids, cases.filter((c) => st(c.status) === 'failed').map((c) => c.id));
+      if (Array.isArray(sm.blocked_case_ids)) check('summary-blocked-ids', 'summary.blocked_case_ids', sm.blocked_case_ids, cases.filter((c) => st(c.status) === 'blocked').map((c) => c.id));
+      if (json.result && typeof json.result === 'object') {
+        const expectedStatus = failed > 0 || json.fatal_error ? 'failed' : blocked > 0 ? 'blocked' : 'passed';
+        check('result-status', 'result.status', json.result.status, expectedStatus);
+      }
+      setWarnings([['summary.warnings_count', sm.warnings_count], ['summary.warnings', sm.warnings]]);
+      if (Array.isArray(json.warnings) === false && Array.isArray(json.notes)) notes.push('Doris 证据的 notes 不是 warnings；未计入 warnings');
+      expectedExit = failed > 0 || json.fatal_error ? 1 : 0;
       break;
     }
 
@@ -883,13 +1005,23 @@ export function collectMockSignals(json, kind) {
 /* ------------------------------------------------------------------ *
  *  git 小工具（checker 用）
  * ------------------------------------------------------------------ */
+const __gitTryCache = new Map();
+export function clearGitTryCache() {
+  __gitTryCache.clear();
+}
 export function gitTry(cwd, args, opts = {}) {
+  // 进程内只读 git 查询缓存（checker/builder 单进程内仓库状态不变；避免重复 spawn 拖慢 Windows 自测/负向用例）。
+  const cacheKey = opts.noCache ? null : `${cwd}\u0000${JSON.stringify(args)}\u0000${opts.binary ? 'b' : 's'}`;
+  if (cacheKey && __gitTryCache.has(cacheKey)) return __gitTryCache.get(cacheKey);
+  let result;
   try {
     const out = execFileSync('git', args, { cwd, encoding: opts.binary ? 'buffer' : 'utf8', maxBuffer: opts.maxBuffer || 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    return { ok: true, out };
+    result = { ok: true, out };
   } catch (e) {
-    return { ok: false, error: String(e && e.message ? e.message : e).slice(0, 400) };
+    result = { ok: false, error: String(e && e.message ? e.message : e).slice(0, 400) };
   }
+  if (cacheKey) __gitTryCache.set(cacheKey, result);
+  return result;
 }
 
 export function gitCommitExists(root, sha) {

@@ -15,7 +15,7 @@
  * 竞态：每次重置/重查都递增 generation 并 abort 在途 fetch；晚到的旧响应（含加载更多）
  * 一律丢弃。筛选条件变化会清空旧列表并回到第 1 页，不用旧数据冒充新筛选结果。
  */
-import { computed, getCurrentInstance, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 import {
   ApiHttpError,
   api,
@@ -106,6 +106,12 @@ export interface UseRunsHistory {
   /* 列表状态 */
   hist: Ref<HistoryItem[]>
   histBusy: Ref<boolean>
+  /** 轻量刷新中（keyword 筛选请求在途但保留旧列表，不闪整页 .hwait） */
+  histRefreshing: Ref<boolean>
+  /** 输入中的筛选尚未应用（防抖/请求在途）；输入事件只改这个 bool，不做全量计算 */
+  histSearchPending: ComputedRef<boolean>
+  /** 每次「新查询结果已应用」（非加载更多）递增 → 虚拟列表回顶/重置滚动 */
+  histResetSeq: Ref<number>
   histLoadingMore: Ref<boolean>
   histLoaded: Ref<boolean>
   histErr: Ref<string>
@@ -166,9 +172,14 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
   const histTo = ref(options.initialTo ?? today)
   const keyword = ref('')
   const statusFilter = ref<HistStatusFilter>('all')
+  /** legacy 本地过滤用的防抖后关键词（cursor 模式不使用；服务端筛选由 keyword 经防抖触发请求） */
+  const legacyKeyword = ref('')
 
-  const hist = ref<HistoryItem[]>([])
+  // 只读历史数据：shallowRef（数组替换触发更新）；item 对象不再被深度代理（cursor 合并复用旧 item 引用）
+  const hist = shallowRef<HistoryItem[]>([])
   const histBusy = ref(false)
+  const histRefreshing = ref(false)
+  const histResetSeq = ref(0)
   const histLoadingMore = ref(false)
   const histLoaded = ref(false)
   const histErr = ref('')
@@ -226,6 +237,7 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
     abortInFlight()
     clearFilterTimer()
     histBusy.value = false
+    histRefreshing.value = false
     histLoadingMore.value = false
     histErr.value = message
     histMoreErr.value = ''
@@ -250,13 +262,26 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
   const histFilterActive = computed(() => keyword.value.trim().length > 0 || statusFilter.value !== 'all')
 
   /**
+   * 搜索输入与列表结果分离：输入期间只更新这个轻量 bool（防抖等待 / 请求在途），
+   * 不做全量 filter/group/格式化；列表仍保留上次已应用结果，轻量 pending 提示由模板显示。
+   */
+  const histSearchPending = computed(() => {
+    if (histMode.value === 'legacy') return keyword.value.trim() !== legacyKeyword.value
+    if (!histLoaded.value) return false
+    if (histRefreshing.value) return true
+    const q = histQuery0.value
+    if (!q) return false
+    return keyword.value.trim() !== q.keyword || statusFilter.value !== q.status
+  })
+
+  /**
    * 当前输入框里的筛选条件是否已经被服务端结果应用。
    * cursor 模式下 keyword 有 240ms 防抖、状态切换也要等新响应；期间不能显示
    * 「筛选后 N 条」——那是旧列表的条数，容易让用户以为新筛选已经生效。
    * 旧接口降级路径仍然是本地过滤，立即生效。
    */
   const histFiltersApplied = computed(() => {
-    if (histMode.value === 'legacy') return true
+    if (histMode.value === 'legacy') return keyword.value.trim() === legacyKeyword.value
     if (!histLoaded.value) return false
     const q = histQuery0.value
     if (!q) return false
@@ -266,7 +291,8 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
   const histFilterOn = computed(() => histFilterActive.value && histFiltersApplied.value)
 
   const histFiltered = computed<HistoryItem[]>(() => {
-    if (histMode.value === 'legacy') return filterHistory(hist.value, keyword.value, statusFilter.value)
+    // legacy：状态立即生效、关键词 240ms 防抖后本地过滤（避免大列表每键全量 filter）；cursor：服务端已筛选。
+    if (histMode.value === 'legacy') return filterHistory(hist.value, legacyKeyword.value, statusFilter.value)
     // cursor 模式：状态/关键字已下推服务端；列表内容就是当前筛选结果，不再本地二次过滤。
     return hist.value
   })
@@ -324,6 +350,7 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
   /* ------------------------------ 加载：cursor / legacy ------------------------------ */
 
   async function runLegacy(gen: number, query: HistQuery, silent: boolean): Promise<void> {
+    legacyKeyword.value = query.keyword
     try {
       const res = await pullHistoryPage(initialStreams(query.from, query.to, query.kind), query.from, fetchLegacy)
       if (gen !== histGen) return
@@ -339,7 +366,9 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
       histQuery0.value = { ...query }
       histLoaded.value = true
       histBusy.value = false
+      histRefreshing.value = false
       histSourceUnavailable.value = false
+      if (!silent) histResetSeq.value += 1
       if (!silent) {
         options.notify?.(
           `同步历史：已加载 ${res.items.length} 条，${kindLabel(query.kind)}，范围 ${query.from} 至 ${query.to}（旧接口按天回退）`,
@@ -349,6 +378,7 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
       if (gen !== histGen || isAbortError(e)) return
       if (silent) return
       histBusy.value = false
+      histRefreshing.value = false
       histLoaded.value = false
       histSourceUnavailable.value = false
       clearList()
@@ -356,10 +386,12 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
     }
   }
 
-  async function loadHist(opts: { silent?: boolean; keepNotice?: boolean } = {}): Promise<void> {
+  async function loadHist(opts: { silent?: boolean; keepNotice?: boolean; keepList?: boolean } = {}): Promise<void> {
     const silent = !!opts.silent
     // keepNotice：游标被拒后自动回第一页时，保留「已自动重查」的提示到新结果回来之后。
     const keepNotice = !!opts.keepNotice
+    // keepList：keyword 筛选请求在途时保留旧列表（轻量 loading，不闪整页 .hwait）；首次/类型/日期/状态切换仍清空。
+    const keepList = !silent && !!opts.keepList && histMode.value === 'cursor' && histLoaded.value
     if (silent) {
       if (histBusy.value) return // 正在重置加载，结果本身就是最新的
       if (!histLoaded.value) return // 还没成功加载过（错误态），不自动顶掉
@@ -405,14 +437,19 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
 
     if (!silent) {
       histBusy.value = true
-      histLoaded.value = false
       histLoadingMore.value = false
-      histCaps.value = []
       if (histMode.value !== 'legacy' && !keepNotice) {
         histLegacyReason.value = ''
         histNotice.value = ''
       }
-      clearList()
+      if (keepList) {
+        histRefreshing.value = true
+      } else {
+        histLoaded.value = false
+        histCaps.value = []
+        histRefreshing.value = false
+        clearList()
+      }
       options.onQueryApplied?.({ kind, from, to })
     }
 
@@ -431,12 +468,14 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
         histMode.value = 'cursor'
         histSourceUnavailable.value = true
         histBusy.value = false
+        histRefreshing.value = false
         histLoaded.value = false
         histErr.value = sourceUnavailableText(e)
         return
       }
       if (silent) return
       histBusy.value = false
+      histRefreshing.value = false
       histLoaded.value = false
       histSourceUnavailable.value = false
       clearList()
@@ -451,6 +490,7 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
       histLegacyReason.value = 'legacy-response'
       histNotice.value = LEGACY_RESPONSE_NOTICE
       clearFilterTimer()
+      histRefreshing.value = false
       if (!silent) histBusy.value = true
       await runLegacy(gen, query, silent)
       return
@@ -473,7 +513,9 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
     histTo0.value = query.to
     histLoaded.value = true
     histBusy.value = false
+    histRefreshing.value = false
     histSourceUnavailable.value = false
+    histResetSeq.value += 1
     if (!silent) {
       options.notify?.(
         `同步历史：已加载 ${hist.value.length} 条，${kindLabel(query.kind)}，范围 ${query.from} 至 ${query.to}`,
@@ -574,9 +616,14 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
   }
 
   function clearHistFilters(): void {
+    if (histMode.value === 'legacy') {
+      clearFilterTimer()
+      legacyKeyword.value = ''
+      histResetSeq.value += 1
+    }
     keyword.value = ''
     statusFilter.value = 'all'
-    // cursor 模式下由 watch 触发重查；legacy 模式继续本地过滤即可（与旧行为一致）。
+    // cursor 模式下由 watch 触发重查；legacy 模式立即清除本地过滤。
   }
 
   /** 明确由用户触发的降级：仅用于 503 source_unavailable 后的显式选择。 */
@@ -591,21 +638,37 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
     void loadHist()
   }
 
-  // cursor 模式下状态/关键字变化由服务端重新筛选：重置游标、清空旧列表、回到第 1 页。
-  // 状态按钮立即生效；关键字 240ms 防抖（与旧界面搜索防抖一致）。
-  // 旧接口降级路径（mode=legacy）保持本地筛选，不发请求（与旧行为一致）。
+  // cursor 模式下状态/关键字变化由服务端重新筛选：重置游标、回到第 1 页。
+  // 状态按钮立即生效；关键字 240ms 防抖。keyword 触发的请求在途时保留旧列表（keepList 轻量 loading），
+  // 状态切换/类型/日期变化仍清空旧列表（避免旧数据冒充新条件）。
+  // legacy 路径不发请求；状态立即本地过滤，关键词同样 240ms 防抖后本地过滤（大列表输入不再每键全量 filter）。
   stopHandles.push(
     watch(
       [statusFilter, keyword] as const,
       (next, prev) => {
-        if (histMode.value === 'legacy') return
         clearFilterTimer()
         const statusChanged = next[0] !== prev[0]
+        if (histMode.value === 'legacy') {
+          if (statusChanged) {
+            legacyKeyword.value = keyword.value.trim()
+            histResetSeq.value += 1
+          }
+          if (keyword.value.trim() !== legacyKeyword.value) {
+            filterTimer = setTimeout(() => {
+              filterTimer = null
+              if (histMode.value !== 'legacy') return
+              legacyKeyword.value = keyword.value.trim()
+              histResetSeq.value += 1
+            }, HIST_SEARCH_DEBOUNCE_MS)
+          }
+          return
+        }
+        const keepList = !statusChanged && histLoaded.value
         filterTimer = setTimeout(
           () => {
             filterTimer = null
             if (histMode.value === 'legacy') return
-            void loadHist()
+            void loadHist({ keepList: keepList && histLoaded.value })
           },
           statusChanged ? 0 : HIST_SEARCH_DEBOUNCE_MS,
         )
@@ -630,6 +693,9 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
     statusFilter,
     hist,
     histBusy,
+    histRefreshing,
+    histSearchPending,
+    histResetSeq,
     histLoadingMore,
     histLoaded,
     histErr,

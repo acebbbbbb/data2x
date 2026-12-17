@@ -53,6 +53,8 @@ import {
   sha256Text,
   stableStringify,
 } from './lib/evidence-common.mjs';
+import { isRound4Manifest } from './round4_lib.mjs';
+import { runRound4Check } from './round4_check_impl.mjs';
 
 // 默认仓库根 = 本脚本所在仓库；DATA2X_EVIDENCE_ROOT 可指向另一 checkout/worktree（历史复核/隔离运行）。
 const ROOT = process.env.DATA2X_EVIDENCE_ROOT
@@ -114,7 +116,7 @@ function help() {
 }
 
 function inferKindFromSchema(json, fallback = 'unknown') {
-  const s = String(json?.audit_schema || '');
+  const s = String(json?.audit_schema || json?.schema || '');
   if (s.startsWith('data2x.frontend-audit-selftest/')) return 'audit_selftest';
   if (s.startsWith('data2x.frontend-audit/')) return 'audit';
   if (s.startsWith('data2x.frontend-behavior/')) return 'behavior';
@@ -127,6 +129,12 @@ function inferKindFromSchema(json, fallback = 'unknown') {
   if (s.startsWith('data2x.frontend-visual-metrics/')) return 'visual_metrics';
   if (s.startsWith('data2x.frontend-review/')) return 'review';
   if (s.startsWith('data2x.frontend-capture/')) return 'capture';
+  if (s.startsWith('data2x.frontend-pagination')) return 'pagination';
+  if (s.startsWith('data2x.frontend-jobs-cursor-round4')) return 'jobs_cursor';
+  if (s.startsWith('data2x.frontend-jobs-perf-round4')) return 'jobs_perf';
+  if (s.startsWith('data2x.frontend-jobform-perf-round4')) return 'jobform_perf';
+  if (s.startsWith('data2x.frontend-runs-virtual-round4')) return 'runs_virtual';
+  if (s.startsWith('data2x.doris-round4-evidence')) return 'doris';
   return fallback;
 }
 
@@ -135,6 +143,29 @@ function main() {
   if (args.help) {
     help();
     return;
+  }
+  // Round4 strict manifest（manifest_schema v2 / strict=true）：委托给严格实现；
+  // round2/round3 legacy 路径保持不变。
+  {
+    const explicit = typeof args.manifest === 'string' ? args.manifest : null;
+    const round4Default = 'docs/audit/frontend-remediation-round4-final.json';
+    const candidate = path.resolve(ROOT, explicit || round4Default);
+    let probe = null;
+    if (existsSync(candidate)) {
+      try {
+        probe = JSON.parse(readFileSync(candidate, 'utf8'));
+      } catch {
+        probe = null;
+      }
+    }
+    if (probe && isRound4Manifest(probe)) {
+      process.exitCode = runRound4Check({ ROOT, args });
+      return;
+    }
+    if (!probe && explicit && /round4/i.test(explicit)) {
+      process.exitCode = runRound4Check({ ROOT, args });
+      return;
+    }
   }
   const manifestAbs = path.resolve(ROOT, typeof args.manifest === 'string' ? args.manifest : DEFAULT_MANIFEST);
   const manifestRel = repoRel(manifestAbs, ROOT) || manifestAbs;

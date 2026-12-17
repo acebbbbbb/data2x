@@ -88,7 +88,7 @@ describe('Jobs cursor 数据层：筛选 → 请求映射', () => {
     const req = toJobsCursorRequest(filters())
     expect(req).toEqual({
       endpoint: 'jobs',
-      limit: 8,
+      limit: 50,
       sort: 'updated_at',
       order: 'desc',
       status: 'all',

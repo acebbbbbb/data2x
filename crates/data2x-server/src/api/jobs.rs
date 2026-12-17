@@ -1,4 +1,5 @@
 use crate::api::connections::load_cfg;
+use crate::api::jobs_groups;
 use crate::api::pagination::{
     self, CursorToken, ListResult, PageError, PaginationMode, QueryPairs, Scalar,
 };
@@ -163,8 +164,7 @@ fn table_row(r: &sqlx::sqlite::SqliteRow) -> JobTable {
 }
 
 async fn load_job(db: &sqlx::SqlitePool, id: i64) -> ApiResult<JobOut> {
-    #[allow(clippy::non_minimal_cfg)]
-    #[cfg(all(test))]
+    #[cfg(debug_assertions)]
     LOAD_JOB_CALLS.with(|c| c.set(c.get() + 1));
     let r = sqlx::query("SELECT * FROM job WHERE id = ?")
         .bind(id)
@@ -180,7 +180,7 @@ async fn load_job(db: &sqlx::SqlitePool, id: i64) -> ApiResult<JobOut> {
     Ok(job_out_from_row(&r, trows.iter().map(table_row).collect()))
 }
 
-fn job_out_from_row(r: &sqlx::sqlite::SqliteRow, tables: Vec<JobTable>) -> JobOut {
+pub(super) fn job_out_from_row(r: &sqlx::sqlite::SqliteRow, tables: Vec<JobTable>) -> JobOut {
     JobOut {
         id: r.get("id"),
         name: r.get("name"),
@@ -245,18 +245,18 @@ const JOBS_CURSOR_PARAMS: [&str; 9] = [
     "order",
 ];
 
-// 仅测试用（线程局部，避免并行测试互相污染）：统计 cursor 路径是否退化为逐条
-// `load_job`（N+1），以及批量装载次数。`#[tokio::test]` 默认 current-thread，
-// 请求与计数在同一测试线程内完成。
-#[allow(clippy::non_minimal_cfg)]
-#[cfg(all(test))]
+// debug 构建启用（测试/QA debug 用；release 不编译）的线程局部计数器：统计 cursor
+// 路径是否退化为逐条 `load_job`（N+1），以及批量装载次数。`#[tokio::test]` 默认
+// current-thread，请求与计数在同一测试线程内完成。用 cfg(debug_assertions) 而不是
+// 单条件 cfg(test)：policy.rs 的路由扫描器会按该字面量截断源文件（连注释也会命中）。
+#[cfg(debug_assertions)]
 thread_local! {
     pub(crate) static LOAD_JOB_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     pub(crate) static JOB_TABLE_BATCH_QUERIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum JobStatusFilter {
+pub(super) enum JobStatusFilter {
     All,
     Enabled,
     Disabled,
@@ -265,7 +265,7 @@ enum JobStatusFilter {
 }
 
 impl JobStatusFilter {
-    fn parse(raw: Option<&str>) -> ListResult<Self> {
+    pub(super) fn parse(raw: Option<&str>) -> ListResult<Self> {
         match raw {
             None | Some("") | Some("all") => Ok(Self::All),
             Some("enabled") => Ok(Self::Enabled),
@@ -281,7 +281,7 @@ impl JobStatusFilter {
         }
     }
 
-    fn as_str(self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::All => "all",
             Self::Enabled => "enabled",
@@ -293,14 +293,14 @@ impl JobStatusFilter {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum JobModeFilter {
+pub(super) enum JobModeFilter {
     All,
     Full,
     Slice,
 }
 
 impl JobModeFilter {
-    fn parse(raw: Option<&str>) -> ListResult<Self> {
+    pub(super) fn parse(raw: Option<&str>) -> ListResult<Self> {
         match raw {
             None | Some("") | Some("all") => Ok(Self::All),
             Some("full") => Ok(Self::Full),
@@ -314,7 +314,7 @@ impl JobModeFilter {
         }
     }
 
-    fn as_str(self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::All => "all",
             Self::Full => "full",
@@ -440,7 +440,7 @@ struct JobsCursorQuery {
     cursor: Option<JobCursor>,
 }
 
-fn parse_source_id(raw: Option<&str>) -> ListResult<Option<i64>> {
+pub(super) fn parse_source_id(raw: Option<&str>) -> ListResult<Option<i64>> {
     let Some(raw) = raw else {
         return Ok(None);
     };
@@ -674,12 +674,11 @@ fn encode_jobs_cursor(p: &JobsCursorQuery, job: &JobOut) -> String {
 }
 
 /// 一次查询批量装载当页所有 job 的 tables（替代逐条 `job_table` 的 N+1）。
-async fn load_tables_for_jobs(
+pub(super) async fn load_tables_for_jobs(
     db: &sqlx::SqlitePool,
     ids: &[i64],
 ) -> ApiResult<HashMap<i64, Vec<JobTable>>> {
-    #[allow(clippy::non_minimal_cfg)]
-    #[cfg(all(test))]
+    #[cfg(debug_assertions)]
     JOB_TABLE_BATCH_QUERIES.with(|c| c.set(c.get() + 1));
     let mut by_job: HashMap<i64, Vec<JobTable>> = HashMap::new();
     if ids.is_empty() {
@@ -1716,7 +1715,10 @@ pub fn routes() -> Router<AppState> {
         .route("/api/jobs/{id}/run", post(run_now))
         .route("/api/jobs/{id}/children", axum::routing::put(set_children))
         .route("/api/jobs/{id}/enabled", axum::routing::put(set_enabled))
-        .route("/api/jobs/groups", post(create_group))
+        .route(
+            "/api/jobs/groups",
+            get(jobs_groups::list_groups).post(create_group),
+        )
         .route("/api/jobs/{id}/ddl", get(ddl_for_job))
         .route("/api/jobs/ddl", post(ddl_preview))
 }

@@ -675,10 +675,7 @@ pub async fn one_item(
                 return Err(ApiError::not_found("没有配置 Doris 连接"));
             };
             let cfg = crate::api::connections::load_cfg(&st.db, cid).await?;
-            let sql = format!(
-                "SELECT MvName, Status, DurationMs, CreateTime, FinishTime, ErrorMsg, TaskId \
-                 FROM tasks('type'='mv') WHERE TaskId = {id} LIMIT 1"
-            );
+            let sql = view_detail_sql(id, cfg.database.as_deref());
             let rows = crate::meta::mysql::query_rows_timeout(
                 &cfg,
                 &sql,
@@ -1092,7 +1089,11 @@ fn mysql_literal(s: &str) -> String {
 /// 构造 cursor 模式的 view 查询。`from`/`to_exclusive` 已通过严格日历日校验；
 /// keyword 用 `mysql_literal` 转义；id 是 i64；cursor 时间/name/rawTaskId 也走字面量
 /// 转义（cursor 不透明但可被客户端修改，不能直接拼进 SQL）。
-fn build_view_sql(req: &ViewQuery, fetch_limit: usize) -> String {
+pub(crate) fn build_view_sql(
+    req: &ViewQuery,
+    fetch_limit: usize,
+    database: Option<&str>,
+) -> String {
     let from_ts = mysql_literal(&format!("{} 00:00:00", req.from));
     let to_ts = mysql_literal(&format!("{} 00:00:00", req.to_exclusive));
     let mut sql = format!(
@@ -1100,6 +1101,7 @@ fn build_view_sql(req: &ViewQuery, fetch_limit: usize) -> String {
          FROM tasks('type'='mv') WHERE CreateTime >= {from_ts} AND CreateTime < {to_ts} \
          AND Status IS NOT NULL AND Status <> ''"
     );
+    sql.push_str(&mv_database_filter(database));
     if let Some(in_list) = req.status.sql_in() {
         sql.push_str(" AND Status IN ");
         sql.push_str(in_list);
@@ -1136,6 +1138,36 @@ fn build_view_sql(req: &ViewQuery, fetch_limit: usize) -> String {
          LIMIT {fetch_limit}"
     ));
     sql
+}
+
+/// DORIS：`tasks('type'='mv')` 是全集群任务历史，不随连接 database 自动收敛。
+/// 连接配置了 database（非空）时限定 `MvDatabaseName`；为空/None 时保留旧全局行为。
+pub(crate) fn mv_database_filter(database: Option<&str>) -> String {
+    match database.map(str::trim) {
+        Some(db) if !db.is_empty() => {
+            format!(" AND MvDatabaseName = {}", mysql_literal(db))
+        }
+        _ => String::new(),
+    }
+}
+
+/// legacy `all_legacy` 的 view 查询（保留旧字段/闭区间语义，仅加可选的 database 过滤）。
+pub(crate) fn legacy_view_inner_sql(lo: &str, to: &str, database: Option<&str>) -> String {
+    format!(
+        "SELECT MvName, Status, DurationMs, CreateTime, FinishTime, ErrorMsg, TaskId \
+         FROM tasks('type'='mv') WHERE CreateTime >= '{lo} 00:00:00' \
+         AND CreateTime <= '{to} 23:59:59'{}",
+        mv_database_filter(database)
+    )
+}
+
+/// `/api/runs/all/view/{id}` 详情查询（同样按连接 database 限定；不改变响应结构）。
+pub(crate) fn view_detail_sql(id: i64, database: Option<&str>) -> String {
+    format!(
+        "SELECT MvName, Status, DurationMs, CreateTime, FinishTime, ErrorMsg, TaskId \
+         FROM tasks('type'='mv') WHERE TaskId = {id}{} LIMIT 1",
+        mv_database_filter(database)
+    )
 }
 
 fn view_sort_key(row: &ViewRow) -> AllSortKey {
@@ -1192,7 +1224,7 @@ async fn fetch_doris_view_rows(
     let cap = wanted.saturating_mul(16).saturating_add(256).min(10_000);
     let mut fetch_limit = wanted;
     loop {
-        let sql = build_view_sql(&req, fetch_limit);
+        let sql = build_view_sql(&req, fetch_limit, cfg.database.as_deref());
         let rows =
             crate::meta::mysql::query_rows_timeout(&cfg, &sql, std::time::Duration::from_secs(8))
                 .await
@@ -1630,11 +1662,7 @@ async fn all_legacy(st: &AppState, q: AllQuery) -> ApiResult<serde_json::Value> 
             if let Ok(cfg) = load_cfg(&st.db, cid).await {
                 // since：只要这一段之后的任务。latest：同名 MV 取最近一次（卡片按名字一行一张）。
                 let lo = since.as_deref().unwrap_or(&from);
-                let inner = format!(
-                    "SELECT MvName, Status, DurationMs, CreateTime, FinishTime, ErrorMsg, TaskId \
-                     FROM tasks('type'='mv') WHERE CreateTime >= '{lo} 00:00:00' \
-                     AND CreateTime <= '{to} 23:59:59'"
-                );
+                let inner = legacy_view_inner_sql(lo, &to, cfg.database.as_deref());
                 let sql = if latest {
                     format!(
                         "SELECT * FROM ({inner}) t \

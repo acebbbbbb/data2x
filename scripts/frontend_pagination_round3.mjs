@@ -391,7 +391,7 @@ async function main() {
         await check('PG-03', '状态筛选变化：清空旧列表进入加载态，重置 cursor 并带 status 请求，不再本地假装筛选', async () => {
           await page.getByRole('button', { name: '失败', exact: true }).click()
           // 350ms 延迟响应期间：旧列表必须已清空 + 显示查询中
-          await sleep(70)
+          await page.waitForSelector('section[aria-label="同步历史"] .hwait', { timeout: 2000 })
           eq((await histRows(page)).length, 0, '筛选重置后旧列表应立即清空')
           const waiting = await page.locator('section[aria-label="同步历史"] .hwait').count()
           assert(waiting > 0, '应显示首次/重置加载中')
@@ -834,12 +834,23 @@ async function main() {
         const stamp = (k) => {
           if (!(k in starts)) starts[k] = Date.now()
         }
-        await jp.route(/\/api\/jobs$/, async (route) => {
-          if (route.request().method() !== 'GET') return route.continue()
-          stamp('jobs')
-          await sleep(DELAY)
-          return route.fulfill({ json: mockJobs })
-        })
+await jp.route(/\/api\/jobs\/groups(?:\?|$)/, async (route) => {
+  if (route.request().method() !== 'GET') return route.continue()
+  stamp('jobs')
+  await sleep(DELAY)
+  return route.fulfill({
+    json: {
+      items: mockJobs.map((j) => ({ kind: 'job', job: j })),
+      limit: 50,
+      has_more: false,
+      next_cursor: null,
+      total: mockJobs.length,
+      matched_tasks: mockJobs.length,
+      counts: { groups: 0, loose: mockJobs.length, entries: mockJobs.length },
+      stats: { tasks: mockJobs.length, enabled: mockJobs.length, failed: 0, running: 0 },
+    },
+  })
+})
         await jp.route(/\/api\/chains$/, async (route) => {
           stamp('chains')
           await sleep(DELAY)
@@ -991,10 +1002,19 @@ async function main() {
         if (!first.has_more || (await more.count()) === 0) {
           return '首屏 has_more=false（范围内不足一页）：无加载更多入口，符合末页语义'
         }
-        const before = (await histRows(rp)).length
+        const diagBefore = await rp.evaluate(() => {
+          const api = window.__D2X_RUNS_VIRTUAL__
+          return api && typeof api.snapshot === 'function' ? api.snapshot() : null
+        })
+        const before = Number(diagBefore?.loadedCount ?? (await histRows(rp)).length)
         await more.click()
         await rp.waitForFunction(
-          (n) => document.querySelectorAll('section[aria-label="同步历史"] .hrow').length > n,
+          (n) => {
+            const api = window.__D2X_RUNS_VIRTUAL__
+            const snap = api && typeof api.snapshot === 'function' ? api.snapshot() : null
+            const loaded = snap ? snap.loadedCount : document.querySelectorAll('section[aria-label="同步历史"] .hrow').length
+            return Number(loaded) > n
+          },
           before,
           { timeout: 15000 },
         )
@@ -1004,13 +1024,23 @@ async function main() {
         )
         const req = rReq.find((x) => x.params.cursor && x.params.kind === 'table')
         assert(!!req, '未观测到带 cursor 的第二次请求')
+        const diagAfter = await rp.evaluate(() => {
+          const api = window.__D2X_RUNS_VIRTUAL__
+          return api && typeof api.snapshot === 'function' ? api.snapshot() : null
+        })
         const rows = await histRows(rp)
-        eq(new Set(rows.map((x) => x.key)).size, rows.length, '追加后 historyKey 无重复')
-        assert(rows.length > before, `行数未增加: ${before} → ${rows.length}`)
+        const loadedKeys = Array.isArray(diagAfter?.rowKeys) ? diagAfter.rowKeys : rows.map((x) => x.key)
+        eq(new Set(loadedKeys).size, loadedKeys.length, '追加后 historyKey 无重复')
+        assert(loadedKeys.length > before, `已加载数未增加: ${before} → ${loadedKeys.length}`)
+        if (diagAfter) {
+          eq(Number(diagAfter.loadedCount), loadedKeys.length, '诊断 loadedCount = rowKeys 数')
+          assert(diagAfter.virtualized === true, '诊断 virtualized 非 true')
+          assert(rows.length > 0 && rows.length < loadedKeys.length, `虚拟列表可视行 ${rows.length} / 已加载 ${loadedKeys.length}`)
+        }
         assert(!!second, '未观测到第二页 envelope 响应')
         const text = await histText(rp)
         assert(text.includes('第 2 批'), '应显示第 2 批')
-        return `${before} → ${rows.length} 行；cursor=${String(req.params.cursor).slice(0, 12)}…`
+        return `已加载 ${before} → ${loadedKeys.length} 条（可视 ${rows.length} 行，keys 无重复）；cursor=${String(req.params.cursor).slice(0, 12)}…`
       })
 
       await check('REAL-03', '真实新后端筛选重置：点「失败」发 status=fail 且无 cursor（若筛选无命中则显示空态而非旧列表）', async () => {

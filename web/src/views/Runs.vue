@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { announce } from '../lib/live'
 import { api, fmtNum as fmtInt, fmtTime, statusPill, type HistoryItem, type RunRow } from '../api'
@@ -7,13 +7,18 @@ import { confirmDialog, toast, toastError } from '../lib/feedback'
 import AppIcon from '../components/AppIcon.vue'
 import CompareSheet from '../components/CompareSheet.vue'
 import HistoryDetail from '../components/HistoryDetail.vue'
+import RunsHistoryVirtualList from '../components/runs/RunsHistoryVirtualList.vue'
 import {
-  HIST_DAY_CAP, HIST_KINDS, HIST_PAGE, HIST_STATUS_FILTERS, KIND_ICON, KIND_LABEL, KIND_SHORT,
-  durText, durTitle, errText, histClock, histDur, histDurSec, histStatus,
-  histWhat, historyKey, isDay, isoDay, triggerLabel,
+  HIST_DAY_CAP, HIST_KINDS, HIST_PAGE, HIST_STATUS_FILTERS, KIND_LABEL,
+  durText, errText, histClock, histDur, isDay, isoDay, triggerLabel,
   type HistKind,
 } from '../lib/runs'
 import { useRunsHistory } from './useRunsHistory'
+import {
+  buildRunsHistoryEntries,
+  historyKeysOfGroups,
+  type RunsHistoryVirtualEntry,
+} from '../lib/runsHistoryView'
 
 /* ============================== 顶部概览 ============================== */
 // 今日表同步直接从前 100 条运行里数（/api/runs 没有日期筛选，也没有总数）；
@@ -75,7 +80,7 @@ const initialFrom = typeof routeQuery0.from === 'string' && isDay(routeQuery0.fr
 const initialTo = typeof routeQuery0.to === 'string' && isDay(routeQuery0.to) ? routeQuery0.to : undefined
 
 const {
-  histKind, histFrom, histTo, keyword, statusFilter, hist, histBusy, histLoadingMore, histLoaded,
+  histKind, histFrom, histTo, keyword, statusFilter, hist, histBusy, histRefreshing, histSearchPending, histResetSeq, histLoadingMore, histLoaded,
   histErr, histMoreErr, histPages, histCaps, histFrom0, histAutoPaused,
   histMode, histSourceUnavailable, histNotice, histTotal, histFilterOn, histFiltered, histGroups,
   histHasMore, histAllDone, histOldestDay, histEmptyHint, histFilterActive, quickOn,
@@ -89,6 +94,44 @@ const {
 })
 
 const histDetail = ref<HistoryItem | null>(null)
+
+/* ---------------------- 虚拟列表：展开/选中/回顶/诊断 ---------------------- */
+// 展开状态按 historyKey 保存（不随滚动/加载更多丢失）；列表替换后若该 key 不存在则清掉。
+const expandedKey = ref<string | null>(null)
+const activeKey = ref<string | null>(null)
+const vlistRef = ref<InstanceType<typeof RunsHistoryVirtualList> | null>(null)
+const virtualEntries = computed<RunsHistoryVirtualEntry[]>(() =>
+  buildRunsHistoryEntries(histGroups.value, expandedKey.value),
+)
+/** 新查询结果已应用（histResetSeq++）时回顶；加载更多只追加 entries，不改变该 token → 保留 scrollTop。 */
+const virtualResetToken = computed(() => String(histResetSeq.value))
+const historyRowKeySet = computed(() => new Set(historyKeysOfGroups(histGroups.value)))
+watch(historyRowKeySet, (keys) => {
+  if (expandedKey.value && !keys.has(expandedKey.value)) expandedKey.value = null
+  if (activeKey.value && !keys.has(activeKey.value)) activeKey.value = null
+})
+
+function onHistoryRowOpen(entry: RunsHistoryVirtualEntry) {
+  if (entry.type !== 'row') return
+  activeKey.value = entry.key
+  histOpen(entry.row.item)
+}
+function onHistoryToggleExpand(key: string) {
+  activeKey.value = key
+  expandedKey.value = expandedKey.value === key ? null : key
+}
+function onHistoryRowOpenDetail(entry: RunsHistoryVirtualEntry) {
+  if (entry.type !== 'row') return
+  activeKey.value = entry.key
+  histOpen(entry.row.item)
+}
+/** 给 closeHistDetail / 外部脚本用：关闭详情后若焦点丢失，滚回选中行并 focus。 */
+function focusActiveHistoryRow() {
+  const k = activeKey.value
+  if (!k) return
+  const p = vlistRef.value?.focusRowByKey(k)
+  if (p && typeof (p as Promise<boolean>).catch === 'function') (p as Promise<boolean>).catch(() => {})
+}
 
 // 这个浏览器窗口打开之后，有表同步真的开始或结束过（轮询时发现 id/状态变了）。
 // 同步历史只在进入页面、改筛选、以及这个信号为真时重拉；定时重拉会和顶部概览互相拖慢，
@@ -116,6 +159,10 @@ function histOpen(h: HistoryItem) {
 }
 function closeHistDetail() {
   histDetail.value = null
+  void nextTick(() => {
+    const ae = document.activeElement
+    if (!ae || ae === document.body) focusActiveHistoryRow()
+  })
 }
 function openRunFromHistory(runId: number, jobName: string) {
   histDetail.value = null
@@ -330,6 +377,12 @@ function close() {
   sheetErr.value = ''
   tab.value = 'tables'
   busy.value = ''
+  // Round4 虚拟列表：v-sheet 的 __sheetBack 可能指向已滚出/已替换的行 DOM；
+  // 关闭运行详情后若焦点没有落在可见历史行上，按 activeKey 滚回并聚焦该行。
+  void nextTick(() => {
+    const ae = document.activeElement as HTMLElement | null
+    if (!ae || ae === document.body || !ae.closest?.('.hrow')) focusActiveHistoryRow()
+  })
 }
 async function refreshDetail() {
   const row = detailRow.value
@@ -486,6 +539,7 @@ const today = computed(() => {
       aria-label="同步历史"
       :data-hist-mode="histMode"
       :data-hist-source-unavailable="histSourceUnavailable ? '1' : '0'"
+      :data-hist-refreshing="histRefreshing ? '1' : '0'"
     >
       <div class="card-head">
         <div>
@@ -592,6 +646,9 @@ const today = computed(() => {
             <template v-if="histOldestDay"> · 最早到 {{ histOldestDay }}</template>
             · 第 {{ histPages }} 批<template v-if="histMode === 'cursor'"> · {{ histTotal === null ? '总数未知（服务端未提供 total）' : `服务端总数 ${histTotal} 条` }}</template>
           </span>
+          <span v-if="histSearchPending" class="hsearch-pending" role="status" aria-live="polite" data-hist-filtering="1">
+            <span class="rspin" aria-hidden="true" />筛选更新中…
+          </span>
           <span class="hscope-tag" :class="histAllDone ? 'is-done' : 'is-more'">
             <AppIcon :name="histAllDone ? 'check' : 'info'" :size="13" />
             <template v-if="histMode === 'legacy'">{{ histAllDone ? '已到所选范围起点' : '范围未取尽，可能还有更早记录' }}</template>
@@ -617,54 +674,102 @@ const today = computed(() => {
           <button type="button" class="btn btn-sm" :disabled="histBusy" @click="reloadHist">刷新到最新</button>
         </div>
 
-        <!-- 列表（按日分组） -->
+        <!-- 列表（按日分组）— Round4：真正虚拟滚动，只渲染可视区 ± overscan；旧 .scroll/.hgroup/.hrow/.btn-more 选择器保留 -->
         <div
           v-if="hist.length && histGroups.length"
-          class="scroll"
-          role="region"
-          aria-label="同步历史列表，可滚动"
-          tabindex="0"
+          class="hlist-region"
+          :data-hist-refreshing="histRefreshing ? '1' : '0'"
         >
-          <div class="hgroup" v-for="g in histGroups" :key="g.key">
-            <div class="hgroup-h">
-              <span class="hgroup-day">{{ g.label }}</span>
-              <span class="hgroup-n">{{ g.items.length }} 条</span>
-            </div>
-            <button
-              v-for="h in g.items"
-              :key="historyKey(h)"
-              :data-history-key="historyKey(h)"
-              type="button"
-              class="hrow"
-              :aria-label="`查看详情：${h.name || '未命名'}，${KIND_LABEL[h.kind]}，${histStatus(h).text}，${histClock(h.started_at)}`"
-              @click="histOpen(h)"
-            >
-              <span class="kicon" :class="'k-' + h.kind" aria-hidden="true">
-                <AppIcon :name="KIND_ICON[h.kind]" :size="15" />
-              </span>
-              <span class="hmain">
-                <span class="htop">
-                  <span class="hname" :title="h.name">{{ h.name || '—' }}</span>
-                  <span class="hkind">{{ KIND_SHORT[h.kind] }}</span>
-                </span>
-                <span class="hsub">
-                  <span class="hstart">{{ histClock(h.started_at) }}</span>
-                  <span aria-hidden="true">·</span>
-                  <span class="hdur" :title="'耗时：' + durTitle(histDurSec(h))">{{ histDur(h) }}</span>
-                  <template v-if="histWhat(h)">
-                    <span aria-hidden="true">·</span>
-                    <span class="hwhat" :title="h.message || histWhat(h)">{{ histWhat(h) }}</span>
-                  </template>
-                  <template v-if="h.kind === 'chain' && h.job_name">
-                    <span aria-hidden="true">·</span>
-                    <span class="hjob" :title="'触发任务：' + h.job_name">{{ h.job_name }}</span>
-                  </template>
-                </span>
-              </span>
-              <span class="pill pill-sm" :class="histStatus(h).cls"><span class="dot" />{{ histStatus(h).text }}</span>
-              <AppIcon class="hchev" name="chevron-right" :size="14" />
-            </button>
-          </div>
+          <RunsHistoryVirtualList
+            ref="vlistRef"
+            :entries="virtualEntries"
+            :loaded-count="hist.length"
+            :has-more="histHasMore"
+            :mode="histMode"
+            :expanded-key="expandedKey"
+            :active-key="activeKey"
+            :reset-token="virtualResetToken"
+            :overscan-px="420"
+            :default-estimate="56"
+          >
+            <template #group="{ entry, sticky }">
+              <div class="hgroup" :class="{ 'hgroup-sticky': sticky }" :data-group-day="entry.group.day">
+                <div class="hgroup-h">
+                  <span class="hgroup-day">{{ entry.group.label }}</span>
+                  <span class="hgroup-n">{{ entry.group.count }} 条</span>
+                </div>
+              </div>
+            </template>
+            <template #row="{ entry }">
+              <div
+                class="hrow-wrap"
+                :class="{ 'is-active': activeKey === entry.key, 'is-expanded': expandedKey === entry.key }"
+                :data-row-key="entry.key"
+              >
+                <button
+                  :data-history-key="entry.key"
+                  :data-row-index="entry.row.index"
+                  type="button"
+                  class="hrow"
+                  :aria-label="entry.row.ariaLabel"
+                  :aria-posinset="entry.row.ordinal"
+                  :aria-setsize="entry.row.total"
+                  @click="onHistoryRowOpen(entry)"
+                >
+                  <span class="kicon" :class="'k-' + entry.row.kind" aria-hidden="true">
+                    <AppIcon :name="entry.row.icon" :size="15" />
+                  </span>
+                  <span class="hmain">
+                    <span class="htop">
+                      <span class="hname" :title="entry.row.name">{{ entry.row.name || '—' }}</span>
+                      <span class="hkind">{{ entry.row.kindShort }}</span>
+                    </span>
+                    <span class="hsub">
+                      <span class="hstart">{{ entry.row.clock }}</span>
+                      <span aria-hidden="true">·</span>
+                      <span class="hdur" :title="'耗时：' + entry.row.durationTitle">{{ entry.row.durationText }}</span>
+                      <template v-if="entry.row.what">
+                        <span aria-hidden="true">·</span>
+                        <span class="hwhat" :title="entry.row.messageText || entry.row.what">{{ entry.row.what }}</span>
+                      </template>
+                      <template v-if="entry.row.kind === 'chain' && entry.row.jobName">
+                        <span aria-hidden="true">·</span>
+                        <span class="hjob" :title="'触发任务：' + entry.row.jobName">{{ entry.row.jobName }}</span>
+                      </template>
+                    </span>
+                  </span>
+                  <span class="pill pill-sm" :class="entry.row.statusCls"><span class="dot" />{{ entry.row.statusText }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="h-expand"
+                  :aria-expanded="expandedKey === entry.key"
+                  :aria-controls="'hexp-' + entry.row.safeId"
+                  :aria-label="(expandedKey === entry.key ? '收起' : '展开') + '摘要：' + (entry.row.name || '未命名')"
+                  :title="expandedKey === entry.key ? '收起摘要' : '展开摘要'"
+                  @click.stop="onHistoryToggleExpand(entry.key)"
+                ><AppIcon name="chevron-down" :size="14" /></button>
+              </div>
+            </template>
+            <template #expanded="{ entry }">
+              <div :id="'hexp-' + entry.row.safeId" class="hexpand" role="region" :aria-label="'摘要：' + (entry.row.name || '未命名')">
+                <div class="hexpand-grid">
+                  <div><span class="hexpand-k">名称</span><span class="hexpand-v">{{ entry.row.name || '—' }}</span></div>
+                  <div><span class="hexpand-k">类型 / 状态</span><span class="hexpand-v">{{ entry.row.kindLabel }} · {{ entry.row.statusText }}</span></div>
+                  <div><span class="hexpand-k">开始</span><span class="hexpand-v">{{ entry.row.startedFull }}</span></div>
+                  <div><span class="hexpand-k">结束</span><span class="hexpand-v">{{ entry.row.finishedFull }}</span></div>
+                  <div><span class="hexpand-k">耗时</span><span class="hexpand-v">{{ entry.row.durationText }}</span></div>
+                  <div><span class="hexpand-k">{{ entry.row.kind === 'table' ? '结果' : '数量' }}</span><span class="hexpand-v">{{ entry.row.countsText }}</span></div>
+                  <div v-if="entry.row.jobName" class="wide"><span class="hexpand-k">触发任务</span><span class="hexpand-v">{{ entry.row.jobName }}</span></div>
+                  <div v-if="entry.row.windowText" class="wide"><span class="hexpand-k">水位窗口</span><span class="hexpand-v">{{ entry.row.windowText }}</span></div>
+                  <div class="wide"><span class="hexpand-k">说明</span><span class="hexpand-v">{{ entry.row.messageText || entry.row.what || '—' }}</span></div>
+                </div>
+                <div class="hexpand-actions">
+                  <button type="button" class="btn btn-sm" @click="onHistoryRowOpenDetail(entry)">查看完整详情</button>
+                </div>
+              </div>
+            </template>
+          </RunsHistoryVirtualList>
         </div>
 
         <!-- 有记录，但筛选后为空：仅旧接口的本地筛选会出现（cursor 模式筛选在服务端，空结果不会带旧记录） -->
@@ -1113,6 +1218,51 @@ const today = computed(() => {
 /* 列表容器：可滚动、可聚焦，聚焦有 2px 强调环 */
 .scroll { max-height: min(560px, 64vh); overflow: auto; border-radius: var(--r-md, 14px); margin-top: 8px; }
 .scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hlist-region { position: relative; }
+.hlist-region .hgroup { content-visibility: visible; contain-intrinsic-size: none; padding-top: 0; }
+.hgroup-sticky { padding-top: 0; background: linear-gradient(180deg, #fbfcfe, #f7f9fc); border-bottom: 1px solid var(--line-soft, rgba(15, 23, 42, .06)); }
+
+/* Round4 虚拟列表行：主按钮仍为 .hrow（保留旧可测语义），右侧独立展开按钮不嵌套在 button 内 */
+.hrow-wrap {
+  display: flex; align-items: center; min-width: 0;
+  border-radius: var(--r-md, 14px);
+}
+.hrow-wrap .hrow { flex: 1 1 auto; min-width: 0; }
+.hrow-wrap.is-active .hrow { background: rgba(10, 132, 255, .075); box-shadow: inset 2px 0 0 var(--accent); }
+.hrow-wrap.is-expanded .hrow { background: rgba(10, 132, 255, .055); }
+.h-expand {
+  flex: 0 0 32px; align-self: stretch; display: grid; place-items: center;
+  border: 0; background: transparent; color: var(--ink-3); cursor: pointer;
+  border-radius: 10px; -webkit-tap-highlight-color: transparent;
+  transition: background .15s var(--ease), color .15s var(--ease);
+}
+.h-expand:hover { background: rgba(10, 132, 255, .06); color: var(--ink-1); }
+.h-expand:active { transform: scale(.96); background: rgba(10, 132, 255, .1); }
+.h-expand:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.h-expand[aria-expanded="true"] :deep(svg) { transform: rotate(180deg); }
+.h-expand :deep(svg) { transition: transform .15s var(--ease); }
+
+/* 行内展开摘要（虚拟高度由 ResizeObserver 实测；展开/折叠不丢滚动锚点） */
+.hexpand {
+  margin: 2px 6px 8px; padding: 10px 12px;
+  border-radius: var(--r-md, 14px); background: rgba(15, 23, 42, .035);
+  border: 1px solid var(--line-soft, rgba(15, 23, 42, .06));
+  font-size: var(--fs-sm); color: var(--ink-2);
+}
+.hexpand-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; }
+.hexpand-grid > div { display: flex; gap: 8px; min-width: 0; align-items: baseline; }
+.hexpand-grid > div.wide { grid-column: 1 / -1; }
+.hexpand-k { flex: 0 0 72px; color: var(--ink-3); font-size: var(--fs-xs); }
+.hexpand-v { min-width: 0; overflow-wrap: anywhere; color: var(--ink-1); line-height: 1.55; }
+.hexpand-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+
+/* 搜索轻量 loading（不闪整页） */
+.hsearch-pending {
+  display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm);
+  color: var(--ink-2); padding: 2px 9px; border-radius: var(--r-capsule);
+  background: rgba(10, 132, 255, .08);
+}
+.hsearch-pending .rspin { width: 12px; height: 12px; }
 
 /* ---------- 按日分组的时间线 ---------- */
 .hgroup {
@@ -1136,9 +1286,9 @@ const today = computed(() => {
 /* 一条记录 = 一个可点的整行按钮：不靠 hover 才能发现能点，键盘 Tab 也能到 */
 .hrow {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) auto 14px;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center; gap: 4px 10px;
-  width: 100%; margin: 0; padding: 9px 10px;
+  width: 100%; margin: 0; padding: 9px 2px 9px 10px;
   border: 0; border-radius: var(--r-md, 14px);
   background: transparent; color: inherit; font: inherit; text-align: left;
   cursor: pointer; -webkit-tap-highlight-color: transparent;
@@ -1354,7 +1504,10 @@ const today = computed(() => {
   .hseg .seg { justify-content: center; padding: 0 8px; height: 36px; }
   .chip { min-height: 34px; }
   .hgroup-h { padding: 7px 8px 6px; }
-  .hrow { padding: 9px 8px; gap: 4px 8px; grid-template-columns: 28px minmax(0, 1fr) auto 12px; }
+  .hrow { padding: 9px 1px 9px 8px; gap: 4px 8px; grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .h-expand { flex-basis: 28px; }
+  .hexpand { margin-left: 2px; margin-right: 2px; padding: 9px 10px; }
+  .hexpand-grid { grid-template-columns: 1fr; }
   .kicon { width: 28px; height: 28px; }
   .hmore { align-items: stretch; }
   .btn-more { flex: 1 1 100%; justify-content: center; }

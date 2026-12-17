@@ -1,9 +1,9 @@
-// 同步任务列表：筛选 / 排序 / 分页 / URL query（P2-05）。
+// 同步任务列表：URL query 解析/序列化、兼容保留的客户端筛选/分组视图与旧分页工具。
 //
-// 说明（API 缺口）：`GET /api/jobs` 只返回全量数组，后端没有 q / status / source /
-// mode / sort / page 参数。所以这里在已拉取的全量任务上做客户端筛选、排序与分页，
-// 并把状态写进 URL query（可刷新、可后退、可分享）。数据量到几百个任务仍无压力；
-// 真要服务端分页需要后端新增参数，不在本次前端整改范围。
+// Round 4 起 Jobs 页面默认走服务端任务组级 cursor 分页（`/api/jobs/groups`，见
+// `lib/jobsGroupsCursor.ts` 与 `useJobsListModel.ts`）；本文件仍保留旧的全量视图
+// helper（`buildJobsView` 等）供兼容调用方/旧测试使用，并保留 `parseJobsQuery` /
+// `buildJobsQuery` 的 URL 键语义（q/status/source/mode/sort/page/size）。
 import type { ChainOut, Job } from '../api'
 
 export type JobStatusFilter = 'all' | 'enabled' | 'disabled' | 'failed' | 'running'
@@ -35,8 +35,27 @@ export interface JobsView {
   totalTasks: number
 }
 
-export const PAGE_SIZES = [8, 12, 24] as const
-export const DEFAULT_PAGE_SIZE = 8
+/** R4：服务端 cursor 默认每页 50；UI 暴露 25/50/100。 */
+export const PAGE_SIZES = [25, 50, 100] as const
+export const DEFAULT_PAGE_SIZE = 50
+/**
+ * 旧 URL（Round 3 之前）可能带 `size=8/12/24`。后端 `/api/jobs/groups` 的 limit
+ * 接受 1..200，因此旧链接继续按原 size 恢复（不丢旧链接），UI 仅在当前值属于旧值时
+ * 追加一个「旧版」选项；新选择仍走 25/50/100。
+ */
+export const LEGACY_PAGE_SIZES = [8, 12, 24] as const
+const ACCEPTED_PAGE_SIZES: readonly number[] = [...PAGE_SIZES, ...LEGACY_PAGE_SIZES]
+
+export function isLegacyPageSize(size: number): boolean {
+  return (LEGACY_PAGE_SIZES as readonly number[]).includes(size)
+}
+
+/** 下拉选项：标准 25/50/100；若当前 URL 是旧 size（8/12/24）则额外保留该档，避免 select 空白。 */
+export function sizeOptionsFor(current: number): number[] {
+  const set = new Set<number>(PAGE_SIZES)
+  if (!set.has(current)) set.add(current)
+  return [...set].sort((a, b) => a - b)
+}
 export const DEFAULT_FILTERS: JobsFilters = {
   q: '',
   status: 'all',
@@ -74,7 +93,7 @@ export function parseJobsQuery(query: Record<string, QueryVal>): JobsFilters {
     mode: MODES.includes(m) ? m : 'all',
     sort: SORTS.includes(so) ? so : 'default',
     page: Number.isFinite(page) && page >= 1 ? Math.trunc(page) : 1,
-    size: (PAGE_SIZES as readonly number[]).includes(size) ? size : DEFAULT_PAGE_SIZE,
+    size: ACCEPTED_PAGE_SIZES.includes(size) ? size : DEFAULT_PAGE_SIZE,
   }
 }
 
@@ -158,7 +177,7 @@ function sortJobs(list: Job[], sort: JobSort): Job[] {
   return copy
 }
 
-function chainOk(c: ChainOut, f: JobsFilters, jobsById: Map<number, Job>): boolean {
+function chainOk(c: ChainOut, f: JobsFilters, jobsById: Map<number, Job>, lenient = false): boolean {
   if (f.source !== 'all' && Number(c.source_conn_id) !== Number(f.source)) return false
   switch (f.status) {
     case 'enabled':
@@ -178,7 +197,13 @@ function chainOk(c: ChainOut, f: JobsFilters, jobsById: Map<number, Job>): boole
   }
   if (f.mode !== 'all') {
     const target = jobsById.get(Number(c.target_job_id))
-    if (!target || jobMode(target) !== f.mode) return false
+    // 旧全量视图里 target 缺失 → 不匹配；cursor 分页只加载了部分页，不能因为 target
+    // 尚未加载就把 chain 误删（lenient=true 时保留，交付里如实说明该语义差异）。
+    if (target) {
+      if (jobMode(target) !== f.mode) return false
+    } else if (!lenient) {
+      return false
+    }
   }
   if (f.q.trim()) {
     const target = jobsById.get(Number(c.target_job_id))
@@ -186,6 +211,17 @@ function chainOk(c: ChainOut, f: JobsFilters, jobsById: Map<number, Job>): boole
     if (!matchesQ(hay, f.q)) return false
   }
   return true
+}
+
+/**
+ * Round 4：Chains 仍是独立的 `/api/chains` 全量客户端过滤面板（新 groups envelope 不含 chains）。
+ * 传入的 jobsById 只来自「已加载的 Jobs 页」：q 的目标任务搜索文本 / mode 的目标任务模式
+ * 在目标任务尚未加载时不可得 —— 此时不误删（lenient），可能导致筛选条件下比旧全量视图多显示
+ * 少量 chain（见交付说明）。source/status 只看 chain 自身字段，仍精确。
+ */
+export function filterChainsForJobs(chains: ChainOut[], f: JobsFilters, jobsById: Map<number, Job>): ChainOut[] {
+  const active = hasActiveFilters(f)
+  return active ? chains.filter((c) => chainOk(c, f, jobsById, true)) : [...chains]
 }
 
 /**

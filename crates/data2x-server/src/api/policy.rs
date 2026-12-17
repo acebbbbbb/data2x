@@ -151,6 +151,7 @@ pub const ROUTES: &[(&str, &str, Access)] = &[
     ("POST", "/api/jobs", Access::Admin),
     ("POST", "/api/jobs/column-map", Access::Admin),
     ("POST", "/api/jobs/ddl", Access::Admin),
+    ("GET", "/api/jobs/groups", Access::Editor),
     ("POST", "/api/jobs/groups", Access::Admin),
     ("POST", "/api/jobs/preview", Access::Admin),
     ("GET", "/api/jobs/{id}", Access::Editor),
@@ -268,7 +269,7 @@ pub const ROUTES: &[(&str, &str, Access)] = &[
 
 /// 按 `MatchedPath` + HTTP 方法查策略。未登记返回 `None`（调用方必须拒绝）。
 ///
-/// 线性扫描 178 条：字符串相等比较在每次请求里是纳秒级，没必要为此引入哈希表或
+/// 线性扫描 179 条：字符串相等比较在每次请求里是纳秒级，没必要为此引入哈希表或
 /// 运行时初始化；保持 `const` 表还能让完整性测试直接与源码对账。
 pub fn classify(method: &Method, matched_path: &str) -> Option<Access> {
     let method = method.as_str();
@@ -382,7 +383,7 @@ mod tests {
             }
             prev = Some((m, p));
         }
-        assert_eq!(ROUTES.len(), 178, "policy table row count");
+        assert_eq!(ROUTES.len(), 179, "policy table row count");
         // 旧守卫对非 /api 路径一律放行；进入策略表的非 /api 路由只能是 Public。
         for (m, p, a) in ROUTES {
             if !p.starts_with("/api/") {
@@ -400,6 +401,7 @@ mod tests {
     fn editor_and_member_whitelists_are_exact() {
         let editor: BTreeSet<(String, String)> = [
             pair("GET", "/api/jobs"),
+            pair("GET", "/api/jobs/groups"),
             pair("GET", "/api/jobs/{id}"),
             pair("GET", "/api/runs"),
             pair("GET", "/api/runs/all"),
@@ -417,7 +419,7 @@ mod tests {
         .into_iter()
         .collect();
         assert_eq!(rows_with(Access::Editor), editor);
-        assert_eq!(editor.len(), 14);
+        assert_eq!(editor.len(), 15);
         // editor 只读：白名单里不能出现任何写方法。
         for (m, p) in &editor {
             assert_eq!(m, "GET", "editor whitelist must stay read-only: {m} {p}");
@@ -752,14 +754,14 @@ mod tests {
             calls, 134,
             "`.route(` call sites changed: update policy review"
         );
-        assert_eq!(from_src.len(), 178, "(method, path) pair count");
+        assert_eq!(from_src.len(), 179, "(method, path) pair count");
         assert_eq!(ROUTES.len(), from_src.len());
 
         // 访问级别分布（任何变动都应在评审里可见）。
         let count = |a: Access| ROUTES.iter().filter(|(_, _, x)| *x == a).count();
         assert_eq!(count(Access::Public), 16);
         assert_eq!(count(Access::SelfOnly), 4);
-        assert_eq!(count(Access::Editor), 14);
+        assert_eq!(count(Access::Editor), 15);
         assert_eq!(count(Access::Member), 3);
         assert_eq!(count(Access::Admin), 141);
     }

@@ -576,7 +576,7 @@ CREATE INDEX IF NOT EXISTS idx_reconcile_job ON reconcile_log(job_id, ts);
 
 /// 当前程序认识的 schema 版本。历史版本按 `schema_migration` 逐级升级；
 /// 只允许前进，不允许静默跳过或降级。
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 /// 补列失败必须带表名/列名向上报错（SQLite 没有 ADD COLUMN IF NOT EXISTS）。
 /// 用宏而不是 `async fn(&mut SqliteConnection)` 辅助函数：后者会让父 future 被 sqlx 的
@@ -813,6 +813,31 @@ async fn run_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
             }
             .await;
             v3.map_err(|e| anyhow::anyhow!("schema 迁移版本 3（列表分页索引）失败: {e:#}"))?;
+        }
+
+        // ---- v4（R4-JOBS-BACKEND）：任务组级分页需要 job(parent_id) 索引 ----
+        // 没有该索引时组/loose 的 `(NOT) EXISTS (SELECT 1 FROM job k WHERE k.parent_id=?)`
+        // 会退化为 job×job 扫描：5000 jobs 实测 count_groups 33.9s / entries 页 53.9s；
+        // 加索引后同数据 count 0.002s / 页 0.006s。仅新增索引，不改任何业务过滤语义。
+        if current < 4 {
+            let v4: anyhow::Result<()> = async {
+                sqlx::raw_sql(
+                    "CREATE INDEX IF NOT EXISTS idx_job_parent_id_id ON job(parent_id, id DESC);",
+                )
+                .execute(&mut *conn)
+                .await
+                .map_err(|e| anyhow::anyhow!("创建任务组父级索引（v4）失败: {e}"))?;
+                sqlx::query(
+                    "INSERT INTO schema_migration(version, name, applied_at) VALUES (4, 'jobs-groups-parent-index', ?)",
+                )
+                .bind(now())
+                .execute(&mut *conn)
+                .await
+                .map_err(|e| anyhow::anyhow!("记录 schema 版本 4 失败: {e}"))?;
+                Ok(())
+            }
+            .await;
+            v4.map_err(|e| anyhow::anyhow!("schema 迁移版本 4（任务组父级索引）失败: {e:#}"))?;
         }
         Ok(())
     }

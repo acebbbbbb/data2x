@@ -8,6 +8,12 @@ import {
   type PageRequest,
   type PageResponse,
 } from './lib/listPagination'
+import {
+  buildJobsGroupsQuery,
+  parseJobsGroupsPage,
+  type JobsGroupsPage,
+  type JobsGroupsRequestParams,
+} from './lib/jobsGroupsCursor'
 
 export interface Connection {
   id: number
@@ -673,6 +679,21 @@ export const api = {
     listCursor: async (params: PageRequest = {}, init: { signal?: AbortSignal } = {}): Promise<PageResponse<Job>> => {
       const json = await req<unknown>(`/api/jobs?${buildJobsCursorQuery(params).toString()}`, { signal: init.signal })
       return parseEnvelopeOrLegacy<Job>(json, 'array')
+    },
+    /**
+     * Round 4 任务组级 cursor 分页：`GET /api/jobs/groups?pagination=cursor&...`。
+     * 返回 `{items:[{kind:'group',job,kids}|{kind:'job',job}], limit, has_more, next_cursor,
+     * total, matched_tasks, counts, stats}`；严格校验，损坏响应抛 ListQueryError。
+     * 旧 `list()`（全量裸数组）与旧 `listCursor()`（扁平任务）保持兼容不变。
+     */
+    groupsCursor: async (
+      params: JobsGroupsRequestParams,
+      init: { signal?: AbortSignal } = {},
+    ): Promise<JobsGroupsPage> => {
+      const json = await req<unknown>(`/api/jobs/groups?${buildJobsGroupsQuery(params).toString()}`, {
+        signal: init.signal,
+      })
+      return parseJobsGroupsPage(json)
     },
     get: (id: number) => req<Job>(`/api/jobs/${id}`),
     create: (b: any) => req<Job>('/api/jobs', { method: 'POST', body: JSON.stringify(b) }),

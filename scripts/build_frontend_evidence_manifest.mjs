@@ -39,6 +39,8 @@ import {
   sha256Buffer,
   sha256Text,
 } from './lib/evidence-common.mjs';
+import { buildRound4Manifest } from './round4_manifest_impl.mjs';
+import { isRound4Spec } from './round4_lib.mjs';
 
 // 默认仓库根 = 本脚本所在仓库；DATA2X_EVIDENCE_ROOT 可指向另一 checkout/worktree（历史复核/隔离运行）。
 const ROOT = process.env.DATA2X_EVIDENCE_ROOT
@@ -336,6 +338,13 @@ function main() {
     warnings.push(`未找到 ${DEFAULT_SPEC}，使用内置默认 round3 路径（仅纳入实际存在的已知 round3 证据文件）；建议显式提供 spec`);
   }
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) fatal('spec 顶层必须是 JSON 对象');
+
+  // Round4 严格模式（manifest_schema v2）：走独立实现，legacy round2/round3 路径保持不变。
+  if (isRound4Spec(spec) || args.round4) {
+    if (!isRound4Spec(spec)) fatal('--round4 需要 round4 spec（spec_schema=data2x.frontend-evidence-spec/v2 或 round=round4 / strict=true）');
+    process.exitCode = buildRound4Manifest({ ROOT, spec, specPath: specPath || null, args });
+    return;
+  }
 
   const rawEvidence = normalizeEvidenceSpec(spec);
   if (!rawEvidence.length) fatal('spec.evidence 为空：没有可绑定的 evidence（可先写 spec 或按默认 round3 文件命名产出证据）');
