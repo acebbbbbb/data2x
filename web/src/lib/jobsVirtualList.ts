@@ -697,6 +697,10 @@ export class JobsVirtualGeometry {
   get measuredCount(): number {
     return this.measured.size
   }
+  /** 某行是否已有实测高度（用于诊断/等待测量完成；不暴露高度正文）。 */
+  hasMeasured(key: string): boolean {
+    return this.measured.has(key)
+  }
 
   /**
    * 全量设置行（新查询/全量替换/结构异常回退）。O(n + measured pruning)；

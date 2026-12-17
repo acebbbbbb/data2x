@@ -531,10 +531,11 @@ async function settleList(page, expectedLoaded = null, timeout = 12000) {
     if (snap && snap.accumulator && !snap.accumulator.loading && !snap.accumulator.loadingMore) {
       if (expectedLoaded === null || snap.loadedEntries === expectedLoaded) {
         const sig = JSON.stringify([snap.loadedEntries, snap.loadedRows, snap.scrollTop, snap.measuredCount, snap.totalHeight, snap.renderedEntries, snap.rangeStart, snap.rangeEnd])
-        if (sig === lastSig) stable += 1
+        const measuredOk = snap.renderedEntries === 0 || snap.renderedMeasuredCount === snap.renderedEntries
+        if (measuredOk && sig === lastSig) stable += 1
         else {
           stable = 0
-          lastSig = sig
+          lastSig = measuredOk ? sig : ''
         }
         if (stable >= 2) break
       }
@@ -1093,7 +1094,7 @@ async function main() {
         eq(snap.loadedEntries, 50, '搜索结果首屏 loadedEntries')
         eq(snap.loadedRows, 50, '搜索结果首屏 loadedRows')
         eq(snap.accumulator.total, 100, 'total=100')
-        eq(snap.accumulator.matched_tasks, 100, 'matched_tasks=100')
+        eq(snap.matchedTasks, 100, 'matched_tasks=100（snapshot.matchedTasks）')
         eq(snap.scrollTop, 0, '搜索后应回顶')
         eq(snap.visibleStart, 0, '搜索后 visibleStart=0')
         const expected = looseExpected((j) => j.id % 25 === 0).slice(0, 50)
@@ -1589,8 +1590,9 @@ async function main() {
         const box = await bp.locator('[data-jobs-virtual-scroll]').boundingBox()
         await bp.mouse.move(box.x + box.width * 0.5, box.y + Math.min(220, box.height * 0.45))
         let lastKidSeen = false
-        for (let i = 0; i < 30; i += 1) {
-          await bp.mouse.wheel(0, 1800)
+        // 步长 900 小于可视窗口（612+2×420≈1452），保证最后 kid 一定会落入某一轮窗口（1800 会跨过它）。
+        for (let i = 0; i < 60; i += 1) {
+          await bp.mouse.wheel(0, 900)
           await sleep(90)
           bs = await settleList(bp)
           if (bs.renderedKeys.includes('k:900001:800001')) {

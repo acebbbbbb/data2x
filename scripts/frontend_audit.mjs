@@ -665,13 +665,14 @@ async function runAuthFlow(browser, report) {
     step('错误口令有明确错误提示且留在登录页', loginErr.length > 0 && page.url().includes('/login'), loginErr);
     // 3) 正确口令 → 跳回 next，刷新后保持会话
     if (args.pass) {
-      // 进入“已登录阶段”：此后任何 401 都不能再被未登录阶段白名单放行。
-      authPhase = 'authed';
       await page.locator('input[type=password]').fill(args.pass);
       await page.locator('button[type=submit]').click();
       // 注意：不能用 '**/settings' 做 glob —— `/login?next=/settings` 也以 /settings 结尾，会提前匹配；
       // 且 debug 构建的 PBKDF2 正确口令校验实测约 24s，给足 90s。
       await page.waitForURL((u) => u.pathname === '/settings', { timeout: 90000 });
+      // 登录成功（URL 已到 /settings）后才进入“已登录阶段”：此前仍在登录页（正确口令校验中）触发的
+      // 登录页诊断 beacon（POST /api/diag/jank）仍属未登录阶段预期 401；进入 authed 后任何 401 都会失败。
+      authPhase = 'authed';
       await page.waitForSelector('main.view', { timeout: 90000 });
       await waitIdle(page);
       step('正确口令登录并回到 next', page.url().endsWith('/settings'), page.url());
