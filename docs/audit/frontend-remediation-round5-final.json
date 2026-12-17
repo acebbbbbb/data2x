@@ -13,14 +13,14 @@
   "evidence_head": "e0b4d9f8a33734c86e53efb2abb38943557683e0",
   "evidence_head_status": "declared",
   "evidence_head_note": "evidence_head=e0b4d9f8a33734c86e53efb2abb38943557683e0 由 spec/--evidence-head 声明；strict checker 会验证 commit 存在、为 code_head 后代、包含所列 evidence/runlog(producer_runs+validator_runs)/截图/extra，且其后无非证据源码变更。",
-  "head_at_generation": "227a742efcd6a320e4ab427dcab4ef658ef96263",
+  "head_at_generation": "07361a741443ad1c4406ed8b58df78eb2e60d3c5",
   "head_at_generation_role": "post_evidence_generation_head",
   "head_at_generation_ref": "main",
   "head_at_generation_ancestry": {
     "code_head_ancestor": true,
     "evidence_head_ancestor": true,
     "is_current_head": true,
-    "current_head": "227a742efcd6a320e4ab427dcab4ef658ef96263",
+    "current_head": "07361a741443ad1c4406ed8b58df78eb2e60d3c5",
     "branch": "main",
     "branch_contains": true,
     "remote_refs_containing": []
@@ -35,9 +35,9 @@
     "role": "report_commit（首次交付报告/manifest 的 commit；最终报告/manifest 可在其后提交中回填引用它）"
   },
   "generation": {
-    "head_at_generation": "227a742efcd6a320e4ab427dcab4ef658ef96263",
+    "head_at_generation": "07361a741443ad1c4406ed8b58df78eb2e60d3c5",
     "live_head_matches_code_head": false,
-    "live_source_fingerprint_sha256": "9521857bf1d18791d80da8387cc046c5b2c6a67ef84b7b6467737f4e604fc3f3",
+    "live_source_fingerprint_sha256": "bf7d32fc0d82d75f0ef20921edd581f91217e067bfdb850a23506d5c3a7b17dc",
     "live_worktree_clean": true,
     "live_matches_runlog_source": null,
     "non_evidence_changed_since_code_head": []
@@ -5761,7 +5761,7 @@
       "total_lines": 908,
       "non_empty_lines": 818,
       "bytes": 110270,
-      "sha256": "8294de5e53e2d56836cf51b648d131cb58cce48d4aeb5b83d114802e2cf16e48"
+      "sha256": "0bb5a443a4bfd2106cef53a9c9deaa7ae45b80af61e97c8145e8c0f89373c512"
     },
     {
       "file": "scripts/__tests__/round5-evidence-selftest.mjs",
@@ -6240,7 +6240,7 @@
   },
   "report": {
     "path": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
-    "sha256": "8294de5e53e2d56836cf51b648d131cb58cce48d4aeb5b83d114802e2cf16e48",
+    "sha256": "0bb5a443a4bfd2106cef53a9c9deaa7ae45b80af61e97c8145e8c0f89373c512",
     "bytes": 110270
   },
   "report_claims": [
@@ -6582,13 +6582,13 @@
     }
   ],
   "report_claims_file": "docs/audit/frontend-round5-report-claims.json",
-  "report_claims_sidecar_sha256": "0a6c9669cab19377f52e69a8b359976795a3e0843ab9ad84448f5d728efe793b",
+  "report_claims_sidecar_sha256": "f9fec978bb01293481db1c446a01b596b885594b0936f46a7f4e92b91c1c2fa3",
   "extra_artifacts": [
     {
       "key": "audit_log",
       "file": "docs/audit/frontend-audit-round5-final.log",
-      "sha256": "24dab17349339e4c5de2d6c5b18eedb332e7c0e5270b4d35f92b542df3d724f2",
-      "bytes": 1057,
+      "sha256": "409cac51e287f41141c559f330cf14cb76af844334a652c687daba7f17e8d63b",
+      "bytes": 1044,
       "note": null
     },
     {
@@ -6601,8 +6601,8 @@
     {
       "key": "audit_selftest_log",
       "file": "docs/audit/frontend-audit-selftest-round5-final.log",
-      "sha256": "3156b8605f0bf044da47b25d605c152dd307bb02329dccda7173da8638413b76",
-      "bytes": 4090,
+      "sha256": "ba888d7b4e66d453ce3a3102e9a14349f9b164227a0de5556491f94991ac2633",
+      "bytes": 4063,
       "note": null
     },
     {
@@ -6748,8 +6748,8 @@
     {
       "key": "runs_inp_after_final_log",
       "file": "docs/audit/frontend-runs-inp-round5-after-final.log",
-      "sha256": "1cb459d742bc873d96d82cb6eed9d684efdfa41bd138550b57d0b6525721ac9f",
-      "bytes": 3068,
+      "sha256": "c99e20e9508d1647c1f8519ffc5c0845f3b419a580d88f2f63340edf52ea28f9",
+      "bytes": 3041,
       "note": null
     },
     {
@@ -6776,22 +6776,22 @@
     {
       "key": "rust_clippy",
       "file": "docs/audit/rust-round5-final-clippy.log",
-      "sha256": "9401e92a4eb84c9e020eade6eabc21f63875ef4b141bf131cac7aff456436277",
-      "bytes": 74,
+      "sha256": "baf3d0064a712a9f4b86ac354de3929c4b9f0165658cf7f42f4f141f5b81b844",
+      "bytes": 73,
       "note": null
     },
     {
       "key": "rust_lib_test1_flake",
       "file": "docs/audit/rust-round5-final-lib-test1-flake.log",
-      "sha256": "4b0534e28bad94e6042bef27209751947ba3e889e5c9e5be80bf79d8e199fc21",
-      "bytes": 32958,
+      "sha256": "665ab5c21465886226173156c20e26fcdf6b3af65656ea8ff29bf658807b6a33",
+      "bytes": 32515,
       "note": null
     },
     {
       "key": "rust_lib_test2",
       "file": "docs/audit/rust-round5-final-lib-test2.log",
-      "sha256": "e8676d321c0ecc2288a89c0d19d737b6f88abbb6c8d92cd010bbcf0fa616d7e3",
-      "bytes": 32627,
+      "sha256": "aa0a721f29435fbef880dacc754c9c78761175151148946839a9190cfc31dd9a",
+      "bytes": 32198,
       "note": null
     },
     {
@@ -6804,22 +6804,22 @@
     {
       "key": "web_build",
       "file": "docs/audit/web-build-round5-final.log",
-      "sha256": "0ebca51a1f1999118bdc07512e26948602e5f96aeed03421ebff6ed76053d44d",
-      "bytes": 4669,
+      "sha256": "9960b2f9ad5f7e89d16c1696b38675bd11d84975203fc2193ccdc486a917a33e",
+      "bytes": 4616,
       "note": null
     },
     {
       "key": "web_check",
       "file": "docs/audit/web-check-round5-final.log",
-      "sha256": "71380f1c6e2915d7fef843404553d46a93517505876630707c83bd690097f7df",
-      "bytes": 20486,
+      "sha256": "9a8d74dcadc787b61610902e401b4920fcaf38950f264ee501e88da47b815408",
+      "bytes": 20229,
       "note": null
     },
     {
       "key": "web_vitest",
       "file": "docs/audit/web-vitest-round5-final.log",
-      "sha256": "6efde097568fae08f7d5bbc2770af2491257a82fad7b8ba054d7cd6b8314fa78",
-      "bytes": 9917,
+      "sha256": "a1d5991222b1038bdbf03b06d46479c126a2879e62bce0dda6727636755ec209",
+      "bytes": 9794,
       "note": null
     }
   ],

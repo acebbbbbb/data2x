@@ -1,0 +1,3473 @@
+{
+  "consistency_schema": "data2x.frontend-evidence-consistency/v3",
+  "generatedAt": "2026-12-17T10:01:26.616Z",
+  "startedAt": "2026-12-17T10:01:03.922Z",
+  "strict": true,
+  "ok": false,
+  "manifest": {
+    "path": "docs/audit/frontend-remediation-round5-final.json",
+    "sha256": "0bd5dc7fd34b37452e35b40d3dfec295752dc2bfe97ba2826216ecb19c615d76",
+    "bytes": 288213,
+    "schema": "data2x.frontend-evidence-manifest/v3",
+    "round": "round5",
+    "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+    "evidence_head": "e0b4d9f8a33734c86e53efb2abb38943557683e0",
+    "evidence_head_status": "declared",
+    "branch": "main",
+    "worktree_clean": true,
+    "source_stable": true,
+    "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
+    "manifest_path": "docs/audit/frontend-remediation-round5-final.json",
+    "manifest_sha256": "0bd5dc7fd34b37452e35b40d3dfec295752dc2bfe97ba2826216ecb19c615d76"
+  },
+  "source_meta": {
+    "collected_at": "2026-12-17T10:01:25.790Z",
+    "git_head": "07361a741443ad1c4406ed8b58df78eb2e60d3c5",
+    "branch": "main",
+    "worktree_clean": true,
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "57052bd024292df15e145a7bc381ee090c6a7621ab91242fc8d87c9de59aae5d",
+    "excluded_from_source_hash": [
+      "data/_testtmp",
+      "data/_testtmp/round5-evidence-spec.json",
+      "docs/audit",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-round5-final.json",
+      "docs/audit/frontend-audit-round5-final.log",
+      "docs/audit/frontend-audit-round5-notes.md",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-audit-selftest-round5-final.json",
+      "docs/audit/frontend-audit-selftest-round5-final.log",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-behavior-round5-final.json",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-capture-round5-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-draft-concurrency-round5-final.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-draft-recovery-round5-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round5-final.json",
+      "docs/audit/frontend-evidence-runlog-round5.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-job-safety-round5-final.json",
+      "docs/audit/frontend-jobs-cursor-round5-final.json",
+      "docs/audit/frontend-jobs-virtual-round5-final.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-pagination-round5-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-round5-compare.json",
+      "docs/audit/frontend-perf-round5-compare.md",
+      "docs/audit/frontend-perf-round5-comparison.json",
+      "docs/audit/frontend-perf-round5-comparison.md",
+      "docs/audit/frontend-perf-round5-jobs-after.json",
+      "docs/audit/frontend-perf-round5-jobs-baseline.json",
+      "docs/audit/frontend-perf-round5-runs-after.json",
+      "docs/audit/frontend-perf-round5-runs-baseline.json",
+      "docs/audit/frontend-perf-round5-traces",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-remediation-round3-final.json",
+      "docs/audit/frontend-remediation-round5-final.json",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-review-round5-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/frontend-review-screenshots-round5-final",
+      "docs/audit/frontend-round5-report-claims.json",
+      "docs/audit/frontend-runs-inp-round5-after-contended.json",
+      "docs/audit/frontend-runs-inp-round5-after-final.log",
+      "docs/audit/frontend-runs-inp-round5-after.json",
+      "docs/audit/frontend-runs-inp-round5-baseline.json",
+      "docs/audit/frontend-runs-round5-comparison.json",
+      "docs/audit/frontend-runs-round5-comparison.md",
+      "docs/audit/frontend-runs-round5-notes.md",
+      "docs/audit/frontend-runs-virtual-round5-after.json",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-screenshots-round5-final",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-round5-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round5-final.json",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-visual-review.md",
+      "docs/audit/round5",
+      "docs/audit/round5-evidence-spec.template.json",
+      "docs/audit/round5-evidence-tooling-notes.md",
+      "docs/audit/round5/frontend-runs-round5-notes.md",
+      "docs/audit/round5/local-scripts/frontend_capture_virtual.mjs",
+      "docs/audit/round5/local-scripts/lib/audit-cards.mjs",
+      "docs/audit/round5/local-scripts/lib/audit-meta.mjs",
+      "docs/audit/round5/local-scripts/lib/clip-audit.mjs",
+      "docs/audit/round5/local-scripts/lib/evidence-common.mjs",
+      "docs/audit/round5/local-scripts/lib/http-audit.mjs",
+      "docs/audit/round5/local-scripts/lib/jobs-diag-state.mjs",
+      "docs/audit/round5/local-scripts/lib/perf-round4-jobsform.mjs",
+      "docs/audit/round5/local-scripts/lib/perf-round5-lib.mjs",
+      "docs/audit/rust-round5-final-clippy.log",
+      "docs/audit/rust-round5-final-lib-test1-flake.log",
+      "docs/audit/rust-round5-final-lib-test2.log",
+      "docs/audit/rust-round5-final-result.json",
+      "docs/audit/web-build-round5-final.log",
+      "docs/audit/web-check-round5-final.log",
+      "docs/audit/web-vitest-round5-final.log"
+    ],
+    "matches_manifest_source": false
+  },
+  "round5": true,
+  "producer_validator_separation": true,
+  "head_at_generation": "227a742efcd6a320e4ab427dcab4ef658ef96263",
+  "head_at_generation_role": "post_evidence_generation_head",
+  "report_commit": "227a742efcd6a320e4ab427dcab4ef658ef96263",
+  "require_remote": false,
+  "stale": false,
+  "stale_details": {
+    "stale": false,
+    "reasons": [],
+    "non_evidence_changed": [],
+    "worktree_non_evidence_changed": [],
+    "current_head": "07361a741443ad1c4406ed8b58df78eb2e60d3c5",
+    "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+    "evidence_head": "e0b4d9f8a33734c86e53efb2abb38943557683e0"
+  },
+  "evidence_all_exit_zero": true,
+  "evidence_exit_summary": {
+    "applicable": 17,
+    "exit_zero": 17,
+    "nonzero": 0,
+    "missing_exit": 0,
+    "blocked": 0,
+    "skipped": 0
+  },
+  "status_counts": {
+    "passed": 17,
+    "failed": 0,
+    "blocked": 0,
+    "skipped": 0
+  },
+  "summary": {
+    "total_checks": 539,
+    "passed_checks": 530,
+    "failed": 1,
+    "warnings": 5,
+    "info": 3,
+    "evidence_count": 17,
+    "evidence_status": {
+      "passed": 17,
+      "failed": 0,
+      "blocked": 0,
+      "skipped": 0
+    },
+    "evidence_all_exit_zero": true,
+    "stale": false
+  },
+  "checks": [
+    {
+      "id": "manifest:schema",
+      "group": "manifest",
+      "status": "pass",
+      "message": "manifest_schema=data2x.frontend-evidence-manifest/v3；strict round5 模式（producer/validator 分离）"
+    },
+    {
+      "id": "manifest:loaded",
+      "group": "manifest",
+      "status": "info",
+      "message": "manifest=docs/audit/frontend-remediation-round5-final.json sha256=0bd5dc7fd34b37452e35b40d3dfec295752dc2bfe97ba2826216ecb19c615d76"
+    },
+    {
+      "id": "manifest:code-head",
+      "group": "manifest",
+      "status": "pass",
+      "message": "code_head=06d2cee78a2141832fa5028ef75a3fa773f8b1a6（仓库中存在）"
+    },
+    {
+      "id": "manifest:branch",
+      "group": "manifest",
+      "status": "pass",
+      "message": "branch=main"
+    },
+    {
+      "id": "manifest:source-fingerprint",
+      "group": "manifest",
+      "status": "pass",
+      "message": "source_fingerprint_sha256=5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec"
+    },
+    {
+      "id": "evidence-head:relation",
+      "group": "evidence-head",
+      "status": "pass",
+      "message": "code_head 是 evidence_head 的祖先（06d2cee78a2141832fa5028ef75a3fa773f8b1a6 → e0b4d9f8a33734c86e53efb2abb38943557683e0）"
+    },
+    {
+      "id": "source:worktree-clean",
+      "group": "source",
+      "status": "pass",
+      "message": "worktree_clean=true"
+    },
+    {
+      "id": "source:source-stable",
+      "group": "source",
+      "status": "pass",
+      "message": "source_stable=true"
+    },
+    {
+      "id": "source:fingerprint-formula",
+      "group": "source",
+      "status": "pass",
+      "message": "source_fingerprint = sha256(git_head + diff + untracked) 重算一致"
+    },
+    {
+      "id": "runlog:hash",
+      "group": "runlog",
+      "status": "pass",
+      "message": "runlog docs/audit/frontend-evidence-runlog-round5.json sha256/bytes 与 manifest 一致"
+    },
+    {
+      "id": "runlog:schema",
+      "group": "runlog",
+      "status": "pass",
+      "message": "runlog_schema=data2x.round5-runlog/v1"
+    },
+    {
+      "id": "runlog:loaded",
+      "group": "runlog",
+      "status": "pass",
+      "message": "runlog 可读：producer_runs=17，validator_runs=17，code_head=06d2cee78a2141832fa5028ef75a3fa773f8b1a6"
+    },
+    {
+      "id": "evidence:audit_regression:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-audit-round5-final.json sha256/bytes 一致 (3988402 bytes)"
+    },
+    {
+      "id": "status:audit_regression:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence audit_regression status=passed"
+    },
+    {
+      "id": "timestamps:audit_regression:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "audit_regression started/finished 合法 (2026-12-17T09:24:48.188Z → 2026-12-17T09:31:05.177Z)"
+    },
+    {
+      "id": "command:audit_regression:present",
+      "group": "command",
+      "status": "pass",
+      "message": "audit_regression command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_audit.mjs\",\"--base=http://127.0.0.1:18877\",\"--auth-base=http://…(342 chars)）"
+    },
+    {
+      "id": "exit-code:audit_regression:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "audit_regression passed: exit_code=0"
+    },
+    {
+      "id": "data-source:audit_regression:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real"
+    },
+    {
+      "id": "mock-signals:audit_regression:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=real 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "data-source:audit_regression:real-consistent",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real 且 evidence 未发现 mock 信号（mock_signals.categories=[]）"
+    },
+    {
+      "id": "environment:audit_regression:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-c040104a7915（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:audit_regression:audit:total-not-derivable",
+      "group": "summary",
+      "status": "warn",
+      "message": "total=805/passed=805 为运行时断言计数器，JSON 未保存逐条断言，无法独立重算；已核对 total=passed+failed、failed=failures.length"
+    },
+    {
+      "id": "summary:audit_regression:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence audit_regression summary 与明细重算一致（derived: total, passed, failed, failures, warnings, ok, route_checks, auth_steps, viewports, screenshots）"
+    },
+    {
+      "id": "summary:audit_regression:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[audit_regression].summary 与重新派生值一致（比较 10 字段）"
+    },
+    {
+      "id": "declared-only:audit_regression:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（total, passed, failed, http, allowlist_hits, requestfailed_failed, requestfailed_canceled, source_stable, served_stable）"
+    },
+    {
+      "id": "binding:audit_regression:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:audit_regression:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:audit_regression:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:audit_regression:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:audit_regression:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:audit_regression:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:audit_regression:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:audit_selftest:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-audit-selftest-round5-final.json sha256/bytes 一致 (101716 bytes)"
+    },
+    {
+      "id": "status:audit_selftest:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence audit_selftest status=passed"
+    },
+    {
+      "id": "timestamps:audit_selftest:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "audit_selftest started/finished 合法 (2026-12-17T09:36:12.051Z → 2026-12-17T09:38:04.045Z)"
+    },
+    {
+      "id": "command:audit_selftest:present",
+      "group": "command",
+      "status": "pass",
+      "message": "audit_selftest command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_audit_selftest.mjs\",\"--json=docs/audit/frontend-audit-selftest-…(179 chars)）"
+    },
+    {
+      "id": "exit-code:audit_selftest:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "audit_selftest passed: exit_code=0"
+    },
+    {
+      "id": "data-source:audit_selftest:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mock"
+    },
+    {
+      "id": "mock-signals:audit_selftest:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=mock 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "environment:audit_selftest:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-c040104a7915（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:audit_selftest:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence audit_selftest summary 与明细重算一致（derived: total, passed, failed, scenario_total, scenario_passed, scenario_failed, failures, warnings, ok）"
+    },
+    {
+      "id": "summary:audit_selftest:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[audit_selftest].summary 与重新派生值一致（比较 9 字段）"
+    },
+    {
+      "id": "declared-only:audit_selftest:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（无 declared_only 字段；全部可派生）"
+    },
+    {
+      "id": "binding:audit_selftest:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:audit_selftest:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:audit_selftest:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:audit_selftest:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:audit_selftest:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:audit_selftest:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:audit_selftest:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:behavior_regression:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-behavior-round5-final.json sha256/bytes 一致 (570732 bytes)"
+    },
+    {
+      "id": "status:behavior_regression:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence behavior_regression status=passed"
+    },
+    {
+      "id": "timestamps:behavior_regression:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "behavior_regression started/finished 合法 (2026-12-17T09:26:21.249Z → 2026-12-17T09:30:26.585Z)"
+    },
+    {
+      "id": "command:behavior_regression:present",
+      "group": "command",
+      "status": "pass",
+      "message": "behavior_regression command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_behavior.mjs\",\"--base=http://127.0.0.1:18877\",\"--qa-allow-unrea…(232 chars)）"
+    },
+    {
+      "id": "exit-code:behavior_regression:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "behavior_regression passed: exit_code=0"
+    },
+    {
+      "id": "data-source:behavior_regression:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "mock-signals:behavior_regression:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=mixed 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "environment:behavior_regression:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-c040104a7915（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:behavior_regression:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence behavior_regression summary 与明细重算一致（derived: total, passed, failed, legacy_total, legacy_passed, audit_checks_total, audit_checks_passed, failures, warnings, ok）"
+    },
+    {
+      "id": "summary:behavior_regression:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[behavior_regression].summary 与重新派生值一致（比较 10 字段）"
+    },
+    {
+      "id": "declared-only:behavior_regression:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（legacy_total, legacy_passed, audit_checks_total, audit_checks_passed, source_stable, served_stable, http, allowlist_hits）"
+    },
+    {
+      "id": "binding:behavior_regression:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:behavior_regression:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:behavior_regression:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:behavior_regression:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:behavior_regression:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:behavior_regression:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:behavior_regression:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:capture:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-capture-round5-final.json sha256/bytes 一致 (32331 bytes)"
+    },
+    {
+      "id": "status:capture:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence capture status=passed"
+    },
+    {
+      "id": "timestamps:capture:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "capture started/finished 合法 (2026-12-17T09:48:09.757Z → 2026-12-17T09:49:55.372Z)"
+    },
+    {
+      "id": "command:capture:present",
+      "group": "command",
+      "status": "pass",
+      "message": "capture command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\docs\\\\audit\\\\round5\\\\local-scripts\\\\frontend_capture_virtual.mjs\",\"--base=http://…(294 chars)）"
+    },
+    {
+      "id": "exit-code:capture:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "capture passed: exit_code=0"
+    },
+    {
+      "id": "data-source:capture:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real"
+    },
+    {
+      "id": "mock-signals:capture:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=real 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "data-source:capture:real-consistent",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real 且 evidence 未发现 mock 信号（mock_signals.categories=[]）"
+    },
+    {
+      "id": "environment:capture:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-c040104a7915（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:capture:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence capture summary 与明细重算一致（derived: total_results, total, passed, failed, screenshots, requested_overlays, viewports, failures, warnings, ok）"
+    },
+    {
+      "id": "summary:capture:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[capture].summary 与重新派生值一致（比较 10 字段）"
+    },
+    {
+      "id": "declared-only:capture:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（cleanup_errors, page_errors, console_errors）"
+    },
+    {
+      "id": "binding:capture:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:capture:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:capture:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:capture:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:capture:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:capture:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:capture:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:draft_concurrency:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-draft-concurrency-round5-final.json sha256/bytes 一致 (15283 bytes)"
+    },
+    {
+      "id": "status:draft_concurrency:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence draft_concurrency status=passed"
+    },
+    {
+      "id": "timestamps:draft_concurrency:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "draft_concurrency started/finished 合法 (2026-12-17T09:36:11.603Z → 2026-12-17T09:42:08.467Z)"
+    },
+    {
+      "id": "command:draft_concurrency:present",
+      "group": "command",
+      "status": "pass",
+      "message": "draft_concurrency command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_draft_concurrency.mjs\",\"--base=http://127.0.0.1:18877\",\"--json=…(217 chars)）"
+    },
+    {
+      "id": "exit-code:draft_concurrency:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "draft_concurrency passed: exit_code=0"
+    },
+    {
+      "id": "data-source:draft_concurrency:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "mock-signals:draft_concurrency:mock-signals-spec-only",
+      "group": "mock-signals",
+      "status": "warn",
+      "message": "data_source=mixed 的 mock 分类来自 spec/声明配置（raw 自动扫描未命中）；已按 producer 配置记录"
+    },
+    {
+      "id": "mock-signals:draft_concurrency:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=mixed 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "environment:draft_concurrency:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-f73bff572aae（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:draft_concurrency:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence draft_concurrency summary 与明细重算一致（derived: total, passed, failed, warnings）"
+    },
+    {
+      "id": "summary:draft_concurrency:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[draft_concurrency].summary 与重新派生值一致（比较 4 字段）"
+    },
+    {
+      "id": "declared-only:draft_concurrency:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（无 declared_only 字段；全部可派生）"
+    },
+    {
+      "id": "binding:draft_concurrency:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:draft_concurrency:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:draft_concurrency:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:draft_concurrency:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:draft_concurrency:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:draft_concurrency:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:draft_concurrency:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:draft_recovery:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-draft-recovery-round5-final.json sha256/bytes 一致 (15714 bytes)"
+    },
+    {
+      "id": "status:draft_recovery:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence draft_recovery status=passed"
+    },
+    {
+      "id": "timestamps:draft_recovery:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "draft_recovery started/finished 合法 (2026-12-17T09:31:35.909Z → 2026-12-17T09:35:53.571Z)"
+    },
+    {
+      "id": "command:draft_recovery:present",
+      "group": "command",
+      "status": "pass",
+      "message": "draft_recovery command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_draft_recovery.mjs\",\"--base=http://127.0.0.1:18877\",\"--json=doc…(211 chars)）"
+    },
+    {
+      "id": "exit-code:draft_recovery:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "draft_recovery passed: exit_code=0"
+    },
+    {
+      "id": "data-source:draft_recovery:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real"
+    },
+    {
+      "id": "mock-signals:draft_recovery:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=real 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "data-source:draft_recovery:real-consistent",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real 且 evidence 未发现 mock 信号（mock_signals.categories=[]）"
+    },
+    {
+      "id": "environment:draft_recovery:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-f73bff572aae（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:draft_recovery:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence draft_recovery summary 与明细重算一致（derived: total, passed, failed, warnings）"
+    },
+    {
+      "id": "summary:draft_recovery:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[draft_recovery].summary 与重新派生值一致（比较 4 字段）"
+    },
+    {
+      "id": "declared-only:draft_recovery:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（无 declared_only 字段；全部可派生）"
+    },
+    {
+      "id": "binding:draft_recovery:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:draft_recovery:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:draft_recovery:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:draft_recovery:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:draft_recovery:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:draft_recovery:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:draft_recovery:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:job_safety:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-job-safety-round5-final.json sha256/bytes 一致 (15808 bytes)"
+    },
+    {
+      "id": "status:job_safety:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence job_safety status=passed"
+    },
+    {
+      "id": "timestamps:job_safety:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "job_safety started/finished 合法 (2026-12-17T09:26:31.536Z → 2026-12-17T09:31:07.054Z)"
+    },
+    {
+      "id": "command:job_safety:present",
+      "group": "command",
+      "status": "pass",
+      "message": "job_safety command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_job_safety.mjs\",\"--base=http://127.0.0.1:18877\",\"--json=docs/au…(203 chars)）"
+    },
+    {
+      "id": "exit-code:job_safety:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "job_safety passed: exit_code=0"
+    },
+    {
+      "id": "data-source:job_safety:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real"
+    },
+    {
+      "id": "mock-signals:job_safety:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=real 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "data-source:job_safety:real-consistent",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real 且 evidence 未发现 mock 信号（mock_signals.categories=[]）"
+    },
+    {
+      "id": "environment:job_safety:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-f73bff572aae（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:job_safety:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence job_safety summary 与明细重算一致（derived: total, passed, failed, warnings）"
+    },
+    {
+      "id": "summary:job_safety:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[job_safety].summary 与重新派生值一致（比较 4 字段）"
+    },
+    {
+      "id": "declared-only:job_safety:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（无 declared_only 字段；全部可派生）"
+    },
+    {
+      "id": "binding:job_safety:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:job_safety:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:job_safety:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:job_safety:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:job_safety:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:job_safety:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:job_safety:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:jobs_cursor:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-jobs-cursor-round5-final.json sha256/bytes 一致 (49768 bytes)"
+    },
+    {
+      "id": "status:jobs_cursor:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence jobs_cursor status=passed"
+    },
+    {
+      "id": "timestamps:jobs_cursor:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "jobs_cursor started/finished 合法 (2026-12-17T09:24:29.074Z → 2026-12-17T09:25:47.896Z)"
+    },
+    {
+      "id": "command:jobs_cursor:present",
+      "group": "command",
+      "status": "pass",
+      "message": "jobs_cursor command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_jobs_cursor_round4.mjs\",\"--base=http://127.0.0.1:18877\",\"--json…(212 chars)）"
+    },
+    {
+      "id": "exit-code:jobs_cursor:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "jobs_cursor passed: exit_code=0"
+    },
+    {
+      "id": "data-source:jobs_cursor:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "mock-signals:jobs_cursor:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=mixed 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "environment:jobs_cursor:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-c040104a7915（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:jobs_cursor:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence jobs_cursor summary 与明细重算一致（derived: total, passed, failed, failures, warnings, ok）"
+    },
+    {
+      "id": "summary:jobs_cursor:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[jobs_cursor].summary 与重新派生值一致（比较 6 字段）"
+    },
+    {
+      "id": "declared-only:jobs_cursor:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（status, data_source, mode, source_stable, served_stable, mock_checks, real_qa_checks, mock_data_source, real_qa_data_source）"
+    },
+    {
+      "id": "binding:jobs_cursor:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:jobs_cursor:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:jobs_cursor:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:jobs_cursor:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:jobs_cursor:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:jobs_cursor:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:jobs_cursor:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:jobs_virtual:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-jobs-virtual-round5-final.json sha256/bytes 一致 (82981 bytes)"
+    },
+    {
+      "id": "status:jobs_virtual:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence jobs_virtual status=passed"
+    },
+    {
+      "id": "timestamps:jobs_virtual:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "jobs_virtual started/finished 合法 (2026-12-17T09:25:05.276Z → 2026-12-17T09:32:58.334Z)"
+    },
+    {
+      "id": "command:jobs_virtual:present",
+      "group": "command",
+      "status": "pass",
+      "message": "jobs_virtual command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_jobs_virtual_round5.mjs\",\"--base=http://127.0.0.1:18877\",\"--jso…(214 chars)）"
+    },
+    {
+      "id": "exit-code:jobs_virtual:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "jobs_virtual passed: exit_code=0"
+    },
+    {
+      "id": "data-source:jobs_virtual:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "mock-signals:jobs_virtual:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=mixed 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "environment:jobs_virtual:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-38ebfb8dfb7f（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:jobs_virtual:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence jobs_virtual summary 与明细重算一致（derived: total, passed, failed, failures, warnings, ok）"
+    },
+    {
+      "id": "summary:jobs_virtual:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[jobs_virtual].summary 与重新派生值一致（比较 6 字段）"
+    },
+    {
+      "id": "declared-only:jobs_virtual:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（status, data_source, mode, source_stable, served_stable, mock_checks, real_checks, append_pages, virtualized_rows_max, big_group_kids）"
+    },
+    {
+      "id": "binding:jobs_virtual:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:jobs_virtual:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:jobs_virtual:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:jobs_virtual:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:jobs_virtual:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:jobs_virtual:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:jobs_virtual:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:pagination_regression:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-pagination-round5-final.json sha256/bytes 一致 (39174 bytes)"
+    },
+    {
+      "id": "status:pagination_regression:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence pagination_regression status=passed"
+    },
+    {
+      "id": "timestamps:pagination_regression:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "pagination_regression started/finished 合法 (2026-12-17T09:47:17.649Z → 2026-12-17T09:48:00.978Z)"
+    },
+    {
+      "id": "command:pagination_regression:present",
+      "group": "command",
+      "status": "pass",
+      "message": "pagination_regression command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_pagination_round3.mjs\",\"--base=http://127.0.0.1:18877\",\"--real-…(228 chars)）"
+    },
+    {
+      "id": "exit-code:pagination_regression:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "pagination_regression passed: exit_code=0"
+    },
+    {
+      "id": "data-source:pagination_regression:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "mock-signals:pagination_regression:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=mixed 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "environment:pagination_regression:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-c040104a7915（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:pagination_regression:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence pagination_regression summary 与明细重算一致（derived: total, passed, failed, failures, warnings, ok）"
+    },
+    {
+      "id": "summary:pagination_regression:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[pagination_regression].summary 与重新派生值一致（比较 6 字段）"
+    },
+    {
+      "id": "declared-only:pagination_regression:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（mode, source_stable, served_stable, mocked_history_checks, real_legacy_checks, real_cursor_checks, real_cursor_all_503_expected_qa, jobs_parallel_check）"
+    },
+    {
+      "id": "binding:pagination_regression:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:pagination_regression:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:pagination_regression:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:pagination_regression:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:pagination_regression:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:pagination_regression:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:pagination_regression:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:perf_jobs_after:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-perf-round5-jobs-after.json sha256/bytes 一致 (11108976 bytes)"
+    },
+    {
+      "id": "status:perf_jobs_after:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence perf_jobs_after status=passed"
+    },
+    {
+      "id": "timestamps:perf_jobs_after:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "perf_jobs_after started/finished 合法 (2026-12-17T09:05:09.691Z → 2026-12-17T09:13:03.574Z)"
+    },
+    {
+      "id": "command:perf_jobs_after:present",
+      "group": "command",
+      "status": "pass",
+      "message": "perf_jobs_after command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_perf_round5_jobs.mjs\",\"--phase=after\",\"--runs=5\",\"--warmup=1\",\"…(270 chars)）"
+    },
+    {
+      "id": "exit-code:perf_jobs_after:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "perf_jobs_after passed: exit_code=0"
+    },
+    {
+      "id": "data-source:perf_jobs_after:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "mock-signals:perf_jobs_after:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=mixed 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "environment:perf_jobs_after:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-046ff2ce34e4（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:perf_jobs_after:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence perf_jobs_after summary 与明细重算一致（derived: total, failed, passed, expected_scenarios, failures, warnings）"
+    },
+    {
+      "id": "summary:perf_jobs_after:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[perf_jobs_after].summary 与重新派生值一致（比较 6 字段）"
+    },
+    {
+      "id": "declared-only:perf_jobs_after:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（expected_scenarios, scenarios, measured_runs_planned, warmup_runs, valid_measured_samples, trace_files, anomalies）"
+    },
+    {
+      "id": "binding:perf_jobs_after:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:perf_jobs_after:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:perf_jobs_after:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:perf_jobs_after:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:perf_jobs_after:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:perf_jobs_after:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:perf_jobs_after:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:perf_runs_after:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-perf-round5-runs-after.json sha256/bytes 一致 (26205082 bytes)"
+    },
+    {
+      "id": "status:perf_runs_after:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence perf_runs_after status=passed"
+    },
+    {
+      "id": "timestamps:perf_runs_after:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "perf_runs_after started/finished 合法 (2026-12-17T09:13:34.879Z → 2026-12-17T09:22:38.810Z)"
+    },
+    {
+      "id": "command:perf_runs_after:present",
+      "group": "command",
+      "status": "pass",
+      "message": "perf_runs_after command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_perf_round5_runs.mjs\",\"--phase=after\",\"--runs=5\",\"--warmup=1\",\"…(270 chars)）"
+    },
+    {
+      "id": "exit-code:perf_runs_after:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "perf_runs_after passed: exit_code=0"
+    },
+    {
+      "id": "data-source:perf_runs_after:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "mock-signals:perf_runs_after:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=mixed 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "environment:perf_runs_after:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-dedb21e1648f（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:perf_runs_after:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence perf_runs_after summary 与明细重算一致（derived: total, failed, passed, expected_scenarios, failures, warnings）"
+    },
+    {
+      "id": "summary:perf_runs_after:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[perf_runs_after].summary 与重新派生值一致（比较 6 字段）"
+    },
+    {
+      "id": "declared-only:perf_runs_after:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（expected_scenarios, scenarios, measured_runs_planned, warmup_runs, valid_measured_samples, trace_files, anomalies）"
+    },
+    {
+      "id": "binding:perf_runs_after:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:perf_runs_after:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:perf_runs_after:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:perf_runs_after:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:perf_runs_after:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:perf_runs_after:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:perf_runs_after:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:review:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-review-round5-final.json sha256/bytes 一致 (53124 bytes)"
+    },
+    {
+      "id": "status:review:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence review status=passed"
+    },
+    {
+      "id": "timestamps:review:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "review started/finished 合法 (2026-12-17T09:38:32.270Z → 2026-12-17T09:40:06.767Z)"
+    },
+    {
+      "id": "command:review:present",
+      "group": "command",
+      "status": "pass",
+      "message": "review command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_review_checks.mjs\",\"--base=http://127.0.0.1:18877\",\"--json=docs…(264 chars)）"
+    },
+    {
+      "id": "exit-code:review:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "review passed: exit_code=0"
+    },
+    {
+      "id": "data-source:review:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real"
+    },
+    {
+      "id": "mock-signals:review:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=real 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "data-source:review:real-consistent",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real 且 evidence 未发现 mock 信号（mock_signals.categories=[]）"
+    },
+    {
+      "id": "environment:review:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-f73bff572aae（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:review:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence review summary 与明细重算一致（derived: total, passed, failed, failures, warnings）"
+    },
+    {
+      "id": "summary:review:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[review].summary 与重新派生值一致（比较 5 字段）"
+    },
+    {
+      "id": "declared-only:review:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（无 declared_only 字段；全部可派生）"
+    },
+    {
+      "id": "binding:review:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:review:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:review:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:review:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:review:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:review:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:review:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:runs_inp_after:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-runs-inp-round5-after.json sha256/bytes 一致 (347221 bytes)"
+    },
+    {
+      "id": "status:runs_inp_after:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence runs_inp_after status=passed"
+    },
+    {
+      "id": "timestamps:runs_inp_after:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "runs_inp_after started/finished 合法 (2026-12-17T09:01:16.061Z → 2026-12-17T09:04:13.030Z)"
+    },
+    {
+      "id": "command:runs_inp_after:present",
+      "group": "command",
+      "status": "pass",
+      "message": "runs_inp_after command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_runs_inp_round5.mjs\",\"--phase=after\",\"--base=http://127.0.0.1:1…(383 chars)）"
+    },
+    {
+      "id": "exit-code:runs_inp_after:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "runs_inp_after passed: exit_code=0"
+    },
+    {
+      "id": "data-source:runs_inp_after:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "mock-signals:runs_inp_after:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=mixed 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "environment:runs_inp_after:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-296a4aeba92a（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:runs_inp_after:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence runs_inp_after summary 与明细重算一致（derived: total, passed, failed, failures, warnings）"
+    },
+    {
+      "id": "summary:runs_inp_after:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[runs_inp_after].summary 与重新派生值一致（比较 5 字段）"
+    },
+    {
+      "id": "declared-only:runs_inp_after:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（measured_runs_requested, measured_runs_completed, measured_runs_ok, search_inp_ms, web_vitals_oninp_ms, typing_inp_ms, search_e2e_node_ms, typing_node_ms, after_typing_to_applied_node_ms, browser_typing_ms, browser_api_wait_ms, longtask_max_ms, longtask_count, vitals_compared）"
+    },
+    {
+      "id": "binding:runs_inp_after:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:runs_inp_after:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:runs_inp_after:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:runs_inp_after:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:runs_inp_after:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:runs_inp_after:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:runs_inp_after:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:runs_virtual_after:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-runs-virtual-round5-after.json sha256/bytes 一致 (68623 bytes)"
+    },
+    {
+      "id": "status:runs_virtual_after:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence runs_virtual_after status=passed"
+    },
+    {
+      "id": "timestamps:runs_virtual_after:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "runs_virtual_after started/finished 合法 (2026-12-17T08:57:33.296Z → 2026-12-17T08:58:32.007Z)"
+    },
+    {
+      "id": "command:runs_virtual_after:present",
+      "group": "command",
+      "status": "pass",
+      "message": "runs_virtual_after command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_runs_virtual_round5.mjs\",\"--phase=after\",\"--base=http://127.0.0…(259 chars)）"
+    },
+    {
+      "id": "exit-code:runs_virtual_after:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "runs_virtual_after passed: exit_code=0"
+    },
+    {
+      "id": "data-source:runs_virtual_after:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "mock-signals:runs_virtual_after:mock-signals-spec-only",
+      "group": "mock-signals",
+      "status": "warn",
+      "message": "data_source=mixed 的 mock 分类来自 spec/声明配置（raw 自动扫描未命中）；已按 producer 配置记录"
+    },
+    {
+      "id": "mock-signals:runs_virtual_after:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=mixed 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "environment:runs_virtual_after:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-41f76c785a0a（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:runs_virtual_after:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence runs_virtual_after summary 与明细重算一致（derived: total, passed, failed, checks_total, checks_passed, checks_failed, scenario_count, warnings）"
+    },
+    {
+      "id": "summary:runs_virtual_after:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[runs_virtual_after].summary 与重新派生值一致（比较 8 字段）"
+    },
+    {
+      "id": "declared-only:runs_virtual_after:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（无 declared_only 字段；全部可派生）"
+    },
+    {
+      "id": "binding:runs_virtual_after:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:runs_virtual_after:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:runs_virtual_after:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:runs_virtual_after:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:runs_virtual_after:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:runs_virtual_after:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:runs_virtual_after:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:visual_metrics:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-visual-metrics-round5-final.json sha256/bytes 一致 (97311 bytes)"
+    },
+    {
+      "id": "status:visual_metrics:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence visual_metrics status=passed"
+    },
+    {
+      "id": "timestamps:visual_metrics:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "visual_metrics started/finished 合法 (2026-12-17T09:25:36.619Z → 2026-12-17T09:28:15.337Z)"
+    },
+    {
+      "id": "command:visual_metrics:present",
+      "group": "command",
+      "status": "pass",
+      "message": "visual_metrics command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_visual_metrics.mjs\",\"--base=http://127.0.0.1:18877\",\"--json=doc…(211 chars)）"
+    },
+    {
+      "id": "exit-code:visual_metrics:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "visual_metrics passed: exit_code=0"
+    },
+    {
+      "id": "data-source:visual_metrics:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real"
+    },
+    {
+      "id": "mock-signals:visual_metrics:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=real 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "data-source:visual_metrics:real-consistent",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real 且 evidence 未发现 mock 信号（mock_signals.categories=[]）"
+    },
+    {
+      "id": "environment:visual_metrics:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-f73bff572aae（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:visual_metrics:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence visual_metrics summary 与明细重算一致（derived: route_checks, total, failed, passed, route_checks_expected, failures, warnings, summary_verified）"
+    },
+    {
+      "id": "summary:visual_metrics:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[visual_metrics].summary 与重新派生值一致（比较 7 字段）"
+    },
+    {
+      "id": "declared-only:visual_metrics:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（route_checks_expected, routeChecks, contrastBadTotal, touchBadTotal, desktopCompactControls, h1Missing, h1Duplicate, alignMismatch, overflow, touchBadMobile, contrastTop）"
+    },
+    {
+      "id": "binding:visual_metrics:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:visual_metrics:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:visual_metrics:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:visual_metrics:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:visual_metrics:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:visual_metrics:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:visual_metrics:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "evidence:visual_metrics_selftest:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-visual-metrics-selftest-round5-final.json sha256/bytes 一致 (16407 bytes)"
+    },
+    {
+      "id": "status:visual_metrics_selftest:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence visual_metrics_selftest status=passed"
+    },
+    {
+      "id": "timestamps:visual_metrics_selftest:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "visual_metrics_selftest started/finished 合法 (2026-12-17T09:29:02.725Z → 2026-12-17T09:35:41.925Z)"
+    },
+    {
+      "id": "command:visual_metrics_selftest:present",
+      "group": "command",
+      "status": "pass",
+      "message": "visual_metrics_selftest command 已记录（[\"C:\\\\Program Files\\\\nodejs\\\\node.exe\",\"E:\\\\SW Upload\\\\DATA2X Project\\\\data2x\\\\scripts\\\\frontend_visual_metrics_selftest.mjs\",\"--json=docs/audit/frontend-visual…(197 chars)）"
+    },
+    {
+      "id": "exit-code:visual_metrics_selftest:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "visual_metrics_selftest passed: exit_code=0"
+    },
+    {
+      "id": "data-source:visual_metrics_selftest:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mock"
+    },
+    {
+      "id": "mock-signals:visual_metrics_selftest:mock-signals-spec-only",
+      "group": "mock-signals",
+      "status": "warn",
+      "message": "data_source=mock 的 mock 分类来自 spec/声明配置（raw 自动扫描未命中）；已按 producer 配置记录"
+    },
+    {
+      "id": "mock-signals:visual_metrics_selftest:consistent",
+      "group": "mock-signals",
+      "status": "pass",
+      "message": "data_source=mock 与 mock_signals 分类/raw 实际信号一致"
+    },
+    {
+      "id": "environment:visual_metrics_selftest:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-d7db101b4a1a（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:visual_metrics_selftest:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence visual_metrics_selftest summary 与明细重算一致（derived: total, passed, failed, scenario_total, scenario_passed, scenario_failed, warnings）"
+    },
+    {
+      "id": "summary:visual_metrics_selftest:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[visual_metrics_selftest].summary 与重新派生值一致（比较 7 字段）"
+    },
+    {
+      "id": "declared-only:visual_metrics_selftest:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（无 declared_only 字段；全部可派生）"
+    },
+    {
+      "id": "binding:visual_metrics_selftest:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:visual_metrics_selftest:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:visual_metrics_selftest:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "producer-fields:visual_metrics_selftest:present",
+      "group": "producer-fields",
+      "status": "pass",
+      "message": "evidence JSON producer 标准字段齐全且类型合法"
+    },
+    {
+      "id": "producer:visual_metrics_selftest:matches",
+      "group": "producer",
+      "status": "pass",
+      "message": "manifest.producer == evidence JSON == producer runlog（status/exit/time/command/code_head/fp/data_source/environment_id）"
+    },
+    {
+      "id": "validator:visual_metrics_selftest:matches",
+      "group": "validator",
+      "status": "pass",
+      "message": "manifest validator* 与 validator runlog 一致（validator 独立记录，不作为 producer 结果）"
+    },
+    {
+      "id": "payload:visual_metrics_selftest:projection",
+      "group": "payload",
+      "status": "pass",
+      "message": "evidence payload 投影与 producer runlog 一致（wrapper 仅补元数据）"
+    },
+    {
+      "id": "head-at-generation:exists",
+      "group": "head-at-generation",
+      "status": "pass",
+      "message": "head_at_generation=227a742efcd6a320e4ab427dcab4ef658ef96263 存在且为 commit"
+    },
+    {
+      "id": "head-at-generation:code-head-ancestor",
+      "group": "head-at-generation",
+      "status": "pass",
+      "message": "code_head 是 head_at_generation 的祖先/相等"
+    },
+    {
+      "id": "head-at-generation:evidence-head-ancestor",
+      "group": "head-at-generation",
+      "status": "pass",
+      "message": "evidence_head 是 head_at_generation 的祖先/相等"
+    },
+    {
+      "id": "head-at-generation:ancestor-of-head",
+      "group": "head-at-generation",
+      "status": "pass",
+      "message": "head_at_generation 是当前 HEAD=07361a741443ad1c4406ed8b58df78eb2e60d3c5 的祖先/相等"
+    },
+    {
+      "id": "head-at-generation:branch-current",
+      "group": "head-at-generation",
+      "status": "pass",
+      "message": "当前分支=main，manifest.branch=main"
+    },
+    {
+      "id": "head-at-generation:branch-contains",
+      "group": "head-at-generation",
+      "status": "pass",
+      "message": "refs/heads/main 包含 head_at_generation=227a742efcd6a320e4ab427dcab4ef658ef96263"
+    },
+    {
+      "id": "head-at-generation:remote-not-pushed",
+      "group": "head-at-generation",
+      "status": "warn",
+      "message": "远端 main 尚未包含 head_at_generation=227a742efcd6a320e4ab427dcab4ef658ef96263（本地交付后需 push；最终请用 --require-remote 复核）"
+    },
+    {
+      "id": "head-at-generation:role-declared",
+      "group": "head-at-generation",
+      "status": "pass",
+      "message": "head_at_generation_role=post_evidence_generation_head（证据后的报告/交付生成 commit）"
+    },
+    {
+      "id": "report-commit:exists",
+      "group": "report-commit",
+      "status": "pass",
+      "message": "report_commit=227a742efcd6a320e4ab427dcab4ef658ef96263 存在且为 commit"
+    },
+    {
+      "id": "report-commit:evidence-ancestor",
+      "group": "report-commit",
+      "status": "pass",
+      "message": "evidence_head 是 report_commit 的祖先/相等"
+    },
+    {
+      "id": "report-commit:ancestor-of-head",
+      "group": "report-commit",
+      "status": "pass",
+      "message": "report_commit 在当前 HEAD 历史内（ancestor/equal）"
+    },
+    {
+      "id": "report-commit:report-in-commit",
+      "group": "report-commit",
+      "status": "pass",
+      "message": "report_commit=227a742efcd6a320e4ab427dcab4ef658ef96263 包含报告 docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md"
+    },
+    {
+      "id": "report-commit:in-report-text",
+      "group": "report-commit",
+      "status": "pass",
+      "message": "报告正文包含完整 report_commit SHA 227a742efcd6a320e4ab427dcab4ef658ef96263"
+    },
+    {
+      "id": "report-commit:report-sha-info",
+      "group": "report-commit",
+      "status": "pass",
+      "message": "report_commit_info.report_sha256_at_commit 与 227a742efcd6a320e4ab427dcab4ef658ef96263 中报告 blob 一致（若后续 commit 更新报告，当前报告 hash 由 manifest.report 校验）"
+    },
+    {
+      "id": "exit-summary:all-exit-zero",
+      "group": "exit-summary",
+      "status": "pass",
+      "message": "evidence_all_exit_zero=true（适用 17 项全部 exit_code=0；blocked=0 skipped=0 不参与）"
+    },
+    {
+      "id": "exit-summary:no-self-claim",
+      "group": "exit-summary",
+      "status": "pass",
+      "message": "manifest 未自证 evidence_all_exit_zero（由 checker 计算）"
+    },
+    {
+      "id": "screenshots:round5_review_selects:match",
+      "group": "screenshots",
+      "status": "pass",
+      "message": "docs/audit/frontend-review-screenshots-round5-final：6 文件（6 图片, 1905015 bytes）与 manifest 一致"
+    },
+    {
+      "id": "screenshots:round5_routes_and_overlays:match",
+      "group": "screenshots",
+      "status": "pass",
+      "message": "docs/audit/frontend-screenshots-round5-final：97 文件（97 图片, 37838921 bytes）与 manifest 一致"
+    },
+    {
+      "id": "line-counts:docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md: total_lines=908, non_empty_lines=818, bytes=110270（live）"
+    },
+    {
+      "id": "line-counts:scripts/__tests__/round5-evidence-selftest.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/__tests__/round5-evidence-selftest.mjs: total_lines=483, non_empty_lines=464, bytes=39176（live）"
+    },
+    {
+      "id": "line-counts:scripts/build_frontend_evidence_manifest.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/build_frontend_evidence_manifest.mjs: total_lines=655, non_empty_lines=617, bytes=32790（live）"
+    },
+    {
+      "id": "line-counts:scripts/build_round5_report.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/build_round5_report.mjs: total_lines=566, non_empty_lines=528, bytes=37981（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_audit.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_audit.mjs: total_lines=988, non_empty_lines=962, bytes=52725（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_audit_selftest.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_audit_selftest.mjs: total_lines=994, non_empty_lines=950, bytes=67831（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_evidence_consistency.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_evidence_consistency.mjs: total_lines=1014, non_empty_lines=970, bytes=68114（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_jobs_cursor_round4.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_jobs_cursor_round4.mjs: total_lines=1467, non_empty_lines=1426, bytes=88643（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_jobs_virtual_round5.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_jobs_virtual_round5.mjs: total_lines=1935, non_empty_lines=1886, bytes=108080（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_perf_round5_compare.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_perf_round5_compare.mjs: total_lines=437, non_empty_lines=417, bytes=53044（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_perf_round5_jobs.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_perf_round5_jobs.mjs: total_lines=680, non_empty_lines=656, bytes=44566（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_perf_round5_runs.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_perf_round5_runs.mjs: total_lines=619, non_empty_lines=606, bytes=50363（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_runs_compare_round5.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_runs_compare_round5.mjs: total_lines=147, non_empty_lines=146, bytes=14268（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_runs_inp_round5.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_runs_inp_round5.mjs: total_lines=729, non_empty_lines=708, bytes=47597（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_runs_virtual_round5.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_runs_virtual_round5.mjs: total_lines=343, non_empty_lines=332, bytes=27778（live）"
+    },
+    {
+      "id": "line-counts:scripts/lib/audit-cards.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/lib/audit-cards.mjs: total_lines=303, non_empty_lines=293, bytes=14701（live）"
+    },
+    {
+      "id": "line-counts:scripts/lib/evidence-common.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/lib/evidence-common.mjs: total_lines=1104, non_empty_lines=1052, bytes=66440（live）"
+    },
+    {
+      "id": "line-counts:scripts/lib/jobs-diag-state.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/lib/jobs-diag-state.mjs: total_lines=213, non_empty_lines=203, bytes=9939（live）"
+    },
+    {
+      "id": "line-counts:scripts/lib/perf-round5-lib.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/lib/perf-round5-lib.mjs: total_lines=726, non_empty_lines=701, bytes=43035（live）"
+    },
+    {
+      "id": "line-counts:scripts/round5_check_impl.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/round5_check_impl.mjs: total_lines=1035, non_empty_lines=996, bytes=87935（live）"
+    },
+    {
+      "id": "line-counts:scripts/round5_lib.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/round5_lib.mjs: total_lines=219, non_empty_lines=205, bytes=13597（live）"
+    },
+    {
+      "id": "line-counts:scripts/round5_manifest_impl.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/round5_manifest_impl.mjs: total_lines=833, non_empty_lines=808, bytes=51573（live）"
+    },
+    {
+      "id": "line-counts:scripts/round5_mock_signals.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/round5_mock_signals.mjs: total_lines=225, non_empty_lines=218, bytes=12348（live）"
+    },
+    {
+      "id": "line-counts:scripts/round5_run_evidence.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/round5_run_evidence.mjs: total_lines=648, non_empty_lines=633, bytes=36107（live）"
+    },
+    {
+      "id": "line-counts:scripts/round5_validate_evidence.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/round5_validate_evidence.mjs: total_lines=136, non_empty_lines=126, bytes=10927（live）"
+    },
+    {
+      "id": "line-counts:web/src/components/jobs/JobsVirtualList.vue:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/components/jobs/JobsVirtualList.vue: total_lines=768, non_empty_lines=728, bytes=26548（live）"
+    },
+    {
+      "id": "line-counts:web/src/components/jobs/__tests__/JobsVirtualList.test.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/components/jobs/__tests__/JobsVirtualList.test.ts: total_lines=446, non_empty_lines=418, bytes=20022（live）"
+    },
+    {
+      "id": "line-counts:web/src/components/runs/RunsHistoryVirtualList.vue:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/components/runs/RunsHistoryVirtualList.vue: total_lines=609, non_empty_lines=579, bytes=22568（live）"
+    },
+    {
+      "id": "line-counts:web/src/components/runs/RunsSearchInput.vue:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/components/runs/RunsSearchInput.vue: total_lines=196, non_empty_lines=184, bytes=6932（live）"
+    },
+    {
+      "id": "line-counts:web/src/components/runs/__tests__/RunsHistoryVirtualList.test.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/components/runs/__tests__/RunsHistoryVirtualList.test.ts: total_lines=637, non_empty_lines=615, bytes=28251（live）"
+    },
+    {
+      "id": "line-counts:web/src/components/runs/__tests__/RunsSearchInput.test.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/components/runs/__tests__/RunsSearchInput.test.ts: total_lines=190, non_empty_lines=179, bytes=8729（live）"
+    },
+    {
+      "id": "line-counts:web/src/lib/__tests__/jobsVirtualList.test.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/lib/__tests__/jobsVirtualList.test.ts: total_lines=537, non_empty_lines=512, bytes=25166（live）"
+    },
+    {
+      "id": "line-counts:web/src/lib/__tests__/runsStickyIndex.test.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/lib/__tests__/runsStickyIndex.test.ts: total_lines=232, non_empty_lines=223, bytes=11559（live）"
+    },
+    {
+      "id": "line-counts:web/src/lib/__tests__/virtualList.test.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/lib/__tests__/virtualList.test.ts: total_lines=412, non_empty_lines=392, bytes=19996（live）"
+    },
+    {
+      "id": "line-counts:web/src/lib/jobsVirtualList.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/lib/jobsVirtualList.ts: total_lines=943, non_empty_lines=889, bytes=33846（live）"
+    },
+    {
+      "id": "line-counts:web/src/lib/runsStickyIndex.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/lib/runsStickyIndex.ts: total_lines=168, non_empty_lines=157, bytes=6576（live）"
+    },
+    {
+      "id": "line-counts:web/src/lib/virtualList.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/lib/virtualList.ts: total_lines=594, non_empty_lines=558, bytes=21514（live）"
+    },
+    {
+      "id": "line-counts:web/src/views/Jobs.vue:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/views/Jobs.vue: total_lines=1935, non_empty_lines=1881, bytes=60287（live）"
+    },
+    {
+      "id": "line-counts:web/src/views/Runs.vue:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/views/Runs.vue: total_lines=1546, non_empty_lines=1475, bytes=79824（live）"
+    },
+    {
+      "id": "line-counts:web/src/views/__tests__/useJobsListModel.test.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/views/__tests__/useJobsListModel.test.ts: total_lines=1281, non_empty_lines=1218, bytes=48320（live）"
+    },
+    {
+      "id": "line-counts:web/src/views/__tests__/useRunsHistory.test.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/views/__tests__/useRunsHistory.test.ts: total_lines=855, non_empty_lines=799, bytes=33627（live）"
+    },
+    {
+      "id": "line-counts:web/src/views/useJobsListModel.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/views/useJobsListModel.ts: total_lines=622, non_empty_lines=574, bytes=23820（live）"
+    },
+    {
+      "id": "line-counts:web/src/views/useRunsHistory.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/views/useRunsHistory.ts: total_lines=762, non_empty_lines=706, bytes=28132（live）"
+    },
+    {
+      "id": "line-baseline:web/src/components/jobs/JobForm.vue:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/components/jobs/JobForm.vue @baseline total_lines=1533"
+    },
+    {
+      "id": "line-baseline:web/src/lib/jobsList.ts:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/lib/jobsList.ts @baseline total_lines=309"
+    },
+    {
+      "id": "line-baseline:web/src/lib/virtualList.ts:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/lib/virtualList.ts @baseline total_lines=221"
+    },
+    {
+      "id": "line-baseline:web/src/views/Jobs.vue:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/views/Jobs.vue @baseline total_lines=1900"
+    },
+    {
+      "id": "line-baseline:web/src/views/Runs.vue:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/views/Runs.vue @baseline total_lines=1533"
+    },
+    {
+      "id": "line-baseline:web/src/views/useJobsListModel.ts:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/views/useJobsListModel.ts @baseline total_lines=519"
+    },
+    {
+      "id": "line-baseline:web/src/views/useRunsHistory.ts:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/views/useRunsHistory.ts @baseline total_lines=738"
+    },
+    {
+      "id": "test-files:scripts/__tests__/round5-evidence-selftest.mjs:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "scripts/__tests__/round5-evidence-selftest.mjs sha256=07c4918833ec… bytes=39176"
+    },
+    {
+      "id": "test-files:scripts/frontend_audit_selftest.mjs:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "scripts/frontend_audit_selftest.mjs sha256=94d8f95c66ca… bytes=67831"
+    },
+    {
+      "id": "test-files:web/src/components/jobs/__tests__/JobsVirtualList.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/components/jobs/__tests__/JobsVirtualList.test.ts sha256=01ae0dbab94d… bytes=20022"
+    },
+    {
+      "id": "test-files:web/src/components/runs/__tests__/RunsHistoryVirtualList.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/components/runs/__tests__/RunsHistoryVirtualList.test.ts sha256=3f39876e6a12… bytes=28251"
+    },
+    {
+      "id": "test-files:web/src/components/runs/__tests__/RunsSearchInput.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/components/runs/__tests__/RunsSearchInput.test.ts sha256=e92337424e82… bytes=8729"
+    },
+    {
+      "id": "test-files:web/src/lib/__tests__/jobsVirtualList.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/lib/__tests__/jobsVirtualList.test.ts sha256=88e7cdc48317… bytes=25166"
+    },
+    {
+      "id": "test-files:web/src/lib/__tests__/runsStickyIndex.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/lib/__tests__/runsStickyIndex.test.ts sha256=bad477b8be08… bytes=11559"
+    },
+    {
+      "id": "test-files:web/src/lib/__tests__/virtualList.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/lib/__tests__/virtualList.test.ts sha256=7f8eab8088bd… bytes=19996"
+    },
+    {
+      "id": "test-files:web/src/views/__tests__/useJobsListModel.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/views/__tests__/useJobsListModel.test.ts sha256=a7643fb4d99d… bytes=48320"
+    },
+    {
+      "id": "test-files:web/src/views/__tests__/useRunsHistory.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/views/__tests__/useRunsHistory.test.ts sha256=2fb9fefaa5ad… bytes=33627"
+    },
+    {
+      "id": "report:hash",
+      "group": "report",
+      "status": "pass",
+      "message": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md sha256/bytes 与 manifest 一致 (110270 bytes)"
+    },
+    {
+      "id": "report:contains-code-head",
+      "group": "report",
+      "status": "pass",
+      "message": "报告包含完整 code_head SHA"
+    },
+    {
+      "id": "report:contains-evidence-head",
+      "group": "report",
+      "status": "pass",
+      "message": "报告包含完整 evidence_head SHA"
+    },
+    {
+      "id": "report:contains-evidence-keys",
+      "group": "report",
+      "status": "pass",
+      "message": "报告包含全部 17 个 evidence key"
+    },
+    {
+      "id": "report-claims:line-01:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-01: value=483 == total_lines"
+    },
+    {
+      "id": "report-claims:line-01:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-01: 报告包含文本 \"`scripts/__tests__/round5-evidence-selftest.mjs` | 483\""
+    },
+    {
+      "id": "report-claims:line-02:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-02: value=655 == total_lines"
+    },
+    {
+      "id": "report-claims:line-02:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-02: 报告包含文本 \"`scripts/build_frontend_evidence_manifest.mjs` | 655\""
+    },
+    {
+      "id": "report-claims:line-03:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-03: value=566 == total_lines"
+    },
+    {
+      "id": "report-claims:line-03:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-03: 报告包含文本 \"`scripts/build_round5_report.mjs` | 566\""
+    },
+    {
+      "id": "report-claims:line-04:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-04: value=988 == total_lines"
+    },
+    {
+      "id": "report-claims:line-04:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-04: 报告包含文本 \"`scripts/frontend_audit.mjs` | 988\""
+    },
+    {
+      "id": "report-claims:line-05:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-05: value=994 == total_lines"
+    },
+    {
+      "id": "report-claims:line-05:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-05: 报告包含文本 \"`scripts/frontend_audit_selftest.mjs` | 994\""
+    },
+    {
+      "id": "report-claims:line-06:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-06: value=1014 == total_lines"
+    },
+    {
+      "id": "report-claims:line-06:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-06: 报告包含文本 \"`scripts/frontend_evidence_consistency.mjs` | 1014\""
+    },
+    {
+      "id": "report-claims:line-07:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-07: value=1467 == total_lines"
+    },
+    {
+      "id": "report-claims:line-07:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-07: 报告包含文本 \"`scripts/frontend_jobs_cursor_round4.mjs` | 1467\""
+    },
+    {
+      "id": "report-claims:line-08:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-08: value=1935 == total_lines"
+    },
+    {
+      "id": "report-claims:line-08:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-08: 报告包含文本 \"`scripts/frontend_jobs_virtual_round5.mjs` | 1935\""
+    },
+    {
+      "id": "report-claims:line-09:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-09: value=437 == total_lines"
+    },
+    {
+      "id": "report-claims:line-09:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-09: 报告包含文本 \"`scripts/frontend_perf_round5_compare.mjs` | 437\""
+    },
+    {
+      "id": "report-claims:line-10:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-10: value=680 == total_lines"
+    },
+    {
+      "id": "report-claims:line-10:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-10: 报告包含文本 \"`scripts/frontend_perf_round5_jobs.mjs` | 680\""
+    },
+    {
+      "id": "report-claims:line-11:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-11: value=619 == total_lines"
+    },
+    {
+      "id": "report-claims:line-11:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-11: 报告包含文本 \"`scripts/frontend_perf_round5_runs.mjs` | 619\""
+    },
+    {
+      "id": "report-claims:line-12:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-12: value=147 == total_lines"
+    },
+    {
+      "id": "report-claims:line-12:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-12: 报告包含文本 \"`scripts/frontend_runs_compare_round5.mjs` | 147\""
+    },
+    {
+      "id": "report-claims:line-13:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-13: value=729 == total_lines"
+    },
+    {
+      "id": "report-claims:line-13:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-13: 报告包含文本 \"`scripts/frontend_runs_inp_round5.mjs` | 729\""
+    },
+    {
+      "id": "report-claims:line-14:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-14: value=343 == total_lines"
+    },
+    {
+      "id": "report-claims:line-14:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-14: 报告包含文本 \"`scripts/frontend_runs_virtual_round5.mjs` | 343\""
+    },
+    {
+      "id": "report-claims:line-15:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-15: value=303 == total_lines"
+    },
+    {
+      "id": "report-claims:line-15:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-15: 报告包含文本 \"`scripts/lib/audit-cards.mjs` | 303\""
+    },
+    {
+      "id": "report-claims:line-16:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-16: value=1104 == total_lines"
+    },
+    {
+      "id": "report-claims:line-16:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-16: 报告包含文本 \"`scripts/lib/evidence-common.mjs` | 1104\""
+    },
+    {
+      "id": "report-claims:line-17:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-17: value=213 == total_lines"
+    },
+    {
+      "id": "report-claims:line-17:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-17: 报告包含文本 \"`scripts/lib/jobs-diag-state.mjs` | 213\""
+    },
+    {
+      "id": "report-claims:line-18:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-18: value=726 == total_lines"
+    },
+    {
+      "id": "report-claims:line-18:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-18: 报告包含文本 \"`scripts/lib/perf-round5-lib.mjs` | 726\""
+    },
+    {
+      "id": "report-claims:line-19:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-19: value=1035 == total_lines"
+    },
+    {
+      "id": "report-claims:line-19:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-19: 报告包含文本 \"`scripts/round5_check_impl.mjs` | 1035\""
+    },
+    {
+      "id": "report-claims:line-20:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-20: value=219 == total_lines"
+    },
+    {
+      "id": "report-claims:line-20:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-20: 报告包含文本 \"`scripts/round5_lib.mjs` | 219\""
+    },
+    {
+      "id": "report-claims:line-21:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-21: value=833 == total_lines"
+    },
+    {
+      "id": "report-claims:line-21:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-21: 报告包含文本 \"`scripts/round5_manifest_impl.mjs` | 833\""
+    },
+    {
+      "id": "report-claims:line-22:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-22: value=225 == total_lines"
+    },
+    {
+      "id": "report-claims:line-22:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-22: 报告包含文本 \"`scripts/round5_mock_signals.mjs` | 225\""
+    },
+    {
+      "id": "report-claims:line-23:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-23: value=648 == total_lines"
+    },
+    {
+      "id": "report-claims:line-23:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-23: 报告包含文本 \"`scripts/round5_run_evidence.mjs` | 648\""
+    },
+    {
+      "id": "report-claims:line-24:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-24: value=136 == total_lines"
+    },
+    {
+      "id": "report-claims:line-24:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-24: 报告包含文本 \"`scripts/round5_validate_evidence.mjs` | 136\""
+    },
+    {
+      "id": "report-claims:line-25:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-25: value=768 == total_lines"
+    },
+    {
+      "id": "report-claims:line-25:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-25: 报告包含文本 \"`web/src/components/jobs/JobsVirtualList.vue` | 768\""
+    },
+    {
+      "id": "report-claims:line-26:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-26: value=446 == total_lines"
+    },
+    {
+      "id": "report-claims:line-26:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-26: 报告包含文本 \"`web/src/components/jobs/__tests__/JobsVirtualList.test.ts` | 446\""
+    },
+    {
+      "id": "report-claims:line-27:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-27: value=609 == total_lines"
+    },
+    {
+      "id": "report-claims:line-27:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-27: 报告包含文本 \"`web/src/components/runs/RunsHistoryVirtualList.vue` | 609\""
+    },
+    {
+      "id": "report-claims:line-28:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-28: value=196 == total_lines"
+    },
+    {
+      "id": "report-claims:line-28:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-28: 报告包含文本 \"`web/src/components/runs/RunsSearchInput.vue` | 196\""
+    },
+    {
+      "id": "report-claims:line-29:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-29: value=637 == total_lines"
+    },
+    {
+      "id": "report-claims:line-29:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-29: 报告包含文本 \"`web/src/components/runs/__tests__/RunsHistoryVirtualList.test.ts` | 637\""
+    },
+    {
+      "id": "report-claims:line-30:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-30: value=190 == total_lines"
+    },
+    {
+      "id": "report-claims:line-30:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-30: 报告包含文本 \"`web/src/components/runs/__tests__/RunsSearchInput.test.ts` | 190\""
+    },
+    {
+      "id": "report-claims:line-31:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-31: value=537 == total_lines"
+    },
+    {
+      "id": "report-claims:line-31:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-31: 报告包含文本 \"`web/src/lib/__tests__/jobsVirtualList.test.ts` | 537\""
+    },
+    {
+      "id": "report-claims:line-32:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-32: value=232 == total_lines"
+    },
+    {
+      "id": "report-claims:line-32:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-32: 报告包含文本 \"`web/src/lib/__tests__/runsStickyIndex.test.ts` | 232\""
+    },
+    {
+      "id": "report-claims:line-33:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-33: value=412 == total_lines"
+    },
+    {
+      "id": "report-claims:line-33:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-33: 报告包含文本 \"`web/src/lib/__tests__/virtualList.test.ts` | 412\""
+    },
+    {
+      "id": "report-claims:line-34:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-34: value=943 == total_lines"
+    },
+    {
+      "id": "report-claims:line-34:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-34: 报告包含文本 \"`web/src/lib/jobsVirtualList.ts` | 943\""
+    },
+    {
+      "id": "report-claims:line-35:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-35: value=168 == total_lines"
+    },
+    {
+      "id": "report-claims:line-35:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-35: 报告包含文本 \"`web/src/lib/runsStickyIndex.ts` | 168\""
+    },
+    {
+      "id": "report-claims:line-36:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-36: value=594 == total_lines"
+    },
+    {
+      "id": "report-claims:line-36:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-36: 报告包含文本 \"`web/src/lib/virtualList.ts` | 594\""
+    },
+    {
+      "id": "report-claims:line-37:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-37: value=1935 == total_lines"
+    },
+    {
+      "id": "report-claims:line-37:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-37: 报告包含文本 \"`web/src/views/Jobs.vue` | 1935\""
+    },
+    {
+      "id": "report-claims:line-38:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-38: value=1546 == total_lines"
+    },
+    {
+      "id": "report-claims:line-38:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-38: 报告包含文本 \"`web/src/views/Runs.vue` | 1546\""
+    },
+    {
+      "id": "report-claims:line-39:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-39: value=1281 == total_lines"
+    },
+    {
+      "id": "report-claims:line-39:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-39: 报告包含文本 \"`web/src/views/__tests__/useJobsListModel.test.ts` | 1281\""
+    },
+    {
+      "id": "report-claims:line-40:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-40: value=855 == total_lines"
+    },
+    {
+      "id": "report-claims:line-40:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-40: 报告包含文本 \"`web/src/views/__tests__/useRunsHistory.test.ts` | 855\""
+    },
+    {
+      "id": "report-claims:line-41:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-41: value=622 == total_lines"
+    },
+    {
+      "id": "report-claims:line-41:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-41: 报告包含文本 \"`web/src/views/useJobsListModel.ts` | 622\""
+    },
+    {
+      "id": "report-claims:line-42:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-42: value=762 == total_lines"
+    },
+    {
+      "id": "report-claims:line-42:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-42: 报告包含文本 \"`web/src/views/useRunsHistory.ts` | 762\""
+    },
+    {
+      "id": "artifact:audit_log:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-audit-round5-final.log sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:audit_notes:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-audit-round5-notes.md sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:audit_selftest_log:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-audit-selftest-round5-final.log sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:capture_virtual_script:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round5/local-scripts/frontend_capture_virtual.mjs sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:evidence_spec_template:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round5-evidence-spec.template.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:evidence_tooling_notes:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round5-evidence-tooling-notes.md sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:local_script_audit_cards_mjs:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round5/local-scripts/lib/audit-cards.mjs sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:local_script_audit_meta_mjs:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round5/local-scripts/lib/audit-meta.mjs sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:local_script_clip_audit_mjs:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round5/local-scripts/lib/clip-audit.mjs sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:local_script_evidence_common_mjs:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round5/local-scripts/lib/evidence-common.mjs sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:local_script_http_audit_mjs:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round5/local-scripts/lib/http-audit.mjs sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:local_script_jobs_diag_state_mjs:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round5/local-scripts/lib/jobs-diag-state.mjs sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:local_script_perf_round4_jobsform_mjs:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round5/local-scripts/lib/perf-round4-jobsform.mjs sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:local_script_perf_round5_lib_mjs:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round5/local-scripts/lib/perf-round5-lib.mjs sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:perf_compare_json:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-perf-round5-compare.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:perf_compare_md:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-perf-round5-compare.md sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:perf_comparison_json:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-perf-round5-comparison.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:perf_comparison_md:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-perf-round5-comparison.md sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:perf_jobs_baseline:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-perf-round5-jobs-baseline.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:perf_runs_baseline:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-perf-round5-runs-baseline.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:runs_comparison_json:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-runs-round5-comparison.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:runs_comparison_md:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-runs-round5-comparison.md sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:runs_inp_after_contended:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-runs-inp-round5-after-contended.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:runs_inp_after_final_log:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-runs-inp-round5-after-final.log sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:runs_inp_baseline:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-runs-inp-round5-baseline.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:runs_notes:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-runs-round5-notes.md sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:runs_notes_dup:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round5/frontend-runs-round5-notes.md sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:rust_clippy:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/rust-round5-final-clippy.log sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:rust_lib_test1_flake:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/rust-round5-final-lib-test1-flake.log sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:rust_lib_test2:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/rust-round5-final-lib-test2.log sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:rust_result:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/rust-round5-final-result.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:web_build:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/web-build-round5-final.log sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:web_check:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/web-check-round5-final.log sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:web_vitest:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/web-vitest-round5-final.log sha256/bytes 一致"
+    },
+    {
+      "id": "ci:status",
+      "group": "ci",
+      "status": "pass",
+      "message": "ci.status=external_blocked；workflow_in_main=false actions_run=null"
+    },
+    {
+      "id": "ci:not-run",
+      "group": "ci",
+      "status": "pass",
+      "message": "actions_run=null：未声称 Actions 已运行"
+    },
+    {
+      "id": "open-items:ci-mentioned",
+      "group": "open-items",
+      "status": "pass",
+      "message": "open_items 记录了 CI 阻塞/未运行状态"
+    },
+    {
+      "id": "open-items:real-env-mentioned",
+      "group": "open-items",
+      "status": "pass",
+      "message": "open_items/not_verified 提及了未验证真实环境"
+    },
+    {
+      "id": "evidence-head:report-later",
+      "group": "evidence-head",
+      "status": "info",
+      "message": "报告不在 evidence_head 中（在后续交付 commit 中；其 hash 已在 live 校验）: docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md"
+    },
+    {
+      "id": "evidence-head:content",
+      "group": "evidence-head",
+      "status": "fail",
+      "message": "evidence_head=e0b4d9f8a33734c86e53efb2abb38943557683e0 内容不一致: 缺失 0、sha 不一致 9、截图缺失 0/103；例: docs/audit/frontend-audit-round5-final.log(sha), docs/audit/frontend-audit-selftest-round5-final.log(sha), docs/audit/frontend-runs-inp-round5-after-final.log(sha), docs/audit/rust-round5-final-clippy.log(sha), docs/audit/rust-round5-final-lib-test1-flake.log(sha), docs/audit/rust-round5-final-lib-test2.log(sha), docs/audit/web-build-round5-final.log(sha), docs/audit/web-check-round5-final.log(sha), docs/audit/web-vitest-round5-final.log(sha)"
+    },
+    {
+      "id": "stale:clean",
+      "group": "stale",
+      "status": "pass",
+      "message": "非 stale：code_head=06d2cee78a2141832fa5028ef75a3fa773f8b1a6 之后无非证据源码变更；evidence_head=e0b4d9f8a33734c86e53efb2abb38943557683e0 在当前 HEAD 历史内；工作树干净（docs/audit 已排除）"
+    },
+    {
+      "id": "stale:evidence-head-descends-code",
+      "group": "stale",
+      "status": "pass",
+      "message": "code_head 是 evidence_head 的祖先"
+    },
+    {
+      "id": "stale:head-descends-evidence",
+      "group": "stale",
+      "status": "pass",
+      "message": "evidence_head 是当前 HEAD 的祖先（或相同）"
+    },
+    {
+      "id": "stale:no-non-evidence-changes",
+      "group": "stale",
+      "status": "pass",
+      "message": "code_head..HEAD 的变更全部是证据/报告/交付输出（371 个文件）"
+    },
+    {
+      "id": "source:head-at-generation",
+      "group": "source",
+      "status": "info",
+      "message": "head_at_generation=227a742efcd6a320e4ab427dcab4ef658ef96263，当前 HEAD=07361a741443ad1c4406ed8b58df78eb2e60d3c5（允许：manifest 在证据 execute 后生成/重建）"
+    }
+  ],
+  "failures": [
+    {
+      "id": "evidence-head:content",
+      "message": "evidence_head=e0b4d9f8a33734c86e53efb2abb38943557683e0 内容不一致: 缺失 0、sha 不一致 9、截图缺失 0/103；例: docs/audit/frontend-audit-round5-final.log(sha), docs/audit/frontend-audit-selftest-round5-final.log(sha), docs/audit/frontend-runs-inp-round5-after-final.log(sha), docs/audit/rust-round5-final-clippy.log(sha), docs/audit/rust-round5-final-lib-test1-flake.log(sha), docs/audit/rust-round5-final-lib-test2.log(sha), docs/audit/web-build-round5-final.log(sha), docs/audit/web-check-round5-final.log(sha), docs/audit/web-vitest-round5-final.log(sha)"
+    }
+  ],
+  "warnings": [
+    {
+      "id": "summary:audit_regression:audit:total-not-derivable",
+      "message": "total=805/passed=805 为运行时断言计数器，JSON 未保存逐条断言，无法独立重算；已核对 total=passed+failed、failed=failures.length"
+    },
+    {
+      "id": "mock-signals:draft_concurrency:mock-signals-spec-only",
+      "message": "data_source=mixed 的 mock 分类来自 spec/声明配置（raw 自动扫描未命中）；已按 producer 配置记录"
+    },
+    {
+      "id": "mock-signals:runs_virtual_after:mock-signals-spec-only",
+      "message": "data_source=mixed 的 mock 分类来自 spec/声明配置（raw 自动扫描未命中）；已按 producer 配置记录"
+    },
+    {
+      "id": "mock-signals:visual_metrics_selftest:mock-signals-spec-only",
+      "message": "data_source=mock 的 mock 分类来自 spec/声明配置（raw 自动扫描未命中）；已按 producer 配置记录"
+    },
+    {
+      "id": "head-at-generation:remote-not-pushed",
+      "message": "远端 main 尚未包含 head_at_generation=227a742efcd6a320e4ab427dcab4ef658ef96263（本地交付后需 push；最终请用 --require-remote 复核）"
+    }
+  ]
+}

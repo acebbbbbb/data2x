@@ -15,7 +15,7 @@
 | code_head（被测源码 commit） | `06d2cee78a2141832fa5028ef75a3fa773f8b1a6` |
 | evidence_head（证据 commit；含 evidence/runlog/截图/extra） | `e0b4d9f8a33734c86e53efb2abb38943557683e0` |
 | report_commit（首次交付报告/manifest 的 commit） | `227a742efcd6a320e4ab427dcab4ef658ef96263` |
-| head_at_generation（manifest 生成时 HEAD） | `227a742efcd6a320e4ab427dcab4ef658ef96263`（role=post_evidence_generation_head） |
+| head_at_generation（manifest 生成时 HEAD） | `07361a741443ad1c4406ed8b58df78eb2e60d3c5`（role=post_evidence_generation_head） |
 | branch | `main` |
 | source_fingerprint_sha256 | `5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec` |
 | worktree_clean / source_stable | true / true |
