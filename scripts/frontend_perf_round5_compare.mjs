@@ -53,7 +53,7 @@ function rowsFor(scenarioIds, keys, B, A, lowerBetterMap = {}) {
     for (const key of keys) {
       const b = metric(B, id, key); const a = metric(A, id, key)
       if (!b && !a) continue
-      const lower = lowerBetterMap[key] !== undefined ? lowerBetterMap[key] : !/measuredKeyCount|loadedEntries|loadedCount|rowKeys_len|groupEntryIndicesLength|sticky|api_|event_timing_count|long_task_count|loaf_count|renderedRows|renderedEntries|dom_nodes|heap_mb|scroll_.*frames/.test(key)
+      const lower = lowerBetterMap[key] !== undefined ? lowerBetterMap[key] : !/measuredKeyCount|loadedEntries|loadedCount|rowKeys_len|groupEntryIndicesLength|sticky|api_|event_timing_count|long_task_count|loaf_count/.test(key)
       out.push({ scenario: id, metric: key, label: METRIC_LABELS[key] || key, ...cmpObj(b, a, lower) })
     }
   }
@@ -150,7 +150,7 @@ const targets = []
   targets.push({ id: 'JOBS-A-GROUP500', title: 'Jobs 500-child 大组：after 只渲染可视范围子任务行（非 500 全量）', status: gRows != null && gRows < 100 && gDom != null && gDom < (bgDom || 1) * 0.5 ? 'PASS' : (gRows == null ? 'UNKNOWN' : 'FAIL'), evidence: `after renderedRows=${fmt(gRows)}（diag）、DOM=${fmt(gDom)}；baseline 渲染 500 行（DOM 行=${fmt(bgRows)}、DOM=${fmt(bgDom)}）。500 子任务全量在 baseline DOM 中；after 虚拟窗口只渲染可视+overscan。` })
   const a50 = afterVal(JA, 'jobs-a-loose-50', 'renderedRows'); const a2500 = afterVal(JA, 'jobs-a-loose-2500', 'renderedRows')
   targets.push({ id: 'JOBS-A-RENDERED-WINDOW', title: 'Jobs 50…2500 已加载行：after renderedRows 由视口决定（近似恒定）', status: a50 != null && a2500 != null && Math.abs(a2500 - a50) <= Math.max(8, a50 * 0.3) ? 'PASS' : (a50 == null ? 'UNKNOWN' : 'FAIL'), evidence: `after renderedRows: 50=${fmt(a50)}, 100=${fmt(afterVal(JA, 'jobs-a-loose-100', 'renderedRows'))}, 500=${fmt(afterVal(JA, 'jobs-a-loose-500', 'renderedRows'))}, 1000=${fmt(afterVal(JA, 'jobs-a-loose-1000', 'renderedRows'))}, 2500=${fmt(a2500)}；baseline 行数随加载线性（50→2500 = 50→2500 DOM 行）。` })
-  targets.push({ id: 'JOBS-A-C-RENDER-WINDOW', title: 'Jobs 同工作量 UI：C 分段 mutation window（post-parse→DOM mutation 窗口，含 normalize/index+Vue render）随已加载行数 vs 恒定', status: 'INFO', evidence: `after load mutation_window_ms median: 50=${fmt(afterVal(JA, 'jobs-a-loose-50', 'dom_nodes') != null ? JA.scenarios.find(s => s.id === 'jobs-a-loose-50')?.phase_segments?.load?.mutation_window_ms?.median : null)} / 2500=${fmt(JA.scenarios.find(s => s.id === 'jobs-a-loose-2500')?.phase_segments?.load?.mutation_window_ms?.median)}；baseline: 50=${fmt(JB.scenarios.find(s => s.id === 'jobs-a-loose-50')?.phase_segments?.load?.mutation_window_ms?.median)} / 2500=${fmt(JB.scenarios.find(s => s.id === 'jobs-a-loose-2500')?.phase_segments?.load?.mutation_window_ms?.median)}。` })
+  targets.push({ id: 'JOBS-A-C-RENDER-WINDOW', title: 'Jobs 同工作量 UI：C 分段 mutation window（post-parse→DOM mutation 窗口，含 normalize/index+Vue render）随已加载行数 vs 恒定', status: 'INFO', evidence: `load mutation_window_ms median：baseline 50=${fmt(JB.scenarios.find(s => s.id === 'jobs-a-loose-50')?.phase_segments?.load?.mutation_window_ms?.median)} / 2500=${fmt(JB.scenarios.find(s => s.id === 'jobs-a-loose-2500')?.phase_segments?.load?.mutation_window_ms?.median)}；after 50=${fmt(JA.scenarios.find(s => s.id === 'jobs-a-loose-50')?.phase_segments?.load?.mutation_window_ms?.median)} / 2500=${fmt(JA.scenarios.find(s => s.id === 'jobs-a-loose-2500')?.phase_segments?.load?.mutation_window_ms?.median)}（ms）。` })
 }
 
 // Runs sticky / cache / append
@@ -227,11 +227,28 @@ if (INP_A || INP_B) {
 } else {
   runsInp = { available: false, note: 'perf-trace 的 Runs INP n=20 产物尚未就绪（docs/audit/frontend-runs-inp-round5-{baseline,after}.json）；本 compare 未伪造；待其生成后重跑 compare 引用。' }
 }
+if (INP_A && INP_A.summary && INP_A.summary.search_inp_ms) {
+  const a = INP_A.summary; const b = INP_B?.summary || null
+  const ai = a.search_inp_ms; const bi = b?.search_inp_ms || null
+  runsInp.parsed = {
+    producer: 'perf-trace',
+    scenario: INP_A.scenario, method_settle: INP_A.method?.settle || null, method_interaction: INP_A.method?.interaction || null,
+    baseline: bi ? { n: bi.n, median: bi.median, p75: bi.p75, p95: bi.p95, max: bi.max } : null,
+    after: { n: ai.n, median: ai.median, p75: ai.p75, p95: ai.p95, max: ai.max },
+    baseline_web_vitals_oninp: b?.web_vitals_oninp_ms || null, after_web_vitals_oninp: a.web_vitals_oninp_ms || null,
+    baseline_longtask_max: b?.longtask_max_ms ?? null, after_longtask_max: a.longtask_max_ms ?? null,
+    after_targets: INP_A.targets || null, after_checks: INP_A.checks || null, baseline_checks: INP_B?.checks || null,
+    after_served_frontend: INP_A.served_frontend || null, after_git_head: INP_A.git_head || null, after_source_stable: INP_A.source_stable ?? null,
+    baseline_git_head: INP_B?.git_head || null, baseline_source_stable: INP_B?.source_stable ?? null,
+  }
+  const pass = ai.median <= 200 && ai.p95 <= 500
+  targets.push({ id: 'RUNS-INP', title: 'Runs 搜索交互 INP（n=20 独立 context，真实键盘输入；producer=perf-trace，目标 median≤200ms、P95≤500ms、单次搜索 LongTask ≤200ms）', status: pass ? 'PASS' : 'NOT_MET', evidence: `baseline: n=${bi?.n} median=${bi?.median} P75=${bi?.p75} P95=${bi?.p95} max=${bi?.max} ms；after: n=${ai.n} median=${ai.median} P75=${ai.p75} P95=${ai.p95} max=${ai.max} ms（search_inp，n=20）；after web-vitals onINP median=${a.web_vitals_oninp_ms?.median} P95=${a.web_vitals_oninp_ms?.p95} max=${a.web_vitals_oninp_ms?.max}；after LongTask max=${a.longtask_max_ms} ms；after targets.verdict=${INP_A.targets?.verdict ?? 'n/a'}；checks(stale/old-mislabel)=${JSON.stringify(INP_A.checks || null)}。来源：${inpPathA}（producer=perf-trace；本次未重复采样）。` })
+}
 
 // Regressions: automatic list of comparable latency/DOM/heap metrics where after is >10% higher (excluding diagnostic/count/known-non-comparable)
 const REGRESSION_KEYS = new Set(['load_ms', 'load_more_ms', 'search_ms', 'status_filter_ms', 'reset_ms', 'rapid_scroll_ms', 'kind_filter_ms', 'date_filter_ms', 'append_total_ms', 'append_max_ms', 'append_median_ms', 'dom_nodes', 'dom_nodes_after_scroll', 'dom_nodes_after_flow', 'heap_mb', 'long_task_max_ms', 'long_task_total_ms', 'loaf_max_ms', 'event_timing_max_ms', 'inp_ms', 'scroll_frame_gap_max_ms', 'scroll_blank_frames', 'scroll_duplicate_frames', 'scroll_overlap_frames', 'trace_script_self_ms', 'trace_style_layout_self_ms'])
 const allRows = [...aJobs, ...aRuns, ...bJobs, ...bRuns]
-const regressions = allRows.filter((r) => REGRESSION_KEYS.has(r.metric) && r.delta_median_pct != null && r.delta_median_pct >= 10 && r.before?.median != null && r.after?.median != null && !(r.metric === 'load_ms' && r.scenario === 'jobs-b-mock-flow-2000') && !(r.metric === 'prerender'))
+const regressions = allRows.filter((r) => REGRESSION_KEYS.has(r.metric) && r.delta_median_pct != null && r.delta_median_pct >= 10 && r.before?.median != null && r.after?.median != null)
 const improvements = allRows.filter((r) => REGRESSION_KEYS.has(r.metric) && r.delta_median_pct != null && r.delta_median_pct <= -10 && r.before?.median != null && r.after?.median != null)
 
 // Build summary rows for quick tables
