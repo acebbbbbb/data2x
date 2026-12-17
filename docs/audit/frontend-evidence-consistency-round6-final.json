@@ -1,7 +1,7 @@
 {
   "consistency_schema": "data2x.frontend-evidence-consistency/v3",
-  "generatedAt": "2026-12-17T13:06:22.681Z",
-  "startedAt": "2026-12-17T13:05:50.681Z",
+  "generatedAt": "2026-12-17T13:07:05.909Z",
+  "startedAt": "2026-12-17T13:06:38.818Z",
   "strict": true,
   "ok": true,
   "manifest": {
@@ -21,13 +21,13 @@
     "manifest_sha256": "d8e11541f09c75bf675e8db62a93576b631c060951e4cffce357f7360d5d968f"
   },
   "source_meta": {
-    "collected_at": "2026-12-17T13:06:20.800Z",
-    "git_head": "74ac719ec4015d6aebb112d3ca9d7bbe776c19c3",
+    "collected_at": "2026-12-17T13:07:03.716Z",
+    "git_head": "b68038aac769023bdd1ce66a9726c0fd225b62fa",
     "branch": "main",
     "worktree_clean": true,
     "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "source_fingerprint_sha256": "5c1c8286c2ff818f5592d7d107dde3ca0cfd77b0546eca6eae42120c922d322c",
+    "source_fingerprint_sha256": "379c169c40aa86e3eef755d14fca745e3736030c487fc505bcc7fbcfaf9bfe56",
     "excluded_from_source_hash": [
       "data/_testtmp",
       "data/_testtmp/round6-evidence-spec.json",
@@ -167,7 +167,7 @@
     "reasons": [],
     "non_evidence_changed": [],
     "worktree_non_evidence_changed": [],
-    "current_head": "74ac719ec4015d6aebb112d3ca9d7bbe776c19c3",
+    "current_head": "b68038aac769023bdd1ce66a9726c0fd225b62fa",
     "code_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
     "evidence_head": "d1d7f05f3d256edfefbc9e02befe8449d87cc52e"
   },
@@ -2169,7 +2169,7 @@
       "id": "head-at-generation:ancestor-of-head",
       "group": "head-at-generation",
       "status": "pass",
-      "message": "head_at_generation 是当前 HEAD=74ac719ec4015d6aebb112d3ca9d7bbe776c19c3 的祖先/相等"
+      "message": "head_at_generation 是当前 HEAD=b68038aac769023bdd1ce66a9726c0fd225b62fa 的祖先/相等"
     },
     {
       "id": "head-at-generation:branch-current",
@@ -3417,13 +3417,13 @@
       "id": "stale:no-non-evidence-changes",
       "group": "stale",
       "status": "pass",
-      "message": "code_head..HEAD 的变更全部是证据/报告/交付输出（386 个文件）"
+      "message": "code_head..HEAD 的变更全部是证据/报告/交付输出（387 个文件）"
     },
     {
       "id": "source:head-at-generation",
       "group": "source",
       "status": "info",
-      "message": "head_at_generation=e5a969241908525070b5b43ce6a8000140466694，当前 HEAD=74ac719ec4015d6aebb112d3ca9d7bbe776c19c3（允许：manifest 在证据 execute 后生成/重建）"
+      "message": "head_at_generation=e5a969241908525070b5b43ce6a8000140466694，当前 HEAD=b68038aac769023bdd1ce66a9726c0fd225b62fa（允许：manifest 在证据 execute 后生成/重建）"
     }
   ],
   "failures": [],
