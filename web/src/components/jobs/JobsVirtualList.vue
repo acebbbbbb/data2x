@@ -30,6 +30,8 @@ interface Props {
   overscanPx?: number
   defaultEstimate?: number
   ariaLabel?: string
+  /** 服务端当前查询的 matched_tasks（仅用于 snapshot.matchedTasks 诊断，不参与渲染）。 */
+  matchedTasks?: number
 }
 const props = withDefaults(defineProps<Props>(), {
   overscanPx: 420,
@@ -46,6 +48,10 @@ const geometryVersion = ref(0)
 const geom = new JobsVirtualGeometry({ defaultEstimate: props.defaultEstimate, overscanPx: props.overscanPx })
 let lastVersion = -1
 let focusBeforeUpdate: string | null = null
+/** 键盘导航（Arrow/Home/End/PageUp/PageDown）目标行：动态实测后继续确保它在视口内；wheel/pointer 取消。 */
+let revealKey: string | null = null
+/** 最近一次真正获得焦点的扁平行 key：按钮 busy→disabled 导致焦点先掉到 body 时仍能确定归属行。 */
+let lastFocusedRowKey: string | null = null
 let focusOutTimer: ReturnType<typeof setTimeout> | null = null
 let ro: ResizeObserver | null = null
 const observed = new Map<Element, string>()
@@ -148,7 +154,7 @@ function resetScrollForReplace(): void {
 
 function syncGeometry(): void {
   if (lastVersion === props.version) return
-  focusBeforeUpdate = focusedRowKey()
+  focusBeforeUpdate = focusedRowKey() ?? lastFocusedRowKey
   const wasCount = geom.count
   lastVersion = props.version
   const af = props.appendFrom
@@ -160,6 +166,7 @@ function syncGeometry(): void {
     // 新查询 / 全量替换 / 结构异常回退：重建几何、清 measured、回顶。
     geom.setRows(props.rows, { clearMeasured: true })
     resetScrollForReplace()
+    revealKey = null
   }
   if (pinnedKey.value && geom.indexOfKey(pinnedKey.value) < 0) pinnedKey.value = null
   geometryVersion.value += 1
@@ -168,6 +175,10 @@ function syncGeometry(): void {
 
 function afterGeometryCommit(): void {
   syncObservedElements()
+  // 全量替换/重置时 measured 被清空，但 key 相同且 DOM 复用的行不会再次触发 ResizeObserver；
+  // 每次几何发布后在 DOM 更新完成的下一 tick 主动实测当前渲染行，避免 geometry 仍用估算高度
+  // （表现为 DOM 行高 85 vs layout 68、滚动/空窗口判断基于错的高度）。
+  refreshMeasurements()
   const key = focusBeforeUpdate
   focusBeforeUpdate = null
   if (!key) return
@@ -177,8 +188,13 @@ function afterGeometryCommit(): void {
   if (active && active !== document.body && sc.contains(active)) return
   const rowEl = findRowElementByKey(key)
   const target = rowEl ? firstFocusable(rowEl) ?? rowEl : null
-  if (target) target.focus({ preventScroll: true })
-  else sc.focus({ preventScroll: true })
+  if (target) {
+    target.focus({ preventScroll: true })
+    lastFocusedRowKey = key
+  } else {
+    sc.focus({ preventScroll: true })
+    lastFocusedRowKey = null
+  }
 }
 
 // 默认 flush='pre'：等父组件一次 patch 把 rows/version/appendFrom 全部赋值完，再在组件重渲染前同步几何；
@@ -233,12 +249,71 @@ function applyMeasurements(updates: JobsHeightUpdate[]): void {
   if (!updates.length) return
   const el = scroller.value
   const current = el ? el.scrollTop : scrollTop.value
+  const beforeMeasured = geom.measuredCount
   const res = geom.applyHeightsWithAnchor(updates, current)
+  const measuredChanged = geom.measuredCount !== beforeMeasured
+  // 实测高度与此前完全一致且没有新增 measured 时不再触发重渲染（避免无意义/递归更新）。
+  if (!res.changed && !measuredChanged) return
   // measuredCount 可能变化（即使高度与估算一致）→ 统一 bump 触发诊断 attrs/渲染。
   geometryVersion.value += 1
   if (el && res.changed && Math.abs(res.scrollTop - current) >= 0.5) {
     el.scrollTop = res.scrollTop
     if (scrollTop.value !== el.scrollTop) scrollTop.value = el.scrollTop
+  }
+  // 键盘导航的目标行：若本轮实测让总高/行高变化使其离开视口（尤其 End 到最后一行），
+  // 继续把目标行滚回视口；用户 wheel/pointer 会清 revealKey，故不阻碍手动滚动离开 pin 行。
+  if (revealKey) revealActiveRow()
+}
+
+/** 仅在键盘导航后：把 revealKey 对应行保持在视口内（含末行底部对齐）。 */
+function revealActiveRow(): void {
+  if (!revealKey) return
+  const sc = scroller.value
+  if (!sc) return
+  const idx = geom.indexOfKey(revealKey)
+  if (idx < 0) {
+    revealKey = null
+    return
+  }
+  const top = geom.offsetAt(idx)
+  const h = geom.heightAt(idx)
+  const vh = sc.clientHeight || viewportHeight.value || 600
+  const maxScroll = Math.max(0, geom.totalHeight - vh)
+  const st = sc.scrollTop
+  let next = st
+  if (top < st) next = Math.max(0, Math.min(maxScroll, top - 8))
+  else if (top + h > st + vh) next = Math.min(maxScroll, top + h - vh + 8)
+  next = Math.max(0, Math.min(maxScroll, next))
+  if (Math.abs(next - st) >= 0.5) {
+    sc.scrollTop = next
+    if (scrollTop.value !== sc.scrollTop) scrollTop.value = sc.scrollTop
+  }
+}
+
+function onUserWheel(): void {
+  revealKey = null
+}
+function onUserPointer(): void {
+  revealKey = null
+}
+function onDocumentPointerDown(ev: PointerEvent): void {
+  const sc = scroller.value
+  const t = ev.target as Node | null
+  if (sc && t && !sc.contains(t)) {
+    lastFocusedRowKey = null
+    revealKey = null
+  }
+}
+function onDocumentFocusIn(ev: FocusEvent): void {
+  const sc = scroller.value
+  const t = ev.target as Node | null
+  if (!sc || !t) return
+  if (t === sc || sc.contains(t)) return
+  // 焦点移到滚动容器之外的真实控件（搜索框/弹框/分页等）→ 不再保留行焦点；body 除外：
+  // 聚焦按钮被 disabled 时浏览器会把焦点移到 body，此时要保留 lastFocusedRowKey 供行替换后 fallback。
+  if (t !== document.body) {
+    lastFocusedRowKey = null
+    revealKey = null
   }
 }
 
@@ -285,13 +360,29 @@ function onFocusIn(ev: FocusEvent): void {
   const rowEl = t?.closest?.('[data-vrow-key]') as HTMLElement | null
   if (rowEl && scroller.value?.contains(rowEl)) {
     const key = rowEl.dataset.vrowKey || null
-    if (key) pinnedKey.value = key
+    if (key) {
+      pinnedKey.value = key
+      lastFocusedRowKey = key
+    }
+    return
   }
+  if (t && t === scroller.value) lastFocusedRowKey = null
 }
 
 function onFocusOut(ev: FocusEvent): void {
   const next = ev.relatedTarget as Node | null
   if (next && scroller.value?.contains(next)) return
+  if (next) {
+    // 焦点移到滚动容器之外的真实控件（搜索框/弹框/分页）：清空保留的行焦点与 reveal。
+    lastFocusedRowKey = null
+    revealKey = null
+  } else {
+    // relatedTarget=null：可能是 blur，也可能是聚焦按钮因 busy 变 disabled（操作中）被浏览器移到 body。
+    // 只有来自仍可用且仍挂载的节点才清除；disabled（或即将卸载）的按钮保留最后聚焦行，供几何替换后 fallback。
+    const prev = ev.target as HTMLElement | null
+    const prevDisabled = !!prev && typeof (prev as HTMLButtonElement).disabled === 'boolean' && (prev as HTMLButtonElement).disabled
+    if (prev && prev.isConnected && !prevDisabled) lastFocusedRowKey = null
+  }
   if (focusOutTimer) clearTimeout(focusOutTimer)
   focusOutTimer = setTimeout(() => {
     focusOutTimer = null
@@ -344,8 +435,11 @@ async function focusRowIndex(index: number): Promise<void> {
     return
   }
   pinnedKey.value = geom.keyAt(target)
+  revealKey = geom.keyAt(target)
+  lastFocusedRowKey = revealKey
   const targetEl = firstFocusable(rowEl) ?? rowEl
   targetEl.focus({ preventScroll: true })
+  revealActiveRow()
 }
 
 function onKeydown(ev: KeyboardEvent): void {
@@ -461,10 +555,12 @@ function snapshot(): Record<string, unknown> {
   const visible = geom.visibleRange(scrollTop.value, viewportHeight.value)
   const scTop = sc ? sc.scrollTop : scrollTop.value
   const vh = sc ? sc.clientHeight || viewportHeight.value : viewportHeight.value
+  const unmeasuredRenderedKeys = items.filter((it) => !geom.hasMeasured(it.key)).map((it) => it.key)
   return {
     virtualized: true,
     loadedEntries,
     loadedRows: geom.count,
+    matchedTasks: typeof props.matchedTasks === 'number' ? props.matchedTasks : null,
     renderedEntries: items.length,
     renderedRows: items.length,
     renderedKeys: items.map((it) => it.key),
@@ -483,6 +579,8 @@ function snapshot(): Record<string, unknown> {
     viewportHeight: vh,
     totalHeight: geom.totalHeight,
     measuredCount: geom.measuredCount,
+    renderedMeasuredCount: items.length - unmeasuredRenderedKeys.length,
+    renderedUnmeasuredKeys: unmeasuredRenderedKeys,
     measureSummary: {
       measuredCount: geom.measuredCount,
       averageHeight: geom.count ? geom.totalHeight / geom.count : 0,
@@ -526,6 +624,8 @@ onMounted(() => {
     if (scroller.value) ro.observe(scroller.value)
   }
   window.addEventListener('resize', onWindowResize, { passive: true })
+  document.addEventListener('pointerdown', onDocumentPointerDown, { passive: true })
+  document.addEventListener('focusin', onDocumentFocusIn)
   updateViewport()
   void nextTick(() => {
     updateViewport()
@@ -537,6 +637,10 @@ onMounted(() => {
 onUpdated(() => {
   syncObservedElements()
   if (scroller.value && viewportHeight.value !== scroller.value.clientHeight) updateViewport()
+  // 滚动/追加/焦点 pin 使新行进入窗口时：若其中有未测量行，立即实测一次（不等 ResizeObserver 批次）。
+  // 只测未测量行，测完 geometryVersion++ 重渲染后全部已测 → 不会循环；这样 End/PageDown 等
+  // 在一次 DOM 更新内就得到真实行高，reveal 能按真实总高把目标行滚入视口。
+  if (rendered.value.some((it) => !geom.hasMeasured(it.key))) refreshMeasurements()
 })
 
 onBeforeUnmount(() => {
@@ -554,6 +658,8 @@ onBeforeUnmount(() => {
   }
   observed.clear()
   window.removeEventListener('resize', onWindowResize)
+  document.removeEventListener('pointerdown', onDocumentPointerDown)
+  document.removeEventListener('focusin', onDocumentFocusIn)
   uninstallHook()
 })
 </script>
@@ -574,6 +680,8 @@ onBeforeUnmount(() => {
     :data-vscroll-top="Math.round(scrollTop)"
     :data-vmeasured="rangeInfo.measuredCount"
     @scroll.passive="onScroll"
+    @wheel.passive="onUserWheel"
+    @pointerdown.passive="onUserPointer"
     @focusin="onFocusIn"
     @focusout="onFocusOut"
     @keydown="onKeydown"

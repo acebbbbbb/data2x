@@ -384,4 +384,63 @@ describe('JobsVirtualList — 窗口/ARIA/spacer/追加/回顶', () => {
     wrapper.unmount()
     expect((window as unknown as { __D2X_JOBS_VIRTUAL__?: unknown }).__D2X_JOBS_VIRTUAL__).toBeUndefined()
   })
+
+  it('键盘 End 后动态实测使底部行高增大：reveal 再次滚动，末行仍进入可视窗口（visibleEnd=末行、DOM 含最后行）', async () => {
+    const rows = looseRows(1, 30)
+    const wrapper = mountList(rows)
+    await settle(wrapper)
+    const scroller = wrapper.find('[data-jobs-virtual-scroll]')
+    ;(scroller.element as HTMLElement).focus()
+    await scroller.trigger('keydown', { key: 'End', bubbles: true, cancelable: true })
+    await sleep(25)
+    await settle(wrapper)
+    let s = snapshot()
+    expect(s.visibleEnd).toBe(30)
+    expect(s.renderedKeys).toContain('j:30')
+    const beforeEnd = s.visibleEnd as number
+    expect(beforeEnd).toBe(30)
+    // 模拟 ResizeObserver 实测：当前渲染的底部 7 行实际 90px（估算 60）→ totalHeight 增大、锚点补偿
+    const renderedRows = wrapper.findAll('[data-vrow-key]')
+    for (const r of renderedRows) {
+      ;(r.element as HTMLElement).getBoundingClientRect = () =>
+        ({ height: 90, width: 800, top: 0, left: 0, right: 800, bottom: 90, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    }
+    wrapper.vm.refreshMeasurements()
+    await settle(wrapper)
+    s = snapshot()
+    expect(s.measuredCount).toBe(renderedRows.length)
+    expect(s.renderedMeasuredCount).toBe(s.renderedEntries)
+    expect((s.renderedUnmeasuredKeys as string[]).length).toBe(0)
+    expect(s.totalHeight).toBe(23 * 60 + 7 * 90)
+    // 仅靠锚点补偿 scrollTop 会停在 1560（末行 top=1920 超出视口 1860）；reveal 必须再滚到底 1710。
+    expect(s.visibleEnd).toBe(30)
+    expect(s.visibleStart as number).toBeLessThanOrEqual(27)
+    expect(s.renderedKeys).toContain('j:30')
+    expect(wrapper.find('[data-vrow-key="j:30"]').exists()).toBe(true)
+    expect(s.scrollTop).toBe(1710)
+  })
+
+  it('聚焦按钮因操作变 disabled 失焦到 body → 行随后被替换：保留 lastFocusedRowKey，焦点 fallback 到滚动容器（不落 body）', async () => {
+    const rows = looseRows(1, 30)
+    const wrapper = mountList(rows)
+    await settle(wrapper)
+    const btn = wrapper.find('[data-vrow-key="j:5"] .row-btn').element as HTMLButtonElement
+    btn.focus()
+    await nextTick()
+    expect(snapshot().pinnedKey).toBe('j:5')
+    // 模拟 busyToggle 让按钮 disabled：真实浏览器把焦点移到 body；happy-dom 不自动移，这里手动派发 focusout 并移除按钮
+    btn.disabled = true
+    btn.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }))
+    btn.remove()
+    document.body.focus()
+    await sleep(20)
+    expect(document.activeElement).not.toBe(btn)
+    // 操作完成：列表整体替换，j:5 不在新列表
+    await wrapper.setProps({ rows: looseRows(100, 110), version: 2, appendFrom: null })
+    await sleep(20)
+    await settle(wrapper)
+    expect(wrapper.find('[data-vrow-key="j:5"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.find('[data-jobs-virtual-scroll]').element)
+    expect(document.activeElement).not.toBe(document.body)
+  })
 })

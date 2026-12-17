@@ -716,6 +716,7 @@ onBeforeUnmount(() => {
           :version="rowsVersion"
           :append-from="appendFrom"
           :diagnostics="getDiagnostics"
+          :matched-tasks="matchedTasks"
           :overscan-px="420"
           aria-label="同步任务列表（虚拟滚动）"
         >
