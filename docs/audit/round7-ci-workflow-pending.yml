@@ -1,0 +1,162 @@
+# DATA2X CI — Round 7 R7-08
+#
+# 真实、最小但有意义的门禁（public repo, GitHub-hosted ubuntu-latest）：
+#   1) web: npm ci → npm run check (typecheck+eslint) → npm test (Vitest) → npm run build
+#   2) rust: cargo fmt --check → cargo clippy --workspace --locked -- -D warnings
+#            → cargo test --workspace --locked --lib --no-fail-fast
+#   3) scripts-selftest: 纯 Node 证据 selftest（Round6 + 已有 Round7）
+#            + 不依赖 QA/HANA/Doris 的本地 fixture 浏览器 selftest
+#              (capture locator / visual metrics / audit)
+#
+# 明确不放入普通 CI：
+#   - 需要 QA 18877 / Doris / 真实后端或 QA 数据的浏览器 E2E（Jobs cursor、Runs、behavior、
+#     capture 18/18 等）：这些需要 lead 统一 build+QA 窗口并单独记录证据。
+#   - 任何 mock/QA 数据都不会被冒充真实后端结果；真实 staging 回归见 docs/audit/round7-ci-run.*。
+#
+# 触发：push main / pull_request main / 手动 workflow_dispatch。
+# 权限：只读 contents；不需要任何 secrets。
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CI: "true"
+  CARGO_TERM_COLOR: always
+  # 仓库 .cargo/config.toml 为本机离线开发设置了 offline=true；GitHub runner 需要联网取 crates。
+  CARGO_NET_OFFLINE: "false"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  web:
+    name: Web check, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies (locked)
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck + ESLint (npm run check)
+        run: npm run check
+
+      - name: Unit / component tests (npm test)
+        run: npm test
+
+      - name: Production build (npm run build)
+        run: npm run build
+
+      - name: Verify build output
+        run: test -s dist/index.html
+
+  rust:
+    name: Rust fmt, clippy, lib tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain (stable + rustfmt + clippy)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - name: Cache cargo registry, git and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-stable
+
+      - name: cargo fmt --all -- --check
+        run: cargo fmt --all -- --check
+
+      - name: cargo clippy --workspace --locked -- -D warnings
+        run: cargo clippy --workspace --locked -- -D warnings
+
+      - name: cargo test --workspace --locked --lib --no-fail-fast
+        run: cargo test --workspace --locked --lib --no-fail-fast
+
+  scripts-selftest:
+    name: Scripts selftests (evidence + local fixtures)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout (full history for evidence commit ancestry)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies (Playwright pinned in lockfile)
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+
+      - name: Prepare temp evidence directory
+        run: mkdir -p data/_testtmp/ci
+
+      - name: Pure-Node evidence selftests (Round6 + Round7)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(scripts/__tests__/round6-*selftest*.mjs scripts/__tests__/round7-*selftest*.mjs)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No evidence selftests found" >&2
+            exit 1
+          fi
+          for f in "${files[@]}"; do
+            echo "::group::$f"
+            node "$f"
+            echo "::endgroup::"
+          done
+
+      - name: Install Playwright Chromium (for local-fixture selftests only)
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Capture locator selftest (local fixtures + formal-producer empty-list negative)
+        run: node scripts/frontend_capture_selftest.mjs --json=data/_testtmp/ci/frontend-capture-selftest.json
+
+      - name: Visual metrics selftest (local fixtures; anomaly gates)
+        run: node scripts/frontend_visual_metrics_selftest.mjs --json=data/_testtmp/ci/frontend-visual-metrics-selftest.json
+
+      - name: Audit selftest (local fixtures; default 26 scenarios / 127 checks)
+        run: node scripts/frontend_audit_selftest.mjs --json=data/_testtmp/ci/frontend-audit-selftest.json

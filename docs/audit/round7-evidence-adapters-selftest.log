@@ -1,0 +1,12 @@
+PASS Runs INP R7：完整 n=20×4 测量 target NOT_MET → validation passed + target NOT_MET — {"s":"passed","t":"NOT_MET"}
+PASS Runs INP R7：derived failed=0/target_verdict=NOT_MET/evidence_validation_status=passed
+PASS Runs INP R7：valid NOT_MET 无 fail issue
+PASS Runs INP R7：search n_valid=19 → measurement_incomplete FAIL
+PASS Runs INP R7：derived failed=1 且有 measurement-incomplete fail
+PASS Runs INP R7：producer exit1/status failed → producer_failed FAIL
+PASS Runs INP R7：target PASS 但全部 NOT_MET → structure FAIL
+PASS Jobs IME R7：3/3 checks → total3/passed3/failed0 no fail
+PASS Jobs IME R7：有失败 check 时 prior 语义 failed=1（validator summary-failed 会拦截） — {"total":2,"passed":1,"failed":1,"warnings":0}
+PASS Jobs IME R7：verdict PASS 与 failed checks 矛盾 → fail
+
+round7-evidence-adapters-selftest: passed=10 failed=0

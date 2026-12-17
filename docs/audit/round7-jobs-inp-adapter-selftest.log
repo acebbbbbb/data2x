@@ -1,0 +1,50 @@
+PASS 正向：producer exit0 + n=20×5 完整测量 + target NOT_MET → evidence validation PASSED（state=target_not_met） — {"status":"passed","state":"target_not_met","target":"NOT_MET"}
+PASS 正向：target verdict 仍明确为 NOT_MET（0/5 PASS） — {"target_verdict":"NOT_MET","target_not_met":5,"target_passed":0}
+PASS 正向：producer_failed=false、measurement_incomplete=false
+PASS 正向：derived evidence failed=0 / passed=5 / total=5（证据完整性，不是 target PASS 数） — {"total":5,"passed":5,"failed":0,"evidence_validation_status":"passed","evidence_validation_state":"target_not_met","target_verdict":"NOT_MET","target_passed":0,"target_not_met":5,"target_not_measured":0,"required_n":20,"measurement_complete":true,"warnings":0}
+PASS 正向：deriveEvidenceSummary 无 fail issue
+PASS 正向：derived 同时保留 evidence_validation_status=passed 与 target_verdict=NOT_MET
+PASS 正向：derived target_passed=0 / target_not_met=5 / required_n=20
+PASS 正向：完整测量 target PASS → validation passed + target_verdict=PASS
+PASS 正向：target PASS complete measurement 无 fail
+PASS 正向：部分 PASS + 完整测量 target NOT_MET → validation passed，target_verdict 仍 NOT_MET — {"p":2,"nm":3}
+PASS 负向 load-more n_valid=19 < required 20 → measurement_incomplete（failed） — state=measurement_incomplete; reasons=load-more: n_valid=19 < required n=20
+PASS 负向 load-more n_valid=19 < required 20 → deriveEvidenceSummary 有 fail issue — jobs_inp:measurement-incomplete
+PASS 负向 n_requested=19 < required 20 → measurement_incomplete（failed） — state=measurement_incomplete; reasons=load-more: n_valid=19 < required n=20 | load-more: n_requested=19 < required n=20
+PASS 负向 n_requested=19 < required 20 → deriveEvidenceSummary 有 fail issue — jobs_inp:measurement-incomplete,jobs_inp:measurement-incomplete
+PASS 负向 interactionId coverage 19/20（样本数够但有效 interactionId 不足） → measurement_incomplete（failed） — state=measurement_incomplete; reasons=search: interactionId coverage=19/20 不完整
+PASS 负向 interactionId coverage 19/20（样本数够但有效 interactionId 不足） → deriveEvidenceSummary 有 fail issue — jobs_inp:measurement-incomplete
+PASS 负向 verdict NOT_MEASURED → measurement_incomplete（failed） — state=measurement_incomplete; reasons=status-filter: verdict=NOT_MEASURED（无有效 interactionId/未测到） | target NOT_MET 但含 1 个 NOT_MEASURED 交互（测量不完整）
+PASS 负向 verdict NOT_MEASURED → deriveEvidenceSummary 有 fail issue — jobs_inp:measurement-incomplete,jobs_inp:measurement-incomplete
+PASS 负向 summary.inp_proxy_ms 缺失 → measurement_incomplete（failed） — state=measurement_incomplete; reasons=load-more: summary.inp_proxy_ms median/p95/max 缺失或非数值
+PASS 负向 summary.inp_proxy_ms 缺失 → deriveEvidenceSummary 有 fail issue — jobs_inp:measurement-incomplete
+PASS 负向 summary.longtask_max_ms.max 缺失 → measurement_incomplete（failed） — state=measurement_incomplete; reasons=load-more: summary.longtask_max_ms.max 缺失或非数值
+PASS 负向 summary.longtask_max_ms.max 缺失 → deriveEvidenceSummary 有 fail issue — jobs_inp:measurement-incomplete
+PASS 负向 coverage 缺失 → measurement_incomplete（failed） — state=measurement_incomplete; reasons=load-more: coverage.samples_with_interaction_id 缺失
+PASS 负向 coverage 缺失 → deriveEvidenceSummary 有 fail issue — jobs_inp:measurement-incomplete
+PASS 负向 target NOT_MEASURED → measurement_incomplete（failed） — state=measurement_incomplete; reasons=target verdict=NOT_MEASURED
+PASS 负向 target NOT_MEASURED → deriveEvidenceSummary 有 fail issue — jobs_inp:measurement-incomplete
+PASS 负向：target NOT_MET 但 load-more 19/20 → evidence validation FAIL（target 仍 NOT_MET；valid != target met）
+PASS 负向 producer exit_code=1 → producer_failed（failed） — state=producer_failed; reasons=producer exit_code=1 ≠ 0
+PASS 负向 producer exit_code=1 → deriveEvidenceSummary 有 fail issue — jobs_inp:producer-failed
+PASS 负向 producer status=failed → producer_failed（failed） — state=producer_failed; reasons=producer status=failed
+PASS 负向 producer status=failed → deriveEvidenceSummary 有 fail issue — jobs_inp:producer-failed
+PASS 负向 errors 非空 → producer_failed（failed） — state=producer_failed; reasons=errors.length=1
+PASS 负向 errors 非空 → deriveEvidenceSummary 有 fail issue — jobs_inp:producer-failed
+PASS 负向 interactions 缺失 → producer_failed（failed） — state=producer_failed; reasons=interactions[] 缺失/为空 | n_interactions=5 ≠ interactions.length=0
+PASS 负向 interactions 缺失 → deriveEvidenceSummary 有 fail issue — jobs_inp:producer-failed:structure,jobs_inp:producer-failed:structure
+PASS 负向 interactions 为空数组 → producer_failed（failed） — state=producer_failed; reasons=interactions[] 缺失/为空 | verdict.interactions_total=5 ≠ interactions.length=0
+PASS 负向 interactions 为空数组 → deriveEvidenceSummary 有 fail issue — jobs_inp:producer-failed:structure,jobs_inp:producer-failed:structure,jobs_inp:producer-failed:structure
+PASS 负向 verdict.interactions_passed 与明细矛盾 → producer_failed（failed） — state=producer_failed; reasons=verdict.interactions_passed=3 ≠ PASS count=0
+PASS 负向 verdict.interactions_passed 与明细矛盾 → deriveEvidenceSummary 有 fail issue — jobs_inp:producer-failed:structure
+PASS 负向 n_interactions 与明细矛盾 → producer_failed（failed） — state=producer_failed; reasons=n_interactions=4 ≠ interactions.length=5
+PASS 负向 n_interactions 与明细矛盾 → deriveEvidenceSummary 有 fail issue — jobs_inp:producer-failed:structure
+PASS 负向 targets.status=PASS 但 interactions 全 NOT_MET → producer_failed（failed） — state=producer_failed; reasons=targets.status=PASS 但 PASS=0/5
+PASS 负向 targets.status=PASS 但 interactions 全 NOT_MET → deriveEvidenceSummary 有 fail issue — jobs_inp:producer-failed:structure
+PASS 负向 targets["JOBS-B-INP"] 缺失 → producer_failed（failed） — state=producer_failed; reasons=targets["JOBS-B-INP"] 缺失或缺少 status（target verdict 不可核验）
+PASS 负向 targets["JOBS-B-INP"] 缺失 → deriveEvidenceSummary 有 fail issue — jobs_inp:producer-failed:structure
+PASS 负向 interactions 元素不是对象 → producer_failed（failed） — state=producer_failed; reasons=interactions[0] 不是对象
+PASS 负向 interactions 元素不是对象 → deriveEvidenceSummary 有 fail issue — jobs_inp:producer-failed:structure,jobs_inp:measurement-incomplete,jobs_inp:measurement-incomplete
+PASS R6 历史 after 在 R7 规则下：target NOT_MET + load-more 19/20 → measurement_incomplete FAIL（不是 valid） — state=measurement_incomplete; load-more: n_valid=19 < required n=20
+
+round7-jobs-inp-adapter-selftest: passed=48 failed=0

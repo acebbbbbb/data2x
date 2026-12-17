@@ -1,0 +1,53 @@
+
+> data2x-web@0.1.0 build
+> vite build
+
+vite v6.4.5 building for production...
+transforming...
+✓ 199 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                                             0.88 kB │ gzip:  0.56 kB
+dist/assets/Connections-B166e7_Y.css                                        0.38 kB │ gzip:  0.26 kB
+dist/assets/Login-BMCUy3gS.css                                              0.63 kB │ gzip:  0.31 kB
+dist/assets/Quality-CA3SmjPY.css                                            1.01 kB │ gzip:  0.45 kB
+dist/assets/JobDesigner-BCQFdZVr.css                                        1.12 kB │ gzip:  0.50 kB
+dist/assets/Mv-Ba1zGFNZ.css                                                 1.24 kB │ gzip:  0.51 kB
+dist/assets/Dashboard-D7X2nQcS.css                                          1.72 kB │ gzip:  0.69 kB
+dist/assets/Lineage-etgqi63w.css                                            2.04 kB │ gzip:  0.68 kB
+dist/assets/SqlEditor-DBEi4_fI.css                                          2.43 kB │ gzip:  0.85 kB
+dist/assets/Metrics-cYFFKi42.css                                            2.73 kB │ gzip:  0.83 kB
+dist/assets/Notify-DwoktW0U.css                                             3.83 kB │ gzip:  1.12 kB
+dist/assets/Catalog-CHA1SAVF.css                                            4.61 kB │ gzip:  1.38 kB
+dist/assets/Settings-Cot8zbhO.css                                           8.16 kB │ gzip:  2.10 kB
+dist/assets/Modeling-CL1_LZ4c.css                                          18.37 kB │ gzip:  3.39 kB
+dist/assets/DataHealth-IeYo5hDt.css                                        20.69 kB │ gzip:  3.98 kB
+dist/assets/DataApi-Cnfess64.css                                           22.18 kB │ gzip:  4.37 kB
+dist/assets/Jobs-Ba7C6BOE.css                                              23.58 kB │ gzip:  4.05 kB
+dist/assets/Runs-6fwEi7JP.css                                              27.50 kB │ gzip:  5.17 kB
+dist/assets/index-BbGDZZI6.css                                             31.10 kB │ gzip:  7.43 kB
+dist/assets/JobForm-BTdchXTs.css                                           42.22 kB │ gzip:  6.51 kB
+dist/assets/clipboard-D0595wmM.js                                           0.43 kB │ gzip:  0.29 kB
+dist/assets/Login-BL5NDm0x.js                                               2.04 kB │ gzip:  1.18 kB
+dist/assets/JobDesigner-DbE3oLjr.js                                         2.24 kB │ gzip:  1.25 kB
+dist/assets/SqlEditor-CCEsdB7E.js                                           2.51 kB │ gzip:  1.30 kB
+dist/assets/runs-GD4UY24D.js                                                4.99 kB │ gzip:  2.40 kB
+dist/assets/CompareSheet.vue_vue_type_script_setup_true_lang-Cdk-6oBd.js    5.27 kB │ gzip:  2.21 kB
+dist/assets/Lineage-z0d9aVGu.js                                             6.37 kB │ gzip:  3.12 kB
+dist/assets/Mv-DV3xJkvj.js                                                 10.28 kB │ gzip:  4.09 kB
+dist/assets/Dashboard-wa5tOYXA.js                                          11.64 kB │ gzip:  4.59 kB
+dist/assets/Metrics-CmHjChlX.js                                            12.84 kB │ gzip:  5.08 kB
+dist/assets/Catalog-BqCZuM9i.js                                            13.34 kB │ gzip:  5.05 kB
+dist/assets/Connections-B39CB7we.js                                        14.85 kB │ gzip:  5.77 kB
+dist/assets/Notify-C7DVCcZR.js                                             14.89 kB │ gzip:  5.41 kB
+dist/assets/Quality-CSU7pHKl.js                                            16.54 kB │ gzip:  5.95 kB
+dist/assets/api-BK-atJHm.js                                                31.75 kB │ gzip: 10.01 kB
+dist/assets/Settings-Cvjg1F5L.js                                           33.40 kB │ gzip: 11.01 kB
+dist/assets/Modeling-CQ7wCaN8.js                                           44.60 kB │ gzip: 15.58 kB
+dist/assets/DataHealth--WJEi7sr.js                                         64.33 kB │ gzip: 18.75 kB
+dist/assets/DataApi-Y4XUYR5e.js                                            67.22 kB │ gzip: 21.43 kB
+dist/assets/Jobs-C52HkNEJ.js                                               70.58 kB │ gzip: 23.14 kB
+dist/assets/Runs-D4afLPK6.js                                              107.87 kB │ gzip: 34.69 kB
+dist/assets/JobForm-Df6ECA8U.js                                           177.40 kB │ gzip: 56.71 kB
+dist/assets/index-rDJHpseP.js                                             198.35 kB │ gzip: 71.77 kB
+✓ built in 25.61s

@@ -1,0 +1,33 @@
+QA probe: health={"db":"ok","name":"data2x","ok":true,"role":"all","version":"0.12.9"} jobs entries=100 groups=4 loose=96
+
+=== REAL_BACKEND_HTTP: Jobs /api/jobs/groups（真实 QA SQLite） ===
+  baseline default: entries=100 total=100 counts={"entries":100,"groups":4,"loose":96} matched=119 stats={"enabled":1,"failed":3,"running":0,"tasks":119}
+  PASS HTTP-JOBS-01 [REAL_BACKEND_HTTP] 真实 Jobs 默认序全量 walk(limit=25)：4 页无重无漏、顺序与单页 total 完全一致；groups 父 id DESC → loose id DESC；kids 完整 id DESC
+  PASS HTTP-JOBS-02 [REAL_BACKEND_HTTP] 真实 Jobs sort=name / sort=tables：翻页顺序与单页(limit=200)一致、无重无漏；name 组先/loose 后 NOCASE ASC + id ASC；tables 组按可见 kids 表数和 DESC
+  PASS HTTP-JOBS-03 [REAL_BACKEND_HTTP] 真实 Jobs 筛选切换与游标隔离：keyword/status/sort/mode 切换无旧 cursor；旧 cursor 用于新条件 → 400 cursor_filter_mismatch；空结果 envelope 完整
+  PASS HTTP-JOBS-04 [REAL_BACKEND_HTTP] 真实 Jobs 坏 cursor/篡改 cursor/跨端点 cursor：invalid_cursor vs cursor_filter_mismatch 严格区分
+  PASS HTTP-JOBS-05 [REAL_BACKEND_HTTP] 真实 Jobs AbortController 取消请求（AbortError）后可恢复；401/403 不涉及（QA auth off，仅只读）
+
+=== REAL_BACKEND_HTTP: Runs /api/runs/all cursor（真实 QA SQLite；chain/table） ===
+  baseline chain=324 table=1713
+  PASS HTTP-RUNS-01 [REAL_BACKEND_HTTP] 真实 Runs/all chain：324 条 7 页@50 顺序与基线(limit=200)一致、无重无漏；started_at DESC 排序；has_more/next_cursor 完整
+  PASS HTTP-RUNS-02 [REAL_BACKEND_HTTP] 真实 Runs/all table：1713 条 35 页@50 与基线一致、无重无漏；started_at DESC 排序；真实跨页无重复 key
+  PASS HTTP-RUNS-03 [REAL_BACKEND_HTTP] 真实 Runs/all 筛选：table status=fail / status=stopped / status=fail+keyword=SO / chain status=ok+keyword=SO / chain status=fail 空结果；与基线逐项一致且无重
+  PASS HTTP-RUNS-04 [REAL_BACKEND_HTTP] 真实 Runs/all 坏/篡改/跨筛选/跨端点 cursor：invalid_cursor vs cursor_filter_mismatch 严格区分
+  PASS HTTP-RUNS-05 [REAL_BACKEND_HTTP] 真实 Runs/all AbortController 取消后可恢复；kind=chain 空结果(status=fail) envelope 正常
+  BLOCKED RUNS-VIEW-ALL-DORIS: view→503 source_unavailable; all→503 source_unavailable
+  PASS HTTP-RUNS-06-BLOCKED [REAL_BACKEND_HTTP] 真实 Runs/all Doris 视图源不可用如实阻断：kind=view 与 cursor kind=all → 503 source_unavailable；不伪造/不用 mock 冒充真实
+
+=== REAL_BACKEND_BROWSER_QA: Jobs 页面（真实 QA 18877 + 真实 /api/jobs/groups） ===
+  PASS REAL-JOBS-01 [REAL_BACKEND_BROWSER_QA] 真实 Jobs 首屏：只发 1 个 /api/jobs/groups（pagination=cursor&limit=50&sort=default，无 cursor/keyword/status/source_id/mode/order），未调全量 /api/jobs；entryKeys/rowKeys 与真实 API 前 50 完全一致
+  PASS REAL-JOBS-02 [REAL_BACKEND_BROWSER_QA] 真实 Jobs 加载更多：带 next_cursor 追加第 2 页 → 100 entries 与真实 API 全量顺序一致、无重无漏、组不拆散；URL page=2；仍未调全量 /api/jobs
+  PASS REAL-JOBS-03 [REAL_BACKEND_BROWSER_QA] 真实 Jobs 搜索切换：输入 BSEG → 1 次 keyword 请求无 cursor/无 page，结果=真实 API 3 entries；清空后 status=failed → 3 entries（2 组+1 loose）；排序 name 切回第 1 页
+  PASS REAL-JOBS-FI-01 [REAL_BACKEND_BROWSER_FAULT_INJECTION] 故障注入（跨页重复真实 entry）：真实后端第 2 页响应被传输层额外注入第 1 页首条真实 entry（items 51）→ 前端按 entry key/任务 id 去重，最终仍 100 unique entries/真实 API 全量顺序，无重复渲染
+  PASS REAL-JOBS-FI-02 [REAL_BACKEND_BROWSER_FAULT_INJECTION] 故障注入（首次加载更多网络失败）：真实后端第 2 页请求被传输层 abort → 已加载 50 entries/rowKeys 完全保留、游标保留、显示内联错误；重试复用同一 cursor 成功到 100 entries 且恢复真实 API 全量
+  PASS REAL-JOBS-FI-03 [REAL_BACKEND_BROWSER_FAULT_INJECTION] 故障注入（延迟旧筛选真实响应）：ACDOCA 旧请求的真实响应被挂起，用户切 BSEG 先完成；释放旧响应后 UI 仍为 BSEG（3 entries）不被旧 ACDOCA(82) 覆盖 —— Abort/旧响应隔离
+
+=== REAL_BACKEND_BROWSER_QA: Runs 页面（真实 QA 18877；kind=chain/table 真实 cursor） ===
+  PASS REAL-RUNS-01 [REAL_BACKEND_BROWSER_QA] 真实 Runs chain 首屏：/api/runs/all?pagination=cursor&kind=chain&limit=100（无 cursor），cursor 模式（非 legacy）；100 条 historyKeys 与真实 API 前 100 完全一致、无重
+  PASS REAL-RUNS-02 [REAL_BACKEND_BROWSER_QA] 真实 Runs chain 加载更多：100→200→300→324，带上一页 next_cursor、旧 prefix 保持、顺序与真实 API 全量一致、无重；末批 24 条后 has_more=false 到末页
+  PASS REAL-RUNS-03 [REAL_BACKEND_BROWSER_QA] 真实 Runs 筛选/类型切换：点「表同步」→ 重置游标、无旧 cursor、kind=table 请求，首屏 100 条 historyKeys == 真实 API table 前 100；旧 chain key 被替换
+  PASS REAL-RUNS-FI-01 [REAL_BACKEND_BROWSER_FAULT_INJECTION] 故障注入（真实 Runs 第 2 批跨页重复真实 history item）：传输层把第 1 批首条真实 chain 记录塞入第 2 批（items 101）→ 前端 session 去重，rowCount 保持 200、historyKeys == 真实 API 前 200、无重复且不 fallback
