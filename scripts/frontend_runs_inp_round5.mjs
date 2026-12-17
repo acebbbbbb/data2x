@@ -312,13 +312,17 @@ async function runSample(browser, rep, measured, wantTrace, wantProfile) {
         const sc = document.querySelector('.hmeta .hscope')
         const scope = sc?.textContent?.replace(/\s+/g, ' ').trim() || ''
         const rows = [...document.querySelectorAll('.hrow .hname')].map((e) => e.textContent || '')
+        const inp = document.querySelector('.hsearch-in')?.value || ''
+        const cur = inp.trim()
         window.__r5Search.timeline.push({
           t: Math.round((performance.now() - window.__r5Search.start) * 10) / 10,
           scope, hwait: !!document.querySelector('.hwait'),
           pending: !!document.querySelector('.hsearch-pending, [data-hist-filtering="1"]'),
           rowCount: rows.length,
+          input: inp,
           hasFilterLabel: /筛选后\s*\d+\s*条/.test(scope),
           rowsMatchKeyword: rows.length ? rows.every((n) => n.includes('ACDOCA')) : null,
+          rowsMatchInput: rows.length && cur ? rows.every((n) => n.includes(cur)) : null,
         })
       }, 40)
       performance.mark('r4:typing:start')
@@ -340,8 +344,10 @@ async function runSample(browser, rep, measured, wantTrace, wantProfile) {
         hwait: !!document.querySelector('.hwait'),
         pending: !!document.querySelector('.hsearch-pending, [data-hist-filtering="1"]'),
         rowCount: rows.length,
+        inputValue: document.querySelector('.hsearch-in')?.value || '',
         hasFilterLabel: /筛选后\s*\d+\s*条/.test(scope),
         rowsMatchKeyword: rows.length ? rows.every((n) => n.includes('ACDOCA')) : null,
+        rowsMatchInput: rows.length && (document.querySelector('.hsearch-in')?.value || '').trim() ? rows.every((n) => n.includes((document.querySelector('.hsearch-in')?.value || '').trim())) : null,
         sample: rows.slice(0, 2),
         midPerf: performance.now(),
       }
@@ -430,9 +436,13 @@ async function runSample(browser, rep, measured, wantTrace, wantProfile) {
   const resources = (rawEv?.resources || []).filter((r) => r.startTime >= (ws.start || 0) - 5).map((r) => ({ path: r.path, start_ms: round(r.startTime, 2), duration_ms: round(r.duration, 2), transfer_bytes: r.transferSize || 0 }))
   const vitals = rawEv?.vitals?.last || null
   const wrongRows = rawEv?.rows ? rawEv.rows.filter((n) => !n.includes(KEYWORD)).length : null
-  const midOldLabeled = !!(out?.mid?.hasFilterLabel && out.mid.rowsMatchKeyword === false)
+  // 正确判据：筛选后标签下、可见行非空、当前输入非空，且行不匹配**当前输入**（不是最终 ACDOCA）。
+  // 慢键入时 debounce 为部分关键字（A/ACDOC…）先发并正确呈现对应结果 → 属中间查询，不算旧结果误标。
+  // 仅当**没有 pending 轻量提示**（界面没有“正在筛选/更新中”信号）且筛选后标签下可见行不匹配当前输入才算误标；
+  // 已显示 pending 时，部分关键字/上一次已应用结果属于“更新中”，不是把旧结果冒充新结果。
+  const midOldLabeled = !!(out?.mid?.hasFilterLabel && !out.mid.pending && out.mid.rowCount > 0 && String(out.mid.inputValue || '').trim() && out.mid.rowsMatchInput === false)
   const timeline = rawEv?.timeline || []
-  const timelineViolations = timeline.filter((t) => t.hasFilterLabel && t.rowsMatchKeyword === false).length
+  const timelineViolations = timeline.filter((t) => t.hasFilterLabel && !t.pending && t.rowCount > 0 && String(t.input || '').trim() && t.rowsMatchInput === false).length
   const timelineSawPending = timeline.some((t) => t.pending)
   const timelineSawOldUnlabeled = timeline.some((t) => t.rowCount > 0 && t.hasFilterLabel === false && t.rowsMatchKeyword === false)
   const lastCall = state.calls[state.calls.length - 1] || null
@@ -490,7 +500,7 @@ async function runSample(browser, rep, measured, wantTrace, wantProfile) {
       api_wait_minus_debounce_ms: browserApiWait != null ? round(browserApiWait - DEBOUNCE_MS) : null,
     },
     mid: out ? { ...out.mid, old_result_mislabeled_as_new: midOldLabeled } : null,
-    timeline: { samples: timeline.length, old_result_mislabeled_as_new_violations: timelineViolations, saw_pending: timelineSawPending, saw_old_unlabeled: timelineSawOldUnlabeled },
+    timeline: { samples: timeline.length, old_result_mislabeled_as_new_violations: timelineViolations, saw_pending: timelineSawPending, saw_old_unlabeled: timelineSawOldUnlabeled, partial_query_note: '误标判据：筛选后标签下、无 pending 轻量提示、可见行非空、当前输入非空且行不匹配当前输入才计入；部分关键字中间查询或 pending 更新中的上一已应用结果显示不计。' },
     after: rawEv ? {
       scope: rawEv.scope, rowCount: rawEv.rows.length, wrongRows, rowsMatchKeyword: wrongRows === 0,
       hwait: rawEv.hwait, pending: rawEv.pending, histError: rawEv.histError,
@@ -685,7 +695,7 @@ async function main() {
       applied_failures: appliedFailures,
       errors_total: errorsTotal,
       all_last_calls_final_keyword: ok.every((s) => s.after?.last_call_keyword === KEYWORD),
-      note: '每样本：debounce 期间采样 hmeta 是否出现「筛选后」且旧行不匹配关键词；应用后可见行必须全部包含 ACDOCA；最后 mock 调用 keyword 必须为 ACDOCA；错误样本计入 violations 保留。',
+      note: '每样本：每 40ms timeline 采样「筛选后」标签 + 当前 input.value + pending + 可见行：若筛选后、无 pending 提示、行非空、输入非空且行不匹配**当前输入** → old_result_mislabeled；部分关键字中间查询或 pending 更新中不计。应用完成后可见行必须全部包含最终 ACDOCA；最后 mock keyword 必须为 ACDOCA；stale/wrongRows 计入 violations 保留。',
     },
     targets: {
       inp_median_ms_le_200: target.inp_median_le_200,
