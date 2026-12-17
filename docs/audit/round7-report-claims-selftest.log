@@ -1,0 +1,11 @@
+PASS 正向：gate 未过 + 报告如实未完成 + 双状态显示 → pass
+PASS 正向：jobs_inp evidence_validation_status=passed 与 target_verdict=NOT_MET 同时显示
+PASS 负向：gate 未过但报告写“完成” — gate:statement,gate:not-met-visible
+PASS 负向：gate.passed=true 但有未满足 requirement — gate:inconsistent,gate:not-met-visible
+PASS 负向：target NOT_MET 但报告把 JOBS-B-INP 写成 PASS — jobs_inp:target-pass-claim
+PASS 负向：报告缺 evidence_validation_status 标签 — jobs_inp:validation-label,jobs_inp:dual-state
+PASS 负向：报告缺 target_verdict 值 NOT_MET — jobs_inp:target-value,jobs_inp:dual-state
+PASS 负向：Round7 manifest.code_head 仍是 Round6 04e9ced — code_head:round6
+PASS 负向：缺 jobsInpAfter evidence — jobs_inp:missing-evidence
+
+round7-report-claims-selftest: passed=9 failed=0

@@ -1,0 +1,293 @@
+{
+  "schema": "data2x.frontend-perf-round7-dispositions/v1",
+  "generated_at": "2026-12-17T17:24:25.993Z",
+  "code_head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+  "r6_file": "docs/audit/frontend-perf-round6-comparison.json",
+  "dispositions": [
+    {
+      "index": 1,
+      "scenario_r6": "jobs-a-loose-50",
+      "metric_r6": "heap_mb",
+      "r6": {
+        "before": 6.27,
+        "after": 7.24,
+        "delta_pct": 15.5,
+        "delta_abs": 0.97
+      },
+      "r7": [],
+      "disposition": "R7 perf-jank 未复测；Jobs owner 另行 Jobs INP",
+      "rationale": "R6: jobs-a-loose-50 heap 6.27→7.24MB (+15.5%)。R7 测量任务未含 Jobs A loaded/memory（Jobs owner=pagination-web 负责 R7 Jobs INP）；R7 无该值，R6 值保留，不当 R7 已验证。",
+      "attempts": "R6: n=5; R7 loaded desktop n=10 (baseline reused R6 after same build), mobile baseline n=5 reused R6 after -> after n=10 (n differs); flow baseline not sampled; 25k baseline not sampled; single quiet attempt; see compare build/method."
+    },
+    {
+      "index": 2,
+      "scenario_r6": "runs-a-loaded-1000",
+      "metric_r6": "load_ms",
+      "r6": {
+        "before": 2329,
+        "after": 2678,
+        "delta_pct": 15,
+        "delta_abs": 349
+      },
+      "r7": [
+        {
+          "id": "runs-a-loaded-1000-desktop",
+          "k": "load_ms",
+          "kind": "R7 real-wheel loaded",
+          "baseline": 1852,
+          "after": 3086.5,
+          "delta_pct": 66.7
+        }
+      ],
+      "disposition": "真实回归（未解决；R7 load 回退扩大）",
+      "rationale": "R6: 2329→2678ms (+15%)。R7 baseline（同旧 dist R6 after）1852→after 3086.5ms（+66.7%, n=10）；R7 after 比 R6 baseline 高 66.7%，R7 load 明显回退（虽 R7 baseline 1852 低于 R5 after 2678，属新 build 回退）。",
+      "attempts": "R6: n=5; R7 loaded desktop n=10 (baseline reused R6 after same build), mobile baseline n=5 reused R6 after -> after n=10 (n differs); flow baseline not sampled; 25k baseline not sampled; single quiet attempt; see compare build/method."
+    },
+    {
+      "index": 3,
+      "scenario_r6": "runs-a-loaded-1000",
+      "metric_r6": "long_task_total_ms",
+      "r6": {
+        "before": 1617,
+        "after": 2125,
+        "delta_pct": 31.4,
+        "delta_abs": 508
+      },
+      "r7": [
+        {
+          "id": "runs-a-loaded-1000-desktop",
+          "k": "trace_long_task_total_ms",
+          "kind": "R7 trace total (CDP LT)",
+          "baseline": 2258.46,
+          "after": 3442.31,
+          "delta_pct": 52.4
+        }
+      ],
+      "disposition": "真实回归（未解决；R7 trace LT total 回退扩大）",
+      "rationale": "R6: long_task_total 1617→2125ms (+31.4%)。R7 trace long_task_total（同 CDP trace LT 口径）baseline 2258→after 3442.3ms（+52.4%, n=10）；LTmax baseline 463→after 906ms（+95.5%）；R7 after 回退加重。",
+      "attempts": "R6: n=5; R7 loaded desktop n=10 (baseline reused R6 after same build), mobile baseline n=5 reused R6 after -> after n=10 (n differs); flow baseline not sampled; 25k baseline not sampled; single quiet attempt; see compare build/method."
+    },
+    {
+      "index": 4,
+      "scenario_r6": "runs-a-loaded-1000",
+      "metric_r6": "scroll_frame_gap_max_ms",
+      "r6": {
+        "before": 158,
+        "after": 276,
+        "delta_pct": 74.7,
+        "delta_abs": 118
+      },
+      "r7": [
+        {
+          "id": "runs-a-loaded-1000-desktop",
+          "k": "scroll_frame_gap_max_ms",
+          "kind": "R7 real-wheel max gap",
+          "baseline": 265.55,
+          "after": 276.45,
+          "delta_pct": 4.1
+        },
+        {
+          "id": "runs-a-loaded-1000-desktop",
+          "k": "scroll_probe_frame_gap_max_ms",
+          "kind": "R7 desktop-1000 R5 probe",
+          "baseline": 315.5,
+          "after": 273,
+          "delta_pct": -13.5
+        }
+      ],
+      "disposition": "已解决（R7 real +4.1% 非显著；probe -13.5% 改善）",
+      "rationale": "R6: probe 158→276ms (+74.7%, n=5)。R7 real-wheel max gap 265.55→276.45ms (+4.1%, n=10) 未回退；R7 R5-probe subset 315.5→273ms (-13.5%)；R6 +74.7% 未复现。绝对值仍高（~276ms）。",
+      "attempts": "R6: n=5; R7 loaded desktop n=10 (baseline reused R6 after same build), mobile baseline n=5 reused R6 after -> after n=10 (n differs); flow baseline not sampled; 25k baseline not sampled; single quiet attempt; see compare build/method."
+    },
+    {
+      "index": 5,
+      "scenario_r6": "runs-a-loaded-1000",
+      "metric_r6": "trace_script_self_ms",
+      "r6": {
+        "before": 626.21,
+        "after": 1006.6,
+        "delta_pct": 60.7,
+        "delta_abs": 380.39
+      },
+      "r7": [
+        {
+          "id": "runs-a-loaded-1000-desktop",
+          "k": "trace_script_self_ms",
+          "kind": "R7 trace script total (recomputed from traceSummary.phases; after flatten omitted)",
+          "baseline": 771.96,
+          "after": 243.81,
+          "delta_pct": -68.4
+        }
+      ],
+      "disposition": "已解决（trace script 总大幅下降；需结合 trace 口径）",
+      "rationale": "R6: 626.2→1006.6ms (+60.7%, n=5)。R7 baseline（R6 after 同 build trace）772→after 243.8ms（-68.4%, n=10）；after 用 traceSummary.phases 重算（R7 harness flatten 未复制 script 字段；原始 traces 保留）。R7 trace total LT 回退见 #3，但 script self 总下降。",
+      "attempts": "R6: n=5; R7 loaded desktop n=10 (baseline reused R6 after same build), mobile baseline n=5 reused R6 after -> after n=10 (n differs); flow baseline not sampled; 25k baseline not sampled; single quiet attempt; see compare build/method."
+    },
+    {
+      "index": 6,
+      "scenario_r6": "runs-a-loaded-5000",
+      "metric_r6": "scroll_blank_frames",
+      "r6": {
+        "before": 9,
+        "after": 16,
+        "delta_pct": 77.8,
+        "delta_abs": 7
+      },
+      "r7": [
+        {
+          "id": "runs-a-loaded-5000-desktop",
+          "k": "scroll_blank_frames",
+          "kind": "R7 real-wheel",
+          "baseline": 0,
+          "after": 0,
+          "delta_pct": null
+        },
+        {
+          "id": "runs-a-loaded-5000-desktop",
+          "k": "scroll_probe_blank_frames",
+          "kind": "R7 probe subset",
+          "baseline": 16,
+          "after": 16,
+          "delta_pct": 0
+        }
+      ],
+      "disposition": "数据口径不等价（旧 probe 伪影；real-wheel 0；probe 16→16 残余未解决）",
+      "rationale": "R6: 9→16 (+77.8%, 旧 JS probe, n=5)。R7 real-wheel 0→0（n=10, maxConsec 0）；R7 probe subset 16→16（未回 0，旧 probe 口径未解决）；真实输入无空白为负向证据，不把 probe 绝对空白当真实用户空白。",
+      "attempts": "R6: n=5; R7 loaded desktop n=10 (baseline reused R6 after same build), mobile baseline n=5 reused R6 after -> after n=10 (n differs); flow baseline not sampled; 25k baseline not sampled; single quiet attempt; see compare build/method."
+    },
+    {
+      "index": 7,
+      "scenario_r6": "runs-a-loaded-10000",
+      "metric_r6": "heap_mb",
+      "r6": {
+        "before": 21.93,
+        "after": 26.52,
+        "delta_pct": 20.9,
+        "delta_abs": 4.59
+      },
+      "r7": [
+        {
+          "id": "runs-a-loaded-10000-desktop",
+          "k": "heap_after_scroll_mb",
+          "kind": "R7 heap after scroll",
+          "baseline": 30.6,
+          "after": 21.48,
+          "delta_pct": -29.8
+        }
+      ],
+      "disposition": "已解决（heap 10000 显著下降；5000/mobile 同向）",
+      "rationale": "R6: 21.93→26.52MB (+20.9%)。R7 baseline 30.6→after 21.5MB（-29.8%, n=10）；5000 24.26→16.6 (-31.6%)；mobile 5000 21.95→13.84 (-36.9%)、10000 27.41→19.74 (-28.0%)；after_load heap 也下降（10000 23.68→20.1）。R7-03 memory converged。",
+      "attempts": "R6: n=5; R7 loaded desktop n=10 (baseline reused R6 after same build), mobile baseline n=5 reused R6 after -> after n=10 (n differs); flow baseline not sampled; 25k baseline not sampled; single quiet attempt; see compare build/method."
+    },
+    {
+      "index": 8,
+      "scenario_r6": "runs-a-loaded-10000",
+      "metric_r6": "scroll_blank_frames",
+      "r6": {
+        "before": 9,
+        "after": 18,
+        "delta_pct": 100,
+        "delta_abs": 9
+      },
+      "r7": [
+        {
+          "id": "runs-a-loaded-10000-desktop",
+          "k": "scroll_blank_frames",
+          "kind": "R7 real-wheel",
+          "baseline": 0,
+          "after": 0,
+          "delta_pct": null
+        },
+        {
+          "id": "runs-a-loaded-10000-desktop",
+          "k": "scroll_probe_blank_frames",
+          "kind": "R7 probe subset",
+          "baseline": 18,
+          "after": 32,
+          "delta_pct": 77.8
+        }
+      ],
+      "disposition": "数据口径不等价（旧 probe 伪影；real-wheel 0；probe 18→32 变差，旧 probe 口径未解决）",
+      "rationale": "R6: 9→18 (+100%, 旧 probe, n=5)。R7 real-wheel 0→0（n=10）；R7 probe subset 18→32（旧 probe 口径变差、未解决）；真实输入无空白为负向证据；不掩盖 probe 变差。",
+      "attempts": "R6: n=5; R7 loaded desktop n=10 (baseline reused R6 after same build), mobile baseline n=5 reused R6 after -> after n=10 (n differs); flow baseline not sampled; 25k baseline not sampled; single quiet attempt; see compare build/method."
+    },
+    {
+      "index": 9,
+      "scenario_r6": "jobs-b-real-flow",
+      "metric_r6": "load_ms",
+      "r6": {
+        "before": 1514,
+        "after": 1806,
+        "delta_pct": 19.3,
+        "delta_abs": 292
+      },
+      "r7": [],
+      "disposition": "R7 perf-jank 未复测；Jobs owner 另行 Jobs INP",
+      "rationale": "R6: jobs-b-real-flow load 1514→1806ms (+19.3%, n=5)。R7 未重跑 Jobs real-flow（本任务仅 Runs/Jobs INP owner）；R6 值保留，不当 R7 已验证。Jobs INP R7 另行比较。",
+      "attempts": "R6: n=5; R7 loaded desktop n=10 (baseline reused R6 after same build), mobile baseline n=5 reused R6 after -> after n=10 (n differs); flow baseline not sampled; 25k baseline not sampled; single quiet attempt; see compare build/method."
+    },
+    {
+      "index": 10,
+      "scenario_r6": "jobs-b-real-flow",
+      "metric_r6": "scroll_frame_gap_max_ms",
+      "r6": {
+        "before": 254,
+        "after": 348,
+        "delta_pct": 37,
+        "delta_abs": 94
+      },
+      "r7": [],
+      "disposition": "R7 perf-jank 未复测；Jobs owner 另行 Jobs INP",
+      "rationale": "R6: jobs-b-real-flow scroll gap 254→348ms (+37%, n=5)。R7 未重跑 Jobs real-flow；R6 值保留，不当 R7 已验证。",
+      "attempts": "R6: n=5; R7 loaded desktop n=10 (baseline reused R6 after same build), mobile baseline n=5 reused R6 after -> after n=10 (n differs); flow baseline not sampled; 25k baseline not sampled; single quiet attempt; see compare build/method."
+    },
+    {
+      "index": 11,
+      "scenario_r6": "runs-b-100-flow",
+      "metric_r6": "scroll_blank_frames",
+      "r6": {
+        "before": 8,
+        "after": 11,
+        "delta_pct": 37.5,
+        "delta_abs": 3
+      },
+      "r7": [
+        {
+          "id": "runs-b-flow-1000-desktop",
+          "k": "scroll_blank_frames",
+          "kind": "R7 flow real-wheel (R7 baseline flow not sampled)",
+          "baseline": null,
+          "after": 0,
+          "delta_pct": null
+        }
+      ],
+      "disposition": "未复测/数据口径不等价（R7 flow baseline 未采；R7 after real-wheel 0）",
+      "rationale": "R6: runs-b-100-flow blank 8→11 (+37.5%, 旧 probe, n=5)。R7 用新 flow（100→200→scroll→expand→reverse→filter→reset）；baseline flow 未采；after real-wheel blank 0（n=10）；旧 probe 未跑。不声称 relative 改善，仅给 after 负向证据。",
+      "attempts": "R6: n=5; R7 loaded desktop n=10 (baseline reused R6 after same build), mobile baseline n=5 reused R6 after -> after n=10 (n differs); flow baseline not sampled; 25k baseline not sampled; single quiet attempt; see compare build/method."
+    },
+    {
+      "index": 12,
+      "scenario_r6": "runs-b-1000-multibatch",
+      "metric_r6": "scroll_blank_frames",
+      "r6": {
+        "before": 16,
+        "after": 19,
+        "delta_pct": 18.8,
+        "delta_abs": 3
+      },
+      "r7": [
+        {
+          "id": "runs-b-flow-1000-desktop",
+          "k": "scroll_blank_frames",
+          "kind": "R7 flow real-wheel (R7 baseline flow not sampled)",
+          "baseline": null,
+          "after": 0,
+          "delta_pct": null
+        }
+      ],
+      "disposition": "未复测/数据口径不等价（R7 flow baseline 未采；R7 after real-wheel 0）",
+      "rationale": "R6: runs-b-1000-multibatch blank 16→19 (+18.8%, 旧 probe, n=5)。R7 flow baseline 未采；after real-wheel blank 0（n=10）；旧 probe 未跑；不声称 relative 改善。",
+      "attempts": "R6: n=5; R7 loaded desktop n=10 (baseline reused R6 after same build), mobile baseline n=5 reused R6 after -> after n=10 (n differs); flow baseline not sampled; 25k baseline not sampled; single quiet attempt; see compare build/method."
+    }
+  ]
+}

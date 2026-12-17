@@ -1,0 +1,13 @@
+frontend_audit: 5 viewports, 70 route checks, 8 auth steps, 805 assertions, 0 failures, 77 warnings (assertion_records: 805 unique ids, recomputed from records)
+http: responses=1041, 4xx=81, 5xx=20, allowlisted=101, failed_responses=0, requestfailed_failed=0, canceled=20, console_unexpected=0
+allowlist rules:
+  - auth-off-me-401 [auth_off] GET /api/auth/me -> 401 hits=75
+  - qa-doris-mv-list [qa_unreachable_doris] GET /api/mv -> 500 hits=5
+  - qa-doris-mv-base [qa_unreachable_doris] GET /api/mv/base -> 500 hits=5
+  - qa-doris-runs-all-cursor [qa_unreachable_doris] GET /api/runs/all -> 503 hits=10
+  - auth-flow-unauth-me-401 [test_fixture] GET /api/auth/me -> 401 hits=2
+  - auth-flow-wrong-password-401 [test_fixture] POST /api/auth/login -> 401 hits=1
+  - auth-flow-unauth-overview-401 [test_fixture] GET /api/overview -> 401 hits=2
+  - auth-flow-unauth-diag-401 [test_fixture] POST /api/diag/jank -> 401 hits=1
+screenshots: 75 -> E:\SW Upload\DATA2X Project\data2x\docs\audit\frontend-screenshots-round7-final
+JSON: E:\SW Upload\DATA2X Project\data2x\docs\audit\frontend-audit-round7-final.json

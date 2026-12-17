@@ -1,0 +1,948 @@
+{
+  "schema": "data2x.r7.presentation-cost-matrix/v1",
+  "generated_at": "2026-12-17T15:17:29.677Z",
+  "kind": "diagnostic_presentation_cost_experiment",
+  "source": "temp probe data/_testtmp/r7-presentation-matrix.mjs on old QA dist index-BDKH8P8M.js; only query flags (?flat/?lite) and addStyleTag; NO source/build change during experiment",
+  "base": "http://127.0.0.1:18877",
+  "dist": "index-BDKH8P8M.js (Round6 old dist; sha e08dcdeb7427…)",
+  "n_per_cell": 3,
+  "note": "presentation attribution probe; addStyleTag/query flags only; no source/build change; variants are diagnostics, not product verdicts",
+  "caveats": [
+    "n=3/cell small diagnostic only; not n>=20 INP target evidence",
+    "e2e field removed due probe bug",
+    "absolute INP affected by frame variance (default 1272/952 here vs R6 after 608/720); relative within same run is signal",
+    "trace viz_thread_all_events_inclusive_sum double-counts nested RunTask/Edge_RunTask; compare viz_thread_toplevel_runtask_ms as cleaner relative metric",
+    "addStyleTag applied after mount; ?flat/?lite applied pre-mount via app flags"
+  ],
+  "results": [
+    {
+      "variant": "default",
+      "interaction": "load-more",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 1272,
+      "inp_p95": 1752,
+      "pre_median": 1265.5,
+      "proc_median": 1.5,
+      "lt_max": 161,
+      "loaf_max": 723.2,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 1752,
+          "pre": 1746.5,
+          "proc": 1.9,
+          "ltMax": 139,
+          "loafMax": 723.2,
+          "loafBlocking": 0,
+          "e2e": 1797519718507.2,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 1272,
+          "pre": 1265.5,
+          "proc": 1.5,
+          "ltMax": 0,
+          "loafMax": 448.6,
+          "loafBlocking": 0,
+          "e2e": 1797519726407.5,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 992,
+          "pre": 988,
+          "proc": 0.9,
+          "ltMax": 161,
+          "loafMax": 442.2,
+          "loafBlocking": 113,
+          "e2e": 1797519733806.9,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "default",
+      "interaction": "reset",
+      "n": 3,
+      "n_valid": 2,
+      "inp_median": 952,
+      "inp_p95": 952,
+      "pre_median": 948.6,
+      "proc_median": 0.9,
+      "lt_max": 178,
+      "loaf_max": 684.1,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 952,
+          "pre": 948.6,
+          "proc": 0.9,
+          "ltMax": 178,
+          "loafMax": 684.1,
+          "loafBlocking": 129.6,
+          "e2e": 1797519742144.4,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": null,
+          "pre": null,
+          "proc": null,
+          "ltMax": 208,
+          "loafMax": 526.5,
+          "loafBlocking": 0,
+          "e2e": 1797519749830.2,
+          "ids": 0,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 792,
+          "pre": 789,
+          "proc": 0.9,
+          "ltMax": 131,
+          "loafMax": 301.6,
+          "loafBlocking": 83.5,
+          "e2e": 1797519756751,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "flat",
+      "interaction": "load-more",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 224,
+      "inp_p95": 336,
+      "pre_median": 217.7,
+      "proc_median": 1.1,
+      "lt_max": 257,
+      "loaf_max": 363.9,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 48,
+          "pre": 36.2,
+          "proc": 1,
+          "ltMax": 257,
+          "loafMax": 363.9,
+          "loafBlocking": 0,
+          "e2e": 1797519772724.4,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 336,
+          "pre": 332.2,
+          "proc": 1.1,
+          "ltMax": 0,
+          "loafMax": 314.4,
+          "loafBlocking": 0,
+          "e2e": 1797519780278.5,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 224,
+          "pre": 217.7,
+          "proc": 1.4,
+          "ltMax": 201,
+          "loafMax": 231.2,
+          "loafBlocking": 153.3,
+          "e2e": 1797519786805.5,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "flat",
+      "interaction": "reset",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 280,
+      "inp_p95": 304,
+      "pre_median": 276.5,
+      "proc_median": 0.9,
+      "lt_max": 253,
+      "loaf_max": 453.1,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 280,
+          "pre": 276.5,
+          "proc": 0.8,
+          "ltMax": 0,
+          "loafMax": 362.9,
+          "loafBlocking": 0,
+          "e2e": 1797519793104.1,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 304,
+          "pre": 300.8,
+          "proc": 0.9,
+          "ltMax": 253,
+          "loafMax": 297.6,
+          "loafBlocking": 204.8,
+          "e2e": 1797519799846.9,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 72,
+          "pre": 67,
+          "proc": 1.2,
+          "ltMax": 0,
+          "loafMax": 453.1,
+          "loafBlocking": 0,
+          "e2e": 1797519806822,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "lite",
+      "interaction": "load-more",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 208,
+      "inp_p95": 256,
+      "pre_median": 203.1,
+      "proc_median": 1,
+      "lt_max": 341,
+      "loaf_max": 459.7,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 256,
+          "pre": 250.8,
+          "proc": 1,
+          "ltMax": 223,
+          "loafMax": 346,
+          "loafBlocking": 177.2,
+          "e2e": 1797519821316,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 208,
+          "pre": 203.1,
+          "proc": 1.3,
+          "ltMax": 56,
+          "loafMax": 304.3,
+          "loafBlocking": 7.8,
+          "e2e": 1797519829244.9,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 32,
+          "pre": 28.5,
+          "proc": 1,
+          "ltMax": 341,
+          "loafMax": 459.7,
+          "loafBlocking": 292.9,
+          "e2e": 1797519837972.7,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "lite",
+      "interaction": "reset",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 232,
+      "inp_p95": 432,
+      "pre_median": 228,
+      "proc_median": 0.9,
+      "lt_max": 204,
+      "loaf_max": 259.6,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 200,
+          "pre": 196.4,
+          "proc": 0.9,
+          "ltMax": 155,
+          "loafMax": 259.6,
+          "loafBlocking": 107.7,
+          "e2e": 1797519844124,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 432,
+          "pre": 428.5,
+          "proc": 0.9,
+          "ltMax": 204,
+          "loafMax": 223.8,
+          "loafBlocking": 154.9,
+          "e2e": 1797519850114.6,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 232,
+          "pre": 228,
+          "proc": 0.9,
+          "ltMax": 0,
+          "loafMax": 197.8,
+          "loafBlocking": 0,
+          "e2e": 1797519855816.3,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "backdrop_off",
+      "interaction": "load-more",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 368,
+      "inp_p95": 456,
+      "pre_median": 364.2,
+      "proc_median": 0.9,
+      "lt_max": 188,
+      "loaf_max": 473.6,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 224,
+          "pre": 220.4,
+          "proc": 0.9,
+          "ltMax": 153,
+          "loafMax": 231.5,
+          "loafBlocking": 104.8,
+          "e2e": 1797519867454.3,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 368,
+          "pre": 364.2,
+          "proc": 1,
+          "ltMax": 0,
+          "loafMax": 473.6,
+          "loafBlocking": 0,
+          "e2e": 1797519874310.8,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 456,
+          "pre": 452.1,
+          "proc": 0.9,
+          "ltMax": 188,
+          "loafMax": 449,
+          "loafBlocking": 0,
+          "e2e": 1797519881259,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "backdrop_off",
+      "interaction": "reset",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 848,
+      "inp_p95": 904,
+      "pre_median": 844,
+      "proc_median": 0.9,
+      "lt_max": 0,
+      "loaf_max": 691.3,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 848,
+          "pre": 844,
+          "proc": 0.9,
+          "ltMax": 0,
+          "loafMax": 691.3,
+          "loafBlocking": 0,
+          "e2e": 1797519888413.1,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 752,
+          "pre": 489.5,
+          "proc": 0.9,
+          "ltMax": 0,
+          "loafMax": 550.6,
+          "loafBlocking": 0,
+          "e2e": 1797519896707,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 904,
+          "pre": 900.6,
+          "proc": 0.8,
+          "ltMax": 0,
+          "loafMax": 510.1,
+          "loafBlocking": 0,
+          "e2e": 1797519903863.8,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "transition_off",
+      "interaction": "load-more",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 1400,
+      "inp_p95": 1568,
+      "pre_median": 1330.2,
+      "proc_median": 1.4,
+      "lt_max": 244,
+      "loaf_max": 784.1,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 792,
+          "pre": 782.6,
+          "proc": 2.6,
+          "ltMax": 172,
+          "loafMax": 448.9,
+          "loafBlocking": 0,
+          "e2e": 1797519917120.4,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 1400,
+          "pre": 1394.2,
+          "proc": 0.9,
+          "ltMax": 0,
+          "loafMax": 613.9,
+          "loafBlocking": 0,
+          "e2e": 1797519924529.1,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 1568,
+          "pre": 1330.2,
+          "proc": 1.4,
+          "ltMax": 244,
+          "loafMax": 784.1,
+          "loafBlocking": 134.5,
+          "e2e": 1797519932865.4,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "transition_off",
+      "interaction": "reset",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 672,
+      "inp_p95": 1128,
+      "pre_median": 669,
+      "proc_median": 0.8,
+      "lt_max": 115,
+      "loaf_max": 588.3,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 520,
+          "pre": 517.1,
+          "proc": 0.7,
+          "ltMax": 115,
+          "loafMax": 377.6,
+          "loafBlocking": 66.1,
+          "e2e": 1797519941119.8,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 672,
+          "pre": 669,
+          "proc": 0.8,
+          "ltMax": 0,
+          "loafMax": 256.2,
+          "loafBlocking": 0,
+          "e2e": 1797519948790.6,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 1128,
+          "pre": 1125.1,
+          "proc": 0.8,
+          "ltMax": 0,
+          "loafMax": 588.3,
+          "loafBlocking": 0,
+          "e2e": 1797519955532.9,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "shadow_filter_off",
+      "interaction": "load-more",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 1208,
+      "inp_p95": 2408,
+      "pre_median": 1199,
+      "proc_median": 0.9,
+      "lt_max": 475,
+      "loaf_max": 1117,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 1024,
+          "pre": 1020.7,
+          "proc": 0.8,
+          "ltMax": 0,
+          "loafMax": 815.2,
+          "loafBlocking": 0,
+          "e2e": 1797519976201.3,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 2408,
+          "pre": 2403.5,
+          "proc": 0.9,
+          "ltMax": 475,
+          "loafMax": 1117,
+          "loafBlocking": 737.1,
+          "e2e": 1797519985441,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 1208,
+          "pre": 1199,
+          "proc": 1.1,
+          "ltMax": 0,
+          "loafMax": 556.2,
+          "loafBlocking": 0,
+          "e2e": 1797519993757.4,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "shadow_filter_off",
+      "interaction": "reset",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 1160,
+      "inp_p95": 1584,
+      "pre_median": 1156.3,
+      "proc_median": 0.9,
+      "lt_max": 206,
+      "loaf_max": 827.6,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 1160,
+          "pre": 1156.3,
+          "proc": 0.9,
+          "ltMax": 0,
+          "loafMax": 599.7,
+          "loafBlocking": 0,
+          "e2e": 1797520003822.8,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 1584,
+          "pre": 1580.2,
+          "proc": 0.9,
+          "ltMax": 206,
+          "loafMax": 827.6,
+          "loafBlocking": 157.2,
+          "e2e": 1797520014818.5,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 872,
+          "pre": 868.9,
+          "proc": 0.7,
+          "ltMax": 0,
+          "loafMax": 769.7,
+          "loafBlocking": 0,
+          "e2e": 1797520023156.4,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "contain_layer",
+      "interaction": "load-more",
+      "n": 3,
+      "n_valid": 2,
+      "inp_median": 1608,
+      "inp_p95": 1608,
+      "pre_median": 1602.4,
+      "proc_median": 1.4,
+      "lt_max": 261,
+      "loaf_max": 788,
+      "samples": [
+        {
+          "i": 0,
+          "inp": null,
+          "pre": null,
+          "proc": null,
+          "ltMax": 601,
+          "loafMax": 708.3,
+          "loafBlocking": 213.4,
+          "e2e": 1797520031805.5,
+          "ids": 0,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 1064,
+          "pre": 833.9,
+          "proc": 1,
+          "ltMax": 186,
+          "loafMax": 788,
+          "loafBlocking": 245.1,
+          "e2e": 1797520040581.4,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 1608,
+          "pre": 1602.4,
+          "proc": 1.4,
+          "ltMax": 261,
+          "loafMax": 772.4,
+          "loafBlocking": 0,
+          "e2e": 1797520049911.2,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "contain_layer",
+      "interaction": "reset",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 1232,
+      "inp_p95": 1592,
+      "pre_median": 1228.2,
+      "proc_median": 1,
+      "lt_max": 254,
+      "loaf_max": 704.9,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 1592,
+          "pre": 1587.6,
+          "proc": 1.1,
+          "ltMax": 254,
+          "loafMax": 704.9,
+          "loafBlocking": 205.8,
+          "e2e": 1797520058991.2,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 1232,
+          "pre": 1228.2,
+          "proc": 0.9,
+          "ltMax": 178,
+          "loafMax": 610.7,
+          "loafBlocking": 0,
+          "e2e": 1797520067974,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 656,
+          "pre": 652.1,
+          "proc": 1,
+          "ltMax": 0,
+          "loafMax": 562.4,
+          "loafBlocking": 0,
+          "e2e": 1797520076505,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "flat_transition_off",
+      "interaction": "load-more",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 208,
+      "inp_p95": 744,
+      "pre_median": 204.6,
+      "proc_median": 1,
+      "lt_max": 470,
+      "loaf_max": 480.9,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 744,
+          "pre": 740.8,
+          "proc": 0.9,
+          "ltMax": 470,
+          "loafMax": 480.9,
+          "loafBlocking": 421.8,
+          "e2e": 1797520082313.3,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 48,
+          "pre": 42.8,
+          "proc": 1.4,
+          "ltMax": 366,
+          "loafMax": 458.9,
+          "loafBlocking": 0,
+          "e2e": 1797520091742.4,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 208,
+          "pre": 204.6,
+          "proc": 1,
+          "ltMax": 0,
+          "loafMax": 305.6,
+          "loafBlocking": 0,
+          "e2e": 1797520101254.2,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    },
+    {
+      "variant": "flat_transition_off",
+      "interaction": "reset",
+      "n": 3,
+      "n_valid": 3,
+      "inp_median": 352,
+      "inp_p95": 368,
+      "pre_median": 343.9,
+      "proc_median": 0.9,
+      "lt_max": 331,
+      "loaf_max": 432.5,
+      "samples": [
+        {
+          "i": 0,
+          "inp": 48,
+          "pre": 43.5,
+          "proc": 0.9,
+          "ltMax": 0,
+          "loafMax": 432.5,
+          "loafBlocking": 0,
+          "e2e": 1797520108761,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 1,
+          "inp": 368,
+          "pre": 364.3,
+          "proc": 0.8,
+          "ltMax": 331,
+          "loafMax": 341.8,
+          "loafBlocking": 283.3,
+          "e2e": 1797520117410.8,
+          "ids": 1,
+          "pageErrors": []
+        },
+        {
+          "i": 2,
+          "inp": 352,
+          "pre": 343.9,
+          "proc": 0.9,
+          "ltMax": 324,
+          "loafMax": 352,
+          "loafBlocking": 297.5,
+          "e2e": 1797520124932.7,
+          "ids": 1,
+          "pageErrors": []
+        }
+      ],
+      "e2e_note": "临时探针 e2e 字段计算有 bug（Date.now()-performance.now），已剔除，不作为证据"
+    }
+  ],
+  "traces": [
+    {
+      "variant": "default",
+      "file": "docs/audit/frontend-jobs-presentation-round7-traces/default-load-more.trace.json.gz",
+      "window_ms": 1593,
+      "viz_thread_ms": 2292,
+      "main_script_ms": 321,
+      "main_layout_ms": 2,
+      "main_paint_ms": 2,
+      "main_other_ms": 907,
+      "events": 5563,
+      "viz_thread_all_events_inclusive_sum_ms": 2292,
+      "viz_thread_toplevel_runtask_ms": 1137,
+      "viz_thread_edge_runtask_ms": 1137,
+      "viz_top_event_names": {
+        "ThreadControllerImpl::RunTask": 1137,
+        "Edge_RunTask": 1137,
+        "SimpleWatcher::OnHandleReady": 10,
+        "Receive mojo message": 7
+      },
+      "main_thread_toplevel_runtask_ms": 402
+    },
+    {
+      "variant": "flat",
+      "file": "docs/audit/frontend-jobs-presentation-round7-traces/flat-load-more.trace.json.gz",
+      "window_ms": 1376,
+      "viz_thread_ms": 277,
+      "main_script_ms": 34,
+      "main_layout_ms": 2,
+      "main_paint_ms": 3,
+      "main_other_ms": 217,
+      "events": 7855,
+      "viz_thread_all_events_inclusive_sum_ms": 277,
+      "viz_thread_toplevel_runtask_ms": 137,
+      "viz_thread_edge_runtask_ms": 136,
+      "viz_top_event_names": {
+        "ThreadControllerImpl::RunTask": 137,
+        "Edge_RunTask": 136,
+        "SimpleWatcher::OnHandleReady": 3,
+        "Receive mojo message": 2
+      },
+      "main_thread_toplevel_runtask_ms": 63
+    },
+    {
+      "variant": "lite",
+      "file": "docs/audit/frontend-jobs-presentation-round7-traces/lite-load-more.trace.json.gz",
+      "window_ms": 950,
+      "viz_thread_ms": 118,
+      "main_script_ms": 34,
+      "main_layout_ms": 3,
+      "main_paint_ms": 5,
+      "main_other_ms": 225,
+      "events": 6985,
+      "viz_thread_all_events_inclusive_sum_ms": 118,
+      "viz_thread_toplevel_runtask_ms": 57,
+      "viz_thread_edge_runtask_ms": 57,
+      "viz_top_event_names": {
+        "ThreadControllerImpl::RunTask": 57,
+        "Edge_RunTask": 57,
+        "SimpleWatcher::OnHandleReady": 2,
+        "Receive mojo message": 1
+      },
+      "main_thread_toplevel_runtask_ms": 65
+    },
+    {
+      "variant": "backdrop_off",
+      "file": "docs/audit/frontend-jobs-presentation-round7-traces/backdrop_off-load-more.trace.json.gz",
+      "window_ms": 951,
+      "viz_thread_ms": 1250,
+      "main_script_ms": 34,
+      "main_layout_ms": 2,
+      "main_paint_ms": 3,
+      "main_other_ms": 312,
+      "events": 7407,
+      "viz_thread_all_events_inclusive_sum_ms": 1250,
+      "viz_thread_toplevel_runtask_ms": 617,
+      "viz_thread_edge_runtask_ms": 617,
+      "viz_top_event_names": {
+        "ThreadControllerImpl::RunTask": 617,
+        "Edge_RunTask": 617,
+        "SimpleWatcher::OnHandleReady": 10,
+        "Receive mojo message": 7
+      },
+      "main_thread_toplevel_runtask_ms": 107
+    },
+    {
+      "variant": "transition_off",
+      "file": "docs/audit/frontend-jobs-presentation-round7-traces/transition_off-load-more.trace.json.gz",
+      "window_ms": 1630,
+      "viz_thread_ms": 1603,
+      "main_script_ms": 42,
+      "main_layout_ms": 3,
+      "main_paint_ms": 3,
+      "main_other_ms": 973,
+      "events": 5856,
+      "viz_thread_all_events_inclusive_sum_ms": 1603,
+      "viz_thread_toplevel_runtask_ms": 793,
+      "viz_thread_edge_runtask_ms": 793,
+      "viz_top_event_names": {
+        "ThreadControllerImpl::RunTask": 793,
+        "Edge_RunTask": 793,
+        "SimpleWatcher::OnHandleReady": 10,
+        "Receive mojo message": 7
+      },
+      "main_thread_toplevel_runtask_ms": 308
+    }
+  ],
+  "conclusions": {
+    "primary": "App-shell backdrop-filter/glass in SwiftShader is dominant: ?flat=1 reduces load-more/reset median 1272/952→224/280ms; ?lite=1→208/232ms; Viz top-level RunTask default 1137ms → flat 137ms (-88%) / lite 57ms (-95%); post-mount backdrop-filter:none CSS only 617ms (glass pseudo/background remain); transition/animation off 793ms, shadow/filter off and Jobs contain/layer do not help.",
+    "jobs_scoped": "No evidence that Jobs-scoped CSS/layer changes can remove the dominant cost; do not add unhelpful contain/layer/remove-animation changes.",
+    "system_fix": "App-level software-renderer auto fallback: rendererTier.ts classifies SwiftShader/llvmpipe/Software/Basic Render Driver/Software Rasterizer and adds flat+lite before mount (real GPU keeps glass; ?flat=0/?lite=0 force off).",
+    "remaining": "Even flat/lite small-sample medians 208–280ms, LongTask 204–341ms >200 in SwiftShader → after full n=20 may remain NOT_MET; report honestly."
+  }
+}
