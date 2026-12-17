@@ -16,13 +16,11 @@
  */
 import type { HistoryItem } from '../api'
 import {
-  KIND_LABEL,
   dayOf,
   historyKey,
   isoDay,
   shiftDay,
   sortHistory,
-  type HistGroup,
 } from './runs'
 import {
   RUNS_EXPANDED_ESTIMATE,
@@ -129,6 +127,20 @@ export interface RunsSessionDiagnostics {
   cumulative: RunsAppendCumulative
   lastTransition: RunsEntriesTransition | null
   appendBatches: number
+  /** R7：结构级内存诊断（无正文/无 credentials） */
+  structure: 'session-v2'
+  rowViewCount: number
+  rowViewsAllocated: number
+  rowViewShape: 'prototype-getters'
+  groupMetadataCount: number
+  groupsHaveItems: false
+  rowKeysLength: number
+  mapSizes: {
+    rowEntryIndex: number
+    nodeByDay: number
+    keyToOrdinal: 0
+    localRowEntryIndex: 0
+  }
 }
 
 export interface RunsAppendOptions {
@@ -192,10 +204,55 @@ function emptyCumulative(): RunsAppendCumulative {
   }
 }
 
+/**
+ * R7-03：轻量 row view。
+ * R6 的每行 `{...base, get total, get ariaLabel}` 会为每条复制 ~20 个字段并创建 2 个箭头闭包；
+ * 这里 row 只持 4 个 own 槽（base / index / ordinal / session），全部展示字段与 total/ariaLabel
+ * 走共享原型的 getter（`this.base.<field>` / `this.session.rowTotal`），aria 仅在读屏/模板读取时才拼。
+ * `base` 仍由 runsHistoryView 的 WeakMap 按 item 缓存；旧 row 读取语义（row.name/item/total/ariaLabel/...）保持。
+ */
+export class SessionRowView implements RunsHistoryRowView {
+  readonly ordinal: number
+  constructor(
+    private readonly base: RunsHistoryRowBase,
+    readonly index: number,
+    private readonly owner: RunsHistorySession,
+  ) {
+    this.ordinal = index + 1
+  }
+  get key(): string { return this.base.key }
+  get item(): HistoryItem { return this.base.item }
+  get kind(): HistoryItem['kind'] { return this.base.kind }
+  get kindLabel(): string { return this.base.kindLabel }
+  get kindShort(): string { return this.base.kindShort }
+  get icon(): RunsHistoryRowBase['icon'] { return this.base.icon }
+  get name(): string { return this.base.name }
+  get statusText(): string { return this.base.statusText }
+  get statusCls(): string { return this.base.statusCls }
+  get clock(): string { return this.base.clock }
+  get startedFull(): string { return this.base.startedFull }
+  get finishedFull(): string { return this.base.finishedFull }
+  get durationText(): string { return this.base.durationText }
+  get durationTitle(): string { return this.base.durationTitle }
+  get what(): string { return this.base.what }
+  get jobName(): string { return this.base.jobName }
+  get windowText(): string { return this.base.windowText }
+  get messageText(): string { return this.base.messageText }
+  get countsText(): string { return this.base.countsText }
+  get day(): string { return this.base.day }
+  get safeId(): string { return this.base.safeId }
+  get total(): number { return this.owner.rowTotal }
+  get ariaLabel(): string {
+    const n = this.owner.rowTotal
+    return `查看详情：${this.base.name || '未命名'}，${this.base.kindLabel}，${this.base.statusText}，${this.base.clock}（第 ${this.ordinal}/${n} 条）`
+  }
+}
+
 export class RunsHistorySession {
   /** 稳定数组：正常 append 只 push；reset/fallback 才换新数组（旧数组不再使用） */
   items: HistoryItem[] = []
-  groups: HistGroup[] = []
+  /** R7：轻量 group 元数据（与 group entry 共享同一对象）；不再保存 groups[].items 全量 item 引用数组 */
+  groups: RunsHistoryGroupEntry[] = []
   entries: RunsHistoryVirtualEntry[] = []
   rowKeys: string[] = []
   expandedKey: string | null = null
@@ -205,8 +262,8 @@ export class RunsHistorySession {
   lastTransition: RunsEntriesTransition | null = null
   lastAppend: RunsAppendDiagnostics | null = null
 
-  private keyToOrdinal = new Map<string, number>()
-  private rowEntryIndex = new Map<string, number>()
+  /** R7：唯一 key→entryIndex 索引（hasKey / dedupe / ordinal 派生）；不再维护第二份 keyToOrdinal Map */
+  rowEntryIndex = new Map<string, number>()
   private nodeByDay = new Map<string, RunsHistoryGroupEntry>()
   private expandedEntryIndex = -1
   private lastSortStamp = ''
@@ -219,35 +276,38 @@ export class RunsHistorySession {
   get rowTotal(): number { return this.rowKeys.length }
   get groupCount(): number { return this.groups.length }
   get entriesCount(): number { return this.entries.length }
+  get rowViewCount(): number { return this.rowKeys.length }
+  get mapSizes(): RunsSessionDiagnostics['mapSizes'] {
+    return { rowEntryIndex: this.rowEntryIndex.size, nodeByDay: this.nodeByDay?.size ?? 0, keyToOrdinal: 0, localRowEntryIndex: 0 }
+  }
 
   hasKey(key: string): boolean {
-    return this.keyToOrdinal.has(key)
+    return this.rowEntryIndex.has(key)
   }
+  /** 1-based ordinal（row.ordinal）；O(1) 由 rowEntryIndex→entries[row.index] 派生 */
   ordinalOf(key: string): number | null {
-    const o = this.keyToOrdinal.get(key)
-    return o === undefined ? null : o
+    const idx = this.rowEntryIndex.get(key)
+    if (idx === undefined) return null
+    const e = this.entries[idx]
+    return e && e.type === 'row' ? e.row.index + 1 : null
+  }
+  entryIndexOfRow(key: string): number | undefined { return this.rowEntryIndex.get(key) }
+  rowKeyAt(ordinal0: number): string | undefined { return this.rowKeys[ordinal0] }
+  /** 0-based row index → entries 下标（键盘/scrollToIndex 用）；O(1) */
+  entryIndexOfOrdinal(ordinal0: number): number | undefined {
+    const k = this.rowKeys[ordinal0]
+    return k === undefined ? undefined : this.rowEntryIndex.get(k)
   }
   /** 渲染/诊断只读 entries 的当前长度 */
   getEntries(): RunsHistoryVirtualEntry[] { return this.entries }
 
   private makeRow(base: RunsHistoryRowBase, index: number): RunsHistoryRowView {
-    const ordinal = index + 1
-    const totalOf = (): number => this.rowTotal
-    const ariaOf = (): string =>
-      `查看详情：${base.name || '未命名'}，${KIND_LABEL[base.kind]}，${base.statusText}，${base.clock}（第 ${ordinal}/${this.rowTotal} 条）`
-    // 旧 row 对象稳定；total/ariaLabel 是动态 getter（列表级 rowTotal；渲染可见行时才计算）
-    const row: RunsHistoryRowView = {
-      ...base,
-      index,
-      ordinal,
-      get total(): number { return totalOf() },
-      get ariaLabel(): string { return ariaOf() },
-    }
-    return row
+    // R7：轻量 class（4 own 槽 + 共享原型 getter；无每行闭包、无 spread 复制）
+    return new SessionRowView(base, index, this)
   }
 
-  private groupOfDay(day: string, label: string): HistGroup {
-    return { key: day, label, day, items: [] }
+  private groupOfDay(day: string, label: string): RunsHistoryGroupEntry {
+    return { key: day, day, label, count: 0 }
   }
 
   /** 新查询 / 过滤 reset：一次性 O(N) 构建；返回 transition（kind reset/fallback） */
@@ -284,10 +344,9 @@ export class RunsHistorySession {
       unique.push(item)
     }
     const now = new Date()
-    const groups: HistGroup[] = []
+    const groups: RunsHistoryGroupEntry[] = []
     const entries: RunsHistoryVirtualEntry[] = []
     const rowKeys: string[] = []
-    const keyToOrdinal = new Map<string, number>()
     const rowEntryIndex = new Map<string, number>()
     const nodeByDay = new Map<string, RunsHistoryGroupEntry>()
     let expandedAt = -1
@@ -298,17 +357,13 @@ export class RunsHistorySession {
       if (!g || g.day !== day) {
         g = this.groupOfDay(day, dayLabel(day, now))
         groups.push(g)
-        const node: RunsHistoryGroupEntry = { key: day, day, label: g.label, count: 0 }
-        nodeByDay.set(day, node)
-        entries.push({ key: `g:${day}`, type: 'group', estimatedHeight: RUNS_GROUP_ESTIMATE, group: node })
+        nodeByDay.set(day, g)
+        entries.push({ key: `g:${day}`, type: 'group', estimatedHeight: RUNS_GROUP_ESTIMATE, group: g })
       }
-      g.items.push(item)
-      const node = nodeByDay.get(day)!
-      node.count = g.items.length
+      g.count += 1
       const ordinalIndex = rowKeys.length
       const row = this.makeRow(base, ordinalIndex)
       rowKeys.push(row.key)
-      keyToOrdinal.set(row.key, ordinalIndex)
       rowEntryIndex.set(row.key, entries.length)
       entries.push({ key: row.key, type: 'row', estimatedHeight: RUNS_ROW_ESTIMATE, row })
       if (expandedKey && row.key === expandedKey) {
@@ -320,7 +375,6 @@ export class RunsHistorySession {
     this.groups = groups
     this.entries = entries
     this.rowKeys = rowKeys
-    this.keyToOrdinal = keyToOrdinal
     this.rowEntryIndex = rowEntryIndex
     this.nodeByDay = nodeByDay
     this.expandedEntryIndex = expandedAt
@@ -357,7 +411,6 @@ export class RunsHistorySession {
     this.groups.length = 0
     this.entries.length = 0
     this.rowKeys.length = 0
-    this.keyToOrdinal.clear()
     this.rowEntryIndex.clear()
     this.nodeByDay.clear()
     this.expandedKey = null
@@ -405,7 +458,7 @@ export class RunsHistorySession {
         continue
       }
       inPageKeys.add(key)
-      if (this.keyToOrdinal.has(key)) {
+      if (this.rowEntryIndex.has(key)) {
         // 跨页边界重复：正常去重（保留旧 item/key/ordinal；不改变顺序）
         duplicatesSkipped += 1
         continue
@@ -453,21 +506,18 @@ export class RunsHistorySession {
         g = this.groupOfDay(day, dayLabel(day, now))
         this.groups.push(g)
         groupsCreated += 1
-        const node: RunsHistoryGroupEntry = { key: day, day, label: g.label, count: 0 }
-        this.nodeByDay.set(day, node)
-        this.entries.push({ key: `g:${day}`, type: 'group', estimatedHeight: RUNS_GROUP_ESTIMATE, group: node })
+        this.nodeByDay.set(day, g)
+        this.entries.push({ key: `g:${day}`, type: 'group', estimatedHeight: RUNS_GROUP_ESTIMATE, group: g })
         groupEntriesCreated += 1
       }
       touchedDays.add(day)
-      g.items.push(item)
-      // 原位更新最后一个 group metadata（不重建 group entry / 旧 rows）
-      this.nodeByDay.get(day)!.count = g.items.length
+      // 原位更新 group metadata（与 group entry 同一对象；不重建 group entry / 旧 rows）
+      g.count += 1
       const ordinalIndex = this.rowKeys.length
       const row = this.makeRow(base, ordinalIndex)
       const entryIndex = this.entries.length
       this.entries.push({ key: row.key, type: 'row', estimatedHeight: RUNS_ROW_ESTIMATE, row })
       this.rowKeys.push(row.key)
-      this.keyToOrdinal.set(row.key, ordinalIndex)
       this.rowEntryIndex.set(row.key, entryIndex)
       this.items.push(item)
       appendedItems.push(item)
@@ -561,7 +611,7 @@ export class RunsHistorySession {
     const oldExpanded = this.expandedKey
     // 合并旧 items + incoming（仅 fallback 才触碰旧数据），去重后按 started_at DESC 稳定排序
     let merged: HistoryItem[] = [...this.items]
-    const seen = new Set<string>(this.keyToOrdinal.keys())
+    const seen = new Set<string>(this.rowEntryIndex.keys())
     let duplicates = 0
     for (const item of incoming) {
       const k = historyKey(item)
@@ -629,7 +679,7 @@ export class RunsHistorySession {
    * 保持旧 row entry/row 对象稳定；reset/fallback 后失效 expanded 由 resetCore 清理。
    */
   setExpandedKey(key: string | null): RunsExpandTransition | null {
-    const target = key && this.keyToOrdinal.has(key) ? key : null
+    const target = key && this.rowEntryIndex.has(key) ? key : null
     if (target === this.expandedKey) return null
     const oldEntries = this.entries.length
     // 移除旧 expanded entry
@@ -702,6 +752,14 @@ export class RunsHistorySession {
       cumulative: { ...this.cumulative },
       lastTransition: this.lastTransition ? { ...this.lastTransition } : null,
       appendBatches: this.appendBatches,
+      structure: 'session-v2',
+      rowViewCount: this.rowViewCount,
+      rowViewsAllocated: this.rowViewCount,
+      rowViewShape: 'prototype-getters',
+      groupMetadataCount: this.groups.length,
+      groupsHaveItems: false,
+      rowKeysLength: this.rowKeys.length,
+      mapSizes: this.mapSizes,
     }
   }
 

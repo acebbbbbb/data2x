@@ -36,7 +36,6 @@ import {
   mergeHistory,
   pullHistoryPage,
   type HistFetcher,
-  type HistGroup,
   type HistKind,
   type HistQuery,
   type HistStatusFilter,
@@ -48,7 +47,7 @@ import {
   type RunsEntriesTransition,
   type RunsSessionDiagnostics,
 } from '../lib/runsPipeline'
-import type { RunsHistoryVirtualEntry } from '../lib/runsHistoryView'
+import type { RunsHistoryGroupEntry, RunsHistoryVirtualEntry } from '../lib/runsHistoryView'
 
 export type RunsHistoryMode = 'pending' | 'cursor' | 'legacy'
 export type RunsHistoryLegacyReason = '' | 'legacy-response' | 'source-unavailable'
@@ -141,7 +140,8 @@ export interface UseRunsHistory {
   histFilterActive: ComputedRef<boolean>
   histFilterOn: ComputedRef<boolean>
   histFiltered: ComputedRef<HistoryItem[]>
-  histGroups: ComputedRef<HistGroup[]>
+  /** R7：轻量 group 元数据（{key,label,day,count} 与 group entry 同对象；无 items 全量引用数组） */
+  histGroups: ComputedRef<RunsHistoryGroupEntry[]>
   /* Round6 全链路增量 session：稳定 entries 数组 + revision/transition + 诊断 */
   histEntries: Ref<RunsHistoryVirtualEntry[]>
   histEntriesRevision: Ref<number>
@@ -151,6 +151,8 @@ export interface UseRunsHistory {
   histExpandedKey: Ref<string | null>
   setHistExpandedKey: (key: string | null) => void
   histHasKey: (key: string) => boolean
+  /** R7：原始 session（非响应式；供虚拟列表只读权威索引/诊断，不复制同义 Map/rowKeys） */
+  histSession: RunsHistorySession
   histHasMore: ComputedRef<boolean>
   histAllDone: ComputedRef<boolean>
   histOldestDay: ComputedRef<string>
@@ -359,7 +361,7 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
 
   // Round6：cursor/legacy 的 groups 统一来自 session（legacy 通过下面的同步 watcher reset；
   // cursor reset/append 由 loadHist/loadMoreHist 直接更新 session），避免每次重算 groupHistory 全量。
-  const histGroups = computed<HistGroup[]>(() => {
+  const histGroups = computed<RunsHistoryGroupEntry[]>(() => {
     void histEntriesRevision.value
     return session.groups
   })
@@ -852,6 +854,7 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
     histExpandedKey,
     setHistExpandedKey,
     histHasKey,
+    histSession: session,
     histHasMore,
     histAllDone,
     histOldestDay,

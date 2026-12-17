@@ -18,7 +18,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch }
 import { VirtualListModel, visibleEntryRange } from '../../lib/virtualList'
 import { RunsStickyGroupIndex } from '../../lib/runsStickyIndex'
 import type { RunsHistoryVirtualEntry } from '../../lib/runsHistoryView'
-import type { RunsEntriesTransition, RunsSessionDiagnostics } from '../../lib/runsPipeline'
+import type { RunsEntriesTransition, RunsHistorySession, RunsSessionDiagnostics } from '../../lib/runsPipeline'
 
 function nowMs(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()
@@ -43,6 +43,8 @@ const props = withDefaults(
     /** R6：session 只读诊断（snapshot().session）；空列表时可读 window.__D2X_RUNS_SESSION__ */
     sessionDiagnostics?: RunsSessionDiagnostics | null
     rowTotal?: number
+    /** R7：原始 session（非响应式，唯一权威 rowKeys/rowEntryIndex/ordinal；生产路径不再复制本地索引） */
+    session?: RunsHistorySession | null
   }>(),
   {
     expandedKey: null,
@@ -55,6 +57,7 @@ const props = withDefaults(
     appendInfo: null,
     sessionDiagnostics: null,
     rowTotal: undefined,
+    session: null,
   },
 )
 
@@ -84,15 +87,18 @@ let disposed = false
 let appliedResetToken: string | null = null
 let pendingResetPrune = false
 
-// 当次 entries 的索引结构（不参与渲染依赖，仅键盘/诊断查找）
-const rowEntryIndex = new Map<string, number>() // row key → entries 下标
-// R6：append-only 普通数组（正常 append 只 push；不 concat 复制旧键；仅诊断 snapshot 才 slice）
-const rowKeys: string[] = []
-const rowOrdinalByEntry: number[] = [] // entries 下标 → 0-based 行序号（group/expanded 为 -1）
-const entryIndexByOrdinal: number[] = []
+// R7：生产路径（传 session）下 rowKeys/rowEntryIndex 直接别名 session 的权威数组/Map（0 份副本）；
+// 无 session 的旧单测/旧 harness 兼容路径才构建下列本地 fallback 索引。
+const localRowEntryIndex = new Map<string, number>()
+const localRowKeys: string[] = []
+const entryIndexByOrdinal: number[] = [] // 仅无 session 兼容路径：0-based ordinal → entries 下标
+let rowEntryIndex: Map<string, number> = localRowEntryIndex
+let rowKeys: string[] = localRowKeys
 let entriesRef: RunsHistoryVirtualEntry[] = []
 /** 上一次已应用的 entries 长度（R6：entries 可能原地 push，prev===next 且 prev.length 已是新长度，必须单独记录旧边界） */
 let appliedEntryCount = 0
+/** 上一次已应用的 row 数（诊断用；session 原地 append 后 rowKeys.length 已是新值，不能当旧值） */
+let appliedRowCount = 0
 /** applyEntries 自身（非 VirtualListModel）的增量诊断：append/同序列不重建 row maps/group 索引 */
 const applyDiag = {
   mode: 'none' as 'none' | 'append' | 'same' | 'full',
@@ -142,12 +148,14 @@ const scrollProfile = {
 function applyEntries(): void {
   const prev = entriesRef
   const next = props.entries
+  const session = props.session || null
+  const useLocalIndex = !session
   const oldLen = appliedEntryCount
   const newLen = next.length
   const rev = props.entriesRevision ?? 0
   const info = props.appendInfo || null
   const sameArray = prev === next
-  const prevRowCount = rowKeys.length
+  const prevRowCount = appliedRowCount
   let changed = false
 
   const finishDiag = (): void => {
@@ -157,6 +165,9 @@ function applyEntries(): void {
     }
     entriesRef = next
     appliedEntryCount = newLen
+    appliedRowCount = session ? session.rowCount : localRowKeys.length
+    rowKeys = session ? session.rowKeys : localRowKeys
+    rowEntryIndex = session ? session.rowEntryIndex : localRowEntryIndex
     applyDiag.updates += 1
     // 新查询 reset（resetToken 变化）才 prune measured；同查询加载更多/滚动绝不 prune
     if (pendingResetPrune) {
@@ -170,16 +181,14 @@ function applyEntries(): void {
     !!info && info.kind === 'append' && info.revision === rev && sameArray && info.appendFrom === oldLen && newLen >= oldLen
   if (explicitAppendOK) {
     const appended = newLen - oldLen
-    for (let i = oldLen; i < newLen; i++) {
-      const e = next[i]
-      if (e.type === 'row') {
-        const ord = entryIndexByOrdinal.length
-        rowEntryIndex.set(e.key, i)
-        rowOrdinalByEntry[i] = ord
-        entryIndexByOrdinal.push(i)
-        rowKeys.push(e.key)
-      } else {
-        rowOrdinalByEntry[i] = -1
+    if (useLocalIndex) {
+      for (let i = oldLen; i < newLen; i++) {
+        const e = next[i]
+        if (e.type === 'row') {
+          localRowEntryIndex.set(e.key, i)
+          entryIndexByOrdinal.push(i)
+          localRowKeys.push(e.key)
+        }
       }
     }
     if (appended > 0) stickyIndex.appendFrom(next, oldLen)
@@ -205,21 +214,19 @@ function applyEntries(): void {
     if (info.kind === 'fallback') fallbackReason = info.reason
     else if (info.kind === 'append') fallbackReason = 'append-contract-mismatch'
     entriesRef = next
-    rowEntryIndex.clear()
-    rowOrdinalByEntry.length = 0
-    entryIndexByOrdinal.length = 0
-    rowKeys.length = 0
-    let ordinal = 0
-    for (let i = 0; i < newLen; i++) {
-      const e = next[i]
-      if (e.type === 'row') {
-        rowEntryIndex.set(e.key, i)
-        rowOrdinalByEntry[i] = ordinal
-        entryIndexByOrdinal[ordinal] = i
-        rowKeys.push(e.key)
-        ordinal += 1
-      } else {
-        rowOrdinalByEntry[i] = -1
+    if (useLocalIndex) {
+      localRowEntryIndex.clear()
+      entryIndexByOrdinal.length = 0
+      localRowKeys.length = 0
+      let ordinal = 0
+      for (let i = 0; i < newLen; i++) {
+        const e = next[i]
+        if (e.type === 'row') {
+          localRowEntryIndex.set(e.key, i)
+          entryIndexByOrdinal[ordinal] = i
+          localRowKeys.push(e.key)
+          ordinal += 1
+        }
       }
     }
     stickyIndex.rebuild(next)
@@ -241,21 +248,19 @@ function applyEntries(): void {
   if (info) {
     // appendInfo 与 entriesRevision 不同步：不能误当 append；安全 full rebuild 并记契约原因
     entriesRef = next
-    rowEntryIndex.clear()
-    rowOrdinalByEntry.length = 0
-    entryIndexByOrdinal.length = 0
-    rowKeys.length = 0
-    let ordinal = 0
-    for (let i = 0; i < newLen; i++) {
-      const e = next[i]
-      if (e.type === 'row') {
-        rowEntryIndex.set(e.key, i)
-        rowOrdinalByEntry[i] = ordinal
-        entryIndexByOrdinal[ordinal] = i
-        rowKeys.push(e.key)
-        ordinal += 1
-      } else {
-        rowOrdinalByEntry[i] = -1
+    if (useLocalIndex) {
+      localRowEntryIndex.clear()
+      entryIndexByOrdinal.length = 0
+      localRowKeys.length = 0
+      let ordinal = 0
+      for (let i = 0; i < newLen; i++) {
+        const e = next[i]
+        if (e.type === 'row') {
+          localRowEntryIndex.set(e.key, i)
+          entryIndexByOrdinal[ordinal] = i
+          localRowKeys.push(e.key)
+          ordinal += 1
+        }
       }
     }
     stickyIndex.rebuild(next)
@@ -290,16 +295,14 @@ function applyEntries(): void {
     mode = 'append'
     appended = newLen - oldLen
     existingEntriesScanned = prefixComparisons
-    for (let i = oldLen; i < newLen; i++) {
-      const e = next[i]
-      if (e.type === 'row') {
-        const ord = entryIndexByOrdinal.length
-        rowEntryIndex.set(e.key, i)
-        rowOrdinalByEntry[i] = ord
-        entryIndexByOrdinal.push(i)
-        rowKeys.push(e.key)
-      } else {
-        rowOrdinalByEntry[i] = -1
+    if (useLocalIndex) {
+      for (let i = oldLen; i < newLen; i++) {
+        const e = next[i]
+        if (e.type === 'row') {
+          localRowEntryIndex.set(e.key, i)
+          entryIndexByOrdinal.push(i)
+          localRowKeys.push(e.key)
+        }
       }
     }
     stickyIndex.appendFrom(next, oldLen)
@@ -308,21 +311,19 @@ function applyEntries(): void {
     rebuilt = newLen
     existingEntriesScanned = newLen
     existingRowViewsRebuilt = newLen
-    rowEntryIndex.clear()
-    rowOrdinalByEntry.length = 0
-    entryIndexByOrdinal.length = 0
-    rowKeys.length = 0
-    let ordinal = 0
-    for (let i = 0; i < newLen; i++) {
-      const e = next[i]
-      if (e.type === 'row') {
-        rowEntryIndex.set(e.key, i)
-        rowOrdinalByEntry[i] = ordinal
-        entryIndexByOrdinal[ordinal] = i
-        rowKeys.push(e.key)
-        ordinal += 1
-      } else {
-        rowOrdinalByEntry[i] = -1
+    if (useLocalIndex) {
+      localRowEntryIndex.clear()
+      entryIndexByOrdinal.length = 0
+      localRowKeys.length = 0
+      let ordinal = 0
+      for (let i = 0; i < newLen; i++) {
+        const e = next[i]
+        if (e.type === 'row') {
+          localRowEntryIndex.set(e.key, i)
+          entryIndexByOrdinal[ordinal] = i
+          localRowKeys.push(e.key)
+          ordinal += 1
+        }
       }
     }
     stickyIndex.rebuild(next)
@@ -393,6 +394,12 @@ const stickyGroup = computed<RunsHistoryVirtualEntry | null>(() => {
   return out
 })
 
+/** R7：entries 下标 → 0-based 行序号（直接读 row.index；不再维护 N 长 rowOrdinalByEntry 数组） */
+function rowOrdinalAtEntry(entryIndex: number): number {
+  const e = entriesRef[entryIndex]
+  return e && e.type === 'row' ? e.row.index : -1
+}
+
 const visibleInfo = computed(() => {
   const t0 = nowMs()
   void version.value
@@ -402,7 +409,7 @@ const visibleInfo = computed(() => {
   let firstRow = -1
   let lastRow = -1
   for (let i = v.start; i <= v.end && i < entriesRef.length; i++) {
-    const ord = rowOrdinalByEntry[i] ?? -1
+    const ord = rowOrdinalAtEntry(i)
     if (ord >= 0) {
       if (firstRow < 0) firstRow = ord
       lastRow = ord
@@ -411,7 +418,7 @@ const visibleInfo = computed(() => {
   // 可见窗口的末端可能落在 group header 上；向后/向前找最近行
   if (firstRow < 0) {
     for (let i = Math.min(v.end, entriesRef.length - 1); i < entriesRef.length; i++) {
-      const ord = rowOrdinalByEntry[i] ?? -1
+      const ord = rowOrdinalAtEntry(i)
       if (ord >= 0) { firstRow = ord; lastRow = ord; break }
     }
   }
@@ -543,6 +550,20 @@ function getSnapshot(): Record<string, unknown> {
     rowKeys: rowKeys.slice(),
     rowKeysLength: rowKeys.length,
     rowTotal: props.rowTotal ?? rowKeys.length,
+    // R7：结构级内存诊断（只读计数；session 路径下本地 rowKeys/rowEntryIndex 不复制）
+    rowViews: props.session ? props.session.rowViewCount : rowKeys.length,
+    rowViewsAllocated: props.session ? props.session.rowViewCount : rowKeys.length,
+    mapSizes: {
+      localRowEntryIndex: localRowEntryIndex.size,
+      localEntryIndexByOrdinal: entryIndexByOrdinal.length,
+      itemEls: itemEls.size,
+      observed: observed.size,
+      sessionRowEntryIndex: props.session ? props.session.rowEntryIndex.size : 0,
+      sessionNodeByDay: props.session ? props.session.mapSizes.nodeByDay : 0,
+      keyToOrdinal: 0,
+    },
+    offsetDiag: model.offsetDiag,
+    memoryDiag: model.memoryDiag,
     entriesRevision: props.entriesRevision ?? 0,
     renderedRows: renderedRows.length,
     renderedKeys: renderedList.map((r) => r.key),
@@ -613,7 +634,7 @@ async function focusRowOrdinal(ord: number): Promise<void> {
   if (!total) return
   const target = Math.max(0, Math.min(total - 1, ord))
   const key = rowKeys[target]
-  const entryIdx = entryIndexByOrdinal[target]
+  const entryIdx = props.session ? props.session.entryIndexOfOrdinal(target) : entryIndexByOrdinal[target]
   if (entryIdx === undefined) return
   const sc = scrollerRef.value
   if (!sc) return
@@ -654,7 +675,7 @@ function onKeydown(e: KeyboardEvent): void {
   const rowEl = targetEl?.closest?.('.hrow') as HTMLElement | null
   const curKey = rowEl?.getAttribute('data-history-key') || ''
   let cur = curKey ? rowEntryIndex.get(curKey) : undefined
-  let curOrd = cur !== undefined ? (rowOrdinalByEntry[cur] ?? -1) : -1
+  let curOrd = cur !== undefined ? rowOrdinalAtEntry(cur) : -1
   const vis = visibleInfo.value
   if (curOrd < 0) curOrd = vis.firstRow >= 0 ? vis.firstRow : 0
   let nextOrd: number
@@ -666,7 +687,7 @@ function onKeydown(e: KeyboardEvent): void {
     case 'PageDown': {
       const v = visibleEntryRange(model, scrollTop.value + viewportHeight.value * 0.9, viewportHeight.value)
       let o = -1
-      for (let i = v.start; i <= v.end && i < entriesRef.length; i++) if ((rowOrdinalByEntry[i] ?? -1) >= 0) { o = rowOrdinalByEntry[i]; break }
+      for (let i = v.start; i <= v.end && i < entriesRef.length; i++) { const ro = rowOrdinalAtEntry(i); if (ro >= 0) { o = ro; break } }
       nextOrd = o >= 0 ? o : Math.min(total - 1, curOrd + 5)
       if (nextOrd <= curOrd) nextOrd = Math.min(total - 1, curOrd + 5)
       break
@@ -674,7 +695,7 @@ function onKeydown(e: KeyboardEvent): void {
     case 'PageUp': {
       const v = visibleEntryRange(model, Math.max(0, scrollTop.value - viewportHeight.value * 0.9), viewportHeight.value)
       let o = -1
-      for (let i = v.end - 1; i >= v.start && i >= 0; i--) if ((rowOrdinalByEntry[i] ?? -1) >= 0) { o = rowOrdinalByEntry[i]; break }
+      for (let i = v.end - 1; i >= v.start && i >= 0; i--) { const ro = rowOrdinalAtEntry(i); if (ro >= 0) { o = ro; break } }
       nextOrd = o >= 0 ? o : Math.max(0, curOrd - 5)
       if (nextOrd >= curOrd) nextOrd = Math.max(0, curOrd - 5)
       break
@@ -691,7 +712,7 @@ async function focusRowByKey(key: string | null | undefined): Promise<boolean> {
   if (!key) return false
   const entryIdx = rowEntryIndex.get(key)
   if (entryIdx === undefined) return false
-  const ordinal = rowOrdinalByEntry[entryIdx] ?? -1
+  const ordinal = rowOrdinalAtEntry(entryIdx)
   if (ordinal < 0) return false
   await focusRowOrdinal(ordinal)
   return itemEls.has(key)
@@ -755,12 +776,14 @@ onBeforeUnmount(() => {
   itemEls.clear()
   stickyIndex.clear()
   model.release()
-  rowEntryIndex.clear()
-  rowKeys.length = 0
-  rowOrdinalByEntry.length = 0
+  localRowEntryIndex.clear()
+  localRowKeys.length = 0
+  rowEntryIndex = localRowEntryIndex
+  rowKeys = localRowKeys
   entryIndexByOrdinal.length = 0
   entriesRef = []
   appliedEntryCount = 0
+  appliedRowCount = 0
   if (typeof window !== 'undefined' && diagInstalled) {
     const w = window as unknown as Record<string, unknown>
     if (w.__D2X_RUNS_VIRTUAL__ === diagObj) delete w.__D2X_RUNS_VIRTUAL__
@@ -772,7 +795,8 @@ defineExpose({
   getSnapshot,
   resetScroll,
   scrollToIndex: (index: number) => {
-    const idx = entryIndexByOrdinal[Math.max(0, Math.min(rowKeys.length - 1, index))]
+    const target = Math.max(0, Math.min(rowKeys.length - 1, index))
+    const idx = props.session ? props.session.entryIndexOfOrdinal(target) : entryIndexByOrdinal[target]
     if (idx === undefined) return
     const sc = scrollerRef.value
     if (!sc) return

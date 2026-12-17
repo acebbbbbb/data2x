@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HistoryItem } from '../../api'
 import { historyKey } from '../runs'
-import { RunsHistorySession } from '../runsPipeline'
+import { RunsHistorySession, SessionRowView } from '../runsPipeline'
 import { VirtualListModel } from '../virtualList'
 
 const BASE = Date.UTC(2026, 11, 16, 12, 0, 0)
@@ -34,6 +34,19 @@ function makeItems(total: number, perDay = 400, prefix = '任务'): HistoryItem[
     })
   }
   return out
+}
+
+/** 在独立栈帧里只返回 WeakRef（避免测试异步帧的临时强引用干扰 GC 断言） */
+function weakOldQuery(s: RunsHistorySession) {
+  const entries = s.entries
+  const rowEntry = entries.find((e) => e.type === 'row')!
+  const row = (rowEntry as unknown as { row: SessionRowView }).row
+  return {
+    row: new WeakRef(row),
+    rowEntry: new WeakRef(rowEntry),
+    entries: new WeakRef(entries),
+    rowKeys: new WeakRef(s.rowKeys),
+  }
 }
 
 describe('RunsHistorySession — 正常 append 全链路增量（existing*=0 / prefix=0 / 旧对象稳定）', () => {
@@ -488,4 +501,183 @@ describe('RunsHistorySession — expanded / reset / clean 语义', () => {
     expect(s.entries.length).toBe(0)
     expect(s.hasKey(oldKey)).toBe(false)
   })
+})
+
+describe('RunsHistorySession R7 — 结构级内存收敛（轻量 row / groups 无 items / 唯一索引 / 生命周期）', () => {
+  it('SessionRowView：原型共享 getter（无每行闭包/spread）；own 槽 ≤4；旧读取语义/动态 total+aria 保持；groups 仅元数据', () => {
+    const all = makeItems(10, 1000)
+    const s = new RunsHistorySession()
+    s.reset(all.slice(0, 6), { reason: 'query', queryGeneration: 1 })
+    const rowEntry = s.entries.find((e) => e.type === 'row')!
+    expect(rowEntry.type).toBe('row')
+    const row = (rowEntry as unknown as { row: SessionRowView }).row
+    expect(row instanceof SessionRowView).toBe(true)
+    // 只持 base/index/ordinal/owner 四个 own 槽；不再展开 20 个 base 字段，也没有 per-row total/aria getter 闭包
+    expect(Object.keys(row).length).toBeLessThanOrEqual(4)
+    expect(Object.prototype.hasOwnProperty.call(row, 'name')).toBe(false)
+    expect(Object.prototype.hasOwnProperty.call(row, 'item')).toBe(false)
+    expect(Object.prototype.hasOwnProperty.call(row, 'total')).toBe(false)
+    expect(Object.prototype.hasOwnProperty.call(row, 'ariaLabel')).toBe(false)
+    const proto = Object.getPrototypeOf(row)
+    expect(Object.getOwnPropertyDescriptor(proto, 'total')?.get).toBeTypeOf('function')
+    expect(Object.getOwnPropertyDescriptor(proto, 'ariaLabel')?.get).toBeTypeOf('function')
+    expect(Object.getOwnPropertyDescriptor(proto, 'name')?.get).toBeTypeOf('function')
+    // 旧读取语义保持
+    expect(row.index).toBe(0)
+    expect(row.ordinal).toBe(1)
+    expect(row.key).toBe(historyKey(all[0]))
+    expect(row.name).toBe(all[0].name)
+    expect(row.item).toBe(all[0])
+    expect(row.kind).toBe(all[0].kind)
+    expect(row.kindLabel).toBeTruthy()
+    expect(row.kindShort).toBeTruthy()
+    expect(row.icon).toBeTruthy()
+    expect(row.statusText).toBeTruthy()
+    expect(row.statusCls).toBeTruthy()
+    expect(row.clock).toBeTruthy()
+    expect(row.startedFull).toBeTruthy()
+    expect(row.finishedFull).toBeTruthy()
+    expect(row.durationText).toBeTruthy()
+    expect(row.durationTitle).toBeTruthy()
+    expect(row.what).toBeTruthy()
+    expect(row.jobName).toBeTruthy()
+    expect(row.windowText).toBe('')
+    expect(row.messageText).toBe('')
+    expect(row.countsText).toBeTruthy()
+    expect(row.day).toBe('2026-12-16')
+    expect(row.safeId).toBeTruthy()
+    expect(row.total).toBe(6)
+    expect(row.ariaLabel).toContain('第 1/6 条')
+    // append 后旧 row 引用稳定，total/aria 动态更新（getter 读 owner.rowTotal）
+    const res = s.appendPage(all.slice(6, 8), { expectedRowCount: 6, expectedResetToken: s.resetToken, expectedGeneration: 1 })
+    expect(res.fallbackReason).toBeNull()
+    expect((s.entries.find((e) => e.type === 'row') as unknown as { row: SessionRowView }).row).toBe(row)
+    expect(row.total).toBe(8)
+    expect(row.ariaLabel).toContain('第 1/8 条')
+    expect(Object.keys(row).length).toBeLessThanOrEqual(4)
+    // groups：只有轻量元数据（与 group entry 同一个对象），无 items 数组；count 原位更新
+    expect(s.groups).toHaveLength(1)
+    expect('items' in s.groups[0]).toBe(false)
+    expect(s.groups[0].count).toBe(8)
+    const gEntry = s.entries.find((e) => e.type === 'group')!
+    expect((gEntry as { group: unknown }).group).toBe(s.groups[0])
+    // 唯一索引：无 keyToOrdinal；rowEntryIndex 为唯一 key→entryIndex；ordinal 由 entries[rowIndex].row.index 派生
+    expect('keyToOrdinal' in s).toBe(false)
+    expect(s.rowEntryIndex.size).toBe(8)
+    expect(s.ordinalOf(s.rowKeys[3])).toBe(4)
+    expect(s.entryIndexOfRow(s.rowKeys[3])).toBe(s.rowEntryIndex.get(s.rowKeys[3]))
+    expect(s.entryIndexOfOrdinal(3)).toBe(s.rowEntryIndex.get(s.rowKeys[3]))
+    expect(s.hasKey(s.rowKeys[3])).toBe(true)
+    // 新诊断字段
+    const d = s.getDiagnostics()
+    expect(d.structure).toBe('session-v2')
+    expect(d.rowViewShape).toBe('prototype-getters')
+    expect(d.rowViewCount).toBe(8)
+    expect(d.rowViewsAllocated).toBe(8)
+    expect(d.groupMetadataCount).toBe(1)
+    expect(d.groupsHaveItems).toBe(false)
+    expect(d.rowKeysLength).toBe(8)
+    expect(d.mapSizes).toEqual({ rowEntryIndex: 8, nodeByDay: 1, keyToOrdinal: 0, localRowEntryIndex: 0 })
+  })
+
+  it('1k/5k/10k/25k 结构计数有界：rowViewCount=rowCount、rowEntryIndex=rowCount、groups count 合计=rowCount、无 items/第二 Map', () => {
+    for (const total of [1000, 5000, 10000, 25000]) {
+      const s = new RunsHistorySession()
+      s.reset(makeItems(total, 360), { reason: 'query', queryGeneration: 1 })
+      const d = s.getDiagnostics()
+      expect(d.rowCount).toBe(total)
+      expect(d.rowViewCount).toBe(total)
+      expect(d.rowViewsAllocated).toBe(total)
+      expect(s.rowKeys).toHaveLength(total)
+      expect(s.rowEntryIndex.size).toBe(total)
+      expect(d.mapSizes.keyToOrdinal).toBe(0)
+      expect(d.mapSizes.nodeByDay).toBe(d.groupCount)
+      expect(d.groupsHaveItems).toBe(false)
+      expect(d.groupMetadataCount).toBe(d.groupCount)
+      expect(s.groups.reduce((a, g) => a + g.count, 0)).toBe(total)
+      expect(s.groups.every((g) => !('items' in g))).toBe(true)
+      expect(s.entries.filter((e) => e.type === 'row')).toHaveLength(total)
+      expect(s.entries.filter((e) => e.type === 'group')).toHaveLength(d.groupCount)
+      // 全部 row 均为轻量 SessionRowView（shared prototype）
+      const sampleIdx = [0, Math.floor(total / 2), total - 1]
+      for (const i of sampleIdx) {
+        const e = s.entries.find((x) => x.type === 'row' && x.row.index === i)!
+        expect((e as unknown as { row: SessionRowView }).row).toBeInstanceOf(SessionRowView)
+        expect(Object.keys((e as unknown as { row: object }).row).length).toBeLessThanOrEqual(4)
+      }
+      expect('keyToOrdinal' in s).toBe(false)
+    }
+  }, 30000)
+
+  it('重复查询 reset 25 次 + 旧 query 释放（结构 + 可选 GC WeakRef）：计数始终=当前查询，不累积旧 entries/keys/rows/maps', async () => {
+    const s = new RunsHistorySession()
+    const all = makeItems(320, 80)
+    const firstOld = {
+      entries: null as typeof s.entries | null,
+      rowKeys: null as string[] | null,
+      items: null as typeof s.items | null,
+      map: null as Map<string, number> | null,
+    }
+    let oldRefs: ReturnType<typeof weakOldQuery> | null = null
+    for (let q = 0; q < 25; q++) {
+      const chunk = all.slice((q % 4) * 40, (q % 4) * 40 + 200)
+      const tr = s.reset(chunk, { reason: 'query', queryGeneration: q + 1 })
+      expect(tr.kind).toBe('reset')
+      expect(s.rowCount).toBe(chunk.length)
+      expect(s.entries.length).toBe(chunk.length + s.groupCount)
+      expect(s.rowEntryIndex.size).toBe(chunk.length)
+      expect(s.groups.reduce((a, g) => a + g.count, 0)).toBe(chunk.length)
+      expect(s.groups.every((g) => !('items' in g))).toBe(true)
+      expect(s.getDiagnostics().rowViewCount).toBe(chunk.length)
+      expect(s.getDiagnostics().mapSizes.rowEntryIndex).toBe(chunk.length)
+      expect(s.getDiagnostics().mapSizes.keyToOrdinal).toBe(0)
+      if (q === 0) {
+        firstOld.entries = s.entries
+        firstOld.rowKeys = s.rowKeys
+        firstOld.items = s.items
+        firstOld.map = s.rowEntryIndex
+        oldRefs = weakOldQuery(s)
+      } else {
+        // 每次 reset 后都是新数组/新 Map：session 不再引用上一查询的容器
+        expect(s.entries).not.toBe(firstOld.entries)
+        expect(s.rowKeys).not.toBe(firstOld.rowKeys)
+        expect(s.items).not.toBe(firstOld.items)
+        expect(s.rowEntryIndex).not.toBe(firstOld.map)
+        expect(s.entries.includes(oldRefs!.rowEntry.deref()!)).toBe(false)
+      }
+    }
+    const lastRowCount = s.rowCount
+    expect(s.rowEntryIndex.size).toBe(lastRowCount)
+    expect(s.rowViewCount).toBe(lastRowCount)
+    // 旧 query 容器已不再被 session 持有；丢弃测试侧引用后应可 GC（Node 下 v8 expose_gc；不可用则只做结构断言）
+    const oldRowRef = oldRefs!.row
+    const oldEntriesRef = oldRefs!.entries
+    const oldKeysRef = oldRefs!.rowKeys
+    firstOld.entries = null
+    firstOld.rowKeys = null
+    firstOld.items = null
+    firstOld.map = null
+    let gcFn: (() => void) | null = null
+    try {
+      const v8 = await import('node:v8')
+      const vm = await import('node:vm')
+      v8.setFlagsFromString('--expose_gc')
+      gcFn = vm.runInNewContext('gc') as () => void
+    } catch { /* gc unavailable → 仅结构断言（仍证明 session 已不引用旧容器） */ }
+    if (gcFn) {
+      gcFn(); await new Promise((r) => setTimeout(r, 0)); gcFn()
+      expect(oldRowRef.deref()).toBeUndefined()
+      expect(oldEntriesRef.deref()).toBeUndefined()
+      expect(oldKeysRef.deref()).toBeUndefined()
+    }
+    // release：清空引用/索引；之后不再持有
+    s.release()
+    expect(s.rowCount).toBe(0)
+    expect(s.entries).toHaveLength(0)
+    expect(s.groups).toHaveLength(0)
+    expect(s.rowKeys).toHaveLength(0)
+    expect(s.rowEntryIndex.size).toBe(0)
+    expect(s.getDiagnostics().rowViewCount).toBe(0)
+    expect(s.getDiagnostics().mapSizes.nodeByDay).toBe(0)
+  }, 30000)
 })
