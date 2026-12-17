@@ -780,6 +780,7 @@ async function main() {
         }, 10000)
         await page.waitForFunction(() => !document.querySelector('[data-jobs-more-error="1"]'), null, { timeout: 5000 })
         s = await rootState(page)
+        st = s
         const sum = assertJobDiagConsistency(s, 'MOCK-04 after-retry')
         eq(mockState.groupRequests.length, reqCount + 1, '重试应只多 1 个请求')
         const retryReq = mockState.groupRequests[mockState.groupRequests.length - 1]
