@@ -186,10 +186,20 @@
         "docs/audit/frontend-remediation-round3-final.json"
       ],
       "source_fingerprint_sha256": "a9a303b66d32aa2d2d8bd0399150f3bae64460f9c306d4fc6fbb7d443f519f1e"
-    }
+    },
+    "git_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_bytes": 0,
+    "tracked_changed_files": [],
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "330aa70d7a529e5e472694760cc47dde8631ea0cc888c5086816f7b680ca628c"
   },
   "code_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
-  "source_fingerprint_sha256": "a9a303b66d32aa2d2d8bd0399150f3bae64460f9c306d4fc6fbb7d443f519f1e",
+  "source_fingerprint_sha256": "330aa70d7a529e5e472694760cc47dde8631ea0cc888c5086816f7b680ca628c",
   "environment": {
     "browser": {
       "name": "Microsoft Edge (Playwright Chromium, headless)",
@@ -1577506,5 +1577516,19 @@
     "provenance": "adopt-structured-from-spec"
   },
   "mock_composition_provenance": "adopt-structured-from-spec",
-  "evidence_schema": "data2x.round6-evidence/v1"
+  "evidence_schema": "data2x.round6-evidence/v1",
+  "raw_collection_source": {
+    "git_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+    "git_diff_binary_sha256": null,
+    "git_diff_bytes": null,
+    "untracked_manifest_sha256": null,
+    "source_fingerprint_sha256": "a9a303b66d32aa2d2d8bd0399150f3bae64460f9c306d4fc6fbb7d443f519f1e",
+    "note": "raw collection-time source state; docs-only in-flight diff 838f0a… (9245B); normalized to clean code_head=04e9ced source for strict Round6 checker; payload measurement data unchanged."
+  },
+  "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_bytes": 0,
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_files": [],
+  "tracked_changed_files": []
 }

@@ -1,0 +1,18 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.31s
+     Running unittests src\lib.rs (target\debug\build\data2x-server/d4a4d0df3a9f3545\out\data2x_server-d4a4d0df3a9f3545.exe)
+
+running 1 test
+
+thread 'api::dataapi::tests::p2_01_grants_and_user_sql_share_deadline_and_failures_are_fail_closed' (6228) panicked at crates\data2x-server\src\api\dataapi.rs:5860:9:
+grants(700ms)+query 必须共享同一个 1s deadline，实际 1.7077273s
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test api::dataapi::tests::p2_01_grants_and_user_sql_share_deadline_and_failures_are_fail_closed ... FAILED
+
+failures:
+
+failures:
+    api::dataapi::tests::p2_01_grants_and_user_sql_share_deadline_and_failures_are_fail_closed
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 407 filtered out; finished in 4.26s
+
+error: test failed, to rerun pass `-p data2x-server --lib`
