@@ -1,12 +1,12 @@
 {
   "consistency_schema": "data2x.frontend-evidence-consistency/v3",
-  "generatedAt": "2026-12-17T10:01:26.616Z",
-  "startedAt": "2026-12-17T10:01:03.922Z",
+  "generatedAt": "2026-12-17T10:02:46.122Z",
+  "startedAt": "2026-12-17T10:02:23.120Z",
   "strict": true,
-  "ok": false,
+  "ok": true,
   "manifest": {
     "path": "docs/audit/frontend-remediation-round5-final.json",
-    "sha256": "0bd5dc7fd34b37452e35b40d3dfec295752dc2bfe97ba2826216ecb19c615d76",
+    "sha256": "202912144dbba5262fe1c86f3c5c2c1b2ca8d2445d2f598c39b294245e26f9c7",
     "bytes": 288213,
     "schema": "data2x.frontend-evidence-manifest/v3",
     "round": "round5",
@@ -18,16 +18,16 @@
     "source_stable": true,
     "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
     "manifest_path": "docs/audit/frontend-remediation-round5-final.json",
-    "manifest_sha256": "0bd5dc7fd34b37452e35b40d3dfec295752dc2bfe97ba2826216ecb19c615d76"
+    "manifest_sha256": "202912144dbba5262fe1c86f3c5c2c1b2ca8d2445d2f598c39b294245e26f9c7"
   },
   "source_meta": {
-    "collected_at": "2026-12-17T10:01:25.790Z",
-    "git_head": "07361a741443ad1c4406ed8b58df78eb2e60d3c5",
+    "collected_at": "2026-12-17T10:02:45.510Z",
+    "git_head": "d33a6ebc2ffa7fde13330229be801f14fac57386",
     "branch": "main",
     "worktree_clean": true,
     "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "source_fingerprint_sha256": "57052bd024292df15e145a7bc381ee090c6a7621ab91242fc8d87c9de59aae5d",
+    "source_fingerprint_sha256": "a208dd733c417c97fbecb27676899cfffbaaf142dc42894fa9e32b435bfbd721",
     "excluded_from_source_hash": [
       "data/_testtmp",
       "data/_testtmp/round5-evidence-spec.json",
@@ -161,7 +161,7 @@
   },
   "round5": true,
   "producer_validator_separation": true,
-  "head_at_generation": "227a742efcd6a320e4ab427dcab4ef658ef96263",
+  "head_at_generation": "07361a741443ad1c4406ed8b58df78eb2e60d3c5",
   "head_at_generation_role": "post_evidence_generation_head",
   "report_commit": "227a742efcd6a320e4ab427dcab4ef658ef96263",
   "require_remote": false,
@@ -171,7 +171,7 @@
     "reasons": [],
     "non_evidence_changed": [],
     "worktree_non_evidence_changed": [],
-    "current_head": "07361a741443ad1c4406ed8b58df78eb2e60d3c5",
+    "current_head": "d33a6ebc2ffa7fde13330229be801f14fac57386",
     "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
     "evidence_head": "e0b4d9f8a33734c86e53efb2abb38943557683e0"
   },
@@ -192,8 +192,8 @@
   },
   "summary": {
     "total_checks": 539,
-    "passed_checks": 530,
-    "failed": 1,
+    "passed_checks": 531,
+    "failed": 0,
     "warnings": 5,
     "info": 3,
     "evidence_count": 17,
@@ -217,7 +217,7 @@
       "id": "manifest:loaded",
       "group": "manifest",
       "status": "info",
-      "message": "manifest=docs/audit/frontend-remediation-round5-final.json sha256=0bd5dc7fd34b37452e35b40d3dfec295752dc2bfe97ba2826216ecb19c615d76"
+      "message": "manifest=docs/audit/frontend-remediation-round5-final.json sha256=202912144dbba5262fe1c86f3c5c2c1b2ca8d2445d2f598c39b294245e26f9c7"
     },
     {
       "id": "manifest:code-head",
@@ -2179,7 +2179,7 @@
       "id": "head-at-generation:exists",
       "group": "head-at-generation",
       "status": "pass",
-      "message": "head_at_generation=227a742efcd6a320e4ab427dcab4ef658ef96263 存在且为 commit"
+      "message": "head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5 存在且为 commit"
     },
     {
       "id": "head-at-generation:code-head-ancestor",
@@ -2197,7 +2197,7 @@
       "id": "head-at-generation:ancestor-of-head",
       "group": "head-at-generation",
       "status": "pass",
-      "message": "head_at_generation 是当前 HEAD=07361a741443ad1c4406ed8b58df78eb2e60d3c5 的祖先/相等"
+      "message": "head_at_generation 是当前 HEAD=d33a6ebc2ffa7fde13330229be801f14fac57386 的祖先/相等"
     },
     {
       "id": "head-at-generation:branch-current",
@@ -2209,13 +2209,13 @@
       "id": "head-at-generation:branch-contains",
       "group": "head-at-generation",
       "status": "pass",
-      "message": "refs/heads/main 包含 head_at_generation=227a742efcd6a320e4ab427dcab4ef658ef96263"
+      "message": "refs/heads/main 包含 head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5"
     },
     {
       "id": "head-at-generation:remote-not-pushed",
       "group": "head-at-generation",
       "status": "warn",
-      "message": "远端 main 尚未包含 head_at_generation=227a742efcd6a320e4ab427dcab4ef658ef96263（本地交付后需 push；最终请用 --require-remote 复核）"
+      "message": "远端 main 尚未包含 head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5（本地交付后需 push；最终请用 --require-remote 复核）"
     },
     {
       "id": "head-at-generation:role-declared",
@@ -3408,8 +3408,8 @@
     {
       "id": "evidence-head:content",
       "group": "evidence-head",
-      "status": "fail",
-      "message": "evidence_head=e0b4d9f8a33734c86e53efb2abb38943557683e0 内容不一致: 缺失 0、sha 不一致 9、截图缺失 0/103；例: docs/audit/frontend-audit-round5-final.log(sha), docs/audit/frontend-audit-selftest-round5-final.log(sha), docs/audit/frontend-runs-inp-round5-after-final.log(sha), docs/audit/rust-round5-final-clippy.log(sha), docs/audit/rust-round5-final-lib-test1-flake.log(sha), docs/audit/rust-round5-final-lib-test2.log(sha), docs/audit/web-build-round5-final.log(sha), docs/audit/web-check-round5-final.log(sha), docs/audit/web-vitest-round5-final.log(sha)"
+      "status": "pass",
+      "message": "evidence_head=e0b4d9f8a33734c86e53efb2abb38943557683e0 包含所列 evidence/runlog/artifacts（52 个文件 sha 一致）与 103 个截图路径"
     },
     {
       "id": "stale:clean",
@@ -3433,21 +3433,16 @@
       "id": "stale:no-non-evidence-changes",
       "group": "stale",
       "status": "pass",
-      "message": "code_head..HEAD 的变更全部是证据/报告/交付输出（371 个文件）"
+      "message": "code_head..HEAD 的变更全部是证据/报告/交付输出（372 个文件）"
     },
     {
       "id": "source:head-at-generation",
       "group": "source",
       "status": "info",
-      "message": "head_at_generation=227a742efcd6a320e4ab427dcab4ef658ef96263，当前 HEAD=07361a741443ad1c4406ed8b58df78eb2e60d3c5（允许：manifest 在证据 execute 后生成/重建）"
+      "message": "head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5，当前 HEAD=d33a6ebc2ffa7fde13330229be801f14fac57386（允许：manifest 在证据 execute 后生成/重建）"
     }
   ],
-  "failures": [
-    {
-      "id": "evidence-head:content",
-      "message": "evidence_head=e0b4d9f8a33734c86e53efb2abb38943557683e0 内容不一致: 缺失 0、sha 不一致 9、截图缺失 0/103；例: docs/audit/frontend-audit-round5-final.log(sha), docs/audit/frontend-audit-selftest-round5-final.log(sha), docs/audit/frontend-runs-inp-round5-after-final.log(sha), docs/audit/rust-round5-final-clippy.log(sha), docs/audit/rust-round5-final-lib-test1-flake.log(sha), docs/audit/rust-round5-final-lib-test2.log(sha), docs/audit/web-build-round5-final.log(sha), docs/audit/web-check-round5-final.log(sha), docs/audit/web-vitest-round5-final.log(sha)"
-    }
-  ],
+  "failures": [],
   "warnings": [
     {
       "id": "summary:audit_regression:audit:total-not-derivable",
@@ -3467,7 +3462,7 @@
     },
     {
       "id": "head-at-generation:remote-not-pushed",
-      "message": "远端 main 尚未包含 head_at_generation=227a742efcd6a320e4ab427dcab4ef658ef96263（本地交付后需 push；最终请用 --require-remote 复核）"
+      "message": "远端 main 尚未包含 head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5（本地交付后需 push；最终请用 --require-remote 复核）"
     }
   ]
 }
