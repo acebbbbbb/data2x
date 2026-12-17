@@ -75,7 +75,7 @@
 | web/src/views/__tests__/useJobsListModel.test.ts | JOBS-DATA-02 / JOBS-VIRTUAL-01 | Jobs 增量模型/虚拟行/缓存失效测试补充 |
 | web/src/views/__tests__/useRunsHistory.test.ts | RUNS-CACHE-02 / RUNS-INP-03 | Runs 状态机/cache/debounce/flush 测试补充 |
 
-本轮从 Round4 基线 `fe1e294` 到最终 `06d2cee` 共改动 33 个文件（产品源码/测试 + perf/INP/audit/EVIDENCE 工具与自测）；下表列出每个文件对应的任务/问题 ID 与变更要点（完整 diff 可用 `git diff fe1e294..06d2cee` 复核）。
+本轮从 Round4 基线 `fe1e294` 到最终 `06d2cee` 共改动 42 个文件（产品源码/测试 + perf/INP/audit/EVIDENCE 工具与自测）；下表列出每个文件对应的任务/问题 ID 与变更要点（完整 diff 可用 `git diff fe1e294..06d2cee` 复核）。
 核心产品修复：Jobs 扁平行级虚拟化 + 会话级增量 accumulator/锚点/焦点 pin（JOBS-VIRTUAL-01 / JOBS-DATA-02）；Runs 预建 sticky 索引 + 二分 O(log G)（RUNS-STICKY-01）、measured cache 生命周期/reset prune + append fast path（RUNS-CACHE-02）、非响应式搜索输入 + 240ms debounce/IME（RUNS-INP-03）；Legacy audit `.card/.stat` 分类与显式虚拟滚动容器识别（AUDIT-01）；EVIDENCE-01 工具链 v3 与 84 项自测；PERF-FAIR-01 A/B 同工作量对比。
 
 ## 3. Jobs 虚拟 entry 结构、窗口范围算法、动态行高与键盘焦点策略
@@ -198,13 +198,13 @@ Runs B real API 在 QA Doris 不可用时按契约 503 source-unavailable，base
 
 | 场景 | baseline 工作量 | after 工作量 | 是否同工作量可比 | 说明 |
 |---|---|---|---|---|
-| Jobs A：同工作量 UI（loose 50/100/500/1000/2500 + 500-child 大组） | Round4 old dist（r5-baseline-dist，index-CL5yjbTK.js）；/api/** 全 mock；同已加载行数/同视口/同 n=5 | Round5 最终 build（index-6A3gVbxm.js）；/api/** 全 mock；同已加载行数/同视口/同 n=5 | 是 | 同工作量（loaded-state oversized 单响应夹具，非契约分页）；仅 UI 渲染/滚动/DOM/heap/sticky 比较，不代表真实 cursor 加载或生产 |
+| Jobs A：同工作量 UI（loose 50/100/500/1000/2500 + 500-child 大组） | Round4 old dist（r5-baseline-dist，index-CL5yjbTK.js）；/api/** 全 mock；同已加载行数/同视口/同 n=5 | Round5 最终 build（index-DCm04X3e.js）；/api/** 全 mock；同已加载行数/同视口/同 n=5 | 是 | 同工作量（loaded-state oversized 单响应夹具，非契约分页）；仅 UI 渲染/滚动/DOM/heap/sticky 比较，不代表真实 cursor 加载或生产 |
 | Jobs B real flow（真实 cursor 50/页 + 交互） | Round4 old dist 静态快照 + proxy→同一 QA 18877 只读 | Round5 最终 build 直连 QA 18877 只读 | 是 | 同一 QA 上游/契约；QA 数据与后端状态在 baseline/after 间可能变化；QA 数据规模小（首屏 69 行/50 entries），不可当大数据性能；baseline source_state=dirty（旧 dist 快照为准） |
 | Jobs B mock flow 2000（50/页真实 cursor 加载更多/搜索/状态/重置/快速滚动） | 同一确定性 mock 2000 数据集（Round4 old dist） | 同一确定性 mock 2000 数据集（Round5 最终 build） | 是 | 同数据/同页大小/同真实 Playwright 交互；mock 数据不代表真实 Doris/HANA/生产 |
 | Runs A：loaded-state 1000/5000/10000 + cache/append 诊断 | Round4 old dist；单页 oversized loaded-state 夹具；/api/** 全 mock | Round5 最终 build；同夹具/同已加载量/同视口 | 是 | 性能/DOM/heap 同工作量可比；sticky 比较次数/updateStats/measuredKeyCount 等诊断字段 baseline Round4 无 → 如实 N/A，不伪造 baseline 计数 |
 | Runs B mock：100 搜索 / 1000 10×100 多批 append（真实 locator 点击） | Round4 old dist；同一确定性 mock 100/1000 数据（100/批） | Round5 最终 build；同一 mock 数据/真实点击 | 是 | 同工作量多批 cursor append；wall-clock 受机器噪声影响，同时看 updateStats/append 诊断 |
 | Runs B real flow（真实 QA /api/runs/all） | Round4 old dist 静态快照 + proxy→QA 18877 | Round5 最终 build 直连 QA 18877 | 否（不可比） | QA Doris 不可用→503 source-unavailable（baseline/after 均记录 error_state），不作性能对比/回归；不伪造真实数据 |
-| Runs INP：runs-1000-search n=20（真实 Playwright 键盘输入，240ms debounce，mock 1000 单页夹具 + 25ms API 延迟） | Round4 old dist；同 mock 数据/API 延迟；n=20（baseline source_stable=false，旧 dist 为准） | Round5 最终 build index-6A3gVbxm；同数据/同键盘/同 settle；n=20 | 是 | 同工作量/同 mock/同交互；P95 受软件渲染尾延迟/样本影响；median 与 LongTask 可比，P95 未达标如实列出 |
+| Runs INP：runs-1000-search n=20（真实 Playwright 键盘输入，240ms debounce，mock 1000 单页夹具 + 25ms API 延迟） | Round4 old dist；同 mock 数据/API 延迟；n=20（baseline source_stable=false，旧 dist 为准） | Round5 最终 build index-DCm04X3e.js；同数据/同键盘/同 settle；n=20 | 是 | 同工作量/同 mock/同交互；quiet final targets.verdict=met（median 64/P95 176/max 240ms）；contended attempt 244/1288/447ms 另存不作 target；P95 受软件渲染尾延迟/样本影响 |
 
 性能对比原始文件：`docs/audit/frontend-perf-round5-comparison-rows.json`（自动渲染；绝对值与变化率同时给出，不以百分比替代绝对值）。
 
@@ -768,6 +768,7 @@ Audit / audit-selftest 严格证据（自动，producer/validator 分离）：
 - Pagination：并行 E2E 负载下首轮 PG-05（240ms 防抖窗口内不应发新请求）19/20、exit1；轻载单独重跑 20/20、exit0（最终文件 17:48:02 版本）；原失败为首轮并行负载 timing flake，已留档并覆盖。
 - Jobs cursor harness：修复 `st=s`（MOCK-04→05 retry state）后 16/16；未修前 adapted cursor MOCK-05 因旧 state 误报。该修复已入最终 code_head。
 其它未完成/未验证项见 risks/external_limits；所有 blocked/skipped/failed evidence 不得被计作 passed（strict checker 语义）。
+Round5 revision 说明：本报告修订在 Round6 code_head 之后交付，仅更新 docs/audit（report/claims/manifest/consistency）；Round5 evidence 仍绑定 code_head=`06d2cee78a2141832fa5028ef75a3fa773f8b1a6` / evidence_head=`e0b4d9f8a33734c86e53efb2abb38943557683e0`（未改）；Round6 源码/工具变更被显式列入 manifest.revision_context.allowed_non_evidence_paths（44 项，与 git diff 06d2cee..HEAD 非 docs/audit 路径集合精确一致）。Round6 自己的证据/报告另见 round6-* 文件，不覆盖本报告绑定的证据 head。
 
 未完成/未达标项（spec.round5_report.unfinished）：
 - Runs INP（final head clean 安静重跑，n=20）：after median 64ms / P95 176ms / max 240ms；after LongTask max 0ms；baseline median 92ms / P95 608ms / LongTask max 256ms；targets verdict=met（目标 median≤200 / P95≤500 / LongTask≤200）。另保留 contended attempt（median 244ms / P95 1288ms / max 1488ms / LongTask 447ms）：受外部争用，不删除、不替代 final、不用于 target 判定；说明 run-to-run 变异大。
@@ -785,7 +786,7 @@ Open items（manifest.open_items）：
 外部环境限制（spec.round5_report.external_limits）：
 - headless Edge + --disable-gpu（SwiftShader/ANGLE 软件渲染，真实 GPU=false）；实验室单机 n=5（INP n=20），非 RUM/生产 P75。
 - Jobs/Runs A/B 的 mock/loaded-state 夹具为确定性数据（非生产/Doris/HANA）；A 的 oversized loaded-state 非契约，不能代表真实分页加载；B real QA 数据规模小、可能随 QA 状态变化；Runs real QA 在 Doris 不可用时 503 error_state（记录，不作性能对比）。
-- baseline 使用 Round4 old dist 静态快照（index-CL5yjbTK.js，非当前 build）；baseline 采样时工作树可能 dirty（source_stable=false，旧 dist 为准）；after 为 clean 8f7add8 + 最终 build。
+- baseline 使用 Round4 old dist 静态快照（index-CL5yjbTK.js，非当前 build）；baseline 采样时工作树可能 dirty（source_stable=false，旧 dist 为准）；after 为 clean code_head 06d2cee + 最终 build index-DCm04X3e.js。
 - GitHub Actions workflow 未进 main/未运行（CI external_blocked）。
 - 真实生产 HANA/Doris、真实屏幕阅读器/中文 IME/物理触屏/Safari/Firefox 未验证。
 
@@ -810,6 +811,7 @@ Evidence 派生 warning（逐项保留，不隐藏；warning≠failure）：
 - Runs INP n≥10–20 独立 context 真实键盘输入由 perf-trace 产出（scripts/frontend_runs_inp_round5.mjs → docs/audit/frontend-runs-inp-round5-{baseline,after}.json + traces）；本 compare 的 runs_inp 字段在文件存在时引用并注明 producer=perf-trace；若尚无文件则明确 pending，不伪造。runs-b-100-flow 的 n=5 INP 仅端到端/分段参考。
 - Round4 baseline 的 __D2X_RUNS_VIRTUAL__.snapshot() 无 sticky 计数/updateStats/appendHistory/groupEntryIndicesLength → baseline 这些指标 N/A（不伪造）；after 诊断计数用于证明 O(log G)/append fast path，最终 O(log G) 仍依赖 perf-trace 单测/组件诊断。Jobs Round4 baseline 无 __D2X_JOBS_VIRTUAL__ → after diag 的 renderedEntries/renderedRows/loadedRows 等 baseline N/A，用 DOM 行数与 DOM nodes 对照。
 - C 的 input→debounce 使用 setTimeout(150–900ms) 包裹 + 最后一个 input 事件估算；API headers/body/parse 用 fetch/Response.text/JSON.parse 包裹；DOM mutation 窗口用 MutationObserver 批处理；无产品内部 mark 时 normalize/index 与 Vue render 不可严格再分，合并报告。settle tail 含 harness 轮询/固定 settle/state 采集，不是纯 paint；paint/presentation 参考 trace layout/style 与 rAF/INP。
+Round5 revision 说明：本报告修订在 Round6 code_head 之后交付，仅更新 docs/audit（report/claims/manifest/consistency）；Round5 evidence 仍绑定 code_head=`06d2cee78a2141832fa5028ef75a3fa773f8b1a6` / evidence_head=`e0b4d9f8a33734c86e53efb2abb38943557683e0`（未改）；Round6 源码/工具变更被显式列入 manifest.revision_context.allowed_non_evidence_paths（44 项，与 git diff 06d2cee..HEAD 非 docs/audit 路径集合精确一致）。Round6 自己的证据/报告另见 round6-* 文件，不覆盖本报告绑定的证据 head。
 
 ## 14. 未执行/未验证事项（不得写成通过）与 CI 状态
 
@@ -831,7 +833,7 @@ CI note：按最终实际状态填写；本轮不得把未运行写成通过。
 
 ## 15. 下一轮建议
 
-Runs INP P95：本轮 after median 64ms 达标但 P95 992ms 未达标；下一轮优先定位尾部/离群样本（早期样本/软件渲染/长任务/合成；见 tail_attribution）并提升 P95 稳定性，同时保持 median/LongTask 改善；目标 P95≤500ms。
+Runs INP：final quiet run 的 search_inp_ms 为 median 64ms / P95 176ms / max 240ms（targets.verdict=met；baseline 92/608/896）；下一轮重点是保持 P95 稳定性、定位 contended attempt（244/1288/1488ms；LongTask 447ms，另存不作 target）与尾延迟原因，并继续降低 e2e 墙钟（quiet 518.5/1145ms vs baseline 560.5/1918ms）。注意 `web_vitals_oninp_ms` 是不同 scope（quiet 76/248/544ms），不可与 `search_inp_ms` 的 176ms 混为同一 P95。
 Jobs B 交互 INP/Event Timing 目标 NOT_MET：下一轮继续拆分交互阶段（debounce/渲染/大组）并降低尾部；保留 loaded-state 与真实 cursor 两类度量，不混淆 A/B 工作量。
 真实环境验证：真实 GPU/浏览器（Safari/Firefox）、RUM、生产/准生产数据、屏幕阅读器/中文 IME/物理触屏；GitHub Actions workflow 进入 main 并实际运行 CI。
 性能回归治理：对 perf comparison 的 regressions 逐项归因/建立阈值门禁；n=5 的 P75/P95 不稳定，下一轮增大 n 或分层重复测量（保留原始 samples/traces）。
