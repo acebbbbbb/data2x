@@ -1,7 +1,7 @@
 {
   "consistency_schema": "data2x.frontend-evidence-consistency/v3",
-  "generatedAt": "2026-12-17T10:02:46.122Z",
-  "startedAt": "2026-12-17T10:02:23.120Z",
+  "generatedAt": "2026-12-17T10:07:18.977Z",
+  "startedAt": "2026-12-17T10:06:46.247Z",
   "strict": true,
   "ok": true,
   "manifest": {
@@ -21,13 +21,13 @@
     "manifest_sha256": "202912144dbba5262fe1c86f3c5c2c1b2ca8d2445d2f598c39b294245e26f9c7"
   },
   "source_meta": {
-    "collected_at": "2026-12-17T10:02:45.510Z",
-    "git_head": "d33a6ebc2ffa7fde13330229be801f14fac57386",
+    "collected_at": "2026-12-17T10:07:18.355Z",
+    "git_head": "8568a4acc0502db92c69558c411e9508a02183d7",
     "branch": "main",
     "worktree_clean": true,
     "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "source_fingerprint_sha256": "a208dd733c417c97fbecb27676899cfffbaaf142dc42894fa9e32b435bfbd721",
+    "source_fingerprint_sha256": "f6f43e3fed7c6436d64e293f6d53e57b71731f7f9957ff1132f88f99fa9b39ac",
     "excluded_from_source_hash": [
       "data/_testtmp",
       "data/_testtmp/round5-evidence-spec.json",
@@ -164,14 +164,14 @@
   "head_at_generation": "07361a741443ad1c4406ed8b58df78eb2e60d3c5",
   "head_at_generation_role": "post_evidence_generation_head",
   "report_commit": "227a742efcd6a320e4ab427dcab4ef658ef96263",
-  "require_remote": false,
+  "require_remote": true,
   "stale": false,
   "stale_details": {
     "stale": false,
     "reasons": [],
     "non_evidence_changed": [],
     "worktree_non_evidence_changed": [],
-    "current_head": "d33a6ebc2ffa7fde13330229be801f14fac57386",
+    "current_head": "8568a4acc0502db92c69558c411e9508a02183d7",
     "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
     "evidence_head": "e0b4d9f8a33734c86e53efb2abb38943557683e0"
   },
@@ -192,9 +192,9 @@
   },
   "summary": {
     "total_checks": 539,
-    "passed_checks": 531,
+    "passed_checks": 532,
     "failed": 0,
-    "warnings": 5,
+    "warnings": 4,
     "info": 3,
     "evidence_count": 17,
     "evidence_status": {
@@ -2197,7 +2197,7 @@
       "id": "head-at-generation:ancestor-of-head",
       "group": "head-at-generation",
       "status": "pass",
-      "message": "head_at_generation 是当前 HEAD=d33a6ebc2ffa7fde13330229be801f14fac57386 的祖先/相等"
+      "message": "head_at_generation 是当前 HEAD=8568a4acc0502db92c69558c411e9508a02183d7 的祖先/相等"
     },
     {
       "id": "head-at-generation:branch-current",
@@ -2212,10 +2212,10 @@
       "message": "refs/heads/main 包含 head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5"
     },
     {
-      "id": "head-at-generation:remote-not-pushed",
+      "id": "head-at-generation:remote-contains",
       "group": "head-at-generation",
-      "status": "warn",
-      "message": "远端 main 尚未包含 head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5（本地交付后需 push；最终请用 --require-remote 复核）"
+      "status": "pass",
+      "message": "refs/remotes/origin/main 已包含 head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5（push 可复核）"
     },
     {
       "id": "head-at-generation:role-declared",
@@ -3439,7 +3439,7 @@
       "id": "source:head-at-generation",
       "group": "source",
       "status": "info",
-      "message": "head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5，当前 HEAD=d33a6ebc2ffa7fde13330229be801f14fac57386（允许：manifest 在证据 execute 后生成/重建）"
+      "message": "head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5，当前 HEAD=8568a4acc0502db92c69558c411e9508a02183d7（允许：manifest 在证据 execute 后生成/重建）"
     }
   ],
   "failures": [],
@@ -3459,10 +3459,6 @@
     {
       "id": "mock-signals:visual_metrics_selftest:mock-signals-spec-only",
       "message": "data_source=mock 的 mock 分类来自 spec/声明配置（raw 自动扫描未命中）；已按 producer 配置记录"
-    },
-    {
-      "id": "head-at-generation:remote-not-pushed",
-      "message": "远端 main 尚未包含 head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5（本地交付后需 push；最终请用 --require-remote 复核）"
     }
   ]
 }
