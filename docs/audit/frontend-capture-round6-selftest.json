@@ -1,0 +1,123 @@
+{
+  "audit_schema": "data2x.frontend-capture-selftest/v1",
+  "round": 6,
+  "generatedAt": "2026-12-17T10:30:08.809Z",
+  "mode": "local-deterministic-fixtures + formal-producer-empty-list-negative",
+  "data_source": "mock",
+  "mock_composition": {
+    "kind": "local-http-deterministic-fixtures",
+    "note": "不访问 QA 18877/生产数据库；Playwright 打开本地 http://127.0.0.1:<ephemeral> fixture（group-child/loose-job/scroll/more-menu/empty/headers-only/no-edit-action/load-error）；formal producer 子进程也仅指向该本地 fixture，/api/modeling/models 返回 []，/click-track 只记录点击。",
+    "fixture_paths": [
+      "/fixture/group-child",
+      "/fixture/loose-job",
+      "/fixture/scroll",
+      "/fixture/more-menu",
+      "/fixture/empty",
+      "/fixture/headers-only",
+      "/fixture/no-edit-action",
+      "/fixture/load-error",
+      "/jobs"
+    ],
+    "mock_endpoints": [
+      "GET /fixture/* (HTML fixtures)",
+      "GET /jobs (empty-list fixture for formal producer)",
+      "GET /api/modeling/models -> []",
+      "GET /click-track?btn=... (click tracker)"
+    ],
+    "real_components": []
+  },
+  "total": 9,
+  "passed": 9,
+  "failed": 0,
+  "exit_code": 0,
+  "cases": [
+    {
+      "id": "group-child-virtual-row",
+      "ok": true,
+      "detail": "rowKey=k:1:2, kind=group-child, job=2, via=row-edit-button",
+      "ms": 1686
+    },
+    {
+      "id": "loose-job-virtual-row",
+      "ok": true,
+      "detail": "rowKey=j:4, kind=loose-job, job=4, via=row-edit-button",
+      "ms": 981
+    },
+    {
+      "id": "scroll-reveal-before-find",
+      "ok": true,
+      "detail": "before=g:1 → after=g:1+k:1:101, scrollTop=180, events=3, rowKey=k:1:101",
+      "ms": 1895
+    },
+    {
+      "id": "more-menu-fallback-edit",
+      "ok": true,
+      "detail": "rowKey=k:1:2, via=row-more-menu-edit, job=2",
+      "ms": 768
+    },
+    {
+      "id": "negative-empty-list",
+      "ok": true,
+      "detail": "error.code=editable-job-row-not-found; message=editable-job-row-not-found: 任务列表为空（loadedEntries=0, empty=all），没有可编辑的 group-child/loose-job 行; clicked=null",
+      "ms": 251
+    },
+    {
+      "id": "negative-headers-only",
+      "ok": true,
+      "detail": "error.code=editable-job-row-not-found; message=editable-job-row-not-found: 已加载 1 个虚拟行（loadedEntries=1），但全部是 group-header，无 group-child/loose-job 可编辑行; clicked=null",
+      "ms": 217
+    },
+    {
+      "id": "negative-row-without-edit-action",
+      "ok": true,
+      "detail": "error.code=editable-job-action-not-found; message=editable-job-action-not-found: 在 1 个可编辑虚拟行内未找到可用的「编辑」入口；未点击其它按钮（k:1:2: 未找到可访问名称为「编辑」的按钮（也未找到明确的「更多操作」菜单））; clicked=null",
+      "ms": 234
+    },
+    {
+      "id": "negative-load-error",
+      "ok": true,
+      "detail": "error.code=job-list-load-error; message=job-list-load-error: 任务列表加载失败（data-jobs-error=load），没有可编辑任务行; clicked=null",
+      "ms": 175
+    },
+    {
+      "id": "formal-producer-empty-list-negative",
+      "ok": true,
+      "detail": "exit=1; 4/4 失败含 editable-job-row-not-found; screenshots=0; cleanup=0; page_errors=0; click_track=0",
+      "ms": 1
+    }
+  ],
+  "formal_negative": {
+    "command": [
+      "node",
+      "scripts/frontend_capture.mjs",
+      "--base=http://127.0.0.1:58251",
+      "--only=job-modal-edit,target-table-picker",
+      "--json=data/_testtmp/r6-capture-selftest/formal-negative.json",
+      "--out=data/_testtmp/r6-capture-selftest/formal-negative-shots"
+    ],
+    "exit_code": 1,
+    "total_results": 18,
+    "passed": 14,
+    "failed": 4,
+    "screenshots": 0,
+    "cleanup_errors": 0,
+    "page_errors": 0,
+    "failures": [
+      "1440x900 job-modal-edit: editable-job-row-not-found: 任务列表为空（loadedEntries=0, empty=all），没有可编辑的 group-child/loose-job 行",
+      "1440x900 target-table-picker: editable-job-row-not-found: 任务列表为空（loadedEntries=0, empty=all），没有可编辑的 group-child/loose-job 行",
+      "390x844 job-modal-edit: editable-job-row-not-found: 任务列表为空（loadedEntries=0, empty=all），没有可编辑的 group-child/loose-job 行",
+      "390x844 target-table-picker: editable-job-row-not-found: 任务列表为空（loadedEntries=0, empty=all），没有可编辑的 group-child/loose-job 行"
+    ],
+    "click_track": [],
+    "json_path": "E:\\SW Upload\\DATA2X Project\\data2x\\data\\_testtmp\\r6-capture-selftest\\formal-negative.json",
+    "stdout_tail": "ld/loose-job 行\nFAIL 1440x900 target-table-picker: editable-job-row-not-found: 任务列表为空（loadedEntries=0, empty=all），没有可编辑的 group-child/loose-job 行\nPASS 1440x900 run-detail (skipped)\nPASS 1440x900 history-detail (skipped)\nPASS 1440x900 sql-editor (skipped)\nPASS 1440x900 modeling-delete-menu (skipped)\nPASS 1440x900 confirm-model-delete (skipped)\nPASS 1440x900 datahealth-contract-editor (skipped)\nPASS 390x844 job-modal-new (skipped)\nFAIL 390x844 job-modal-edit: editable-job-row-not-found: 任务列表为空（loadedEntries=0, empty=all），没有可编辑的 group-child/loose-job 行\nFAIL 390x844 target-table-picker: editable-job-row-not-found: 任务列表为空（loadedEntries=0, empty=all），没有可编辑的 group-child/loose-job 行\nPASS 390x844 run-detail (skipped)\nPASS 390x844 history-detail (skipped)\nPASS 390x844 sql-editor (skipped)\nPASS 390x844 modeling-delete-menu (skipped)\nPASS 390x844 confirm-model-delete (skipped)\nPASS 390x844 datahealth-contract-editor (skipped)\n\nfrontend_capture: 14/18 overlay captures passed, 0 screenshots, 4 failed\nJSON: E:\\SW Upload\\DATA2X Project\\data2x\\data\\_testtmp\\r6-capture-selftest\\formal-negative.json\nscreenshots: E:\\SW Upload\\DATA2X Project\\data2x\\data\\_testtmp\\r6-capture-selftest\\formal-negative-shots\n",
+    "stderr_tail": "",
+    "checks": [
+      "exit_code===1",
+      "4 included results all failed with editable-job-row-not-found",
+      "0 successful screenshots",
+      "cleanup_errors=0, page_errors=0",
+      "0 click-track (no other buttons clicked)"
+    ]
+  }
+}

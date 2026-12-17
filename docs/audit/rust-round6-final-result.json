@@ -1,0 +1,140 @@
+{
+  "head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+  "head_at_recording": "de92d8f164b9897d2e2791d6a9cfa56f23da7c52",
+  "head_note": "R6 go head was 04e9ced; while attempt2 was running, docs-only commits 99f975d and de92d8f (round-5 audit report/manifest revisions) landed. `git diff --stat 04e9ced..de92d8f -- crates/data2x-server/src` is empty, so attempt2 tested the identical Rust source (and no backend Rust source changed since Round5 06d2cee).",
+  "recorded_at": "2026-12-17T20:42:45+08:00",
+  "status": "complete: final full lib (attempt2) 407 passed / 0 failed / 1 ignored (exit 0)",
+  "env": {
+    "TEMP": "E:\\SW Upload\\DATA2X Project\\data2x\\data\\_testtmp\\rust-tmp",
+    "TMP": "E:\\SW Upload\\DATA2X Project\\data2x\\data\\_testtmp\\rust-tmp"
+  },
+  "rust_source_diff_since_round5": "none (git diff --stat 06d2cee..04e9ced -- crates/data2x-server/src is empty)",
+  "final_executable": {
+    "path": "target/debug/data2x.exe",
+    "mtime": "2026-12-17T11:39:24+08:00",
+    "size_bytes": 33576448,
+    "note": "v4 final exe unchanged since Round4; QA 18877 runs it. Round6 --lib/fmt/clippy did not relink/overwrite it."
+  },
+  "checks": [
+    {
+      "name": "full_lib_tests_attempt1",
+      "command": "cargo test --workspace --locked --lib --no-fail-fast",
+      "head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+      "started_at": "2026-12-17T20:11:50.9061737+08:00",
+      "finished_at": "2026-12-17T20:25:56.7800989+08:00",
+      "exit_code": 101,
+      "passed": 405,
+      "failed": 2,
+      "ignored": 1,
+      "test_time_seconds": 833.53,
+      "log": "data/_testtmp/r6-rust-final-lib-test.log",
+      "failed_tests": [
+        {
+          "name": "api::dataapi::tests::p2_01_grants_and_user_sql_share_deadline_and_failures_are_fail_closed",
+          "location": "crates/data2x-server/src/api/dataapi.rs:5864",
+          "assertion": "assertion `left == right` failed: SHOW GRANTS 通过后应真的执行用户 SQL / left: [] right: [19102]",
+          "classification": "timing-sensitive under heavy parallel E2E load (grants sleep 700ms + query sleep 2000ms share a 1s deadline; asserts elapsed<1600ms and target registration before deadline). Same flake as Round5; dataapi.rs unchanged 9465bf6..04e9ced; Round5 light-load isolated pass 3.28s."
+        },
+        {
+          "name": "api::mcp::tests::batch_every_item_consumes_qps_token",
+          "location": "crates/data2x-server/src/api/mcp.rs:1798",
+          "assertion": "第 3 条应被 QPS 限流拒绝：result 正常返回（未被 429 拒）",
+          "classification": "timing-sensitive under heavy parallel E2E load: qps=1 burst capacity 2; if the 3 batch items span >1 second under CPU contention the token refills and item 3 is allowed. Isolated rerun passed 1.12s."
+        }
+      ]
+    },
+    {
+      "name": "full_lib_tests_attempt2_final",
+      "command": "cargo test --workspace --locked --lib --no-fail-fast",
+      "head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+      "started_at": "2026-12-17T20:33:36.9263592+08:00",
+      "finished_at": "2026-12-17T20:42:42.8900220+08:00",
+      "exit_code": 0,
+      "passed": 407,
+      "failed": 0,
+      "ignored": 1,
+      "test_time_seconds": 535.98,
+      "log": "data/_testtmp/r6-rust-final-lib-test2.log",
+      "note": "Run after lead reported only two frontend_runs_pipeline_round6 node processes remained (much lower load than attempt1)."
+    },
+    {
+      "name": "isolated_mcp_batch_qps",
+      "command": "cargo test --locked -p data2x-server --lib batch_every_item_consumes_qps_token -- --nocapture",
+      "started_at": "2026-12-17T20:27:36.6630553+08:00",
+      "finished_at": "2026-12-17T20:27:52.7113654+08:00",
+      "exit_code": 0,
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "test_time_seconds": 1.12,
+      "log": "data/_testtmp/r6-isolated-batch_every_item_consumes_qps_token.log"
+    },
+    {
+      "name": "isolated_dataapi_deadline_first_retry",
+      "command": "cargo test --locked -p data2x-server --lib p2_01_grants_and_user_sql_share_deadline_and_failures_are_fail_closed -- --nocapture",
+      "started_at": "2026-12-17T20:27:04.0276592+08:00",
+      "finished_at": "2026-12-17T20:27:36.6577992+08:00",
+      "exit_code": 101,
+      "passed": 0,
+      "failed": 1,
+      "ignored": 0,
+      "test_time_seconds": 4.26,
+      "failure": "grants(700ms)+query 必须共享同一个 1s deadline，实际 1.7077273s (still heavy E2E msedge/node load at 20:27; wall-clock 1.708s just over <1.6s assertion; Round5 light-load isolated passed 3.28s)",
+      "log": "data/_testtmp/r6-isolated-p2_01_grants_and_user_sql_share_deadline_and_failures_are_fail_closed.log"
+    },
+    {
+      "name": "fmt_check",
+      "command": "cargo fmt --all -- --check",
+      "head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+      "started_at": "2026-12-17T20:12:18.2861206+08:00",
+      "finished_at": "2026-12-17T20:12:33.5730643+08:00",
+      "exit_code": 0,
+      "passed": null,
+      "failed": null,
+      "ignored": null
+    },
+    {
+      "name": "clippy",
+      "command": "cargo clippy --workspace --locked -- -D warnings",
+      "head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+      "started_at": "2026-12-17T20:29:31.1519453+08:00",
+      "finished_at": "2026-12-17T20:29:58.4530150+08:00",
+      "exit_code": 0,
+      "passed": null,
+      "failed": null,
+      "ignored": null,
+      "compile_seconds": 21.29,
+      "log": "data/_testtmp/r6-rust-final-clippy.log"
+    },
+    {
+      "name": "integration_sec01_startup_prebuilt",
+      "command": "target/debug/build/data2x-server/b386364a230c65aa/out/sec01_startup-b386364a230c65aa.exe (prebuilt 12:17:36; Rust src unchanged; avoids bin link while QA holds target/debug/data2x.exe)",
+      "started_at": "2026-12-17T20:12:35.5694754+08:00",
+      "finished_at": "2026-12-17T20:12:38.1692802+08:00",
+      "exit_code": 0,
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "test_time_seconds": 2.50
+    }
+  ],
+  "summary": {
+    "final_full_lib": "407 passed / 0 failed / 1 ignored (exit 0; 535.98s; 20:33:36→20:42:42)",
+    "attempt1_full_lib": "405 passed / 2 failed / 1 ignored (exit 101; dataapi deadline + mcp QPS timing flakes under heavy parallel E2E load)",
+    "isolated": "mcp batch QPS passed 1.12s; dataapi deadline retry failed 1.707s>1.6s under remaining heavy load (Round5 light-load isolated passed 3.28s)",
+    "integration_sec01": "4 passed / 0 failed (exit 0)",
+    "fmt": "exit 0",
+    "clippy": "exit 0",
+    "total_final_passed": 411,
+    "total_final_failed": 0,
+    "total_final_ignored": 1,
+    "head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769"
+  },
+  "notes": [
+    "Final attempt2 full lib at HEAD 04e9ced is clean: 407 passed / 0 failed / 1 ignored, exit 0, log data/_testtmp/r6-rust-final-lib-test2.log.",
+    "Actual HEAD at recording time was de92d8f (docs-only commits 99f975d, de92d8f happened during attempt2; no crates/data2x-server/src diff between 04e9ced and de92d8f; probe/rust/rustc processes were idle after run).",
+    "Attempt1 had two failures in unchanged timing-sensitive tests: dataapi shared 1s deadline (target registration/elapsed assertion) and mcp QPS 1/s burst=2 (3rd request allowed when the batch spans >1s under load). Isolated mcp passed 1.12s; isolated dataapi under still-heavy msedge/node load measured 1.707s just over the <1.6s assertion; Round5 light-load isolated passed 3.28s. Attempt2 full run passed, so both are recorded as concurrent-load timing flakes, not product regressions.",
+    "Rust source has no diff since Round5 06d2cee; later commits are scripts/web only.",
+    "fmt (20:12), clippy (20:29), sec01 (20:12) were run on the same HEAD 04e9ced before attempt2; attempt2 did not change source. No commit/push; no source/doc edits by pagination-rust; QA 18877 untouched."
+  ]
+}

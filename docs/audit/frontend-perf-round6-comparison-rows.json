@@ -1,0 +1,732 @@
+{
+  "schema": "data2x.frontend-perf-round6-comparison-rows/v1",
+  "derived_from": "docs/audit/frontend-perf-round6-comparison.json",
+  "code_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+  "generated_at": "2026-12-17T12:10:36.407Z",
+  "note": "由 frontend_perf_round6_compare.mjs 的 comparison JSON 机械派生（无新增数值；baseline=R5 final dist 静态快照；after=R6 final build）；每 metric 含 baseline/after median、P95/max 与 Δ%。",
+  "rows": [
+    {
+      "id": "jobs-a-loose-50",
+      "title": "A_jobs / jobs-a-loose-50",
+      "viewport": {
+        "name": "1440x900 (desktop)"
+      },
+      "data_source": "mock",
+      "phases": {},
+      "metrics": {
+        "load_ms": {
+          "baseline": 2058,
+          "after": 2680,
+          "median": {
+            "change_pct": 30.2,
+            "change_abs": 622
+          },
+          "before_p95": 3306,
+          "after_p95": 3871,
+          "before_max": 3306,
+          "after_max": 3871,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "long_task_max_ms": {
+          "baseline": 548,
+          "after": 634,
+          "median": {
+            "change_pct": 15.7,
+            "change_abs": 86
+          },
+          "before_p95": 1017,
+          "after_p95": 802,
+          "before_max": 1017,
+          "after_max": 802,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "long_task_total_ms": {
+          "baseline": 1248,
+          "after": 1581,
+          "median": {
+            "change_pct": 26.7,
+            "change_abs": 333
+          },
+          "before_p95": 1624,
+          "after_p95": 1910,
+          "before_max": 1624,
+          "after_max": 1910,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "scroll_frame_gap_max_ms": {
+          "baseline": 253,
+          "after": 405,
+          "median": {
+            "change_pct": 60.1,
+            "change_abs": 152
+          },
+          "before_p95": 552,
+          "after_p95": 533,
+          "before_max": 552,
+          "after_max": 533,
+          "before_n": 5,
+          "after_n": 5
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "jobs-a-loose-100",
+      "title": "A_jobs / jobs-a-loose-100",
+      "viewport": {
+        "name": "1440x900 (desktop)"
+      },
+      "data_source": "mock",
+      "phases": {},
+      "metrics": {
+        "heap_mb": {
+          "baseline": 7.52,
+          "after": 8.75,
+          "median": {
+            "change_pct": 16.4,
+            "change_abs": 1.23
+          },
+          "before_p95": 7.91,
+          "after_p95": 9.08,
+          "before_max": 7.91,
+          "after_max": 9.08,
+          "before_n": 5,
+          "after_n": 5
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "jobs-a-loose-500",
+      "title": "A_jobs / jobs-a-loose-500",
+      "viewport": {
+        "name": "1440x900 (desktop)"
+      },
+      "data_source": "mock",
+      "phases": {},
+      "metrics": {
+        "scroll_frame_gap_max_ms": {
+          "baseline": 282,
+          "after": 487,
+          "median": {
+            "change_pct": 72.7,
+            "change_abs": 205
+          },
+          "before_p95": 690,
+          "after_p95": 524,
+          "before_max": 690,
+          "after_max": 524,
+          "before_n": 5,
+          "after_n": 5
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "jobs-a-loose-1000",
+      "title": "A_jobs / jobs-a-loose-1000",
+      "viewport": {
+        "name": "1440x900 (desktop)"
+      },
+      "data_source": "mock",
+      "phases": {},
+      "metrics": {
+        "scroll_frame_gap_max_ms": {
+          "baseline": 240,
+          "after": 279,
+          "median": {
+            "change_pct": 16.3,
+            "change_abs": 39
+          },
+          "before_p95": 507,
+          "after_p95": 404,
+          "before_max": 507,
+          "after_max": 404,
+          "before_n": 5,
+          "after_n": 5
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "jobs-a-loose-2500",
+      "title": "A_jobs / jobs-a-loose-2500",
+      "viewport": {
+        "name": "1440x900 (desktop)"
+      },
+      "data_source": "mock",
+      "phases": {},
+      "metrics": {
+        "long_task_max_ms": {
+          "baseline": 411,
+          "after": 568,
+          "median": {
+            "change_pct": 38.2,
+            "change_abs": 157
+          },
+          "before_p95": 786,
+          "after_p95": 1142,
+          "before_max": 786,
+          "after_max": 1142,
+          "before_n": 5,
+          "after_n": 5
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "jobs-a-group500",
+      "title": "A_jobs / jobs-a-group500",
+      "viewport": {
+        "name": "1440x900 (desktop)"
+      },
+      "data_source": "mock",
+      "phases": {},
+      "metrics": {
+        "heap_mb": {
+          "baseline": 9.8,
+          "after": 10.93,
+          "median": {
+            "change_pct": 11.5,
+            "change_abs": 1.13
+          },
+          "before_p95": 10.02,
+          "after_p95": 14.28,
+          "before_max": 10.02,
+          "after_max": 14.28,
+          "before_n": 5,
+          "after_n": 5
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "runs-a-loaded-1000-desktop",
+      "title": "A_runs_desktop / runs-a-loaded-1000-desktop",
+      "viewport": {
+        "name": "1440x900 (desktop)"
+      },
+      "data_source": "mock",
+      "phases": {},
+      "metrics": {
+        "long_task_max_ms": {
+          "baseline": 428.5,
+          "after": 586,
+          "median": {
+            "change_pct": 36.8,
+            "change_abs": 157.5
+          },
+          "before_p95": 891,
+          "after_p95": 1232,
+          "before_max": 891,
+          "after_max": 1232,
+          "before_n": 10,
+          "after_n": 10
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "runs-a-loaded-5000-desktop",
+      "title": "A_runs_desktop / runs-a-loaded-5000-desktop",
+      "viewport": {
+        "name": "1440x900 (desktop)"
+      },
+      "data_source": "mock",
+      "phases": {},
+      "metrics": {
+        "heap_mb": {
+          "baseline": 16.93,
+          "after": 24.26,
+          "median": {
+            "change_pct": 43.3,
+            "change_abs": 7.33
+          },
+          "before_p95": 18.35,
+          "after_p95": 24.32,
+          "before_max": 18.35,
+          "after_max": 24.32,
+          "before_n": 10,
+          "after_n": 10
+        },
+        "scroll_probe_frame_gap_max_ms": {
+          "baseline": 273.5,
+          "after": 317,
+          "median": {
+            "change_pct": 15.9,
+            "change_abs": 43.5
+          },
+          "before_p95": 454,
+          "after_p95": 744,
+          "before_max": 454,
+          "after_max": 744,
+          "before_n": 10,
+          "after_n": 10
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "runs-a-loaded-10000-desktop",
+      "title": "A_runs_desktop / runs-a-loaded-10000-desktop",
+      "viewport": {
+        "name": "1440x900 (desktop)"
+      },
+      "data_source": "mock",
+      "phases": {},
+      "metrics": {
+        "load_ms": {
+          "baseline": 1903.5,
+          "after": 2449,
+          "median": {
+            "change_pct": 28.7,
+            "change_abs": 545.5
+          },
+          "before_p95": 3060,
+          "after_p95": 3844,
+          "before_max": 3060,
+          "after_max": 3844,
+          "before_n": 10,
+          "after_n": 10
+        },
+        "heap_mb": {
+          "baseline": 22.3,
+          "after": 30.6,
+          "median": {
+            "change_pct": 37.2,
+            "change_abs": 8.3
+          },
+          "before_p95": 22.36,
+          "after_p95": 30.72,
+          "before_max": 22.36,
+          "after_max": 30.72,
+          "before_n": 10,
+          "after_n": 10
+        },
+        "loaf_max_ms": {
+          "baseline": 715.05,
+          "after": 805.9,
+          "median": {
+            "change_pct": 12.7,
+            "change_abs": 90.85
+          },
+          "before_p95": 1175.9,
+          "after_p95": 1078.2,
+          "before_max": 1175.9,
+          "after_max": 1078.2,
+          "before_n": 10,
+          "after_n": 10
+        },
+        "scroll_frame_gap_p95_ms": {
+          "baseline": 188.25,
+          "after": 235.4,
+          "median": {
+            "change_pct": 25,
+            "change_abs": 47.15
+          },
+          "before_p95": 366.8,
+          "after_p95": 611.7,
+          "before_max": 366.8,
+          "after_max": 611.7,
+          "before_n": 10,
+          "after_n": 10
+        },
+        "scroll_frame_gap_max_ms": {
+          "baseline": 226.95,
+          "after": 260.75,
+          "median": {
+            "change_pct": 14.9,
+            "change_abs": 33.8
+          },
+          "before_p95": 445.4,
+          "after_p95": 806.2,
+          "before_max": 445.4,
+          "after_max": 806.2,
+          "before_n": 10,
+          "after_n": 10
+        },
+        "scroll_phase_long_task_total_ms": {
+          "baseline": 259.92,
+          "after": 347.65,
+          "median": {
+            "change_pct": 33.8,
+            "change_abs": 87.73
+          },
+          "before_p95": 1111.61,
+          "after_p95": 1251.23,
+          "before_max": 1111.61,
+          "after_max": 1251.23,
+          "before_n": 10,
+          "after_n": 10
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "runs-a-loaded-1000-mobile",
+      "title": "A_runs_mobile / runs-a-loaded-1000-mobile",
+      "viewport": {
+        "name": "390x844 (mobile)"
+      },
+      "data_source": "mock",
+      "phases": {},
+      "metrics": {
+        "load_ms": {
+          "baseline": 823,
+          "after": 1473,
+          "median": {
+            "change_pct": 79,
+            "change_abs": 650
+          },
+          "before_p95": 1340,
+          "after_p95": 2434,
+          "before_max": 1340,
+          "after_max": 2434,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "heap_mb": {
+          "baseline": 8.72,
+          "after": 10.03,
+          "median": {
+            "change_pct": 15,
+            "change_abs": 1.31
+          },
+          "before_p95": 9.3,
+          "after_p95": 10.08,
+          "before_max": 9.3,
+          "after_max": 10.08,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "long_task_total_ms": {
+          "baseline": 487,
+          "after": 1084,
+          "median": {
+            "change_pct": 122.6,
+            "change_abs": 597
+          },
+          "before_p95": 1499,
+          "after_p95": 1476,
+          "before_max": 1499,
+          "after_max": 1476,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "loaf_max_ms": {
+          "baseline": 310.3,
+          "after": 423.1,
+          "median": {
+            "change_pct": 36.4,
+            "change_abs": 112.8
+          },
+          "before_p95": 488.3,
+          "after_p95": 680,
+          "before_max": 488.3,
+          "after_max": 680,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "scroll_frame_gap_p95_ms": {
+          "baseline": 42.9,
+          "after": 109.2,
+          "median": {
+            "change_pct": 154.5,
+            "change_abs": 66.3
+          },
+          "before_p95": 282,
+          "after_p95": 151.6,
+          "before_max": 282,
+          "after_max": 151.6,
+          "before_n": 5,
+          "after_n": 5
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "runs-a-loaded-5000-mobile",
+      "title": "A_runs_mobile / runs-a-loaded-5000-mobile",
+      "viewport": {
+        "name": "390x844 (mobile)"
+      },
+      "data_source": "mock",
+      "phases": {},
+      "metrics": {
+        "heap_mb": {
+          "baseline": 17.66,
+          "after": 21.95,
+          "median": {
+            "change_pct": 24.3,
+            "change_abs": 4.29
+          },
+          "before_p95": 18.14,
+          "after_p95": 22.07,
+          "before_max": 18.14,
+          "after_max": 22.07,
+          "before_n": 5,
+          "after_n": 5
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "runs-a-loaded-10000-mobile",
+      "title": "A_runs_mobile / runs-a-loaded-10000-mobile",
+      "viewport": {
+        "name": "390x844 (mobile)"
+      },
+      "data_source": "mock",
+      "phases": {},
+      "metrics": {
+        "load_ms": {
+          "baseline": 1006,
+          "after": 1551,
+          "median": {
+            "change_pct": 54.2,
+            "change_abs": 545
+          },
+          "before_p95": 2140,
+          "after_p95": 2333,
+          "before_max": 2140,
+          "after_max": 2333,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "heap_mb": {
+          "baseline": 22.23,
+          "after": 27.41,
+          "median": {
+            "change_pct": 23.3,
+            "change_abs": 5.18
+          },
+          "before_p95": 22.78,
+          "after_p95": 27.53,
+          "before_max": 22.78,
+          "after_max": 27.53,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "long_task_total_ms": {
+          "baseline": 945,
+          "after": 1349,
+          "median": {
+            "change_pct": 42.8,
+            "change_abs": 404
+          },
+          "before_p95": 1290,
+          "after_p95": 1765,
+          "before_max": 1290,
+          "after_max": 1765,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "loaf_max_ms": {
+          "baseline": 481,
+          "after": 632.9,
+          "median": {
+            "change_pct": 31.6,
+            "change_abs": 151.9
+          },
+          "before_p95": 831.7,
+          "after_p95": 1112.3,
+          "before_max": 831.7,
+          "after_max": 1112.3,
+          "before_n": 5,
+          "after_n": 5
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "jobs-b-real-flow",
+      "title": "B_jobs / jobs-b-real-flow",
+      "viewport": {
+        "name": "1440x900 (desktop)"
+      },
+      "data_source": "mixed",
+      "phases": {},
+      "metrics": {
+        "status_filter_ms": {
+          "baseline": 287,
+          "after": 440,
+          "median": {
+            "change_pct": 53.3,
+            "change_abs": 153
+          },
+          "before_p95": 965,
+          "after_p95": 763,
+          "before_max": 965,
+          "after_max": 763,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "event_timing_max_ms": {
+          "baseline": 512,
+          "after": 1064,
+          "median": {
+            "change_pct": 107.8,
+            "change_abs": 552
+          },
+          "before_p95": 1664,
+          "after_p95": 1280,
+          "before_max": 1664,
+          "after_max": 1280,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "inp_ms": {
+          "baseline": 496,
+          "after": 744,
+          "median": {
+            "change_pct": 50,
+            "change_abs": 248
+          },
+          "before_p95": 1208,
+          "after_p95": 1280,
+          "before_max": 1208,
+          "after_max": 1280,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "long_task_max_ms": {
+          "baseline": 570,
+          "after": 780,
+          "median": {
+            "change_pct": 36.8,
+            "change_abs": 210
+          },
+          "before_p95": 772,
+          "after_p95": 1229,
+          "before_max": 772,
+          "after_max": 1229,
+          "before_n": 5,
+          "after_n": 5
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "jobs-b-mock-flow-2000",
+      "title": "B_jobs / jobs-b-mock-flow-2000",
+      "viewport": {
+        "name": "1440x900 (desktop)"
+      },
+      "data_source": "mixed",
+      "phases": {},
+      "metrics": {
+        "heap_mb": {
+          "baseline": 10.73,
+          "after": 13.56,
+          "median": {
+            "change_pct": 26.4,
+            "change_abs": 2.83
+          },
+          "before_p95": 11.64,
+          "after_p95": 14.07,
+          "before_max": 11.64,
+          "after_max": 14.07,
+          "before_n": 5,
+          "after_n": 5
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "runs-b-100-flow",
+      "title": "B_runs / runs-b-100-flow",
+      "viewport": {
+        "name": "1440x900 (desktop)"
+      },
+      "data_source": "mixed",
+      "phases": {},
+      "metrics": {
+        "date_filter_ms": {
+          "baseline": 387,
+          "after": 428,
+          "median": {
+            "change_pct": 10.6,
+            "change_abs": 41
+          },
+          "before_p95": 940,
+          "after_p95": 762,
+          "before_max": 940,
+          "after_max": 762,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "inp_ms": {
+          "baseline": 528,
+          "after": 760,
+          "median": {
+            "change_pct": 43.9,
+            "change_abs": 232
+          },
+          "before_p95": 960,
+          "after_p95": 1152,
+          "before_max": 960,
+          "after_max": 1152,
+          "before_n": 5,
+          "after_n": 5
+        },
+        "event_timing_max_ms": {
+          "baseline": 128,
+          "after": 152,
+          "median": {
+            "change_pct": 18.8,
+            "change_abs": 24
+          },
+          "before_p95": 480,
+          "after_p95": 784,
+          "before_max": 480,
+          "after_max": 784,
+          "before_n": 5,
+          "after_n": 5
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "runs-b-real",
+      "title": "B_runs / runs-b-real",
+      "viewport": {
+        "name": "1440x900 (desktop)"
+      },
+      "data_source": "mixed",
+      "phases": {},
+      "metrics": {
+        "load_ms": {
+          "baseline": 1759,
+          "after": 1989,
+          "median": {
+            "change_pct": 13.1,
+            "change_abs": 230
+          },
+          "before_p95": 2201,
+          "after_p95": 2195,
+          "before_max": 2201,
+          "after_max": 2195,
+          "before_n": 5,
+          "after_n": 5
+        }
+      },
+      "notes": ""
+    }
+  ],
+  "flags": {
+    "code_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+    "baseline": "R5 final dist index-DCm04X3e.js (static snapshot)",
+    "after": "R6 build index-BDKH8P8M.js (QA 18877)",
+    "browser": "headless Edge + SwiftShader (real_gpu=false)"
+  },
+  "comparable_note": "A 类同工作量 loaded-state（R6 baseline=R5 final 已虚拟化；after=R6 build；oversized 非契约夹具仅 UI/scroll 对比）；B 类真实/mock flow 按各自同数据、同 harness 比较；跨类不可直接比较。",
+  "limitations": [
+    "headless Edge + --disable-gpu（SwiftShader 软件渲染，real_gpu=false）；实验室单机 n=5/10/20，不是 RUM/生产 P75/P95。",
+    "A loaded-state 使用 oversized single-response 非契约夹具，不代表真实 cursor 分页加载性能。",
+    "B real QA 数据规模小且可能随 QA 状态变化；B mock 为确定性数据，非真实 Doris/HANA。",
+    "P95 nearest-rank；n=5 时 P95=max；环境/负载波动见各 evidence load 与原始 samples。"
+  ]
+}
