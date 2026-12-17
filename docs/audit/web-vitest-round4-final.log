@@ -1,0 +1,98 @@
+
+> data2x-web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 E:/SW Upload/DATA2X Project/data2x/web
+
+ ✓ src/lib/__tests__/draftBroadcast.test.ts (7 tests) 16ms
+ ✓ src/lib/__tests__/runsHistoryView.test.ts (5 tests) 563ms
+   ✓ runsHistoryView — 预计算缓存与虚拟 entries (5)
+     ✓ 5,000 条：entries 行数=5000、rowKeys 唯一、group 数=日期数；重排/重查 key 不重复 550ms
+ ✓ src/lib/__tests__/paginationApi.test.ts (16 tests) 81ms
+ ✓ src/lib/__tests__/jobsPagination.test.ts (8 tests) 73ms
+ ✓ src/views/__tests__/useRunsHistory.test.ts (22 tests) 1652ms
+   ✓ useRunsHistory — 筛选变化重置 cursor 与竞态保护 (5)
+     ✓ 切换状态：清空旧列表、回到第 1 页（不带 cursor）、请求带 status 469ms
+     ✓ 晚到的旧响应不覆盖新筛选结果，且旧请求的 AbortSignal 被取消 469ms
+   ✓ useRunsHistory — 旧接口降级与 503 source_unavailable (4)
+     ✓ 503 source_unavailable：错误态 + 不自动降级；显式 useLegacyFallback 才走旧接口并提示不完整 382ms
+ ✓ src/views/__tests__/useJobsListModel.test.ts (20 tests) 1659ms
+   ✓ Jobs cursor 模型 — 筛选/排序/size 重置 cursor、防抖与竞态 (5)
+     ✓ status/sort/size 变化：重置 page=1、清空 cursor 只请求第一页；旧列表先清空；状态/排序/URL 同步 427ms
+   ✓ Jobs cursor 模型 — 失败保留旧数据 / 重试 / 权限错误 (5)
+     ✓ refresh/操作后 reload({keepEntries:true})：清空分页缓存并替换第一页（不 append）；失败保留旧数据 425ms
+   ✓ Jobs cursor 模型 — URL 刷新重放 / 前进后退 / source / chains (5)
+     ✓ chains 独立过滤：source/status 精确；目标未加载的 mode/q 宽松保留（不误删全部） 646ms
+ ✓ src/lib/__tests__/jobsGroupsPagination.test.ts (27 tests) 60ms
+ ✓ src/lib/__tests__/draftCoordination.test.ts (16 tests) 3230ms
+   ✓ DraftLockManager：取得 / 竞争 / 释放 / 接管 (6)
+     ✓ 显式 force 接管：B 覆盖活跃租约成为 held；A 心跳发现 owner/fence 变化自动退出为 blocked 445ms
+     ✓ 租约过期 / 页面冻结（Web Lock 仍被占）→ B 轮询进入 takeover 并可接管 532ms
+     ✓ 持锁页面崩溃（Web Lock 自动释放，租约未过期）→ B 轮询进入 takeover 且接管成功 450ms
+   ✓ DraftLockManager：续约失败 / 降级 / 异常 (6)
+     ✓ 单次续约失败但未到期：保持 held，记录 renewFailures；随后续约恢复清零 534ms
+     ✓ 续约持续失败到租约到期 → 自动退出写入权（takeover），释放 Web Lock；之后可重新接管 371ms
+     ✓ Web Locks 不可用 → lease-only 降级仍互斥：A held / B blocked；A 释放后 B takeover 317ms
+   ✓ DraftLockManager：BroadcastChannel 事件与清理 (4)
+     ✓ release 广播只发一次（重复 release 幂等）；dispose 清除 timers / 关闭频道 / live 计数归零 442ms
+ ✓ src/lib/__tests__/listPagination.test.ts (29 tests) 51ms
+ ✓ src/lib/__tests__/perf-core.test.ts (34 tests) 74ms
+ ✓ src/lib/__tests__/jankwatch.test.ts (7 tests) 757ms
+   ✓ 旧探针价值保留（新阈值 + 旧日志兼容） (3)
+     ✓ 真实 rAF 探针：同步阻塞主线程 >50ms 会进入 frameGaps 诊断 724ms
+ ✓ src/lib/__tests__/draftLease.test.ts (13 tests) 347ms
+ ✓ src/lib/__tests__/targetTableApi.test.ts (13 tests) 336ms
+   ✓ targetTablesFetcher 默认适配器 (1)
+     ✓ 把 conn/db/q/offset/limit 原样透传给 tablesPaged 的 HTTP 契约 319ms
+ ✓ src/components/jobs/__tests__/useTargetTableSearch.test.ts (13 tests) 46ms
+(node:26256) TimeoutNaNWarning: NaN is not a number.
+Timeout duration was set to 1.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/lib/__tests__/perf-runtime.test.ts (18 tests) 73ms
+ ✓ src/views/__tests__/JobDesigner.test.ts (3 tests) 58ms
+ ✓ src/lib/__tests__/jobDraftBanner.test.ts (4 tests) 528ms
+   ✓ JobDraftBanner (4)
+     ✓ unavailable / warning：非阻断告警可关闭；关闭后不渲染；已忽略字段提示显示 458ms
+ ✓ src/lib/__tests__/jobDraftRepository.test.ts (8 tests) 780ms
+   ✓ IndexedDB 草稿存取 (6)
+     ✓ put → read 成功；读取只返回白名单 record；delete 后为 none 469ms
+ ✓ src/lib/__tests__/jobDraft.test.ts (23 tests) 358ms
+   ✓ 服务端版本哈希与冲突判定 (2)
+     ✓ 相同规范化配置 → 相同哈希；改任意可保存字段 → 不同哈希 328ms
+ ✓ src/components/runs/__tests__/RunsHistoryVirtualList.test.ts (7 tests) 2467ms
+   ✓ RunsHistoryVirtualList — 可视区渲染与诊断钩子 (3)
+     ✓ 1,000 条：只渲染可视+overscan（远小于 1,000），并暴露只读 snapshot 531ms
+     ✓ 5,000 条：DOM 行数 ≤ 80（不随总数增长）；scroll 后渲染窗口移动且仍有界 891ms
+ ✓ src/lib/__tests__/virtualList.test.ts (12 tests) 341ms
+ ✓ src/components/jobs/__tests__/useTargetTableExact.test.ts (12 tests) 337ms
+   ✓ useTargetTableExact — checkExact 状态机 (6)
+     ✓ checking → found：q=精确表名 / limit=50 / offset=0，且请求在途时状态为 checking 318ms
+ ✓ src/components/jobs/__tests__/useJobDependencies.test.ts (11 tests) 56ms
+ ✓ src/lib/__tests__/dataHealthContract.test.ts (22 tests) 19ms
+ ✓ src/lib/__tests__/dataApiModel.test.ts (16 tests) 17ms
+ ✓ src/lib/__tests__/targetTableHints.test.ts (14 tests) 14ms
+ ✓ src/lib/__tests__/perf-marks.test.ts (10 tests) 17ms
+ ✓ src/lib/__tests__/targetTableList.test.ts (17 tests) 17ms
+ ✓ src/components/jobs/__tests__/targetTableKeyboard.test.ts (13 tests) 12ms
+ ✓ src/components/jobs/__tests__/useJobLeaveGuard.test.ts (11 tests) 219ms
+ ✓ src/components/jobs/__tests__/TargetTablePicker.test.ts (4 tests) 4419ms
+   ✓ TargetTablePicker — create 模式：分页 / 键盘 combobox / 搜索 / 精确同名提示 (1)
+     ✓ 首屏 40/2500 → 加载更多 80 → 120 → 键盘 ↑↓/Home/End/Enter 选中 → 搜索 T_18 → 选建议 → 精确检查出 duplicate 提示 2996ms
+   ✓ TargetTablePicker — existing 模式：切连接保留配置 / 缺失提示 / 错误保留与重试 (1)
+     ✓ 切连接清搜索并重载新库 → 旧值 missing 提示且 data-tt-value 保留；FAIL_DB 错误保留配置、retry 恢复 1167ms
+ ✓ src/components/jobs/__tests__/JobForm.test.ts (15 tests) 4401ms
+   ✓ JobForm 对外契约 + 保存基线 (3)
+     ✓ 新建（整页）：字段/校验/保存一次 create → 依赖不 PUT → emit(saved meta) → 草稿收尾 → 放行跳转；expose 契约齐全 1485ms
+   ✓ JobForm 校验 / 保存竞态 / 部分成功 (5)
+     ✓ 校验错误映射与聚焦：空新建保存不发请求，横幅列出问题并聚焦 name；并行度错误也映射到对应输入框 316ms
+     ✓ 主体保存成功 + 依赖保存失败：保留主体、持久提示、不跳转、不误报 run/save 失败；重试只 PUT 依赖并清除 dirty 681ms
+
+ Test Files  32 passed (32)
+      Tests  450 passed (450)
+   Start at  12:46:22
+   Duration  22.03s (environment 32%, transform 29%, import 20%, tests 18%, worker 1%)
+
+    Isolate  32 workers spawned · ~4.08s startup each (spawn + environment, per file)
+             at least ~4.62s faster with isolate: false — reuses workers across files instead of one per file
+

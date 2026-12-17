@@ -1,0 +1,81 @@
+{
+  "head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+  "recorded_at": "2026-12-17T12:28:15.1596807+08:00",
+  "env": {
+    "TEMP": "E:\\SW Upload\\DATA2X Project\\data2x\\data\\_testtmp\\rust-tmp",
+    "TMP": "E:\\SW Upload\\DATA2X Project\\data2x\\data\\_testtmp\\rust-tmp"
+  },
+  "final_exe": {
+    "path": "target/debug/data2x.exe",
+    "mtime": "2026-12-17T11:39:24+08:00",
+    "size_bytes": 33576448,
+    "build_command": "cargo build --locked -p data2x-server --bin data2x",
+    "build_exit_code": 0,
+    "build_seconds": 64,
+    "note": "Build at 11:33:43 produced this exe (size 33,576,448); cargo test at 11:39:24 relinked the identical source into target/debug/data2x.exe (mtime updated, same size/behavior). QA 18877 (PID 24548, started 11:34:47) runs this v4 code."
+  },
+  "checks": [
+    {
+      "name": "full_lib_tests",
+      "command": "cargo test --workspace --locked --lib --no-fail-fast",
+      "started_at": "2026-12-17T12:18:35.7735581+08:00",
+      "finished_at": "2026-12-17T12:27:08.6411455+08:00",
+      "exit_code": 0,
+      "passed": 407,
+      "failed": 0,
+      "ignored": 1,
+      "test_time_seconds": 505.27,
+      "log": "data/_testtmp/r4-rust-final-lib-test.log"
+    },
+    {
+      "name": "integration_sec01_startup",
+      "command": "target/debug/build/data2x-server/b386364a230c65aa/out/sec01_startup-b386364a230c65aa.exe (direct run of test binary compiled 2026-12-17T12:17:36+08:00; avoids bin relink while QA holds target/debug/data2x.exe)",
+      "started_at": "2026-12-17T12:28:12.5159569+08:00",
+      "finished_at": "2026-12-17T12:28:15.1596807+08:00",
+      "exit_code": 0,
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "test_time_seconds": 2.59,
+      "note": "Earlier combined run 12:16:52–12:18:18 with `--lib --test sec01_startup` compiled this sec01 binary (12:17:36) then failed to link bin `data2x` with LNK1104 because QA 18877 PID 24548 was running target/debug/data2x.exe (--test sec01_startup makes cargo build the bin for CARGO_BIN_EXE_data2x). Direct execution of the freshly compiled sec01 test binary passed 4/4; previous combined run at 11:39–11:47 also passed sec01 4/4."
+    },
+    {
+      "name": "fmt_check",
+      "command": "cargo fmt --all -- --check",
+      "started_at": "2026-12-17T12:27:21.6375196+08:00",
+      "finished_at": "2026-12-17T12:27:27.9763810+08:00",
+      "exit_code": 0,
+      "passed": null,
+      "failed": null,
+      "ignored": null
+    },
+    {
+      "name": "clippy",
+      "command": "cargo clippy --workspace --locked -- -D warnings",
+      "started_at": "2026-12-17T12:27:28.0719955+08:00",
+      "finished_at": "2026-12-17T12:28:00.5942344+08:00",
+      "exit_code": 0,
+      "passed": null,
+      "failed": null,
+      "ignored": null,
+      "compile_seconds": 31.32,
+      "log": "data/_testtmp/r4-rust-final-clippy.log"
+    }
+  ],
+  "summary": {
+    "lib": "407 passed / 0 failed / 1 ignored (exit 0)",
+    "integration_sec01": "4 passed / 0 failed (exit 0)",
+    "fmt": "exit 0",
+    "clippy": "exit 0",
+    "total_passed": 411,
+    "total_failed": 0,
+    "total_ignored": 1
+  },
+  "notes": [
+    "QA 18877 (PID 24548) was running target/debug/data2x.exe during the final gates; `--lib` does not link bin and passed. The combined `--lib --test sec01_startup` attempt failed at bin link (LNK1104 / 拒绝访问) before tests; the freshly compiled sec01 binary was executed directly and passed 4/4.",
+    "New in Round 4: GET /api/jobs/groups (4 integration tests), jobs_groups cursor/fingerprint/policy route (ROUTES 179 / Editor 15), db v4 idx_job_parent_id_id (migration test passed), runs.rs MvDatabaseName filter (3 SQL unit tests).",
+    "Earlier full lib run (11:39–11:47) was 406 passed / 1 failed / 1 ignored; the single failure was api::policy::tests::editor_and_member_whitelists_are_exact missing the new GET /api/jobs/groups in its exact whitelist. Test fixed (pair added, editor.len 14→15); targeted rerun passed; final full lib above is 407/0/1.",
+    "5000-task jobs/groups performance probe: without parent index entries page 53.9s / count_groups 33.9s / stats 30.2s; with idx_job_parent_id_id page 0.006s / count 0.002s / stats 0.253s (Python sqlite3, data/_testtmp/r4_jobs_groups_explain.py, same SQL shapes).",
+    "No commit/push performed by pagination-rust; code frozen at HEAD 9465bf6."
+  ]
+}
