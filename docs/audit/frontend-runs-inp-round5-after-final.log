@@ -1,0 +1,27 @@
+[after] runs-1000-search dataset=1000 warmup=2 measured=20 trace=all profiles=3 base=http://127.0.0.1:18885
+[after] rep 00 (warmup) ok INP=488ms typing=488 e2e=1646ms apiWait=731.7ms vitals=488 LT=1/52ms wrongRows=0 stale=false trace=-
+[after] rep 01 (warmup) ok INP=120ms typing=120 e2e=871ms apiWait=513.7ms vitals=120 LT=1/52ms wrongRows=0 stale=false trace=-
+[after] rep 02 ok INP=64ms typing=64 e2e=522ms apiWait=279.6ms vitals=64 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 03 ok INP=240ms typing=240 e2e=1231ms apiWait=333.8ms vitals=544 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 04 ok INP=64ms typing=64 e2e=534ms apiWait=289.3ms vitals=64 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 05 ok INP=64ms typing=64 e2e=517ms apiWait=277.5ms vitals=208 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 06 ok INP=64ms typing=64 e2e=521ms apiWait=277.9ms vitals=248 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 07 ok INP=64ms typing=64 e2e=518ms apiWait=278.2ms vitals=208 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 08 ok INP=64ms typing=64 e2e=516ms apiWait=274.9ms vitals=64 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 09 ok INP=64ms typing=64 e2e=517ms apiWait=278.9ms vitals=96 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 10 ok INP=176ms typing=176 e2e=785ms apiWait=425.4ms vitals=232 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 11 ok INP=64ms typing=64 e2e=519ms apiWait=280.4ms vitals=64 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 12 ok INP=64ms typing=64 e2e=517ms apiWait=277.5ms vitals=64 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 13 ok INP=168ms typing=168 e2e=1145ms apiWait=563.2ms vitals=168 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 14 ok INP=64ms typing=64 e2e=574ms apiWait=332.1ms vitals=80 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 15 ok INP=72ms typing=72 e2e=518ms apiWait=276.4ms vitals=72 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 16 ok INP=64ms typing=64 e2e=518ms apiWait=275.4ms vitals=64 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 17 ok INP=168ms typing=168 e2e=933ms apiWait=281.6ms vitals=168 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 18 ok INP=64ms typing=64 e2e=518ms apiWait=280.1ms vitals=64 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 19 ok INP=64ms typing=64 e2e=518ms apiWait=276.1ms vitals=64 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 20 ok INP=64ms typing=64 e2e=516ms apiWait=275.3ms vitals=64 LT=0/0ms wrongRows=0 stale=false trace=y
+[after] rep 21 ok INP=168ms typing=168 e2e=650ms apiWait=280.7ms vitals=168 LT=0/0ms wrongRows=0 stale=false trace=y
+
+[after] report -> docs\audit\frontend-runs-inp-round5-after.json (186 KB)
+[after] INP ms median=64 p75=72 p95=176 max=240 (n=20) | vitals onINP median=76 p95=248 | typingInp median=64 | e2e median=518.5 | apiWait median=279.3 | LTmax=0ms | wrongRows=0 stale=0 midMislabeled=0 | target=met
+[after] source=clean/true served=/assets/index-DCm04X3e.js sha=f140feea5dd0 stable=true

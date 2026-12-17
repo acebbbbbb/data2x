@@ -1,0 +1,257 @@
+
+> data2x-web@0.1.0 check
+> npm run typecheck && npm run lint
+
+
+> data2x-web@0.1.0 typecheck
+> vue-tsc --noEmit
+
+
+> data2x-web@0.1.0 lint
+> eslint .
+
+
+E:\SW Upload\DATA2X Project\data2x\web\src\api.ts
+   241:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   516:49  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   542:12  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   557:26  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   582:11  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   583:12  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   584:16  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   591:25  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   614:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   633:11  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   641:23  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   648:53  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   650:11  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   656:17  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   657:29  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   699:17  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   700:29  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   708:18  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   724:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   744:16  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   807:33  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   923:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   925:11  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  1029:54  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\components\CompareSheet.vue
+  19:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\components\HistoryDetail.vue
+   27:18  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   94:24  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   95:25  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  114:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  118:25  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\components\jobs\JobsVirtualList.vue
+  29:3  warning  Prop 'diagnostics' requires a default value to be set   vue/require-default-prop
+  34:3  warning  Prop 'matchedTasks' requires a default value to be set  vue/require-default-prop
+
+E:\SW Upload\DATA2X Project\data2x\web\src\components\jobs\SourceBrowser.vue
+  179:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  270:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\components\runs\__tests__\RunsHistoryVirtualList.test.ts
+   67:43  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   72:25  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   76:19  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   77:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   82:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  103:18  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  104:16  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  105:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  128:18  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  129:16  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  130:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  136:18  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  137:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  139:36  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  144:47  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  162:26  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  188:26  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  217:24  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  221:24  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  222:24  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  231:26  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  250:26  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  288:23  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  293:23  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  299:23  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  300:24  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  321:33  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  626:23  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  630:23  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  635:23  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\components\runs\__tests__\RunsSearchInput.test.ts
+   12:25  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   27:41  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   89:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   95:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  113:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  181:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\lib\__tests__\jobsVirtualList.test.ts
+  456:5  warning  Unused eslint-disable directive (no problems were reported from 'no-console')
+
+E:\SW Upload\DATA2X Project\data2x\web\src\lib\__tests__\runsHistoryView.test.ts
+  82:24  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\lib\auth.ts
+  35:30  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  44:24  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  69:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\lib\jobs.ts
+  133:22  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  135:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  154:33  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\lib\jobsApi.ts
+  38:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\Catalog.vue
+   53:29   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   54:14   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   55:30   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   57:23   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   61:43   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   75:15   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   87:15   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   96:21   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  108:40   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  108:76   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  108:107  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  111:15   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  132:20   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  140:21   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  142:20   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  164:15   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  194:15   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  203:19   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  212:12   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\Connections.vue
+   36:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   84:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  104:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  115:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  124:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\Dashboard.vue
+  129:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  168:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\DataApi.vue
+   75:19  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   76:73  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   94:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  115:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  142:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  158:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  173:20  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  246:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  326:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  351:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  392:40  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  673:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  704:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  758:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  777:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  912:31  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\Lineage.vue
+  186:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\Login.vue
+  37:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\Metrics.vue
+   71:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   79:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  156:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  181:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  208:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\Modeling.vue
+   239:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   246:14  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   291:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   421:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   467:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   552:17  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   579:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   693:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   729:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   748:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  1000:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\Mv.vue
+   74:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   90:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  107:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  130:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\Notify.vue
+   57:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   64:12  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   91:17  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  109:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  122:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  141:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  155:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  177:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  190:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\Quality.vue
+   57:12  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   60:14  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   61:20  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   90:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  101:44  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  103:57  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  189:40  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  192:29  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  232:47  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  242:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  263:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  279:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\Runs.vue
+  193:20  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  210:49  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  468:28  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\Settings.vue
+   62:21  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   77:19  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  114:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  164:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  180:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  203:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  220:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  235:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  257:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  343:16  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  385:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  459:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  478:46  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  479:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  542:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  561:46  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  562:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  579:44  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  580:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  605:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SW Upload\DATA2X Project\data2x\web\src\views\__tests__\useRunsHistory.test.ts
+  726:25  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  732:32  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+✖ 189 problems (0 errors, 189 warnings)
+  0 errors and 1 warning potentially fixable with the `--fix` option.
+

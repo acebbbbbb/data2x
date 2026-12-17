@@ -1,0 +1,127 @@
+{
+  "head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+  "recorded_at": "2026-12-17T17:39:21.3744133+08:00",
+  "status": "complete: final full lib 407 passed / 0 failed / 1 ignored (exit 0)",
+  "env": {
+    "TEMP": "E:\\SW Upload\\DATA2X Project\\data2x\\data\\_testtmp\\rust-tmp",
+    "TMP": "E:\\SW Upload\\DATA2X Project\\data2x\\data\\_testtmp\\rust-tmp"
+  },
+  "rust_source_diff_since_9465bf6": "none (git diff --stat 9465bf6..HEAD -- crates/data2x-server/src is empty; later commits are scripts/web only)",
+  "final_executable": {
+    "path": "target/debug/data2x.exe",
+    "mtime": "2026-12-17T11:39:24+08:00",
+    "size_bytes": 33576448,
+    "note": "v4 final exe; QA 18877 runs this during E2E/regression. Cargo --lib/clippy gates did not relink/overwrite it."
+  },
+  "checks": [
+    {
+      "name": "full_lib_tests_attempt1",
+      "command": "cargo test --workspace --locked --lib --no-fail-fast",
+      "started_at": "2026-12-17T16:07:12.1430265+08:00",
+      "finished_at": "2026-12-17T16:21:09.5939787+08:00",
+      "exit_code": 101,
+      "passed": 406,
+      "failed": 1,
+      "ignored": 1,
+      "test_time_seconds": 822.49,
+      "log": "data/_testtmp/r5-rust-final-lib-test.log",
+      "failed_tests": [
+        {
+          "name": "api::dataapi::tests::p2_01_grants_and_user_sql_share_deadline_and_failures_are_fail_closed",
+          "location": "crates/data2x-server/src/api/dataapi.rs:5864",
+          "assertion": "assertion `left == right` failed: SHOW GRANTS 通过后应真的执行用户 SQL / left: [] right: [19102]",
+          "classification": "timing-sensitive flake under parallel heavy E2E load: test mocks grants sleep 700ms + query sleep 2000ms sharing a 1s deadline and asserts elapsed<1600ms plus target registration before deadline. dataapi.rs has no diff 9465bf6..06d2cee; passes isolated in 3.28s; second full run passed 407/0/1. Not a product regression."
+        }
+      ]
+    },
+    {
+      "name": "failed_dataapi_test_isolated",
+      "command": "cargo test --locked -p data2x-server --lib p2_01_grants_and_user_sql_share_deadline_and_failures_are_fail_closed -- --nocapture",
+      "started_at": "2026-12-17T16:22:42.5816132+08:00",
+      "finished_at": "2026-12-17T16:23:00.2029800+08:00",
+      "exit_code": 0,
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "test_time_seconds": 3.28,
+      "log": "data/_testtmp/r5-dataapi-flake-isolated.log"
+    },
+    {
+      "name": "full_lib_tests_attempt2_final",
+      "command": "cargo test --workspace --locked --lib --no-fail-fast",
+      "head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+      "started_at": "2026-12-17T17:24:24.7974181+08:00",
+      "finished_at": "2026-12-17T17:38:11.0297605+08:00",
+      "exit_code": 0,
+      "passed": 407,
+      "failed": 0,
+      "ignored": 1,
+      "test_time_seconds": 816.90,
+      "log": "data/_testtmp/r5-rust-final-lib-test2.log"
+    },
+    {
+      "name": "fmt_check_final_head",
+      "command": "cargo fmt --all -- --check",
+      "head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+      "started_at": "2026-12-17T17:38:45.6899439+08:00",
+      "finished_at": "2026-12-17T17:39:01.8628110+08:00",
+      "exit_code": 0,
+      "passed": null,
+      "failed": null,
+      "ignored": null
+    },
+    {
+      "name": "clippy_final_head",
+      "command": "cargo clippy --workspace --locked -- -D warnings",
+      "head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+      "started_at": "2026-12-17T17:39:01.8748043+08:00",
+      "finished_at": "2026-12-17T17:39:21.3744133+08:00",
+      "exit_code": 0,
+      "passed": null,
+      "failed": null,
+      "ignored": null,
+      "compile_seconds": 15.16,
+      "log": "data/_testtmp/r5-rust-final-clippy2.log"
+    },
+    {
+      "name": "integration_sec01_startup_prebuilt",
+      "command": "target/debug/build/data2x-server/b386364a230c65aa/out/sec01_startup-b386364a230c65aa.exe (prebuilt 12:17:36; Rust src unchanged since 9465bf6; direct run avoids bin link while QA holds target/debug/data2x.exe)",
+      "started_at": "2026-12-17T16:24:33.0857858+08:00",
+      "finished_at": "2026-12-17T16:24:35.8553244+08:00",
+      "exit_code": 0,
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "test_time_seconds": 2.52
+    },
+    {
+      "name": "full_lib_tests_attempt2_earlier_cancelled",
+      "command": "cargo test --workspace --locked --lib --no-fail-fast",
+      "started_at": "2026-12-17T16:24:24+08:00 (approx, started before lead quiet-window stop)",
+      "finished_at": null,
+      "exit_code": null,
+      "passed": null,
+      "failed": null,
+      "ignored": null,
+      "status": "cancelled at lead request ~16:25 for perf-after quiet window; cron cargo/rustc/test process confirmed stopped; superseded by attempt2_final"
+    }
+  ],
+  "summary": {
+    "final_full_lib": "407 passed / 0 failed / 1 ignored (exit 0; 816.90s; 17:24:24→17:38:11)",
+    "first_full_lib": "406 passed / 1 failed / 1 ignored (exit 101; one timing-sensitive dataapi flake; isolated rerun 1 passed 3.28s)",
+    "integration_sec01": "4 passed / 0 failed (exit 0; prebuilt binary)",
+    "fmt": "exit 0",
+    "clippy": "exit 0",
+    "total_final_passed": 411,
+    "total_final_failed": 0,
+    "total_final_ignored": 1,
+    "head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6"
+  },
+  "notes": [
+    "Final full lib run (attempt2) at HEAD 06d2cee is clean: 407 passed / 0 failed / 1 ignored, exit 0, log data/_testtmp/r5-rust-final-lib-test2.log.",
+    "Attempt1 at 16:07–16:21 had a single failure in api::dataapi::tests::p2_01_grants_and_user_sql_share_deadline_and_failures_are_fail_closed under parallel E2E load; isolated rerun passed 3.28s; dataapi.rs unchanged since 9465bf6; second full run passed. Reported honestly as concurrent-load timing flake, not product regression.",
+    "A second full-lib attempt started ~16:24 was cancelled immediately at lead request for the perf-after quiet window; no cargo/rustc remained.",
+    "fmt and clippy were run on final HEAD 06d2cee after attempt2; both exit 0.",
+    "No commit/push and no source/doc edits by pagination-rust during Round5; QA 18877 not touched."
+  ]
+}

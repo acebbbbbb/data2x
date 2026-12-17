@@ -1,0 +1,345 @@
+{
+  "audit_schema": "data2x.frontend-visual-metrics-selftest/v1",
+  "generatedAt": "2026-12-17T09:35:41.925Z",
+  "started_at": "2026-12-17T09:29:02.725Z",
+  "completed_at": "2026-12-17T09:35:41.925Z",
+  "command": [
+    "C:\\Program Files\\nodejs\\node.exe",
+    "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_visual_metrics_selftest.mjs",
+    "--json=docs/audit/frontend-visual-metrics-selftest-round5-final.json"
+  ],
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": null,
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x"
+  },
+  "exit_code": 0,
+  "total": 21,
+  "passed": 21,
+  "failed": 0,
+  "scenario_total": 5,
+  "scenario_passed": 5,
+  "scenario_failed": 0,
+  "scenarios": [
+    {
+      "scenario": "pass",
+      "ok": true,
+      "ms": 106257,
+      "exit": 0,
+      "failures": []
+    },
+    {
+      "scenario": "contrast",
+      "ok": true,
+      "ms": 95164,
+      "exit": 1,
+      "failures": [
+        {
+          "id": "CONTRAST",
+          "message": "WCAG 对比度不达标 70 处（正常文字需 ≥4.5:1，大号文字 ≥3:1）：p 2.01:1 \"低对比度文本示例\""
+        }
+      ]
+    },
+    {
+      "scenario": "touch",
+      "ok": true,
+      "ms": 95653,
+      "exit": 1,
+      "failures": [
+        {
+          "id": "TOUCH",
+          "message": "触控目标 <32px 的控件 42 个（≤1024 视口）"
+        }
+      ]
+    },
+    {
+      "scenario": "overflow",
+      "ok": true,
+      "ms": 102082,
+      "exit": 1,
+      "failures": [
+        {
+          "id": "OVERFLOW",
+          "message": "页面级横向溢出：1440x900 /: view 3033>1440, 1440x900 /connections: view 3033>1440, 1440x900 /catalog: view 3033>1440, 1440x900 /health: view 3033>1440, 1440x900 /jobs: view 3033>1440, 1440x900 /runs: view 3033>1440, 1440x900 /mv: view 3033>1440, 1440x900 /lineage: view 3033>1440, 1440x900 /modeling: view 3033>1440, 1440x900 /dataapi: view 3033>1440, 1440x900 /metric-definitions: view 3033>1440, 1440x900 /quality: view 3033>1440, 1440x900 /notify: view 3033>1440, 1440x900 /settings: view 3033>1440, 1280x720 /: view 3033>1280, 1280x720 /connections: view 3033>1280, 1280x720 /catalog: view 3033>1280, 1280x720 /health: view 3033>1280, 1280x720 /jobs: view 3033>1280, 1280x720 /runs: view 3033>1280, 1280x720 /mv: view 3033>1280, 1280x720 /lineage: view 3033>1280, 1280x720 /modeling: view 3033>1280, 1280x720 /dataapi: view 3033>1280, 1280x720 /metric-definitions: view 3033>1280, 1280x720 /quality: view 3033>1280, 1280x720 /notify: view 3033>1280, 1280x720 /settings: view 3033>1280, 1024x768 /: view 3033>1024, 1024x768 /connections: view 3033>1024, 1024x768 /catalog: view 3033>1024, 1024x768 /health: view 3033>1024, 1024x768 /jobs: view 3033>1024, 1024x768 /runs: view 3033>1024, 1024x768 /mv: view 3033>1024, 1024x768 /lineage: view 3033>1024, 1024x768 /modeling: view 3033>1024, 1024x768 /dataapi: view 3033>1024, 1024x768 /metric-definitions: view 3033>1024, 1024x768 /quality: view 3033>1024, 1024x768 /notify: view 3033>1024, 1024x768 /settings: view 3033>1024, 768x1024 /: view 3033>768, 768x1024 /connections: view 3033>768, 768x1024 /catalog: view 3033>768, 768x1024 /health: view 3033>768, 768x1024 /jobs: view 3033>768, 768x1024 /runs: view 3033>768, 768x1024 /mv: view 3033>768, 768x1024 /lineage: view 3033>768, 768x1024 /modeling: view 3033>768, 768x1024 /dataapi: view 3033>768, 768x1024 /metric-definitions: view 3033>768, 768x1024 /quality: view 3033>768, 768x1024 /notify: view 3033>768, 768x1024 /settings: view 3033>768, 390x844 /: view 3033>390, 390x844 /connections: view 3033>390, 390x844 /catalog: view 3033>390, 390x844 /health: view 3033>390, 390x844 /jobs: view 3033>390, 390x844 /runs: view 3033>390, 390x844 /mv: view 3033>390, 390x844 /lineage: view 3033>390, 390x844 /modeling: view 3033>390, 390x844 /dataapi: view 3033>390, 390x844 /metric-definitions: view 3033>390, 390x844 /quality: view 3033>390, 390x844 /notify: view 3033>390, 390x844 /settings: view 3033>390"
+        }
+      ]
+    },
+    {
+      "scenario": "route-count",
+      "ok": true
+    }
+  ],
+  "checks": [
+    {
+      "scenario": "pass",
+      "id": "exit-code",
+      "ok": true,
+      "detail": "status=0 stderr="
+    },
+    {
+      "scenario": "pass",
+      "id": "json-exists",
+      "ok": true,
+      "detail": "selftest JSON 未写出"
+    },
+    {
+      "scenario": "pass",
+      "id": "no-failures",
+      "ok": true,
+      "detail": "failures=[]"
+    },
+    {
+      "scenario": "pass",
+      "id": "route-count-70",
+      "ok": true,
+      "detail": "actual=70/70"
+    },
+    {
+      "scenario": "pass",
+      "id": "metrics-zero",
+      "ok": true,
+      "detail": "指标非 0"
+    },
+    {
+      "scenario": "pass",
+      "id": "exit_code-json",
+      "ok": true,
+      "detail": "exit_code=0"
+    },
+    {
+      "scenario": "contrast",
+      "id": "exit-code-1",
+      "ok": true,
+      "detail": "status=1 stderr="
+    },
+    {
+      "scenario": "contrast",
+      "id": "failure-id",
+      "ok": true,
+      "detail": "failures=[{\"id\":\"CONTRAST\",\"message\":\"WCAG 对比度不达标 70 处（正常文字需 ≥4.5:1，大号文字 ≥3:1）：p 2.01:1 \\\"低对比度文本示例\\\"\"}]"
+    },
+    {
+      "scenario": "contrast",
+      "id": "metric-nonzero",
+      "ok": true,
+      "detail": "contrastBadTotal=70"
+    },
+    {
+      "scenario": "contrast",
+      "id": "exit_code-json-1",
+      "ok": true,
+      "detail": "exit_code=1"
+    },
+    {
+      "scenario": "touch",
+      "id": "exit-code-1",
+      "ok": true,
+      "detail": "status=1 stderr="
+    },
+    {
+      "scenario": "touch",
+      "id": "failure-id",
+      "ok": true,
+      "detail": "failures=[{\"id\":\"TOUCH\",\"message\":\"触控目标 <32px 的控件 42 个（≤1024 视口）\"}]"
+    },
+    {
+      "scenario": "touch",
+      "id": "metric-nonzero",
+      "ok": true,
+      "detail": "touchBadTotal=42"
+    },
+    {
+      "scenario": "touch",
+      "id": "exit_code-json-1",
+      "ok": true,
+      "detail": "exit_code=1"
+    },
+    {
+      "scenario": "overflow",
+      "id": "exit-code-1",
+      "ok": true,
+      "detail": "status=1 stderr="
+    },
+    {
+      "scenario": "overflow",
+      "id": "failure-id",
+      "ok": true,
+      "detail": "failures=[{\"id\":\"OVERFLOW\",\"message\":\"页面级横向溢出：1440x900 /: view 3033>1440, 1440x900 /connections: view 3033>1440, 1440x900 /catalog: view 3033>1440, 1440x900 /health: view 3033>1440, 1440x900 /jobs: view 3033>1440, 1440x900 /runs: view 3033>1440, 1440x900 /mv: view 3033>1440, 1440x900 /lineage: view 3033>1440, 1440x900 /modeling: view 3033>1440, 1440x900 /dataapi: view 3033>1440, 1440x900 /metric-definitions: view 3033>1440, 1440x900 /quality: view 3033>1440, 1440x900 /notify: view 3033>1440, 1440x900 /settings: view 3033>1440, 1280x720 /: view 3033>1280, 1280x720 /connections: view 3033>1280, 1280x720 /catalog: view 3033>1280, 1280x720 /health: view 3033>1280, 1280x720 /jobs: view 3033>1280, 1280x720 /runs: view 3033>1280, 1280x720 /mv: view 3033>1280, 1280x720 /lineage: view 3033>1280, 1280x720 /modeling: view 3033>1280, 1280x720 /dataapi: view 3033>1280, 1280x720 /metric-definitions: view 3033>1280, 1280x720 /quality: view 3033>1280, 1280x720 /notify: view 3033>1280, 1280x720 /settings: view 3033>1280, 1024x768 /: view 3033>1024, 1024x768 /connections: view 3033>1024, 1024x768 /catalog: view 3033>1024, 1024x768 /health: view 3033>1024, 1024x768 /jobs: view 3033>1024, 1024x768 /runs: view 3033>1024, 1024x768 /mv: view 3033>1024, 1024x768 /lineage: view 3033>1024, 1024x768 /modeling: view 3033>1024, 1024x768 /dataapi: view 3033>1024, 1024x768 /metric-definitions: view 3033>1024, 1024x768 /quality: view 3033>1024, 1024x768 /notify: view 3033>1024, 1024x768 /settings: view 3033>1024, 768x1024 /: view 3033>768, 768x1024 /connections: view 3033>768, 768x1024 /catalog: view 3033>768, 768x1024 /health: view 3033>768, 768x1024 /jobs: view 3033>768, 768x1024 /runs: view 3033>768, 768x1024 /mv: view 3033>768, 768x1024 /lineage: view 3033>768, 768x1024 /modeling: view 3033>768, 768x1024 /dataapi: view 3033>768, 768x1024 /metric-definitions: view 3033>768, 768x1024 /quality: view 3033>768, 768x1024 /notify: view 3033>768, 768x1024 /settings: view 3033>768, 390x844 /: view 3033>390, 390x844 /connections: view 3033>390, 390x844 /catalog: view 3033>390, 390x844 /health: view 3033>390, 390x844 /jobs: view 3033>390, 390x844 /runs: view 3033>390, 390x844 /mv: view 3033>390, 390x844 /lineage: view 3033>390, 390x844 /modeling: view 3033>390, 390x844 /dataapi: view 3033>390, 390x844 /metric-definitions: view 3033>390, 390x844 /quality: view 3033>390, 390x844 /notify: view 3033>390, 390x844 /settings: view 3033>390\"}]"
+    },
+    {
+      "scenario": "overflow",
+      "id": "metric-nonzero",
+      "ok": true,
+      "detail": "overflow=70"
+    },
+    {
+      "scenario": "overflow",
+      "id": "exit_code-json-1",
+      "ok": true,
+      "detail": "exit_code=1"
+    },
+    {
+      "scenario": "route-count",
+      "id": "route-missing-fails",
+      "ok": true,
+      "detail": "[{\"id\":\"ROUTE-COUNT\",\"message\":\"实际检查 69 条 ≠ 预期 70（有路由未加载或被跳过）\"}]"
+    },
+    {
+      "scenario": "route-count",
+      "id": "zero-pass",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "scenario": "route-count",
+      "id": "other-metrics-fail",
+      "ok": true,
+      "detail": "h1/align 异常未生成 failure"
+    }
+  ],
+  "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+  "git_branch": "main",
+  "worktree_clean": true,
+  "source_state": "clean",
+  "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_bytes": 0,
+  "tracked_changed_files": [],
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_files": [],
+  "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
+  "source_stable": true,
+  "source": {
+    "collected_at": "2026-12-17T09:29:02.722Z",
+    "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_bytes": 0,
+    "tracked_changed_files": [],
+    "untracked_files_count": 0,
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit/frontend-visual-metrics-selftest-round5-final.json",
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-review.md",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-round3-final.json",
+      "docs/audit",
+      "data/_testtmp"
+    ],
+    "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec"
+  },
+  "source_end": {
+    "collected_at": "2026-12-17T09:35:53.285Z",
+    "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
+    "untracked_files_count": 0
+  },
+  "status": "passed",
+  "finished_at": "2026-12-17T09:35:41.925Z",
+  "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+  "data_source": "mock",
+  "environment_id": "env-d7db101b4a1a",
+  "mock_signals": {
+    "data_source": "mock",
+    "categories": [
+      {
+        "category": "synthetic_db",
+        "detail": "合成/内存 fixture 输入（selftest）",
+        "evidence": "spec"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "合成 summary 测试数据",
+        "evidence": "spec"
+      }
+    ],
+    "real_components": [],
+    "composition_note": "mock：fixture 自测；非真实页面证据",
+    "auto_detected_categories": [],
+    "source": "round5 producer wrapper（raw evidence 自动扫描 + spec.mock_composition 声明）"
+  },
+  "evidence_schema": "data2x.round5-evidence/v1"
+}

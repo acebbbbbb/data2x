@@ -1,0 +1,1332 @@
+{
+  "audit_schema": "data2x.frontend-jobs-cursor-round5/v1",
+  "round": 5,
+  "adaptation": "round5-jobs-virtual-diagnostics",
+  "generatedAt": "2026-12-17T09:25:47.896Z",
+  "started_at": "2026-12-17T09:24:29.074Z",
+  "finished_at": "2026-12-17T09:25:47.896Z",
+  "completed_at": "2026-12-17T09:25:47.896Z",
+  "status": "passed",
+  "exit_code": 0,
+  "duration_ms": 78822,
+  "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+  "data_source": "mixed",
+  "base": "http://127.0.0.1:18877",
+  "mode": "mock+real_qa",
+  "browser": {
+    "name": "chromium",
+    "version": "159.0.4402.55",
+    "executable": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+    "headless": true
+  },
+  "context": {
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "locale": "zh-CN",
+    "color_scheme": "light",
+    "device_scale_factor": 1,
+    "reduced_motion": "no-preference",
+    "headless": true
+  },
+  "total": 16,
+  "passed": 16,
+  "failed": 0,
+  "failures": [],
+  "warnings": [],
+  "results": [
+    {
+      "group": "MOCK Jobs cursor（2,500 叶子任务，确定性 page.route mock）",
+      "id": "MOCK-01",
+      "name": "首屏只请求一页 /api/jobs/groups（limit=50,pagination=cursor,sort=default，无 cursor/keyword/status/source/mode/order）、不调用全量 /api/jobs；虚拟窗口只渲染可视范围",
+      "ok": true,
+      "detail": "1 个 groups 请求 / loaded(entries)=50 / loadedRows=250 / renderedRows=16 / 可视 DOM cards=16；全量 /api/jobs 未调用",
+      "ms": 3
+    },
+    {
+      "group": "MOCK Jobs cursor（2,500 叶子任务，确定性 page.route mock）",
+      "id": "MOCK-02",
+      "name": "父子组完整（诊断全量）：50 组 × 4 kids = 200 kids 全部在同一组内且顺序正确，无父任务混入 loose、无重复 key；可视 DOM 仅断言当前窗口",
+      "ok": true,
+      "detail": "rowKeys 50 组 × 4 kids = 250 行完整无重（全量诊断）；可视 DOM 仅 16 行 / 组标题 4",
+      "ms": 4
+    },
+    {
+      "group": "MOCK Jobs cursor（2,500 叶子任务，确定性 page.route mock）",
+      "id": "MOCK-03",
+      "name": "加载更多：第二次请求带上一页 next_cursor，追加 50 条 loose；旧 entryKeys/rowKeys 为严格前缀、无重无漏、组不拆；URL page=2",
+      "ok": true,
+      "detail": "cursor 原样回传；100 entries / 300 rows（50 组完整 + 50 loose）；renderedRows=16（可视窗口）；page=2",
+      "ms": 1069
+    },
+    {
+      "group": "MOCK Jobs cursor（2,500 叶子任务，确定性 page.route mock）",
+      "id": "MOCK-04",
+      "name": "加载更多失败：已加载 entryKeys/rowKeys 完全不变、保留游标与内联错误；重试复用同一 cursor 成功追加到 150 entries",
+      "ok": true,
+      "detail": "失败保留 100 entries/300 rows 与游标（rowKeys 完全不变）；同 cursor 重试成功 → 150 entries/350 rows / page=3",
+      "ms": 1598
+    },
+    {
+      "group": "MOCK Jobs cursor（2,500 叶子任务，确定性 page.route mock）",
+      "id": "MOCK-05",
+      "name": "URL 刷新 page=3：按序重放 cursor 链（第 1 页无 cursor → 2 次带 cursor），恢复完全一致的 150 entries/350 rows 无重无漏",
+      "ok": true,
+      "detail": "page=3 刷新 → 3 个请求顺序重放（1 无 cursor + 2 带 cursor）→ 150 entries/350 rows 与刷新前完全一致；renderedRows=16",
+      "ms": 1657
+    },
+    {
+      "group": "MOCK Jobs cursor（2,500 叶子任务，确定性 page.route mock）",
+      "id": "MOCK-06",
+      "name": "搜索防抖：逐字输入 ACDOCA 只发 1 次 keyword 请求（重置 page=1/无 cursor），全量 92 条全部命中、加载更多到 92 条；可视 DOM 仅当前窗口",
+      "ok": true,
+      "detail": "1 次 keyword 请求（防抖合并）；首屏 50 → 92 entries 末页（全量 rowKeys 无重、全部 ACDOCA）；可视 DOM 仅当前窗口",
+      "ms": 4146
+    },
+    {
+      "group": "MOCK Jobs cursor（2,500 叶子任务，确定性 page.route mock）",
+      "id": "MOCK-07",
+      "name": "状态筛选 failed：服务端请求 status=failed 无 cursor；诊断全量 entryKeys/rowKeys 仅含 failed 任务/组、空组隐藏；可视 DOM 仅当前窗口",
+      "ok": true,
+      "detail": "status=failed 无 cursor；首屏 50 entries/68 rows 全量均为 failed（空组隐藏）；total=227 matched=227；可视 DOM 仅 16 行",
+      "ms": 2219
+    },
+    {
+      "group": "MOCK Jobs cursor（2,500 叶子任务，确定性 page.route mock）",
+      "id": "MOCK-08",
+      "name": "排序 name / tables：都重置 cursor、只请求第一页；全量 entryKeys/rowKeys 顺序与 fixture 排序一致（组先 loose 后、每组 kids 完整）",
+      "ok": true,
+      "detail": "name/tables 均无 cursor 回第 1 页；全量 entryKeys/rowKeys 与 fixture 排序一致；loaded=50 entries / 250 rows；可视窗口仅 16 行",
+      "ms": 2882
+    },
+    {
+      "group": "MOCK Jobs cursor（2,500 叶子任务，确定性 page.route mock）",
+      "id": "MOCK-09",
+      "name": "picker 候选懒加载：首屏/翻页/搜索全程未调用 /api/jobs；打开归组才调用一次、关闭保留缓存不再请求、刷新后失效再调用",
+      "ok": true,
+      "detail": "picker 前 0 次 /api/jobs → 打开 1 次（2500 候选）→ 重开仍 1 次 → 刷新后打开 2 次",
+      "ms": 19131
+    },
+    {
+      "group": "MOCK Jobs cursor（2,500 叶子任务，确定性 page.route mock）",
+      "id": "MOCK-10",
+      "name": "DOM 不随总量线性增长（虚拟窗口）：2500 叶子首屏 loadedRows=250 vs 100 叶子 loadedRows=90；renderedRows/文档节点保持同一量级（远小于 25×）",
+      "ok": true,
+      "detail": "2500 叶子: loadedRows=250 renderedRows=16 docNodes=666 cards=16；100 叶子: loadedRows=90 renderedRows=16 docNodes=666 cards=16；节点比 1.00（总量比 25×），rendered 比 1.00",
+      "ms": 2962
+    },
+    {
+      "group": "REAL QA Jobs cursor（真实 /api/jobs/groups；不 mock 业务接口）",
+      "id": "REAL-01",
+      "name": "真实 QA 首屏只请求 1 页 /api/jobs/groups（pagination=cursor,limit=50,sort=default，无 cursor），未调用全量 /api/jobs；虚拟窗口只渲染可视范围",
+      "ok": true,
+      "detail": "真实首屏 loaded=50 entries/73 rows / total=100 / matched=119 / renderedRows=16 / 可视 DOM cards=16",
+      "ms": 1
+    },
+    {
+      "group": "REAL QA Jobs cursor（真实 /api/jobs/groups；不 mock 业务接口）",
+      "id": "REAL-02",
+      "name": "真实 QA 加载更多：带 next_cursor 请求、诊断全量 entryKeys/rowKeys 前缀追加无重无漏、page=2；滚到底确认末行渲染；刷新 page=2 按序重放 2 个请求恢复 2 页",
+      "ok": true,
+      "detail": "cursor 加载更多 → loaded 50→100 entries/123 rows（rowKeys 全量无重、前缀保持）；滚到底渲染末行 j:80；刷新 page=2 重放 2 个请求恢复；可视 DOM 仅 16 行",
+      "ms": 4272
+    },
+    {
+      "group": "REAL QA Jobs cursor（真实 /api/jobs/groups；不 mock 业务接口）",
+      "id": "REAL-03",
+      "name": "真实 QA 搜索：填任务 #id 发 keyword 请求（240ms 防抖、无 cursor、page 重置），诊断全量 rowKeys 只含该 #id；可视 DOM 仅断言当前窗口",
+      "ok": true,
+      "detail": "逐字输入 #201 → 1 次 keyword 请求无 cursor；loaded=1 entries/2 rows 全量只含该 #id；可视窗口 1 行",
+      "ms": 3940
+    },
+    {
+      "group": "REAL QA Jobs cursor（真实 /api/jobs/groups；不 mock 业务接口）",
+      "id": "REAL-04",
+      "name": "真实 QA 状态 failed 与排序 name：请求带 status/sort 且无 cursor、page 重置；诊断 loaded/rowKeys 可加载或空态正常（可视 DOM 仅窗口）",
+      "ok": true,
+      "detail": "status=failed + sort=name 均无 cursor/回第 1 页；loading/空态正常（loaded=3 entries/5 rows，rendered=5，empty=no）",
+      "ms": 3760
+    },
+    {
+      "group": "REAL QA Jobs cursor（真实 /api/jobs/groups；不 mock 业务接口）",
+      "id": "REAL-05",
+      "name": "真实 QA 首屏/翻页/筛选/排序期间从未调用全量 /api/jobs（picker 除外，本流程未打开 picker）",
+      "ok": true,
+      "detail": "真实 /api/jobs/groups 请求 9 次；/api/jobs 全量 0 次",
+      "ms": 0
+    },
+    {
+      "group": "REAL QA Jobs cursor（真实 /api/jobs/groups；不 mock 业务接口）",
+      "id": "GLOBAL-1",
+      "name": "全流程无页面未捕获 JS 异常",
+      "ok": true,
+      "detail": "pageerror = 0",
+      "ms": 0
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ],
+  "mock": {
+    "small": {
+      "docNodes": 666,
+      "listNodes": 402,
+      "cards": 16,
+      "renderedRows": 16,
+      "renderedEntries": 16,
+      "loadedRows": 90,
+      "loadedEntries": 50,
+      "titles": 12,
+      "domScope": "visible-window"
+    },
+    "dataset": {
+      "large": {
+        "totalTasks": 2500,
+        "groupCount": 50,
+        "kidsPerGroup": 4,
+        "tasks": 2500,
+        "enabled": 1875,
+        "failed": 227,
+        "running": 134,
+        "rows": 2550,
+        "entries": 2350,
+        "data_source": "mock"
+      },
+      "small": {
+        "totalTasks": 100,
+        "groupCount": 10,
+        "kidsPerGroup": 4,
+        "tasks": 100,
+        "enabled": 75,
+        "failed": 8,
+        "running": 6,
+        "rows": 110,
+        "entries": 70,
+        "data_source": "mock"
+      }
+    },
+    "large_initial": {
+      "docNodes": 666,
+      "listNodes": 402,
+      "cards": 16,
+      "renderedRows": 16,
+      "renderedEntries": 16,
+      "loadedRows": 250,
+      "loadedEntries": 50,
+      "titles": 12,
+      "domScope": "visible-window"
+    },
+    "request_count": 13,
+    "group_requests": [
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "sort": "default"
+        },
+        "status": 200,
+        "dataset": "large",
+        "code": null
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "cursor": "eyJ2IjoxLCJmcCI6IltcImpvYnMtZ3JvdXBzXCIsXCJsYXJnZVwiLFwiXCIsXCJhbGxcIixcImFsbFwiLFwiYWxsXCIsXCJkZWZhdWx0XCJdIiwia2V5IjoiZzo5MDAwMDAifQ",
+          "sort": "default"
+        },
+        "status": 200,
+        "dataset": "large",
+        "code": null
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "cursor": "eyJ2IjoxLCJmcCI6IltcImpvYnMtZ3JvdXBzXCIsXCJsYXJnZVwiLFwiXCIsXCJhbGxcIixcImFsbFwiLFwiYWxsXCIsXCJkZWZhdWx0XCJdIiwia2V5IjoiajoyMjUxIn0",
+          "sort": "default"
+        },
+        "status": 200,
+        "dataset": "large",
+        "code": null
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "keyword": "ACDOCA",
+          "sort": "default"
+        },
+        "status": 200,
+        "dataset": "large",
+        "code": null
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "cursor": "eyJ2IjoxLCJmcCI6IltcImpvYnMtZ3JvdXBzXCIsXCJsYXJnZVwiLFwiYWNkb2NhXCIsXCJhbGxcIixcImFsbFwiLFwiYWxsXCIsXCJkZWZhdWx0XCJdIiwia2V5IjoiajoxMDc1In0",
+          "keyword": "ACDOCA",
+          "sort": "default"
+        },
+        "status": 200,
+        "dataset": "large",
+        "code": null
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "sort": "default"
+        },
+        "status": 200,
+        "dataset": "large",
+        "code": null
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "status": "failed",
+          "sort": "default"
+        },
+        "status": 200,
+        "dataset": "large",
+        "code": null
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "sort": "default"
+        },
+        "status": 200,
+        "dataset": "large",
+        "code": null
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "sort": "name"
+        },
+        "status": 200,
+        "dataset": "large",
+        "code": null
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "sort": "tables"
+        },
+        "status": 200,
+        "dataset": "large",
+        "code": null
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "sort": "default"
+        },
+        "status": 200,
+        "dataset": "large",
+        "code": null
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "sort": "default"
+        },
+        "status": 200,
+        "dataset": "large",
+        "code": null
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "sort": "default"
+        },
+        "status": 200,
+        "dataset": "small",
+        "code": null
+      }
+    ]
+  },
+  "mock_state_notes": "MOCK 部分为 page.route 确定性数据集（2,500/100 叶子任务）；不是真实后端/Doris 数据，不得当真实性能结论。",
+  "virtual_list": {
+    "diag_hook": "window.__D2X_JOBS_VIRTUAL__.snapshot()",
+    "dom_scope": "visible-window (renderedKeys/domRows/domCards only current window+overscan+pinned)",
+    "full_loaded_scope": "snapshot.entryKeys/rowKeys/loadedEntries/loadedRows",
+    "assertions": "loaded = entries (data-jobs-loaded === loadedEntries); loadedRows = rowKeys.length; renderedRows = renderedKeys.length = domRows = domCards; groups: each g:<pid> followed by its k:<pid>:<kid> rows"
+  },
+  "real_qa": {
+    "data_source": "real_qa_sqlite_jobs_groups",
+    "note": "真实 QA 18877 的 /api/jobs/groups（SQLite；Jobs 分页不访问 Doris）；请求/结果按当前 QA 数据规模而定。",
+    "groups_request_count": 9,
+    "jobs_list_full_requests": 0,
+    "requests": [
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "sort": "default"
+        }
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "cursor": "eyJ2IjoxLCJlbmRwb2ludCI6ImpvYnMtZ3JvdXBzIiwic29ydCI6ImRlZmF1bHQiLCJvcmRlciI6ImRlc2MiLCJmcCI6IjI5ZWY1YTBmNWZhNTI2MGQiLCJrZXkiOlsxLDIzNF19",
+          "sort": "default"
+        }
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "sort": "default"
+        }
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "cursor": "eyJ2IjoxLCJlbmRwb2ludCI6ImpvYnMtZ3JvdXBzIiwic29ydCI6ImRlZmF1bHQiLCJvcmRlciI6ImRlc2MiLCJmcCI6IjI5ZWY1YTBmNWZhNTI2MGQiLCJrZXkiOlsxLDIzNF19",
+          "sort": "default"
+        }
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "sort": "default"
+        }
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "keyword": "#201",
+          "sort": "default"
+        }
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "sort": "default"
+        }
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "status": "failed",
+          "sort": "default"
+        }
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "status": "failed",
+          "sort": "name"
+        }
+      }
+    ]
+  },
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": {
+      "version": "1.60.0-alpha-1774999321000",
+      "module": "C:\\Users\\Administrator\\AppData\\Roaming\\npm\\node_modules\\@playwright\\mcp\\node_modules\\playwright"
+    },
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+    "browser": {
+      "name": "chromium",
+      "version": "159.0.4402.55",
+      "executable": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+      "headless": true
+    }
+  },
+  "command": [
+    "C:\\Program Files\\nodejs\\node.exe",
+    "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_jobs_cursor_round4.mjs",
+    "--base=http://127.0.0.1:18877",
+    "--json=docs/audit/frontend-jobs-cursor-round5-final.json"
+  ],
+  "served_frontend": {
+    "base": "http://127.0.0.1:18877",
+    "checked_at": "2026-12-17T09:24:28.381Z",
+    "health": {
+      "db": "ok",
+      "name": "data2x",
+      "ok": true,
+      "role": "all",
+      "version": "0.12.9"
+    },
+    "health_status": 200,
+    "index_status": 200,
+    "index_sha256": "f140feea5dd04dcd020f85758685dc3e76d5840cd7582938bfcf6df3c117bc97",
+    "index_bytes": 880,
+    "assets": [
+      {
+        "url": "http://127.0.0.1:18877/assets/Catalog-CHA1SAVF.css",
+        "path": "/assets/Catalog-CHA1SAVF.css",
+        "status": 200,
+        "bytes": 4608,
+        "sha256": "76bba4241d74a47db42e7a7e75df2f71c912cd769282fcd7193742def8cf6492"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Catalog-CpyYkWo6.js",
+        "path": "/assets/Catalog-CpyYkWo6.js",
+        "status": 200,
+        "bytes": 13341,
+        "sha256": "3624a48a64a5c585db659f0dd489df435720c20cf60a4323fa9b2e6360aa76ca"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/CompareSheet.vue_vue_type_script_setup_true_lang-y5Zu_hXS.js",
+        "path": "/assets/CompareSheet.vue_vue_type_script_setup_true_lang-y5Zu_hXS.js",
+        "status": 200,
+        "bytes": 5271,
+        "sha256": "307cf36b5746852667ab79c7e23a82abcd16c7f7cc92253de3499213b651d022"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Connections-B166e7_Y.css",
+        "path": "/assets/Connections-B166e7_Y.css",
+        "status": 200,
+        "bytes": 381,
+        "sha256": "553fc923986907c703ab01e4a2138b49b43e4aaa76146cf3470b9513ae88192b"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Connections-BNok6tYc.js",
+        "path": "/assets/Connections-BNok6tYc.js",
+        "status": 200,
+        "bytes": 14848,
+        "sha256": "4a69ceab7af5136ef6ae9f23a9aad9f00533c9b53f99df5879026d9e645f937b"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Dashboard-D7X2nQcS.css",
+        "path": "/assets/Dashboard-D7X2nQcS.css",
+        "status": 200,
+        "bytes": 1723,
+        "sha256": "edb1bc9825bb85992eac7c83c51f08dc01537c2770565124448824555ea7cbe3"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Dashboard-DQ6jo_0x.js",
+        "path": "/assets/Dashboard-DQ6jo_0x.js",
+        "status": 200,
+        "bytes": 11641,
+        "sha256": "aa98f6ed9427a4db795cfc4f8aba71c7d39b4a8c6ef56131028850a84670f367"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/DataApi-Cnfess64.css",
+        "path": "/assets/DataApi-Cnfess64.css",
+        "status": 200,
+        "bytes": 22177,
+        "sha256": "51cfefa8ecfadbacfe99f338015452df9f19f0133a4848220b083b1c048dc240"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/DataApi-qKLSHc6q.js",
+        "path": "/assets/DataApi-qKLSHc6q.js",
+        "status": 200,
+        "bytes": 67219,
+        "sha256": "ec795c8e191a72c790417b894ec41e8c49f3618da754a7450f9d58a8ed3a572a"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/DataHealth-DPDXfC5v.js",
+        "path": "/assets/DataHealth-DPDXfC5v.js",
+        "status": 200,
+        "bytes": 64326,
+        "sha256": "e5cb16cb83c940ae7402f12cd6673e8253497ea6d30831a9d93bd88ec6628535"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/DataHealth-IeYo5hDt.css",
+        "path": "/assets/DataHealth-IeYo5hDt.css",
+        "status": 200,
+        "bytes": 20689,
+        "sha256": "b9b8507cd9fc180f665a1626c19db6c0c98a948f6a3169bfcede643e6e049bfb"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/JobDesigner-BCQFdZVr.css",
+        "path": "/assets/JobDesigner-BCQFdZVr.css",
+        "status": 200,
+        "bytes": 1115,
+        "sha256": "cb5d26ef1ed95cc07535d967289ca0bc53df8d37c4b1bc97491f03f4b5bc8a3e"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/JobDesigner-CalRyJcU.js",
+        "path": "/assets/JobDesigner-CalRyJcU.js",
+        "status": 200,
+        "bytes": 2244,
+        "sha256": "303d4301a3a3f3336c8d34816463bd20f434b9938f2b413bbfb04c3e259c1108"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/JobForm-BTdchXTs.css",
+        "path": "/assets/JobForm-BTdchXTs.css",
+        "status": 200,
+        "bytes": 42224,
+        "sha256": "88d536949e87fd1b51bfdfb184090e4ce1f63a4b12d6be08920c0fcd0f2fc705"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/JobForm-BvlZuMWQ.js",
+        "path": "/assets/JobForm-BvlZuMWQ.js",
+        "status": 200,
+        "bytes": 177404,
+        "sha256": "240bba1028d967481dc192348aad2d8fe1a0618c4fb946efbe6eeb9a8355a023"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Jobs-BLHpORha.css",
+        "path": "/assets/Jobs-BLHpORha.css",
+        "status": 200,
+        "bytes": 20251,
+        "sha256": "143b2ca790fac67cbae485b139d977831857b4bfc57e7feb244fb616b144f7d3"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Jobs-D9NVAyjg.js",
+        "path": "/assets/Jobs-D9NVAyjg.js",
+        "status": 200,
+        "bytes": 67586,
+        "sha256": "b6b5ac1c525512605b7bca969dea0a025fa0f6f6820d89bb9a4bfac06d6a996a"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Lineage-BqLfcUhc.js",
+        "path": "/assets/Lineage-BqLfcUhc.js",
+        "status": 200,
+        "bytes": 6366,
+        "sha256": "f20e06c9b1825fee4bee06dd9842d8ac37c6db7f681041a7afea214e94ab86f1"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Lineage-etgqi63w.css",
+        "path": "/assets/Lineage-etgqi63w.css",
+        "status": 200,
+        "bytes": 2035,
+        "sha256": "36ff658361af0cfcf109d3d5285b066d26426aa390b9b5960214bd43cfc96017"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Login-BMCUy3gS.css",
+        "path": "/assets/Login-BMCUy3gS.css",
+        "status": 200,
+        "bytes": 625,
+        "sha256": "c6bd302082cfc0e3262ec1ae4b96027d2596ba7163506fec676d6f8893a17ac6"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Login-D66ZIZmG.js",
+        "path": "/assets/Login-D66ZIZmG.js",
+        "status": 200,
+        "bytes": 2041,
+        "sha256": "d096938820dcfe4d9351f0d56c46d6d6664253279188a6aac7201ff5bafcfcb8"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Metrics-IL8WbKXY.js",
+        "path": "/assets/Metrics-IL8WbKXY.js",
+        "status": 200,
+        "bytes": 12845,
+        "sha256": "46e11c9ff6b7951f7ca5c25dc7cbdd5d81f2b6d93a6c91fd28b315d422feb1d7"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Metrics-cYFFKi42.css",
+        "path": "/assets/Metrics-cYFFKi42.css",
+        "status": 200,
+        "bytes": 2727,
+        "sha256": "c215645cc26b965bd814110dc7c5d775975bfa8a698f32647a5b1b5bd5b8f771"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Modeling-CL1_LZ4c.css",
+        "path": "/assets/Modeling-CL1_LZ4c.css",
+        "status": 200,
+        "bytes": 18373,
+        "sha256": "684c2d3d8eb3e61ddc8fda44a11edef1150235c464f2c4bcd337ffc3aa7db834"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Modeling-D3n0TFTg.js",
+        "path": "/assets/Modeling-D3n0TFTg.js",
+        "status": 200,
+        "bytes": 44600,
+        "sha256": "df689e6888f11ec493749e7246f3e7a932d1752b870b1b1aafefc9835fdbf55b"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Mv-Ba1zGFNZ.css",
+        "path": "/assets/Mv-Ba1zGFNZ.css",
+        "status": 200,
+        "bytes": 1236,
+        "sha256": "95b6d92cfb39e840ce1a9c80b52e20a06c4a8bb61f4e8e1d29cddf1cccdea3f9"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Mv-CFqPSpDL.js",
+        "path": "/assets/Mv-CFqPSpDL.js",
+        "status": 200,
+        "bytes": 10277,
+        "sha256": "de532db3804e7680000986555523607ca60eb808381fb09936d1e763b6a44b04"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Notify-CrKxgs8H.js",
+        "path": "/assets/Notify-CrKxgs8H.js",
+        "status": 200,
+        "bytes": 14889,
+        "sha256": "e77eca8eb105349a6c33330bca1ae0c09466197cd79be43fdd205bed516637d8"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Notify-DwoktW0U.css",
+        "path": "/assets/Notify-DwoktW0U.css",
+        "status": 200,
+        "bytes": 3825,
+        "sha256": "4dee22ac6fb2753d1697349b13712dc582cae7b8376208360cb7977dd3184f31"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Quality-CA3SmjPY.css",
+        "path": "/assets/Quality-CA3SmjPY.css",
+        "status": 200,
+        "bytes": 1011,
+        "sha256": "c52aec1fc8d97708a1b8e0dd9cdde18b82597eb799c11c53ee89912dce744993"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Quality-CJE2eqAC.js",
+        "path": "/assets/Quality-CJE2eqAC.js",
+        "status": 200,
+        "bytes": 16542,
+        "sha256": "cabcfe108dec8da80e3d257a0c62ce94c85c0f6728d77473717e0a623e853649"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Runs-BrX-xR2n.js",
+        "path": "/assets/Runs-BrX-xR2n.js",
+        "status": 200,
+        "bytes": 80692,
+        "sha256": "5af579ddf715aedbd775738199936214bc24342552161b9830558106b5bafcd5"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Runs-CMeNN8dC.css",
+        "path": "/assets/Runs-CMeNN8dC.css",
+        "status": 200,
+        "bytes": 27503,
+        "sha256": "74736659c5e849382888123b8220d38e86d36b15fde7b24bc12c4c37fe5200b0"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Settings-Cot8zbhO.css",
+        "path": "/assets/Settings-Cot8zbhO.css",
+        "status": 200,
+        "bytes": 8160,
+        "sha256": "1f1f5cb7420861a795e894a108eb0c8c92fc242b5ff4322930242fe2d49dfe60"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Settings-DWsVq5p9.js",
+        "path": "/assets/Settings-DWsVq5p9.js",
+        "status": 200,
+        "bytes": 33404,
+        "sha256": "6e18255c4bc789b5293f75bb5778b404651070844bc549a40a367017cd82fccb"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/SqlEditor-BMhij6Gt.js",
+        "path": "/assets/SqlEditor-BMhij6Gt.js",
+        "status": 200,
+        "bytes": 2511,
+        "sha256": "db7cd9c1dd241b5b30f991e38ed1d597ea2604f81010fb2f6c45e3c2aa7fd169"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/SqlEditor-DBEi4_fI.css",
+        "path": "/assets/SqlEditor-DBEi4_fI.css",
+        "status": 200,
+        "bytes": 2434,
+        "sha256": "c22b1ed7569b003e1c3671e47cb5cff4f4115f3e9c3fc873f9c35564b7e73089"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/api-DOUYWr2D.js",
+        "path": "/assets/api-DOUYWr2D.js",
+        "status": 200,
+        "bytes": 32627,
+        "sha256": "84bcdb2a620e9223c0e18c0932c281913104ae478fdd01a51a2df84be6d6030c"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/clipboard-D0595wmM.js",
+        "path": "/assets/clipboard-D0595wmM.js",
+        "status": 200,
+        "bytes": 428,
+        "sha256": "b11690949f3a70d6aef7b826595857af2ff920400458f9ce39f06b8c9b60143c"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/index-BbGDZZI6.css",
+        "path": "/assets/index-BbGDZZI6.css",
+        "status": 200,
+        "bytes": 31103,
+        "sha256": "13394887a001c8b52ec76ce3810660e915bd93c7a04a74690dec90f294935654"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/index-DCm04X3e.js",
+        "path": "/assets/index-DCm04X3e.js",
+        "status": 200,
+        "bytes": 195052,
+        "sha256": "8715c4f360a7de68a9ffd316d6dbb040916f0bcb211a1b26961e2f7c481a26d8"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/runs-4ngGbNQX.js",
+        "path": "/assets/runs-4ngGbNQX.js",
+        "status": 200,
+        "bytes": 5382,
+        "sha256": "d985e2fcd30a6de716b29f9a2bf158cfe40f3e92e154c171567c8bc208366e78"
+      }
+    ],
+    "assets_manifest_sha256": "3e7426c723127281e0fa4bc5dea9e5970e3b389e6d1390465c71ef11cbba0fe6",
+    "asset_paths_source": "index-html + local-web-dist",
+    "errors": []
+  },
+  "local_web_dist": {
+    "dir": "web/dist",
+    "exists": true,
+    "index_sha256": "f140feea5dd04dcd020f85758685dc3e76d5840cd7582938bfcf6df3c117bc97",
+    "assets": [
+      {
+        "path": "/assets/Catalog-CHA1SAVF.css",
+        "bytes": 4608,
+        "sha256": "76bba4241d74a47db42e7a7e75df2f71c912cd769282fcd7193742def8cf6492"
+      },
+      {
+        "path": "/assets/Catalog-CpyYkWo6.js",
+        "bytes": 13341,
+        "sha256": "3624a48a64a5c585db659f0dd489df435720c20cf60a4323fa9b2e6360aa76ca"
+      },
+      {
+        "path": "/assets/CompareSheet.vue_vue_type_script_setup_true_lang-y5Zu_hXS.js",
+        "bytes": 5271,
+        "sha256": "307cf36b5746852667ab79c7e23a82abcd16c7f7cc92253de3499213b651d022"
+      },
+      {
+        "path": "/assets/Connections-B166e7_Y.css",
+        "bytes": 381,
+        "sha256": "553fc923986907c703ab01e4a2138b49b43e4aaa76146cf3470b9513ae88192b"
+      },
+      {
+        "path": "/assets/Connections-BNok6tYc.js",
+        "bytes": 14848,
+        "sha256": "4a69ceab7af5136ef6ae9f23a9aad9f00533c9b53f99df5879026d9e645f937b"
+      },
+      {
+        "path": "/assets/Dashboard-D7X2nQcS.css",
+        "bytes": 1723,
+        "sha256": "edb1bc9825bb85992eac7c83c51f08dc01537c2770565124448824555ea7cbe3"
+      },
+      {
+        "path": "/assets/Dashboard-DQ6jo_0x.js",
+        "bytes": 11641,
+        "sha256": "aa98f6ed9427a4db795cfc4f8aba71c7d39b4a8c6ef56131028850a84670f367"
+      },
+      {
+        "path": "/assets/DataApi-Cnfess64.css",
+        "bytes": 22177,
+        "sha256": "51cfefa8ecfadbacfe99f338015452df9f19f0133a4848220b083b1c048dc240"
+      },
+      {
+        "path": "/assets/DataApi-qKLSHc6q.js",
+        "bytes": 67219,
+        "sha256": "ec795c8e191a72c790417b894ec41e8c49f3618da754a7450f9d58a8ed3a572a"
+      },
+      {
+        "path": "/assets/DataHealth-DPDXfC5v.js",
+        "bytes": 64326,
+        "sha256": "e5cb16cb83c940ae7402f12cd6673e8253497ea6d30831a9d93bd88ec6628535"
+      },
+      {
+        "path": "/assets/DataHealth-IeYo5hDt.css",
+        "bytes": 20689,
+        "sha256": "b9b8507cd9fc180f665a1626c19db6c0c98a948f6a3169bfcede643e6e049bfb"
+      },
+      {
+        "path": "/assets/JobDesigner-BCQFdZVr.css",
+        "bytes": 1115,
+        "sha256": "cb5d26ef1ed95cc07535d967289ca0bc53df8d37c4b1bc97491f03f4b5bc8a3e"
+      },
+      {
+        "path": "/assets/JobDesigner-CalRyJcU.js",
+        "bytes": 2244,
+        "sha256": "303d4301a3a3f3336c8d34816463bd20f434b9938f2b413bbfb04c3e259c1108"
+      },
+      {
+        "path": "/assets/JobForm-BTdchXTs.css",
+        "bytes": 42224,
+        "sha256": "88d536949e87fd1b51bfdfb184090e4ce1f63a4b12d6be08920c0fcd0f2fc705"
+      },
+      {
+        "path": "/assets/JobForm-BvlZuMWQ.js",
+        "bytes": 177404,
+        "sha256": "240bba1028d967481dc192348aad2d8fe1a0618c4fb946efbe6eeb9a8355a023"
+      },
+      {
+        "path": "/assets/Jobs-BLHpORha.css",
+        "bytes": 20251,
+        "sha256": "143b2ca790fac67cbae485b139d977831857b4bfc57e7feb244fb616b144f7d3"
+      },
+      {
+        "path": "/assets/Jobs-D9NVAyjg.js",
+        "bytes": 67586,
+        "sha256": "b6b5ac1c525512605b7bca969dea0a025fa0f6f6820d89bb9a4bfac06d6a996a"
+      },
+      {
+        "path": "/assets/Lineage-BqLfcUhc.js",
+        "bytes": 6366,
+        "sha256": "f20e06c9b1825fee4bee06dd9842d8ac37c6db7f681041a7afea214e94ab86f1"
+      },
+      {
+        "path": "/assets/Lineage-etgqi63w.css",
+        "bytes": 2035,
+        "sha256": "36ff658361af0cfcf109d3d5285b066d26426aa390b9b5960214bd43cfc96017"
+      },
+      {
+        "path": "/assets/Login-BMCUy3gS.css",
+        "bytes": 625,
+        "sha256": "c6bd302082cfc0e3262ec1ae4b96027d2596ba7163506fec676d6f8893a17ac6"
+      },
+      {
+        "path": "/assets/Login-D66ZIZmG.js",
+        "bytes": 2041,
+        "sha256": "d096938820dcfe4d9351f0d56c46d6d6664253279188a6aac7201ff5bafcfcb8"
+      },
+      {
+        "path": "/assets/Metrics-IL8WbKXY.js",
+        "bytes": 12845,
+        "sha256": "46e11c9ff6b7951f7ca5c25dc7cbdd5d81f2b6d93a6c91fd28b315d422feb1d7"
+      },
+      {
+        "path": "/assets/Metrics-cYFFKi42.css",
+        "bytes": 2727,
+        "sha256": "c215645cc26b965bd814110dc7c5d775975bfa8a698f32647a5b1b5bd5b8f771"
+      },
+      {
+        "path": "/assets/Modeling-CL1_LZ4c.css",
+        "bytes": 18373,
+        "sha256": "684c2d3d8eb3e61ddc8fda44a11edef1150235c464f2c4bcd337ffc3aa7db834"
+      },
+      {
+        "path": "/assets/Modeling-D3n0TFTg.js",
+        "bytes": 44600,
+        "sha256": "df689e6888f11ec493749e7246f3e7a932d1752b870b1b1aafefc9835fdbf55b"
+      },
+      {
+        "path": "/assets/Mv-Ba1zGFNZ.css",
+        "bytes": 1236,
+        "sha256": "95b6d92cfb39e840ce1a9c80b52e20a06c4a8bb61f4e8e1d29cddf1cccdea3f9"
+      },
+      {
+        "path": "/assets/Mv-CFqPSpDL.js",
+        "bytes": 10277,
+        "sha256": "de532db3804e7680000986555523607ca60eb808381fb09936d1e763b6a44b04"
+      },
+      {
+        "path": "/assets/Notify-CrKxgs8H.js",
+        "bytes": 14889,
+        "sha256": "e77eca8eb105349a6c33330bca1ae0c09466197cd79be43fdd205bed516637d8"
+      },
+      {
+        "path": "/assets/Notify-DwoktW0U.css",
+        "bytes": 3825,
+        "sha256": "4dee22ac6fb2753d1697349b13712dc582cae7b8376208360cb7977dd3184f31"
+      },
+      {
+        "path": "/assets/Quality-CA3SmjPY.css",
+        "bytes": 1011,
+        "sha256": "c52aec1fc8d97708a1b8e0dd9cdde18b82597eb799c11c53ee89912dce744993"
+      },
+      {
+        "path": "/assets/Quality-CJE2eqAC.js",
+        "bytes": 16542,
+        "sha256": "cabcfe108dec8da80e3d257a0c62ce94c85c0f6728d77473717e0a623e853649"
+      },
+      {
+        "path": "/assets/Runs-BrX-xR2n.js",
+        "bytes": 80692,
+        "sha256": "5af579ddf715aedbd775738199936214bc24342552161b9830558106b5bafcd5"
+      },
+      {
+        "path": "/assets/Runs-CMeNN8dC.css",
+        "bytes": 27503,
+        "sha256": "74736659c5e849382888123b8220d38e86d36b15fde7b24bc12c4c37fe5200b0"
+      },
+      {
+        "path": "/assets/Settings-Cot8zbhO.css",
+        "bytes": 8160,
+        "sha256": "1f1f5cb7420861a795e894a108eb0c8c92fc242b5ff4322930242fe2d49dfe60"
+      },
+      {
+        "path": "/assets/Settings-DWsVq5p9.js",
+        "bytes": 33404,
+        "sha256": "6e18255c4bc789b5293f75bb5778b404651070844bc549a40a367017cd82fccb"
+      },
+      {
+        "path": "/assets/SqlEditor-BMhij6Gt.js",
+        "bytes": 2511,
+        "sha256": "db7cd9c1dd241b5b30f991e38ed1d597ea2604f81010fb2f6c45e3c2aa7fd169"
+      },
+      {
+        "path": "/assets/SqlEditor-DBEi4_fI.css",
+        "bytes": 2434,
+        "sha256": "c22b1ed7569b003e1c3671e47cb5cff4f4115f3e9c3fc873f9c35564b7e73089"
+      },
+      {
+        "path": "/assets/api-DOUYWr2D.js",
+        "bytes": 32627,
+        "sha256": "84bcdb2a620e9223c0e18c0932c281913104ae478fdd01a51a2df84be6d6030c"
+      },
+      {
+        "path": "/assets/clipboard-D0595wmM.js",
+        "bytes": 428,
+        "sha256": "b11690949f3a70d6aef7b826595857af2ff920400458f9ce39f06b8c9b60143c"
+      },
+      {
+        "path": "/assets/index-BbGDZZI6.css",
+        "bytes": 31103,
+        "sha256": "13394887a001c8b52ec76ce3810660e915bd93c7a04a74690dec90f294935654"
+      },
+      {
+        "path": "/assets/index-DCm04X3e.js",
+        "bytes": 195052,
+        "sha256": "8715c4f360a7de68a9ffd316d6dbb040916f0bcb211a1b26961e2f7c481a26d8"
+      },
+      {
+        "path": "/assets/runs-4ngGbNQX.js",
+        "bytes": 5382,
+        "sha256": "d985e2fcd30a6de716b29f9a2bf158cfe40f3e92e154c171567c8bc208366e78"
+      }
+    ],
+    "manifest_sha256": "3e7426c723127281e0fa4bc5dea9e5970e3b389e6d1390465c71ef11cbba0fe6",
+    "mtime": "2026-12-17T08:45:36.495Z"
+  },
+  "served_matches_local": {
+    "comparable": true,
+    "index_matches": true,
+    "assets_manifest_matches": true,
+    "only_served": [],
+    "only_local": [],
+    "changed_assets": []
+  },
+  "served_stable": true,
+  "local_web_dist_stable": true,
+  "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+  "git_branch": "main",
+  "worktree_clean": true,
+  "source_state": "clean",
+  "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_bytes": 0,
+  "tracked_changed_files": [],
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_files": [],
+  "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
+  "source_stable": true,
+  "source": {
+    "collected_at": "2026-12-17T09:24:28.141Z",
+    "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_bytes": 0,
+    "tracked_changed_files": [],
+    "untracked_files_count": 0,
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-review.md",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-round3-final.json",
+      "docs/audit",
+      "data/_testtmp",
+      "docs/audit/frontend-jobs-cursor-round5-final.json"
+    ],
+    "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec"
+  },
+  "source_end": {
+    "collected_at": "2026-12-17T09:25:47.291Z",
+    "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
+    "untracked_files_count": 0
+  },
+  "summary": {
+    "total": 16,
+    "passed": 16,
+    "failed": 0,
+    "warnings": 0,
+    "ok": true,
+    "status": "passed",
+    "data_source": "mixed",
+    "mode": "mock+real_qa",
+    "source_stable": true,
+    "served_stable": true,
+    "mock_checks": 10,
+    "real_qa_checks": 5,
+    "mock_data_source": "mock",
+    "real_qa_data_source": "real_qa_sqlite_jobs_groups"
+  },
+  "environment_id": "env-c040104a7915",
+  "mock_signals": {
+    "data_source": "mixed",
+    "categories": [
+      {
+        "category": "page_route",
+        "detail": "data_source.mock=MOCK-*：确定性 page.route 数据集（large 2,500 叶子 / small 100 叶子），非真实后端/Doris，仅验证前端分页交互",
+        "evidence": "auto"
+      },
+      {
+        "category": "page_route",
+        "detail": "字符串含 page.route/mock route: MOCK-*：确定性 page.route 数据集（large 2,500 叶子 / small 100 叶子），非真实后端/Doris，仅验证前端分页交互",
+        "evidence": "auto"
+      },
+      {
+        "category": "page_route",
+        "detail": "字符串含 page.route/mock route: MOCK Jobs cursor（2,500 叶子任务，确定性 page.route mock）",
+        "evidence": "auto"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "mock 对象（small,dataset,large_initial,request_count,group_requests）",
+        "evidence": "auto"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "mock.dataset.large.data_source=mock",
+        "evidence": "auto"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "mock.dataset.small.data_source=mock",
+        "evidence": "auto"
+      },
+      {
+        "category": "page_route",
+        "detail": "mock_state_notes=MOCK 部分为 page.route 确定性数据集（2,500/100 叶子任务）；不是真实后端/Doris 数据，不得当真实性能结论。",
+        "evidence": "auto"
+      },
+      {
+        "category": "page_route",
+        "detail": "字符串含 page.route/mock route: MOCK 部分为 page.route 确定性数据集（2,500/100 叶子任务）；不是真实后端/Doris 数据，不得当真实性能结论。",
+        "evidence": "auto"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "summary.mock_checks=10",
+        "evidence": "auto"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "summary.mock_data_source=mock",
+        "evidence": "auto"
+      },
+      {
+        "category": "page_route",
+        "detail": "mock 路由数据集（jobs_cursor 旧行为/分页语义对照）",
+        "evidence": "spec"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "确定性 mock jobs 数据（非生产/Doris）",
+        "evidence": "spec"
+      }
+    ],
+    "real_components": [
+      {
+        "component": "真实 QA 18877 页面/build + /api/jobs/groups（SQLite 只读）",
+        "detail": "真实 cursor 分页只读验证",
+        "evidence": "spec"
+      },
+      {
+        "component": "REAL-*：真实 QA /api/jobs/groups（SQLite，Jobs 分页不访问 Doris）；当前 QA 数据规模见 real_qa.requests",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "同一脚本混合 mock 与真实 QA 两组断言，逐组已在 id 前缀与 mock/real_qa 字段区分",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "mock+real_qa",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "REAL QA Jobs cursor（真实 /api/jobs/groups；不 mock 业务接口）",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "REAL-01",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "真实 QA 首屏只请求 1 页 /api/jobs/groups（pagination=cursor,limit=50,sort=default，无 cursor），未调用全量 /api/jobs；虚拟窗口只渲染可视范围",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "REAL-02",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "真实 QA 加载更多：带 next_cursor 请求、诊断全量 entryKeys/rowKeys 前缀追加无重无漏、page=2；滚到底确认末行渲染；刷新 page=2 按序重放 2 个请求恢复 2 页",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "REAL-03",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "真实 QA 搜索：填任务 #id 发 keyword 请求（240ms 防抖、无 cursor、page 重置），诊断全量 rowKeys 只含该 #id；可视 DOM 仅断言当前窗口",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "REAL-04",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "真实 QA 状态 failed 与排序 name：请求带 status/sort 且无 cursor、page 重置；诊断 loaded/rowKeys 可加载或空态正常（可视 DOM 仅窗口）",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "REAL-05",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "真实 QA 首屏/翻页/筛选/排序期间从未调用全量 /api/jobs（picker 除外，本流程未打开 picker）",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "real_qa.data_source=real_qa_sqlite_jobs_groups",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "real_qa_sqlite_jobs_groups",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "真实 QA 18877 的 /api/jobs/groups（SQLite；Jobs 分页不访问 Doris）；请求/结果按当前 QA 数据规模而定。",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "real_qa_checks=5",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "real_qa_data_source=real_qa_sqlite_jobs_groups",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      }
+    ],
+    "composition_note": "mixed：mock 数据集 + 真实 QA 只读；非生产数据",
+    "auto_detected_categories": [
+      "page_route",
+      "page_route",
+      "page_route",
+      "mocked_data",
+      "mocked_data",
+      "mocked_data",
+      "page_route",
+      "page_route",
+      "mocked_data",
+      "mocked_data"
+    ],
+    "source": "round5 producer wrapper（raw evidence 自动扫描 + spec.mock_composition 声明）"
+  },
+  "evidence_schema": "data2x.round5-evidence/v1"
+}
