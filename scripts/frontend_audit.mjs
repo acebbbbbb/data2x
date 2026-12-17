@@ -201,6 +201,9 @@ const collectMetrics = () => {
       cls: typeof el.className === 'string' ? el.className.slice(0, 80) : '',
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
+      // Round 5：Jobs / Runs 真正的虚拟列表有自己明确高度的滚动容器（显式 data 钩子），
+      // 属于设计要求的虚拟滚动区域；其余嵌套纵向滚动仍按原 P1-01 规则 fail。
+      virtualList: Boolean(el.matches('[data-jobs-virtual-scroll], [data-virtualized="1"]')),
     }));
   // 内容面 / inline badge 分类由 scripts/lib/audit-cards.mjs 的 collectCardAudit 单独完成
   // （Round 5 AUDIT-01：`.stat` 不再一律当内容卡；Jobs `.hero-stats .stat` 是 inline 状态徽标）。
@@ -446,7 +449,12 @@ async function runViewportAudit(browser, vp, report) {
           (m.inlineBadgeIssues || []).slice(0, 3).map((x) => ({ el: x.el, text: x.text, issues: x.issues, contrast: x.contrast, need: x.need, opacity: x.opacity, in_viewport_x: x.in_viewport_x, in_parent: x.in_parent })),
         )}`,
       );
-      const badScroll = m.nonMainVerticalScrollers.filter((s) => !s.cls.includes('sheet-body') && !s.cls.includes('code') && s.tag !== 'textarea');
+      // 允许：sheet 内容区、代码/编辑器区、textarea、侧栏滚动区，以及 Round 5 的虚拟列表滚动容器
+      // （Jobs `.jobs-vlist[data-jobs-virtual-scroll]`、Runs `.v-scroll[data-virtualized="1"]`；两者是
+      // 虚拟化所必需的有界滚动容器，不是普通页面里的意外嵌套滚动）。其余嵌套纵向滚动仍 fail。
+      const badScroll = m.nonMainVerticalScrollers.filter(
+        (s) => !s.virtualList && !s.cls.includes('sheet-body') && !s.cls.includes('code') && s.tag !== 'textarea',
+      );
       if (badScroll.length) {
         // 嵌套纵向滚动：P1-01 的核心检查；记录为失败并附滚动体尺寸
         assert(false, `[${vp.name}] ${url}: 存在嵌套纵向滚动 ${JSON.stringify(badScroll.slice(0, 3))}`);
@@ -785,6 +793,7 @@ async function main() {
       'fade-up 动画祖先的瞬态 opacity 排除依据：`.jobs-page.fade-up` 有 fadeUp 0→1 CSS animation，headless 帧间隔偶发 >600ms 时可能在动画中途采到祖先 opacity<0.9（1440 探针正常、390 探针曾误报 low_opacity，非产品问题）；opacityOf 只跳过带 CSS animation 的节点（animationName !== none），元素自身的静态 opacity（如 opacity:.35）仍计入，负向 fixture 的 low_opacity 仍被捕获并 fail。',
       '`.sheet` / `.overlay` / `.topbar` / `.rail` / `.drawer-scrim` 是设计规范中的 chrome glass 层（产品 `.sheet` 本就使用 backdrop-filter 玻璃），不作为内容卡/不透明检查对象；弹层内部真正的 `.card` / `.panel` / `.modal-content` / `.content-section` 仍按内容面逐元素检查。透明/玻璃的 `.pill` / `.tag` / toast / tooltip / `.tt-drop` 不触发 card 规则；每个内容面按自身 computed background 独立判定，嵌套 badge 不覆盖父 card。',
       '新增内容面 selector 包括 `.card`、`.panel`、`.subpanel`、`.content-section`、`.jobcard`、`.gcard`、`.modal`、`.modal-content`、`.modal-panel`、`[data-content-surface]` 以及非 inline 的 `.stat`（如 Dashboard/Quality 的 div.stat、`.card.stat.kpi`）；透明/glass 的上述任一内容面仍被 transparentCards/glassyCards 捕获并使原断言 fail。',
+      'Round 5 虚拟列表滚动容器：Jobs `.jobs-vlist[data-jobs-virtual-scroll]` 与 Runs `.v-scroll[data-virtualized="1"]` 是虚拟化必需的有界滚动容器（Round5 §2.3 要求“滚动容器应有明确高度和滚动语义”），原 P1-01 “嵌套纵向滚动”检查将其误报（5 视口 /jobs 各 1 条）。现仅在 verticalScrollers 上记录 virtualList=true 并放行这两类显式 data 钩子的虚拟滚动容器；其余任何嵌套纵向滚动（不含 sheet-body/code/textarea/rail-scroll 既有允许项）仍按原断言 fail，未放宽。',
     ],
     viewports: [],
     screenshots: [],
