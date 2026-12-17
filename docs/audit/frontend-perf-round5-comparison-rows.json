@@ -1,0 +1,3345 @@
+{
+  "schema": "data2x.frontend-perf-round5-report-rows/v1",
+  "derived_from": "docs/audit/frontend-perf-round5-comparison.json",
+  "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+  "generated_at": "2026-12-17T10:00:16.718Z",
+  "note": "report-friendly derivation only: metrics baseline/after = median of canonical compare rows; no values changed. Full P75/P95/max/samples/regressions/caveats remain in canonical comparison JSON/MD.",
+  "rows": [
+    {
+      "id": "A/jobs-a-loose-50",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 3333,
+          "after": 2104,
+          "median": {
+            "change_pct": -36.9,
+            "change_abs": -1229
+          }
+        },
+        "dom_nodes": {
+          "label": "DOM 节点数",
+          "baseline": 1773,
+          "after": 647,
+          "median": {
+            "change_pct": -63.5,
+            "change_abs": -1126
+          }
+        },
+        "dom_nodes_after_scroll": {
+          "label": "滚动探测后 DOM 节点数",
+          "baseline": 1773,
+          "after": 647,
+          "median": {
+            "change_pct": -63.5,
+            "change_abs": -1126
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 50,
+          "after": 12,
+          "median": {
+            "change_pct": -76,
+            "change_abs": -38
+          }
+        },
+        "rendered_entries_dom": {
+          "label": "DOM 中 entry 包装数",
+          "baseline": 50,
+          "after": 12,
+          "median": {
+            "change_pct": -76,
+            "change_abs": -38
+          }
+        },
+        "renderedRows": {
+          "label": "诊断 renderedRows（after diag；baseline n/a）",
+          "baseline": null,
+          "after": 12,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "renderedEntries": {
+          "label": "诊断 renderedEntries",
+          "baseline": null,
+          "after": 12,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "loadedEntries": {
+          "label": "已加载 entries",
+          "baseline": 50,
+          "after": 50,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 6.27,
+          "after": 7.24,
+          "median": {
+            "change_pct": 15.5,
+            "change_abs": 0.97
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 4,
+          "after": 4,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 967,
+          "after": 529,
+          "median": {
+            "change_pct": -45.3,
+            "change_abs": -438
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 1713,
+          "after": 1066,
+          "median": {
+            "change_pct": -37.8,
+            "change_abs": -647
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 976,
+          "after": 538.8,
+          "median": {
+            "change_pct": -44.8,
+            "change_abs": -437.2
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": 567,
+          "after": 300,
+          "median": {
+            "change_pct": -47.1,
+            "change_abs": -267
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_max_rows_in_dom": {
+          "label": "滚动期间 DOM 行数峰值",
+          "baseline": 50,
+          "after": 18,
+          "median": {
+            "change_pct": -64,
+            "change_abs": -32
+          }
+        },
+        "scroll_max_visible_rows": {
+          "label": "滚动期间可见行峰值",
+          "baseline": 11,
+          "after": 8,
+          "median": {
+            "change_pct": -27.3,
+            "change_abs": -3
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 639.7,
+          "after": 625.42,
+          "median": {
+            "change_pct": -2.2,
+            "change_abs": -14.28
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 718.58,
+          "after": 455.68,
+          "median": {
+            "change_pct": -36.6,
+            "change_abs": -262.9
+          }
+        },
+        "trace_long_task_max_ms": {
+          "label": "trace LongTask max (ms)",
+          "baseline": 917.98,
+          "after": 468.87,
+          "median": {
+            "change_pct": -48.9,
+            "change_abs": -449.11
+          }
+        }
+      },
+      "notes": "A jobs（同工作量 UI / loaded-state）；n=5 median；详见 canonical comparison JSON"
+    },
+    {
+      "id": "A/jobs-a-loose-100",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 3549,
+          "after": 1551,
+          "median": {
+            "change_pct": -56.3,
+            "change_abs": -1998
+          }
+        },
+        "dom_nodes": {
+          "label": "DOM 节点数",
+          "baseline": 3273,
+          "after": 647,
+          "median": {
+            "change_pct": -80.2,
+            "change_abs": -2626
+          }
+        },
+        "dom_nodes_after_scroll": {
+          "label": "滚动探测后 DOM 节点数",
+          "baseline": 3273,
+          "after": 647,
+          "median": {
+            "change_pct": -80.2,
+            "change_abs": -2626
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 100,
+          "after": 12,
+          "median": {
+            "change_pct": -88,
+            "change_abs": -88
+          }
+        },
+        "rendered_entries_dom": {
+          "label": "DOM 中 entry 包装数",
+          "baseline": 100,
+          "after": 12,
+          "median": {
+            "change_pct": -88,
+            "change_abs": -88
+          }
+        },
+        "renderedRows": {
+          "label": "诊断 renderedRows（after diag；baseline n/a）",
+          "baseline": null,
+          "after": 12,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "renderedEntries": {
+          "label": "诊断 renderedEntries",
+          "baseline": null,
+          "after": 12,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "loadedEntries": {
+          "label": "已加载 entries",
+          "baseline": 100,
+          "after": 100,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 8.23,
+          "after": 8.26,
+          "median": {
+            "change_pct": 0.4,
+            "change_abs": 0.03
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 7,
+          "after": 3,
+          "median": {
+            "change_pct": -57.1,
+            "change_abs": -4
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 818,
+          "after": 370,
+          "median": {
+            "change_pct": -54.8,
+            "change_abs": -448
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 2140,
+          "after": 931,
+          "median": {
+            "change_pct": -56.5,
+            "change_abs": -1209
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 824.6,
+          "after": 505.3,
+          "median": {
+            "change_pct": -38.7,
+            "change_abs": -319.3
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": 528,
+          "after": 308,
+          "median": {
+            "change_pct": -41.7,
+            "change_abs": -220
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_max_rows_in_dom": {
+          "label": "滚动期间 DOM 行数峰值",
+          "baseline": 100,
+          "after": 18,
+          "median": {
+            "change_pct": -82,
+            "change_abs": -82
+          }
+        },
+        "scroll_max_visible_rows": {
+          "label": "滚动期间可见行峰值",
+          "baseline": 11,
+          "after": 8,
+          "median": {
+            "change_pct": -27.3,
+            "change_abs": -3
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 882.82,
+          "after": 467.76,
+          "median": {
+            "change_pct": -47,
+            "change_abs": -415.06
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 1186.89,
+          "after": 348.4,
+          "median": {
+            "change_pct": -70.6,
+            "change_abs": -838.49
+          }
+        },
+        "trace_long_task_max_ms": {
+          "label": "trace LongTask max (ms)",
+          "baseline": 644.19,
+          "after": 301.99,
+          "median": {
+            "change_pct": -53.1,
+            "change_abs": -342.2
+          }
+        }
+      },
+      "notes": "A jobs（同工作量 UI / loaded-state）；n=5 median；详见 canonical comparison JSON"
+    },
+    {
+      "id": "A/jobs-a-loose-500",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 4827,
+          "after": 1877,
+          "median": {
+            "change_pct": -61.1,
+            "change_abs": -2950
+          }
+        },
+        "dom_nodes": {
+          "label": "DOM 节点数",
+          "baseline": 15273,
+          "after": 647,
+          "median": {
+            "change_pct": -95.8,
+            "change_abs": -14626
+          }
+        },
+        "dom_nodes_after_scroll": {
+          "label": "滚动探测后 DOM 节点数",
+          "baseline": 15273,
+          "after": 647,
+          "median": {
+            "change_pct": -95.8,
+            "change_abs": -14626
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 500,
+          "after": 12,
+          "median": {
+            "change_pct": -97.6,
+            "change_abs": -488
+          }
+        },
+        "rendered_entries_dom": {
+          "label": "DOM 中 entry 包装数",
+          "baseline": 500,
+          "after": 12,
+          "median": {
+            "change_pct": -97.6,
+            "change_abs": -488
+          }
+        },
+        "renderedRows": {
+          "label": "诊断 renderedRows（after diag；baseline n/a）",
+          "baseline": null,
+          "after": 12,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "renderedEntries": {
+          "label": "诊断 renderedEntries",
+          "baseline": null,
+          "after": 12,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "loadedEntries": {
+          "label": "已加载 entries",
+          "baseline": 500,
+          "after": 500,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 12.89,
+          "after": 9.06,
+          "median": {
+            "change_pct": -29.7,
+            "change_abs": -3.83
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 9,
+          "after": 7,
+          "median": {
+            "change_pct": -22.2,
+            "change_abs": -2
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 1318,
+          "after": 445,
+          "median": {
+            "change_pct": -66.2,
+            "change_abs": -873
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 4533,
+          "after": 1290,
+          "median": {
+            "change_pct": -71.5,
+            "change_abs": -3243
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 1868.7,
+          "after": 569.1,
+          "median": {
+            "change_pct": -69.5,
+            "change_abs": -1299.6
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": 403,
+          "after": 410,
+          "median": {
+            "change_pct": 1.7,
+            "change_abs": 7
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_max_rows_in_dom": {
+          "label": "滚动期间 DOM 行数峰值",
+          "baseline": 500,
+          "after": 18,
+          "median": {
+            "change_pct": -96.4,
+            "change_abs": -482
+          }
+        },
+        "scroll_max_visible_rows": {
+          "label": "滚动期间可见行峰值",
+          "baseline": 11,
+          "after": 8,
+          "median": {
+            "change_pct": -27.3,
+            "change_abs": -3
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 1673.01,
+          "after": 561.75,
+          "median": {
+            "change_pct": -66.4,
+            "change_abs": -1111.26
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 2131.79,
+          "after": 438.46,
+          "median": {
+            "change_pct": -79.4,
+            "change_abs": -1693.33
+          }
+        },
+        "trace_long_task_max_ms": {
+          "label": "trace LongTask max (ms)",
+          "baseline": 1305.14,
+          "after": 434.17,
+          "median": {
+            "change_pct": -66.7,
+            "change_abs": -870.97
+          }
+        }
+      },
+      "notes": "A jobs（同工作量 UI / loaded-state）；n=5 median；详见 canonical comparison JSON"
+    },
+    {
+      "id": "A/jobs-a-loose-1000",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 6532,
+          "after": 1752,
+          "median": {
+            "change_pct": -73.2,
+            "change_abs": -4780
+          }
+        },
+        "dom_nodes": {
+          "label": "DOM 节点数",
+          "baseline": 30273,
+          "after": 647,
+          "median": {
+            "change_pct": -97.9,
+            "change_abs": -29626
+          }
+        },
+        "dom_nodes_after_scroll": {
+          "label": "滚动探测后 DOM 节点数",
+          "baseline": 30273,
+          "after": 647,
+          "median": {
+            "change_pct": -97.9,
+            "change_abs": -29626
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 1000,
+          "after": 12,
+          "median": {
+            "change_pct": -98.8,
+            "change_abs": -988
+          }
+        },
+        "rendered_entries_dom": {
+          "label": "DOM 中 entry 包装数",
+          "baseline": 1000,
+          "after": 12,
+          "median": {
+            "change_pct": -98.8,
+            "change_abs": -988
+          }
+        },
+        "renderedRows": {
+          "label": "诊断 renderedRows（after diag；baseline n/a）",
+          "baseline": null,
+          "after": 12,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "renderedEntries": {
+          "label": "诊断 renderedEntries",
+          "baseline": null,
+          "after": 12,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "loadedEntries": {
+          "label": "已加载 entries",
+          "baseline": 1000,
+          "after": 1000,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 21.92,
+          "after": 7.37,
+          "median": {
+            "change_pct": -66.4,
+            "change_abs": -14.55
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 12,
+          "after": 4,
+          "median": {
+            "change_pct": -66.7,
+            "change_abs": -8
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 2803,
+          "after": 462,
+          "median": {
+            "change_pct": -83.5,
+            "change_abs": -2341
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 6096,
+          "after": 1232,
+          "median": {
+            "change_pct": -79.8,
+            "change_abs": -4864
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 3206.4,
+          "after": 469.8,
+          "median": {
+            "change_pct": -85.3,
+            "change_abs": -2736.6
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": 426,
+          "after": 261,
+          "median": {
+            "change_pct": -38.7,
+            "change_abs": -165
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_max_rows_in_dom": {
+          "label": "滚动期间 DOM 行数峰值",
+          "baseline": 1000,
+          "after": 18,
+          "median": {
+            "change_pct": -98.2,
+            "change_abs": -982
+          }
+        },
+        "scroll_max_visible_rows": {
+          "label": "滚动期间可见行峰值",
+          "baseline": 11,
+          "after": 8,
+          "median": {
+            "change_pct": -27.3,
+            "change_abs": -3
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 1791.42,
+          "after": 480.74,
+          "median": {
+            "change_pct": -73.2,
+            "change_abs": -1310.68
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 3573.88,
+          "after": 268.4,
+          "median": {
+            "change_pct": -92.5,
+            "change_abs": -3305.48
+          }
+        },
+        "trace_long_task_max_ms": {
+          "label": "trace LongTask max (ms)",
+          "baseline": 2803.21,
+          "after": 389.66,
+          "median": {
+            "change_pct": -86.1,
+            "change_abs": -2413.55
+          }
+        }
+      },
+      "notes": "A jobs（同工作量 UI / loaded-state）；n=5 median；详见 canonical comparison JSON"
+    },
+    {
+      "id": "A/jobs-a-loose-2500",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 9822,
+          "after": 1879,
+          "median": {
+            "change_pct": -80.9,
+            "change_abs": -7943
+          }
+        },
+        "dom_nodes": {
+          "label": "DOM 节点数",
+          "baseline": 75273,
+          "after": 647,
+          "median": {
+            "change_pct": -99.1,
+            "change_abs": -74626
+          }
+        },
+        "dom_nodes_after_scroll": {
+          "label": "滚动探测后 DOM 节点数",
+          "baseline": 75273,
+          "after": 647,
+          "median": {
+            "change_pct": -99.1,
+            "change_abs": -74626
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 2500,
+          "after": 12,
+          "median": {
+            "change_pct": -99.5,
+            "change_abs": -2488
+          }
+        },
+        "rendered_entries_dom": {
+          "label": "DOM 中 entry 包装数",
+          "baseline": 2500,
+          "after": 12,
+          "median": {
+            "change_pct": -99.5,
+            "change_abs": -2488
+          }
+        },
+        "renderedRows": {
+          "label": "诊断 renderedRows（after diag；baseline n/a）",
+          "baseline": null,
+          "after": 12,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "renderedEntries": {
+          "label": "诊断 renderedEntries",
+          "baseline": null,
+          "after": 12,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "loadedEntries": {
+          "label": "已加载 entries",
+          "baseline": 2500,
+          "after": 2500,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 46.42,
+          "after": 11.71,
+          "median": {
+            "change_pct": -74.8,
+            "change_abs": -34.71
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 13,
+          "after": 5,
+          "median": {
+            "change_pct": -61.5,
+            "change_abs": -8
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 4807,
+          "after": 292,
+          "median": {
+            "change_pct": -93.9,
+            "change_abs": -4515
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 10307,
+          "after": 986,
+          "median": {
+            "change_pct": -90.4,
+            "change_abs": -9321
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 6776.8,
+          "after": 380,
+          "median": {
+            "change_pct": -94.4,
+            "change_abs": -6396.8
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": 444,
+          "after": 225,
+          "median": {
+            "change_pct": -49.3,
+            "change_abs": -219
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_max_rows_in_dom": {
+          "label": "滚动期间 DOM 行数峰值",
+          "baseline": 2500,
+          "after": 18,
+          "median": {
+            "change_pct": -99.3,
+            "change_abs": -2482
+          }
+        },
+        "scroll_max_visible_rows": {
+          "label": "滚动期间可见行峰值",
+          "baseline": 11,
+          "after": 8,
+          "median": {
+            "change_pct": -27.3,
+            "change_abs": -3
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 3115.3,
+          "after": 341.44,
+          "median": {
+            "change_pct": -89,
+            "change_abs": -2773.86
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 5382.74,
+          "after": 267.88,
+          "median": {
+            "change_pct": -95,
+            "change_abs": -5114.86
+          }
+        },
+        "trace_long_task_max_ms": {
+          "label": "trace LongTask max (ms)",
+          "baseline": 4807.49,
+          "after": 277.07,
+          "median": {
+            "change_pct": -94.2,
+            "change_abs": -4530.42
+          }
+        }
+      },
+      "notes": "A jobs（同工作量 UI / loaded-state）；n=5 median；详见 canonical comparison JSON"
+    },
+    {
+      "id": "A/jobs-a-group500",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 2467,
+          "after": 1553,
+          "median": {
+            "change_pct": -37,
+            "change_abs": -914
+          }
+        },
+        "dom_nodes": {
+          "label": "DOM 节点数",
+          "baseline": 10797,
+          "after": 659,
+          "median": {
+            "change_pct": -93.9,
+            "change_abs": -10138
+          }
+        },
+        "dom_nodes_after_scroll": {
+          "label": "滚动探测后 DOM 节点数",
+          "baseline": 10797,
+          "after": 659,
+          "median": {
+            "change_pct": -93.9,
+            "change_abs": -10138
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 500,
+          "after": 15,
+          "median": {
+            "change_pct": -97,
+            "change_abs": -485
+          }
+        },
+        "rendered_entries_dom": {
+          "label": "DOM 中 entry 包装数",
+          "baseline": 1,
+          "after": 16,
+          "median": {
+            "change_pct": 1500,
+            "change_abs": 15
+          }
+        },
+        "renderedRows": {
+          "label": "诊断 renderedRows（after diag；baseline n/a）",
+          "baseline": null,
+          "after": 16,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "renderedEntries": {
+          "label": "诊断 renderedEntries",
+          "baseline": null,
+          "after": 16,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "loadedEntries": {
+          "label": "已加载 entries",
+          "baseline": 1,
+          "after": 1,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 13.48,
+          "after": 12.71,
+          "median": {
+            "change_pct": -5.7,
+            "change_abs": -0.77
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 9,
+          "after": 4,
+          "median": {
+            "change_pct": -55.6,
+            "change_abs": -5
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 539,
+          "after": 404,
+          "median": {
+            "change_pct": -25,
+            "change_abs": -135
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 2167,
+          "after": 918,
+          "median": {
+            "change_pct": -57.6,
+            "change_abs": -1249
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 807.2,
+          "after": 465.6,
+          "median": {
+            "change_pct": -42.3,
+            "change_abs": -341.6
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": 325,
+          "after": 250,
+          "median": {
+            "change_pct": -23.1,
+            "change_abs": -75
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_max_rows_in_dom": {
+          "label": "滚动期间 DOM 行数峰值",
+          "baseline": 500,
+          "after": 23,
+          "median": {
+            "change_pct": -95.4,
+            "change_abs": -477
+          }
+        },
+        "scroll_max_visible_rows": {
+          "label": "滚动期间可见行峰值",
+          "baseline": 15,
+          "after": 11,
+          "median": {
+            "change_pct": -26.7,
+            "change_abs": -4
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 784.53,
+          "after": 485.01,
+          "median": {
+            "change_pct": -38.2,
+            "change_abs": -299.52
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 921.33,
+          "after": 271.48,
+          "median": {
+            "change_pct": -70.5,
+            "change_abs": -649.85
+          }
+        },
+        "trace_long_task_max_ms": {
+          "label": "trace LongTask max (ms)",
+          "baseline": 539.26,
+          "after": 404.26,
+          "median": {
+            "change_pct": -25,
+            "change_abs": -135
+          }
+        }
+      },
+      "notes": "A jobs（同工作量 UI / loaded-state）；n=5 median；详见 canonical comparison JSON"
+    },
+    {
+      "id": "A/runs-a-loaded-1000",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 2329,
+          "after": 2678,
+          "median": {
+            "change_pct": 15,
+            "change_abs": 349
+          }
+        },
+        "dom_nodes": {
+          "label": "DOM 节点数",
+          "baseline": 725,
+          "after": 725,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "dom_nodes_after_scroll": {
+          "label": "滚动探测后 DOM 节点数",
+          "baseline": 725,
+          "after": 725,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 16,
+          "after": 16,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "renderedRows": {
+          "label": "诊断 renderedRows（after diag；baseline n/a）",
+          "baseline": 16,
+          "after": 16,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "loadedCount": {
+          "label": "已加载 Runs 条数",
+          "baseline": 1000,
+          "after": 1000,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "rowKeys_len": {
+          "label": "rowKeys 长度",
+          "baseline": 1000,
+          "after": 1000,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "groupEntryIndicesLength": {
+          "label": "groupEntryIndices 长度",
+          "baseline": null,
+          "after": 3,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 8.92,
+          "after": 9.49,
+          "median": {
+            "change_pct": 6.4,
+            "change_abs": 0.57
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 8,
+          "after": 8,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 664,
+          "after": 614,
+          "median": {
+            "change_pct": -7.5,
+            "change_abs": -50
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 1617,
+          "after": 2125,
+          "median": {
+            "change_pct": 31.4,
+            "change_abs": 508
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 886.7,
+          "after": 790.9,
+          "median": {
+            "change_pct": -10.8,
+            "change_abs": -95.8
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": 158,
+          "after": 276,
+          "median": {
+            "change_pct": 74.7,
+            "change_abs": 118
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": 20,
+          "after": 14,
+          "median": {
+            "change_pct": -30,
+            "change_abs": -6
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_max_rows_in_dom": {
+          "label": "滚动期间 DOM 行数峰值",
+          "baseline": 25,
+          "after": 25,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "sticky_lastComparisons": {
+          "label": "sticky lastComparisons（after 诊断）",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_lastVisitedGroups": {
+          "label": "sticky lastVisitedGroups",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_groupCount": {
+          "label": "sticky groupCount",
+          "baseline": null,
+          "after": 3,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_lookupCount": {
+          "label": "sticky lookupCount",
+          "baseline": null,
+          "after": 30,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_maxComparisons": {
+          "label": "sticky maxComparisons",
+          "baseline": null,
+          "after": 2,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_totalComparisons": {
+          "label": "sticky totalComparisons",
+          "baseline": null,
+          "after": 54,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_entriesScanned": {
+          "label": "sticky entriesScanned",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "measuredKeyCount": {
+          "label": "measuredKeyCount（当前）",
+          "baseline": 389,
+          "after": 321,
+          "median": {
+            "change_pct": -17.5,
+            "change_abs": -68
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 626.21,
+          "after": 1006.6,
+          "median": {
+            "change_pct": 60.7,
+            "change_abs": 380.39
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 685.87,
+          "after": 523.82,
+          "median": {
+            "change_pct": -23.6,
+            "change_abs": -162.05
+          }
+        }
+      },
+      "notes": "A runs（同工作量 UI / loaded-state）；n=5 median；详见 canonical comparison JSON"
+    },
+    {
+      "id": "A/runs-a-loaded-5000",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 2987,
+          "after": 1688,
+          "median": {
+            "change_pct": -43.5,
+            "change_abs": -1299
+          }
+        },
+        "dom_nodes": {
+          "label": "DOM 节点数",
+          "baseline": 725,
+          "after": 725,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "dom_nodes_after_scroll": {
+          "label": "滚动探测后 DOM 节点数",
+          "baseline": 725,
+          "after": 725,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 16,
+          "after": 16,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "renderedRows": {
+          "label": "诊断 renderedRows（after diag；baseline n/a）",
+          "baseline": 16,
+          "after": 16,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "loadedCount": {
+          "label": "已加载 Runs 条数",
+          "baseline": 5000,
+          "after": 5000,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "rowKeys_len": {
+          "label": "rowKeys 长度",
+          "baseline": 5000,
+          "after": 5000,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "groupEntryIndicesLength": {
+          "label": "groupEntryIndices 长度",
+          "baseline": null,
+          "after": 14,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 17.07,
+          "after": 16.32,
+          "median": {
+            "change_pct": -4.4,
+            "change_abs": -0.75
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 9,
+          "after": 6,
+          "median": {
+            "change_pct": -33.3,
+            "change_abs": -3
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 689,
+          "after": 514,
+          "median": {
+            "change_pct": -25.4,
+            "change_abs": -175
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 2945,
+          "after": 1395,
+          "median": {
+            "change_pct": -52.6,
+            "change_abs": -1550
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 794,
+          "after": 544.1,
+          "median": {
+            "change_pct": -31.5,
+            "change_abs": -249.9
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": 329,
+          "after": 277,
+          "median": {
+            "change_pct": -15.8,
+            "change_abs": -52
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": 9,
+          "after": 16,
+          "median": {
+            "change_pct": 77.8,
+            "change_abs": 7
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_max_rows_in_dom": {
+          "label": "滚动期间 DOM 行数峰值",
+          "baseline": 25,
+          "after": 25,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "sticky_lastComparisons": {
+          "label": "sticky lastComparisons（after 诊断）",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_lastVisitedGroups": {
+          "label": "sticky lastVisitedGroups",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_groupCount": {
+          "label": "sticky groupCount",
+          "baseline": null,
+          "after": 14,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_lookupCount": {
+          "label": "sticky lookupCount",
+          "baseline": null,
+          "after": 34,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_maxComparisons": {
+          "label": "sticky maxComparisons",
+          "baseline": null,
+          "after": 4,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_totalComparisons": {
+          "label": "sticky totalComparisons",
+          "baseline": null,
+          "after": 124,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_entriesScanned": {
+          "label": "sticky entriesScanned",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "measuredKeyCount": {
+          "label": "measuredKeyCount（当前）",
+          "baseline": 206,
+          "after": 376,
+          "median": {
+            "change_pct": 82.5,
+            "change_abs": 170
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 1383.02,
+          "after": 825.05,
+          "median": {
+            "change_pct": -40.3,
+            "change_abs": -557.97
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 400.27,
+          "after": 239.44,
+          "median": {
+            "change_pct": -40.2,
+            "change_abs": -160.83
+          }
+        }
+      },
+      "notes": "A runs（同工作量 UI / loaded-state）；n=5 median；详见 canonical comparison JSON"
+    },
+    {
+      "id": "A/runs-a-loaded-10000",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 3054,
+          "after": 1891,
+          "median": {
+            "change_pct": -38.1,
+            "change_abs": -1163
+          }
+        },
+        "dom_nodes": {
+          "label": "DOM 节点数",
+          "baseline": 725,
+          "after": 725,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "dom_nodes_after_scroll": {
+          "label": "滚动探测后 DOM 节点数",
+          "baseline": 725,
+          "after": 725,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 16,
+          "after": 16,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "renderedRows": {
+          "label": "诊断 renderedRows（after diag；baseline n/a）",
+          "baseline": 16,
+          "after": 16,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "loadedCount": {
+          "label": "已加载 Runs 条数",
+          "baseline": 10000,
+          "after": 10000,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "rowKeys_len": {
+          "label": "rowKeys 长度",
+          "baseline": 10000,
+          "after": 10000,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "groupEntryIndicesLength": {
+          "label": "groupEntryIndices 长度",
+          "baseline": null,
+          "after": 16,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 21.93,
+          "after": 26.52,
+          "median": {
+            "change_pct": 20.9,
+            "change_abs": 4.59
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 7,
+          "after": 8,
+          "median": {
+            "change_pct": 14.3,
+            "change_abs": 1
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 772,
+          "after": 373,
+          "median": {
+            "change_pct": -51.7,
+            "change_abs": -399
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 1973,
+          "after": 1132,
+          "median": {
+            "change_pct": -42.6,
+            "change_abs": -841
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 977.4,
+          "after": 800.5,
+          "median": {
+            "change_pct": -18.1,
+            "change_abs": -176.9
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": 416,
+          "after": 258,
+          "median": {
+            "change_pct": -38,
+            "change_abs": -158
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": 9,
+          "after": 18,
+          "median": {
+            "change_pct": 100,
+            "change_abs": 9
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_max_rows_in_dom": {
+          "label": "滚动期间 DOM 行数峰值",
+          "baseline": 25,
+          "after": 25,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "sticky_lastComparisons": {
+          "label": "sticky lastComparisons（after 诊断）",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_lastVisitedGroups": {
+          "label": "sticky lastVisitedGroups",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_groupCount": {
+          "label": "sticky groupCount",
+          "baseline": null,
+          "after": 16,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_lookupCount": {
+          "label": "sticky lookupCount",
+          "baseline": null,
+          "after": 37,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_maxComparisons": {
+          "label": "sticky maxComparisons",
+          "baseline": null,
+          "after": 5,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_totalComparisons": {
+          "label": "sticky totalComparisons",
+          "baseline": null,
+          "after": 158,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_entriesScanned": {
+          "label": "sticky entriesScanned",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "measuredKeyCount": {
+          "label": "measuredKeyCount（当前）",
+          "baseline": 206,
+          "after": 400,
+          "median": {
+            "change_pct": 94.2,
+            "change_abs": 194
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 1138.7,
+          "after": 710.12,
+          "median": {
+            "change_pct": -37.6,
+            "change_abs": -428.58
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 645.43,
+          "after": 246.93,
+          "median": {
+            "change_pct": -61.7,
+            "change_abs": -398.5
+          }
+        }
+      },
+      "notes": "A runs（同工作量 UI / loaded-state）；n=5 median；详见 canonical comparison JSON"
+    },
+    {
+      "id": "B/jobs-b-real-flow",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 1514,
+          "after": 1806,
+          "median": {
+            "change_pct": 19.3,
+            "change_abs": 292
+          }
+        },
+        "load_more_ms": {
+          "label": "加载更多墙钟 (ms)",
+          "baseline": 1331,
+          "after": 995,
+          "median": {
+            "change_pct": -25.2,
+            "change_abs": -336
+          }
+        },
+        "search_ms": {
+          "label": "搜索墙钟 (ms)",
+          "baseline": 1219,
+          "after": 1074,
+          "median": {
+            "change_pct": -11.9,
+            "change_abs": -145
+          }
+        },
+        "status_filter_ms": {
+          "label": "状态筛选墙钟 (ms)",
+          "baseline": 339,
+          "after": 291,
+          "median": {
+            "change_pct": -14.2,
+            "change_abs": -48
+          }
+        },
+        "reset_ms": {
+          "label": "重置筛选墙钟 (ms)",
+          "baseline": 632,
+          "after": 469,
+          "median": {
+            "change_pct": -25.8,
+            "change_abs": -163
+          }
+        },
+        "rapid_scroll_ms": {
+          "label": "快速滚动探测墙钟 (ms)",
+          "baseline": 1981,
+          "after": 1922,
+          "median": {
+            "change_pct": -3,
+            "change_abs": -59
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 10.64,
+          "after": 10.35,
+          "median": {
+            "change_pct": -2.7,
+            "change_abs": -0.29
+          }
+        },
+        "event_timing_count": {
+          "label": "EventTiming 交互数",
+          "baseline": 191,
+          "after": 97,
+          "median": {
+            "change_pct": -49.2,
+            "change_abs": -94
+          }
+        },
+        "event_timing_max_ms": {
+          "label": "EventTiming 最大 duration (ms)",
+          "baseline": 856,
+          "after": 616,
+          "median": {
+            "change_pct": -28,
+            "change_abs": -240
+          }
+        },
+        "inp_ms": {
+          "label": "INP (ms)（web-vitals onINP 或 EventTiming fallback）",
+          "baseline": 672,
+          "after": 616,
+          "median": {
+            "change_pct": -8.3,
+            "change_abs": -56
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 7,
+          "after": 5,
+          "median": {
+            "change_pct": -28.6,
+            "change_abs": -2
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 475,
+          "after": 441,
+          "median": {
+            "change_pct": -7.2,
+            "change_abs": -34
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 1645,
+          "after": 1379,
+          "median": {
+            "change_pct": -16.2,
+            "change_abs": -266
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 648.9,
+          "after": 539.5,
+          "median": {
+            "change_pct": -16.9,
+            "change_abs": -109.4
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": 254,
+          "after": 348,
+          "median": {
+            "change_pct": 37,
+            "change_abs": 94
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_max_rows_in_dom": {
+          "label": "滚动期间 DOM 行数峰值",
+          "baseline": 69,
+          "after": 20,
+          "median": {
+            "change_pct": -71,
+            "change_abs": -49
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 69,
+          "after": 15,
+          "median": {
+            "change_pct": -78.3,
+            "change_abs": -54
+          }
+        },
+        "loadedEntries": {
+          "label": "已加载 entries",
+          "baseline": 50,
+          "after": 50,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "api_count_total": {
+          "label": "页面 /api 资源数",
+          "baseline": 13,
+          "after": 12,
+          "median": {
+            "change_pct": -7.7,
+            "change_abs": -1
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 974.13,
+          "after": 690.51,
+          "median": {
+            "change_pct": -29.1,
+            "change_abs": -283.62
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 1288.43,
+          "after": 743.81,
+          "median": {
+            "change_pct": -42.3,
+            "change_abs": -544.62
+          }
+        }
+      },
+      "notes": "B jobs（端到端流程 B）；n=5 median；详见 canonical comparison JSON"
+    },
+    {
+      "id": "B/jobs-b-mock-flow-2000",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 2963,
+          "after": 1852,
+          "median": {
+            "change_pct": -37.5,
+            "change_abs": -1111
+          }
+        },
+        "load_more_ms": {
+          "label": "加载更多墙钟 (ms)",
+          "baseline": 1214,
+          "after": 583,
+          "median": {
+            "change_pct": -52,
+            "change_abs": -631
+          }
+        },
+        "search_ms": {
+          "label": "搜索墙钟 (ms)",
+          "baseline": 1551,
+          "after": 990,
+          "median": {
+            "change_pct": -36.2,
+            "change_abs": -561
+          }
+        },
+        "status_filter_ms": {
+          "label": "状态筛选墙钟 (ms)",
+          "baseline": 504,
+          "after": 301,
+          "median": {
+            "change_pct": -40.3,
+            "change_abs": -203
+          }
+        },
+        "reset_ms": {
+          "label": "重置筛选墙钟 (ms)",
+          "baseline": 1407,
+          "after": 318,
+          "median": {
+            "change_pct": -77.4,
+            "change_abs": -1089
+          }
+        },
+        "rapid_scroll_ms": {
+          "label": "快速滚动探测墙钟 (ms)",
+          "baseline": 2142,
+          "after": 1933,
+          "median": {
+            "change_pct": -9.8,
+            "change_abs": -209
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 10.59,
+          "after": 11.34,
+          "median": {
+            "change_pct": 7.1,
+            "change_abs": 0.75
+          }
+        },
+        "event_timing_count": {
+          "label": "EventTiming 交互数",
+          "baseline": 172,
+          "after": 89,
+          "median": {
+            "change_pct": -48.3,
+            "change_abs": -83
+          }
+        },
+        "event_timing_max_ms": {
+          "label": "EventTiming 最大 duration (ms)",
+          "baseline": 888,
+          "after": 336,
+          "median": {
+            "change_pct": -62.2,
+            "change_abs": -552
+          }
+        },
+        "inp_ms": {
+          "label": "INP (ms)（web-vitals onINP 或 EventTiming fallback）",
+          "baseline": 704,
+          "after": 208,
+          "median": {
+            "change_pct": -70.5,
+            "change_abs": -496
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 13,
+          "after": 6,
+          "median": {
+            "change_pct": -53.8,
+            "change_abs": -7
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 774,
+          "after": 648,
+          "median": {
+            "change_pct": -16.3,
+            "change_abs": -126
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 3575,
+          "after": 1816,
+          "median": {
+            "change_pct": -49.2,
+            "change_abs": -1759
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 883.7,
+          "after": 654.6,
+          "median": {
+            "change_pct": -25.9,
+            "change_abs": -229.1
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": 449,
+          "after": 258,
+          "median": {
+            "change_pct": -42.5,
+            "change_abs": -191
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_max_rows_in_dom": {
+          "label": "滚动期间 DOM 行数峰值",
+          "baseline": 150,
+          "after": 18,
+          "median": {
+            "change_pct": -88,
+            "change_abs": -132
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 150,
+          "after": 12,
+          "median": {
+            "change_pct": -92,
+            "change_abs": -138
+          }
+        },
+        "loadedEntries": {
+          "label": "已加载 entries",
+          "baseline": 50,
+          "after": 50,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "api_count_total": {
+          "label": "页面 /api 资源数",
+          "baseline": 14,
+          "after": 13,
+          "median": {
+            "change_pct": -7.1,
+            "change_abs": -1
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 1954.68,
+          "after": 969.9,
+          "median": {
+            "change_pct": -50.4,
+            "change_abs": -984.78
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 1828.52,
+          "after": 930.78,
+          "median": {
+            "change_pct": -49.1,
+            "change_abs": -897.74
+          }
+        }
+      },
+      "notes": "B jobs（端到端流程 B）；n=5 median；详见 canonical comparison JSON"
+    },
+    {
+      "id": "B/runs-b-100-flow",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 2047,
+          "after": 1797,
+          "median": {
+            "change_pct": -12.2,
+            "change_abs": -250
+          }
+        },
+        "search_ms": {
+          "label": "搜索墙钟 (ms)",
+          "baseline": 1391,
+          "after": 756,
+          "median": {
+            "change_pct": -45.7,
+            "change_abs": -635
+          }
+        },
+        "status_filter_ms": {
+          "label": "状态筛选墙钟 (ms)",
+          "baseline": 625,
+          "after": 272,
+          "median": {
+            "change_pct": -56.5,
+            "change_abs": -353
+          }
+        },
+        "kind_filter_ms": {
+          "label": "类型筛选墙钟 (ms)",
+          "baseline": 679,
+          "after": 309,
+          "median": {
+            "change_pct": -54.5,
+            "change_abs": -370
+          }
+        },
+        "date_filter_ms": {
+          "label": "日期筛选墙钟 (ms)",
+          "baseline": 1023,
+          "after": 665,
+          "median": {
+            "change_pct": -35,
+            "change_abs": -358
+          }
+        },
+        "rapid_scroll_ms": {
+          "label": "快速滚动探测墙钟 (ms)",
+          "baseline": 1982,
+          "after": 1510,
+          "median": {
+            "change_pct": -23.8,
+            "change_abs": -472
+          }
+        },
+        "append_total_ms": {
+          "label": "9 次 append 总墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "append_max_ms": {
+          "label": "单次 append 最大墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "append_median_ms": {
+          "label": "单次 append median (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "dom_nodes": {
+          "label": "DOM 节点数",
+          "baseline": 725,
+          "after": 725,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 16,
+          "after": 16,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "renderedRows": {
+          "label": "诊断 renderedRows（after diag；baseline n/a）",
+          "baseline": 16,
+          "after": 16,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "loadedCount": {
+          "label": "已加载 Runs 条数",
+          "baseline": 100,
+          "after": 100,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "measuredKeyCount": {
+          "label": "measuredKeyCount（当前）",
+          "baseline": 100,
+          "after": 98,
+          "median": {
+            "change_pct": -2,
+            "change_abs": -2
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 10.44,
+          "after": 10.92,
+          "median": {
+            "change_pct": 4.6,
+            "change_abs": 0.48
+          }
+        },
+        "event_timing_count": {
+          "label": "EventTiming 交互数",
+          "baseline": 178,
+          "after": 175,
+          "median": {
+            "change_pct": -1.7,
+            "change_abs": -3
+          }
+        },
+        "event_timing_max_ms": {
+          "label": "EventTiming 最大 duration (ms)",
+          "baseline": 696,
+          "after": 408,
+          "median": {
+            "change_pct": -41.4,
+            "change_abs": -288
+          }
+        },
+        "inp_ms": {
+          "label": "INP (ms)（web-vitals onINP 或 EventTiming fallback）",
+          "baseline": 696,
+          "after": 408,
+          "median": {
+            "change_pct": -41.4,
+            "change_abs": -288
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 8,
+          "after": 6,
+          "median": {
+            "change_pct": -25,
+            "change_abs": -2
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 620,
+          "after": 556,
+          "median": {
+            "change_pct": -10.3,
+            "change_abs": -64
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 1934,
+          "after": 1482,
+          "median": {
+            "change_pct": -23.4,
+            "change_abs": -452
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 725,
+          "after": 706.5,
+          "median": {
+            "change_pct": -2.6,
+            "change_abs": -18.5
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": 343,
+          "after": 315,
+          "median": {
+            "change_pct": -8.2,
+            "change_abs": -28
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": 8,
+          "after": 11,
+          "median": {
+            "change_pct": 37.5,
+            "change_abs": 3
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "sticky_lastComparisons": {
+          "label": "sticky lastComparisons（after 诊断）",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_maxComparisons": {
+          "label": "sticky maxComparisons",
+          "baseline": null,
+          "after": 1,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_entriesScanned": {
+          "label": "sticky entriesScanned",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 1049.62,
+          "after": 838.6,
+          "median": {
+            "change_pct": -20.1,
+            "change_abs": -211.02
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 1054.34,
+          "after": 880.71,
+          "median": {
+            "change_pct": -16.5,
+            "change_abs": -173.63
+          }
+        }
+      },
+      "notes": "B runs（端到端流程 B）；n=5 median；详见 canonical comparison JSON"
+    },
+    {
+      "id": "B/runs-b-1000-multibatch",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 1795,
+          "after": 1450,
+          "median": {
+            "change_pct": -19.2,
+            "change_abs": -345
+          }
+        },
+        "search_ms": {
+          "label": "搜索墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "status_filter_ms": {
+          "label": "状态筛选墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "kind_filter_ms": {
+          "label": "类型筛选墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "date_filter_ms": {
+          "label": "日期筛选墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "rapid_scroll_ms": {
+          "label": "快速滚动探测墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "append_total_ms": {
+          "label": "9 次 append 总墙钟 (ms)",
+          "baseline": 3783,
+          "after": 3386,
+          "median": {
+            "change_pct": -10.5,
+            "change_abs": -397
+          }
+        },
+        "append_max_ms": {
+          "label": "单次 append 最大墙钟 (ms)",
+          "baseline": 951,
+          "after": 829,
+          "median": {
+            "change_pct": -12.8,
+            "change_abs": -122
+          }
+        },
+        "append_median_ms": {
+          "label": "单次 append median (ms)",
+          "baseline": 381,
+          "after": 294,
+          "median": {
+            "change_pct": -22.8,
+            "change_abs": -87
+          }
+        },
+        "dom_nodes": {
+          "label": "DOM 节点数",
+          "baseline": 725,
+          "after": 725,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 16,
+          "after": 16,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "renderedRows": {
+          "label": "诊断 renderedRows（after diag；baseline n/a）",
+          "baseline": 16,
+          "after": 16,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "loadedCount": {
+          "label": "已加载 Runs 条数",
+          "baseline": 1000,
+          "after": 1000,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "measuredKeyCount": {
+          "label": "measuredKeyCount（当前）",
+          "baseline": 17,
+          "after": 17,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 11.23,
+          "after": 10.18,
+          "median": {
+            "change_pct": -9.3,
+            "change_abs": -1.05
+          }
+        },
+        "event_timing_count": {
+          "label": "EventTiming 交互数",
+          "baseline": 73,
+          "after": 73,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "event_timing_max_ms": {
+          "label": "EventTiming 最大 duration (ms)",
+          "baseline": 440,
+          "after": 248,
+          "median": {
+            "change_pct": -43.6,
+            "change_abs": -192
+          }
+        },
+        "inp_ms": {
+          "label": "INP (ms)（web-vitals onINP 或 EventTiming fallback）",
+          "baseline": 440,
+          "after": 200,
+          "median": {
+            "change_pct": -54.5,
+            "change_abs": -240
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 4,
+          "after": 3,
+          "median": {
+            "change_pct": -25,
+            "change_abs": -1
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 542,
+          "after": 577,
+          "median": {
+            "change_pct": 6.5,
+            "change_abs": 35
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 1170,
+          "after": 961,
+          "median": {
+            "change_pct": -17.9,
+            "change_abs": -209
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 726.2,
+          "after": 618.4,
+          "median": {
+            "change_pct": -14.8,
+            "change_abs": -107.8
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": 395,
+          "after": 355,
+          "median": {
+            "change_pct": -10.1,
+            "change_abs": -40
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": 16,
+          "after": 19,
+          "median": {
+            "change_pct": 18.8,
+            "change_abs": 3
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "sticky_lastComparisons": {
+          "label": "sticky lastComparisons（after 诊断）",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_maxComparisons": {
+          "label": "sticky maxComparisons",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_entriesScanned": {
+          "label": "sticky entriesScanned",
+          "baseline": null,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 861.3,
+          "after": 502.45,
+          "median": {
+            "change_pct": -41.7,
+            "change_abs": -358.85
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 610.43,
+          "after": 388.07,
+          "median": {
+            "change_pct": -36.4,
+            "change_abs": -222.36
+          }
+        }
+      },
+      "notes": "B runs（端到端流程 B）；n=5 median；详见 canonical comparison JSON"
+    },
+    {
+      "id": "B/runs-b-real",
+      "viewport": "1440x900",
+      "data_source": "mixed",
+      "metrics": {
+        "load_ms": {
+          "label": "加载完成墙钟 (ms)",
+          "baseline": 2058,
+          "after": 1757,
+          "median": {
+            "change_pct": -14.6,
+            "change_abs": -301
+          }
+        },
+        "search_ms": {
+          "label": "搜索墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "status_filter_ms": {
+          "label": "状态筛选墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "kind_filter_ms": {
+          "label": "类型筛选墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "date_filter_ms": {
+          "label": "日期筛选墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "rapid_scroll_ms": {
+          "label": "快速滚动探测墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "append_total_ms": {
+          "label": "9 次 append 总墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "append_max_ms": {
+          "label": "单次 append 最大墙钟 (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "append_median_ms": {
+          "label": "单次 append median (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "dom_nodes": {
+          "label": "DOM 节点数",
+          "baseline": 1988,
+          "after": 1988,
+          "median": {
+            "change_pct": 0,
+            "change_abs": 0
+          }
+        },
+        "rendered_rows_dom": {
+          "label": "DOM 中 Jobs 行 .jr 数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "renderedRows": {
+          "label": "诊断 renderedRows（after diag；baseline n/a）",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "loadedCount": {
+          "label": "已加载 Runs 条数",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "measuredKeyCount": {
+          "label": "measuredKeyCount（当前）",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "heap_mb": {
+          "label": "JS Heap used (MB, performance.memory 非标准)",
+          "baseline": 6.19,
+          "after": 6.23,
+          "median": {
+            "change_pct": 0.6,
+            "change_abs": 0.04
+          }
+        },
+        "event_timing_count": {
+          "label": "EventTiming 交互数",
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "change_pct": null,
+            "change_abs": 0
+          }
+        },
+        "event_timing_max_ms": {
+          "label": "EventTiming 最大 duration (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "inp_ms": {
+          "label": "INP (ms)（web-vitals onINP 或 EventTiming fallback）",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "long_task_count": {
+          "label": "LongTask count (>=50ms)",
+          "baseline": 4,
+          "after": 3,
+          "median": {
+            "change_pct": -25,
+            "change_abs": -1
+          }
+        },
+        "long_task_max_ms": {
+          "label": "LongTask max (ms)",
+          "baseline": 673,
+          "after": 538,
+          "median": {
+            "change_pct": -20.1,
+            "change_abs": -135
+          }
+        },
+        "long_task_total_ms": {
+          "label": "LongTask total (ms)",
+          "baseline": 1233,
+          "after": 841,
+          "median": {
+            "change_pct": -31.8,
+            "change_abs": -392
+          }
+        },
+        "loaf_max_ms": {
+          "label": "LoAF max (ms)",
+          "baseline": 701.1,
+          "after": 557.1,
+          "median": {
+            "change_pct": -20.5,
+            "change_abs": -144
+          }
+        },
+        "scroll_frame_gap_max_ms": {
+          "label": "滚动最大 frame gap (ms)",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "scroll_blank_frames": {
+          "label": "滚动空白帧数",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "scroll_duplicate_frames": {
+          "label": "滚动重复帧数",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "scroll_overlap_frames": {
+          "label": "滚动重叠帧数",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_lastComparisons": {
+          "label": "sticky lastComparisons（after 诊断）",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_maxComparisons": {
+          "label": "sticky maxComparisons",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "sticky_entriesScanned": {
+          "label": "sticky entriesScanned",
+          "baseline": null,
+          "after": null,
+          "median": {
+            "change_pct": null,
+            "change_abs": null
+          }
+        },
+        "trace_script_self_ms": {
+          "label": "trace script self (ms)",
+          "baseline": 664.81,
+          "after": 532.87,
+          "median": {
+            "change_pct": -19.8,
+            "change_abs": -131.94
+          }
+        },
+        "trace_style_layout_self_ms": {
+          "label": "trace style/layout self (ms)",
+          "baseline": 613.85,
+          "after": 490.27,
+          "median": {
+            "change_pct": -20.1,
+            "change_abs": -123.58
+          }
+        }
+      },
+      "notes": "B runs（端到端流程 B）；n=5 median；详见 canonical comparison JSON"
+    }
+  ],
+  "comparable_note": "A 与 B 不是同一工作量；A 的 loaded-state 为 oversized non-contract 夹具；B 含真实 QA/mock 流程；Runs B real 503 error_state 不作性能对比。详见 canonical comparison 的 method/caveats。",
+  "limitations": [
+    "**A 夹具不是真实分页**：Jobs N 行/ Runs 1000/5000/10000 loaded-state 都使用“首响应一次返回 N 条（超 limit 的 non-contract 夹具）”；仅用于相同已加载数据量下 UI 渲染/滚动/DOM/heap/sticky 对比，不代表真实 cursor 每批 50/100 的加载性能；真实多批加载见 B（Jobs mock-flow-2000/real-flow, Runs 1000-multibatch）。",
+    "**A 与 B 不是同一工作量**：A 比较同已加载行数；B 首屏是真实 50 条/页（Jobs）与真实 100 条/批（Runs）的端到端流程；B 的 wall-clock 含真实/mock 网络等待与页面 boot，不能与 A 的 N 行渲染直接相减或互相替代。",
+    "**baseline 是 Round4 old dist**（index-CL5yjbTK.js sha 133c117d…，静态快照 r5-baseline-dist），after 是 Round5 最终 build（见 build.after）；baseline 在采样时工作树因其它 agent 并行修改产品代码为 dirty（source_stable=false），但 baseline 始终由静态快照服务，不受工作树影响；authoritative 身份是快照 index JS SHA。after 的 source_state/source_stable 以 JSON 为准（最终代码 clean 时 source_stable=true）。",
+    "A 的 `/api/**` 全部 mock（含配套接口）；A load 墙钟仍含页面 boot/bundle 解析与 mock route 传输等待（大 fixture 响应 2500/10000 条 payload 较大），不能只看 load 墙钟判定渲染成本：同时看 C 的 post-parse→mutation window、DOM、renderedRows、heap、scroll。",
+    "B-real 使用 QA 18877 真实只读数据与后端（baseline 走静态旧 dist + proxy 到同一 QA；after 直连 QA 新 build）；QA 数据/后端状态在 baseline/after 间可能随时间/其它验证变化；Jobs real QA 数据规模小（首屏 69 行/50 entries），不能当大数据性能；B-real 的配套 API 耗时逐端点记录（jobs-first-screen-api-each），不归因 /api/jobs/groups。",
+    "B mock Jobs 2000 数据集与 B mock Runs 100/1000 均为确定性合成数据（真实形状克隆）；非真实 Doris/HANA/生产数据。",
+    "runs-b-real 在 Doris 不可用时按契约 503 source-unavailable → 记录 error_state，不作性能对比/回归（baseline/after 均记录实际值）；如 after 有真实数据再按实际 JSON 解读。",
+    "Runs INP n≥10–20 独立 context 真实键盘输入由 perf-trace 产出（scripts/frontend_runs_inp_round5.mjs → docs/audit/frontend-runs-inp-round5-{baseline,after}.json + traces）；本 compare 的 runs_inp 字段在文件存在时引用并注明 producer=perf-trace；若尚无文件则明确 pending，不伪造。runs-b-100-flow 的 n=5 INP 仅端到端/分段参考。"
+  ]
+}
