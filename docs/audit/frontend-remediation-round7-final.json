@@ -13,24 +13,31 @@
   "evidence_head": "de53d232a0c9db47787a34a638bdf5b336220363",
   "evidence_head_status": "declared",
   "evidence_head_note": "evidence_head=de53d232a0c9db47787a34a638bdf5b336220363 由 spec/--evidence-head 声明；strict checker 会验证 commit 存在、为 code_head 后代、包含所列 evidence/runlog(producer_runs+validator_runs)/截图/extra，且其后无非证据源码变更。",
-  "head_at_generation": "de53d232a0c9db47787a34a638bdf5b336220363",
-  "head_at_generation_role": "evidence_head",
+  "head_at_generation": "d41d9fd557cb2b028119c79df036fffe9947b99a",
+  "head_at_generation_role": "post_evidence_generation_head",
   "head_at_generation_ref": "main",
   "head_at_generation_ancestry": {
     "code_head_ancestor": true,
     "evidence_head_ancestor": true,
     "is_current_head": true,
-    "current_head": "de53d232a0c9db47787a34a638bdf5b336220363",
+    "current_head": "d41d9fd557cb2b028119c79df036fffe9947b99a",
     "branch": "main",
     "branch_contains": true,
     "remote_refs_containing": []
   },
-  "report_commit": null,
-  "report_commit_info": null,
+  "report_commit": "d41d9fd557cb2b028119c79df036fffe9947b99a",
+  "report_commit_info": {
+    "commit": "d41d9fd557cb2b028119c79df036fffe9947b99a",
+    "report_present_at_commit": true,
+    "report_sha256_at_commit": "9ec13f3ec0b31771fe97699aad65cf28e4345da4b7a8d03a32d3a3f102b5f84d",
+    "evidence_head_ancestor": true,
+    "ancestor_of_head_at_generation": true,
+    "role": "report_commit（首次交付报告/manifest 的 commit；最终报告/manifest 可在其后提交中回填引用它）"
+  },
   "generation": {
-    "head_at_generation": "de53d232a0c9db47787a34a638bdf5b336220363",
+    "head_at_generation": "d41d9fd557cb2b028119c79df036fffe9947b99a",
     "live_head_matches_code_head": false,
-    "live_source_fingerprint_sha256": "dc97a77db2ef0975224e067ae42d529e40be2e5e828eca3eab3186c4efde0a3b",
+    "live_source_fingerprint_sha256": "f734551fffde540f5c4610a6eb476b1c32573c49db818279d6e212d52b1505a2",
     "live_worktree_clean": true,
     "live_matches_runlog_source": null,
     "non_evidence_changed_since_code_head": []
@@ -6496,9 +6503,7 @@
     "见报告 §13/§15 未完成/门槛未达项"
   ],
   "exit_zero_policy": "computed_by_checker_only",
-  "build_warnings": [
-    "report_commit 未回填：最终 round7 strict checker 要求 report_commit 为包含报告的真实 commit（先提交 delivery commit C=report commit，再用 --report-commit=C 重建 report/manifest → 后续 commit D 提交并运行 checker）"
-  ],
+  "build_warnings": [],
   "source": {
     "collected_at": "2026-12-17T17:27:43.872Z",
     "git_head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
