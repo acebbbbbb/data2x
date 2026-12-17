@@ -318,7 +318,52 @@
     ],
     "composition_note": "mixed：真实页面/IndexedDB + 1 个 auth page.route mock",
     "auto_detected_categories": [],
-    "source": "round6 producer wrapper（raw evidence 自动扫描 + spec.mock_composition 声明）"
+    "source": "round6 producer wrapper（raw evidence 自动扫描 + spec.mock_composition 声明）",
+    "composition_manifest": {
+      "schema": "data2x.mock-composition/v1",
+      "data_source": "mixed",
+      "endpoint_count": 2,
+      "provenance": "adopt-structured-from-spec"
+    }
   },
-  "evidence_schema": "data2x.round6-evidence/v1"
+  "evidence_schema": "data2x.round6-evidence/v1",
+  "mock_composition_manifest": {
+    "schema": "data2x.mock-composition/v1",
+    "data_source": "mixed",
+    "categories": [
+      {
+        "category": "page_route",
+        "detail": "LOCK-06 page.route mock /api/auth/me 模拟双用户"
+      }
+    ],
+    "real_components": [
+      {
+        "component": "真实 QA 18877 页面/IndexedDB 租约并发",
+        "detail": "真实草稿租约/并发保护流程"
+      }
+    ],
+    "endpoints": [
+      {
+        "endpoint": "/api/auth/me",
+        "source": "mock",
+        "mechanism": "page.route",
+        "detail": "LOCK-06 双用户 auth mock"
+      },
+      {
+        "endpoint": "/api/jobs/groups + 真实 QA 页面/IndexedDB 租约",
+        "source": "real",
+        "mechanism": "QA 18877 read-only",
+        "detail": "真实页面与 IndexedDB 租约并发流程"
+      }
+    ],
+    "fixtures": [
+      {
+        "fixture": "LOCK-06 synthetic auth users",
+        "source": "mock",
+        "detail": "page.route /api/auth/me"
+      }
+    ],
+    "note": "mixed：真实 QA 页面/IndexedDB 租约 + LOCK-06 auth page.route mock；非生产/Doris。",
+    "provenance": "adopt-structured-from-spec"
+  }
 }

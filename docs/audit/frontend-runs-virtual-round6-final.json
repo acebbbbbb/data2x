@@ -2205,7 +2205,60 @@
     ],
     "composition_note": "mixed：runs/all 数据 mock/延迟 + 真实 QA 页面壳；不冒充分页性能结论（单页夹具为 non-contract）",
     "auto_detected_categories": [],
-    "source": "round6 producer wrapper（raw evidence 自动扫描 + spec.mock_composition 声明）"
+    "source": "round6 producer wrapper（raw evidence 自动扫描 + spec.mock_composition 声明）",
+    "composition_manifest": {
+      "schema": "data2x.mock-composition/v1",
+      "data_source": "mixed",
+      "endpoint_count": 2,
+      "provenance": "adopt-structured-from-spec"
+    }
   },
-  "evidence_schema": "data2x.round6-evidence/v1"
+  "evidence_schema": "data2x.round6-evidence/v1",
+  "mock_composition_manifest": {
+    "schema": "data2x.mock-composition/v1",
+    "data_source": "mixed",
+    "categories": [
+      {
+        "category": "page_route",
+        "detail": "page.route /api/runs/all 确定性 mock（25ms 延迟；单页 loaded=N 夹具 + 100/批 cursor）"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "确定性 mock runs 数据（table/view/chain 混合）"
+      },
+      {
+        "category": "mock_delay",
+        "detail": "25ms mock API 延迟（按 harness 配置）"
+      }
+    ],
+    "real_components": [
+      {
+        "component": "真实 QA 18877 页面/build",
+        "detail": "after 构建；/api/overview、/api/auth/me 等页面壳接口"
+      }
+    ],
+    "endpoints": [
+      {
+        "endpoint": "/api/runs/all?pagination=cursor",
+        "source": "mock",
+        "mechanism": "page.route",
+        "detail": "确定性 runs 数据/25ms mock 延迟；单页 loaded=N + 100/批 cursor"
+      },
+      {
+        "endpoint": "/api/overview,/api/auth/me + QA 18877 页面/build",
+        "source": "real",
+        "mechanism": "QA read-only",
+        "detail": "页面壳接口与 build 真实；非生产"
+      }
+    ],
+    "fixtures": [
+      {
+        "fixture": "loaded=N 单页夹具 + 100/批 cursor 数据",
+        "source": "mock",
+        "detail": "table/view/chain 混合；non-contract loaded 夹具"
+      }
+    ],
+    "note": "mixed：runs/all 数据 mock/延迟 + 真实 QA 页面壳；不冒充分页性能结论（单页夹具 non-contract）。",
+    "provenance": "adopt-structured-from-spec"
+  }
 }

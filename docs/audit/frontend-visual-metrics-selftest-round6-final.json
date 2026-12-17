@@ -339,7 +339,45 @@
     "real_components": [],
     "composition_note": "mock：fixture 自测；非真实页面证据",
     "auto_detected_categories": [],
-    "source": "round6 producer wrapper（raw evidence 自动扫描 + spec.mock_composition 声明）"
+    "source": "round6 producer wrapper（raw evidence 自动扫描 + spec.mock_composition 声明）",
+    "composition_manifest": {
+      "schema": "data2x.mock-composition/v1",
+      "data_source": "mock",
+      "endpoint_count": 1,
+      "provenance": "adopt-structured-from-spec"
+    }
   },
-  "evidence_schema": "data2x.round6-evidence/v1"
+  "evidence_schema": "data2x.round6-evidence/v1",
+  "mock_composition_manifest": {
+    "schema": "data2x.mock-composition/v1",
+    "data_source": "mock",
+    "categories": [
+      {
+        "category": "synthetic_db",
+        "detail": "合成/内存 fixture 输入（selftest）"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "合成 summary 测试数据"
+      }
+    ],
+    "real_components": [],
+    "endpoints": [
+      {
+        "endpoint": "local://synthetic-visual-metrics-fixture",
+        "source": "mock",
+        "mechanism": "in-memory synthetic fixture",
+        "detail": "selftest 合成输入/summary 数据；非真实页面"
+      }
+    ],
+    "fixtures": [
+      {
+        "fixture": "synthetic visual metrics summary/input",
+        "source": "mock",
+        "detail": "visual_metrics_selftest 构造的合成用例"
+      }
+    ],
+    "note": "mock：fixture 自测；非真实页面证据。",
+    "provenance": "adopt-structured-from-spec"
+  }
 }
