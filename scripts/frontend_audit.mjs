@@ -31,6 +31,13 @@
  *    证据输出文件本身（--json / --out / 自检 JSON）从 untracked 清单排除，避免自引用。
  * 4) 截图：所有 14 路由 × 5 视口全部截图到 --out（命名 `<viewport>-<route>.png`）；另含抽屉打开截图与
  *    login 截图（auth-base 提供时）。历史 frontend-screenshots/ 不被本脚本默认写入（默认输出改为 -final）。
+ * 5) 内容面 / inline badge（Round 5 AUDIT-01，任务书 §9）：见 scripts/lib/audit-cards.mjs。
+ *    内容面（`.card` / `.panel` / `.subpanel` / `.content-section` / `.jobcard` / `.gcard` / `.modal*` /
+ *    非 inline 的 `.stat`）仍必须不透明且禁止 backdrop-filter（沿用原 opaque 公式与断言，不弱化）；
+ *    Jobs `.hero-stats .stat`（含 `.stat.err` 半透明 tint 徽标）是 inline badge，不按内容卡要求不透明，
+ *    改为单独检查文本 WCAG 对比度 / 可见性 / 边界（`inlineBadgeIssues` 非空即 fail；新增断言计入总数）。
+ *    `.sheet` / `.overlay` 等按设计规范属 chrome glass 层，不作为内容卡；透明 `.pill` / toast / tooltip
+ *    永不触发内容卡规则；嵌套 badge 不影响父 card 的独立判定。
  */
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -48,6 +55,7 @@ import {
 } from './lib/audit-meta.mjs';
 import { createHttpAuditor, buildAllowlistRules } from './lib/http-audit.mjs';
 import { collectClippingAudit } from './lib/clip-audit.mjs';
+import { collectCardAudit } from './lib/audit-cards.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
@@ -194,25 +202,8 @@ const collectMetrics = () => {
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
     }));
-  const cards = [...document.querySelectorAll('.card, .stat')];
-  const glassyCards = cards
-    .filter((el) => {
-      const cs = getComputedStyle(el);
-      return cs.backdropFilter && cs.backdropFilter !== 'none';
-    })
-    .map((el) => el.className);
-  const transparentCards = [];
-  for (const el of cards) {
-    const cs = getComputedStyle(el);
-    const rg = [...cs.backgroundImage.matchAll(/rgba?\(([^)]+)\)/g)].map((m) => {
-      const p = m[1].split(/[,/]/).map((x) => x.trim());
-      return p.length >= 4 ? parseFloat(p[3]) : 1;
-    });
-    const bgc = cs.backgroundColor.match(/rgba?\(([^)]+)\)/);
-    const alpha = bgc ? (bgc[1].split(/[,/]/).length >= 4 ? parseFloat(bgc[1].split(/[,/]/)[3]) : 1) : 0;
-    const opaque = rg.length ? rg.every((a) => a >= 0.999) : alpha >= 0.999;
-    if (!opaque) transparentCards.push({ cls: String(el.className).slice(0, 60), bg: cs.backgroundImage || cs.backgroundColor });
-  }
+  // 内容面 / inline badge 分类由 scripts/lib/audit-cards.mjs 的 collectCardAudit 单独完成
+  // （Round 5 AUDIT-01：`.stat` 不再一律当内容卡；Jobs `.hero-stats .stat` 是 inline 状态徽标）。
   // 视口外溢：忽略位于横向滚动容器内的元素（表格局部横滚是允许的）
   const overflowEls = [];
   for (const el of all) {
@@ -275,9 +266,6 @@ const collectMetrics = () => {
     navLinks: navLinks.length,
     verticalScrollers,
     nonMainVerticalScrollers: verticalScrollers.filter((s) => !(s.tag === 'main' && s.cls.includes('view')) && !s.cls.includes('rail-scroll')),
-    cards: cards.length,
-    glassyCards,
-    transparentCards: transparentCards.slice(0, 6),
     overflowEls: overflowSample,
     overflowElCount: overflowEls.length,
     tinyFonts: tinySample,
@@ -371,8 +359,27 @@ async function runViewportAudit(browser, vp, report) {
       if (!idle.idle) warnings.push(`[${vp.name}] ${url}: 网络在 ${idle.waited_ms}ms 内未完全静默（pending=${idle.pending}, tasks=${idle.tasks}）；HTTP 记录可能不完整`);
       const m = await page.evaluate(collectMetrics);
       const clip = await page.evaluate(collectClippingAudit);
+      const cardAudit = await page.evaluate(collectCardAudit);
       m.route = name;
       m.expectedH1 = m.h1.length > 0;
+      // 内容面 / inline badge 审计（Round 5 AUDIT-01，§9）：只把真正内容卡/面板/弹层面/内容 stat 纳入
+      // 不透明 + 禁止 backdrop-filter 规则；inline `.stat` 徽标（Jobs hero-stats）单独检查可见性/对比度/边界。
+      Object.assign(m, {
+        cards: cardAudit.contentSurfaceCount,
+        contentSurfaceCount: cardAudit.contentSurfaceCount,
+        contentSurfaceKinds: cardAudit.contentSurfaceKinds,
+        contentSurfaces: cardAudit.contentSurfaces,
+        glassyCards: cardAudit.glassyCards,
+        glassyCardDetails: cardAudit.glassyCardDetails,
+        transparentCards: cardAudit.transparentCards,
+        transparentCardCount: cardAudit.transparentCardCount,
+        inlineBadgeCount: cardAudit.inlineBadgeCount,
+        inlineBadges: cardAudit.inlineBadges,
+        inlineBadgeIssueCount: cardAudit.inlineBadgeIssueCount,
+        inlineBadgeIssues: cardAudit.inlineBadgeIssues,
+        excludedNonCards: cardAudit.excludedNonCards,
+        cardAuditRules: cardAudit.rules,
+      });
       // 裁切分类（§1.6）：textClip / boxOverflow / tableHScroll / decorativeOverflow 分开。
       Object.assign(m, {
         clipScanned: clip.scanned,
@@ -431,6 +438,14 @@ async function runViewportAudit(browser, vp, report) {
       }
       assert(m.glassyCards.length === 0, `[${vp.name}] ${url}: 内容卡使用了 backdrop-filter: ${m.glassyCards.join(',')}`);
       assert(m.transparentCards.length === 0, `[${vp.name}] ${url}: 内容卡非不透明背景: ${JSON.stringify(m.transparentCards.slice(0, 2))}`);
+      // Round 5 AUDIT-01：inline badge（含 Jobs .hero-stats .stat.err）不进“内容卡不透明”规则，
+      // 但必须单独满足可见性 / WCAG 对比度 / 边界；issue 非空即失败（不设 allowlist）。
+      assert(
+        m.inlineBadgeIssueCount === 0,
+        `[${vp.name}] ${url}: inline badge 可见性/对比度/边界不达标 ${m.inlineBadgeIssueCount} 处: ${JSON.stringify(
+          (m.inlineBadgeIssues || []).slice(0, 3).map((x) => ({ el: x.el, text: x.text, issues: x.issues, contrast: x.contrast, need: x.need, opacity: x.opacity, in_viewport_x: x.in_viewport_x, in_parent: x.in_parent })),
+        )}`,
+      );
       const badScroll = m.nonMainVerticalScrollers.filter((s) => !s.cls.includes('sheet-body') && !s.cls.includes('code') && s.tag !== 'textarea');
       if (badScroll.length) {
         // 嵌套纵向滚动：P1-01 的核心检查；记录为失败并附滚动体尺寸
@@ -764,6 +779,13 @@ async function main() {
     qa_allow_unreachable_doris: QA_ALLOW,
     base_auth_mode: AUTH_MODE,
     context: CONTEXT_DESCRIPTOR,
+    audit_notes: [
+      'Round 5 AUDIT-01：旧实现用 `document.querySelectorAll(".card, .stat")` 把 Jobs 页 `.hero-stats > span.stat.err`（inline 半透明状态徽标，background rgba(255,59,48,.1)）误判为“内容卡非不透明背景”（Round4 730/735，/jobs ×5 视口）。现按 scripts/lib/audit-cards.mjs 语义分类：仅真正内容面检查不透明 alpha>=0.999 与禁止 backdrop-filter（原 opaque 公式与两条原断言未改、未 allowlist、未改产品 CSS）；`.stat` 仅在非 inline badge 时作为内容 stat 受检。',
+      'inline badge 独立检查（不要求不透明）：`.hero-stats .stat`（含 .stat.err/.stat.run）以及非 .card 的胶囊小高度 .stat/[data-inline-badge] → 可见性（opacity>=0.9、非空文本）、WCAG 对比度（与 visual_metrics 同口径合成 rgba/首 gradient stop 的祖先背景）、边界（横向视口内/父容器内/不自我裁切）；inlineBadgeIssues 非空即 fail（每路由 +1 断言；全过总数 = 原 735 + 70 = 805）。合法 `.stat.err` 实测 contrast=6.4（need 4.5），0 issues。',
+      'fade-up 动画祖先的瞬态 opacity 排除依据：`.jobs-page.fade-up` 有 fadeUp 0→1 CSS animation，headless 帧间隔偶发 >600ms 时可能在动画中途采到祖先 opacity<0.9（1440 探针正常、390 探针曾误报 low_opacity，非产品问题）；opacityOf 只跳过带 CSS animation 的节点（animationName !== none），元素自身的静态 opacity（如 opacity:.35）仍计入，负向 fixture 的 low_opacity 仍被捕获并 fail。',
+      '`.sheet` / `.overlay` / `.topbar` / `.rail` / `.drawer-scrim` 是设计规范中的 chrome glass 层（产品 `.sheet` 本就使用 backdrop-filter 玻璃），不作为内容卡/不透明检查对象；弹层内部真正的 `.card` / `.panel` / `.modal-content` / `.content-section` 仍按内容面逐元素检查。透明/玻璃的 `.pill` / `.tag` / toast / tooltip / `.tt-drop` 不触发 card 规则；每个内容面按自身 computed background 独立判定，嵌套 badge 不覆盖父 card。',
+      '新增内容面 selector 包括 `.card`、`.panel`、`.subpanel`、`.content-section`、`.jobcard`、`.gcard`、`.modal`、`.modal-content`、`.modal-panel`、`[data-content-surface]` 以及非 inline 的 `.stat`（如 Dashboard/Quality 的 div.stat、`.card.stat.kpi`）；透明/glass 的上述任一内容面仍被 transparentCards/glassyCards 捕获并使原断言 fail。',
+    ],
     viewports: [],
     screenshots: [],
     failures: [],

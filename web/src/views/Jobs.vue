@@ -18,6 +18,7 @@ import CompareSheet from '../components/CompareSheet.vue'
 import JobDialog from '../components/JobDialog.vue'
 import JobsModal from '../components/jobs/JobsModal.vue'
 import JobsRow from '../components/jobs/JobsRow.vue'
+import JobsVirtualList from '../components/jobs/JobsVirtualList.vue'
 import { api, type ChainOut, type Connection, type DdlItem, type Job } from '../api'
 import { copyText as copy } from '../clipboard'
 import { confirmDialog, toast, toastError } from '../lib/feedback'
@@ -43,9 +44,11 @@ const actionErr = ref<{ title: string; detail: string } | null>(null)
 const {
   filters,
   qInput,
-  entries,
-  pagedEntries,
-  jobs,
+  rowsRef,
+  rowsVersion,
+  appendFrom,
+  loadedEntries,
+  loadedRows,
   stats,
   total,
   matchedTasks,
@@ -69,6 +72,9 @@ const {
   reload: reloadJobs,
   loadMore,
   retryMore,
+  getJob,
+  childrenOf,
+  getDiagnostics,
 } = useJobsListModel({
   route,
   router,
@@ -151,21 +157,10 @@ onMounted(() => {
 })
 
 /* ------------------------------ 统计 / 归组索引 ------------------------------ */
-// 一次遍历建立「父任务 id → 子任务」索引。旧实现 kidsOf/hasKids 每次调用都 filter/some 全表，
-// 且 realTasks 对每个 job 再套一层 hasKids：2000 条任务时是 O(n²) 的响应式代理读取
-// （perf-trace 实测主线程 5s 的 RunMicrotasks 主因）。现在 kidsOf/hasKids 都是 O(1) 索引查询。
-const kidsByParent = computed(() => {
-  const m = new Map<number, Job[]>()
-  for (const j of jobs.value) {
-    if (j.parent_id == null) continue
-    const arr = m.get(j.parent_id)
-    if (arr) arr.push(j)
-    else m.set(j.parent_id, [j])
-  }
-  return m
-})
+// Round 5：父子关系由会话级增量 accumulator 的 childrenByParent 索引直接 O(1) 查询（不再每次
+// append 后遍历全部 jobs 重建 kidsByParent；模板也不访问兼容 computed jobs/entries）。
 function kidsOf(g: Job): Job[] {
-  return kidsByParent.value.get(g.id) || []
+  return childrenOf(g.id)
 }
 function anyEnabled(g: Job): boolean {
   return kidsOf(g).some((k) => k.enabled)
@@ -202,7 +197,7 @@ async function removeJob(j: Job) {
   }
 }
 function cancelGroupRunIfNeeded() {
-  if (runningGroup.value != null && !jobs.value.some((j) => j.id === runningGroup.value)) runningGroup.value = null
+  if (runningGroup.value != null && !getJob(runningGroup.value)) runningGroup.value = null
 }
 async function removeGroup(g: Job) {
   const ok = await confirmDialog({
@@ -532,9 +527,10 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="jobs-page"
-    :data-jobs-loaded="entries.length"
+    :data-jobs-loaded="loadedEntries"
     :data-jobs-total="total ?? ''"
     :data-jobs-matched-tasks="matchedTasks"
+    :data-jobs-total-rows="loadedRows"
     :data-jobs-has-more="hasMore ? '1' : '0'"
     :data-jobs-next="nextCursor || ''"
     :data-jobs-loaded-pages="loadedPages"
@@ -648,8 +644,8 @@ onBeforeUnmount(() => {
       </div>
       <div class="filter-foot">
         <span class="small muted" aria-live="polite">
-          <template v-if="loading && !jobs.length && !stats.tasks">正在读取任务…</template>
-          <template v-else-if="loading && !jobs.length">正在读取任务…（共 {{ stats.tasks }} 个任务）</template>
+          <template v-if="loading && !loadedEntries && !stats.tasks">正在读取任务…</template>
+          <template v-else-if="loading && !loadedEntries">正在读取任务…（共 {{ stats.tasks }} 个任务）</template>
           <template v-else-if="dirty">命中 {{ matchedTasks }} 个任务 · 全部 {{ stats.tasks }} 个</template>
           <template v-else>共 {{ stats.tasks }} 个任务</template>
           <template v-if="dirty"> · 筛选条件已写入地址栏，可刷新 / 分享</template>
@@ -658,7 +654,7 @@ onBeforeUnmount(() => {
     </section>
 
     <!-- 加载失败 -->
-    <section v-if="loadErr && !jobs.length" class="card state-card" role="alert" data-jobs-error="load">
+    <section v-if="loadErr && !loadedEntries" class="card state-card" role="alert" data-jobs-error="load">
       <div class="state-ico err"><AppIcon name="warning" :size="20" /></div>
       <div class="state-txt">
         <strong>任务列表读取失败</strong>
@@ -670,7 +666,7 @@ onBeforeUnmount(() => {
 
     <!-- 列表 -->
     <section v-else ref="listRef" class="jobs-list" aria-label="同步任务列表">
-      <div v-if="loadErr && jobs.length" class="inline-warn" role="alert" data-jobs-error="refresh">
+      <div v-if="loadErr && loadedEntries" class="inline-warn" role="alert" data-jobs-error="refresh">
         <AppIcon name="warning" :size="14" />
         <span>刷新失败：{{ loadErr }}（当前显示的是上一次的数据）</span>
         <button type="button" class="btn btn-sm btn-ghost" @click="refresh">重试</button>
@@ -681,17 +677,17 @@ onBeforeUnmount(() => {
         <span>{{ notice }}</span>
       </div>
 
-      <div v-if="loading && jobs.length" class="jobs-loading-note small muted" role="status" data-jobs-loading-note="1">
+      <div v-if="loading && loadedEntries" class="jobs-loading-note small muted" role="status" data-jobs-loading-note="1">
         <span class="spin on" aria-hidden="true" />
         正在刷新任务列表…
       </div>
 
-      <div v-if="loading && !jobs.length" class="card state-card" role="status" data-jobs-loading-state="1">
+      <div v-if="loading && !loadedEntries" class="card state-card" role="status" data-jobs-loading-state="1">
         <span class="spin on big" aria-hidden="true" />
         <div class="state-txt"><strong>正在读取任务…</strong></div>
       </div>
 
-      <div v-else-if="!jobs.length && !dirty" class="card state-card empty-card" data-jobs-empty="all">
+      <div v-else-if="!loadedEntries && !dirty" class="card state-card empty-card" data-jobs-empty="all">
         <div class="empty-ico"><AppIcon name="jobs" :size="26" /></div>
         <div class="state-txt">
           <strong>还没有同步任务</strong>
@@ -703,7 +699,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <div v-else-if="!entries.length" class="card state-card empty-card" data-jobs-empty="filtered">
+      <div v-else-if="!loadedEntries" class="card state-card empty-card" data-jobs-empty="filtered">
         <div class="empty-ico"><AppIcon name="search" :size="24" /></div>
         <div class="state-txt">
           <strong>没有符合筛选条件的任务</strong>
@@ -713,94 +709,111 @@ onBeforeUnmount(() => {
       </div>
 
       <template v-else>
-        <template v-for="e in pagedEntries" :key="e.kind === 'group' ? 'g' + e.group.job.id : 'j' + e.job.id">
-          <!-- 总任务卡 -->
-          <article v-if="e.kind === 'group'" class="gcard">
-            <header class="ghead">
-              <span class="gicon"><AppIcon name="modeling" :size="16" /></span>
-              <div class="gname-wrap">
-                <div class="gname">{{ e.group.job.name }}</div>
-                <div class="gsub">
-                  <span>总任务</span>
-                  <span>·</span>
-                  <span>{{ e.group.kids.length }} 个子任务</span>
-                  <span>·</span>
-                  <span>子任务仍各自按自己的调度运行</span>
+        <!-- Round 5：组级/子任务级真正虚拟化。entries → 扁平行（group-header / group-child / loose-job），
+             仅可视窗口 ± overscan（+ 聚焦 pin 行）进入 DOM；500 子任务的大组也只渲染可视子任务。 -->
+        <JobsVirtualList
+          :rows="rowsRef"
+          :version="rowsVersion"
+          :append-from="appendFrom"
+          :diagnostics="getDiagnostics"
+          :overscan-px="420"
+          aria-label="同步任务列表（虚拟滚动）"
+        >
+          <template #row="{ row }">
+            <!-- 总任务头（group-header）：不再包含 .gkids；子任务由独立 group-child 行虚拟渲染 -->
+            <article v-if="row.kind === 'group-header'" class="gcard gcard-head" :data-group-id="row.job.id">
+              <header class="ghead">
+                <span class="gicon"><AppIcon name="modeling" :size="16" /></span>
+                <div class="gname-wrap">
+                  <div class="gname">{{ row.job.name }}</div>
+                  <div class="gsub">
+                    <span>总任务</span>
+                    <span>·</span>
+                    <span>{{ kidsOf(row.job).length }} 个子任务</span>
+                    <span>·</span>
+                    <span>子任务仍各自按自己的调度运行</span>
+                  </div>
                 </div>
+                <span class="pill" :class="groupState(kidsOf(row.job), lastState).cls" :title="'按子任务最近一次运行汇总'">
+                  <span class="dot" />{{ groupState(kidsOf(row.job), lastState).text }}
+                </span>
+                <div class="ghead-acts">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-primary"
+                    :disabled="runningGroup === row.job.id || busyRun != null"
+                    @click="runGroup(row.job)"
+                  >
+                    {{ runningGroup === row.job.id ? '启动中…' : '运行全部' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-ghost"
+                    :disabled="busyToggle === row.job.id"
+                    @click="toggleGroup(row.job)"
+                  >
+                    {{ anyEnabled(row.job) ? '全部停用' : '全部启用' }}
+                  </button>
+                  <button type="button" class="btn btn-sm btn-ghost" @click="openGroup(row.job)">管理子任务</button>
+                  <button type="button" class="btn btn-sm btn-ghost gdanger" @click="removeGroup(row.job)">解散</button>
+                </div>
+              </header>
+            </article>
+
+            <!-- 组内子任务（group-child）：每行独立虚拟化；.gcard.gcard-child + .gkids 保留旧选择器语义 -->
+            <div
+              v-else-if="row.kind === 'group-child'"
+              class="gcard gcard-child"
+              :class="{ 'is-first-child': row.isFirstChild, 'is-last-child': row.isLastChild }"
+            >
+              <div class="gkids">
+                <JobsRow
+                  :job="row.job"
+                  variant="group"
+                  :last-state="lastState[row.job.id] || ''"
+                  :upstream="upstreamCount[row.job.id] || 0"
+                  :busy-run-id="busyRun"
+                  :busy-toggle-id="busyToggle"
+                  :busy-ddl-id="busyDdl"
+                  :busy-cmp-id="busyCmp"
+                  @run="runNow"
+                  @toggle="toggleEnabled"
+                  @edit="openEdit"
+                  @copy="openCopy"
+                  @remove="removeJob"
+                />
               </div>
-              <span class="pill" :class="groupState(e.group.kids, lastState).cls" :title="'按子任务最近一次运行汇总'">
-                <span class="dot" />{{ groupState(e.group.kids, lastState).text }}
-              </span>
-              <div class="ghead-acts">
-                <button
-                  type="button"
-                  class="btn btn-sm btn-primary"
-                  :disabled="runningGroup === e.group.job.id || busyRun != null"
-                  @click="runGroup(e.group.job)"
-                >
-                  {{ runningGroup === e.group.job.id ? '启动中…' : '运行全部' }}
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-ghost"
-                  :disabled="busyToggle === e.group.job.id"
-                  @click="toggleGroup(e.group.job)"
-                >
-                  {{ anyEnabled(e.group.job) ? '全部停用' : '全部启用' }}
-                </button>
-                <button type="button" class="btn btn-sm btn-ghost" @click="openGroup(e.group.job)">管理子任务</button>
-                <button type="button" class="btn btn-sm btn-ghost gdanger" @click="removeGroup(e.group.job)">解散</button>
-              </div>
-            </header>
-            <div class="gkids">
+            </div>
+
+            <!-- 单独任务（loose-job） -->
+            <div v-else class="jobcard">
               <JobsRow
-                v-for="k in e.group.kids"
-                :key="k.id"
-                :job="k"
-                variant="group"
-                :last-state="lastState[k.id] || ''"
-                :upstream="upstreamCount[k.id] || 0"
+                :job="row.job"
+                variant="loose"
+                :last-state="lastState[row.job.id] || ''"
+                :upstream="upstreamCount[row.job.id] || 0"
                 :busy-run-id="busyRun"
                 :busy-toggle-id="busyToggle"
                 :busy-ddl-id="busyDdl"
                 :busy-cmp-id="busyCmp"
                 @run="runNow"
                 @toggle="toggleEnabled"
-                @edit="openEdit"
+                @ddl="showDdl"
+                @compare="compare"
+                @group="(j) => openGroup(undefined, j.id)"
                 @copy="openCopy"
+                @edit="openEdit"
                 @remove="removeJob"
               />
             </div>
-          </article>
-
-          <!-- 单独任务 -->
-          <div v-else class="jobcard">
-            <JobsRow
-              :job="e.job"
-              variant="loose"
-              :last-state="lastState[e.job.id] || ''"
-              :upstream="upstreamCount[e.job.id] || 0"
-              :busy-run-id="busyRun"
-              :busy-toggle-id="busyToggle"
-              :busy-ddl-id="busyDdl"
-              :busy-cmp-id="busyCmp"
-              @run="runNow"
-              @toggle="toggleEnabled"
-              @ddl="showDdl"
-              @compare="compare"
-              @group="(j) => openGroup(undefined, j.id)"
-              @copy="openCopy"
-              @edit="openEdit"
-              @remove="removeJob"
-            />
-          </div>
-        </template>
+          </template>
+        </JobsVirtualList>
 
         <!-- 分页（服务端任务组级 cursor）：已加载数量 / 可信 total / 加载更多 / 末页 / 失败重试 -->
         <div
           class="card pager jobs-cursor-pager"
           aria-label="分页"
-          :data-jobs-loaded="entries.length"
+          :data-jobs-loaded="loadedEntries"
           :data-jobs-total="total ?? ''"
           :data-jobs-matched-tasks="matchedTasks"
           :data-jobs-has-more="hasMore ? '1' : '0'"
@@ -809,16 +822,16 @@ onBeforeUnmount(() => {
           :data-jobs-loading-more="loadingMore ? '1' : '0'"
         >
           <div class="pager-info" aria-live="polite">
-            已加载 <b>{{ entries.length }}</b> 个条目<template v-if="total !== null"> / 共 <b>{{ total }}</b> 个条目</template><template v-else>（总数未知）</template>
+            已加载 <b>{{ loadedEntries }}</b> 个条目<template v-if="total !== null"> / 共 <b>{{ total }}</b> 个条目</template><template v-else>（总数未知）</template>
             · 命中 {{ matchedTasks }} 个任务
             <span class="pager-sub">
-              （全部 {{ stats.tasks }} 个任务 · {{ stats.enabled }} 已启用 · {{ counts.groups }} 个总任务 · 已加载 {{ loadedPages }} 页<template v-if="totalPages !== null"> / 共 {{ totalPages }} 页</template>）
+              （全部 {{ stats.tasks }} 个任务 · {{ stats.enabled }} 已启用 · {{ counts.groups }} 个总任务 · {{ loadedRows }} 行 · 已加载 {{ loadedPages }} 页<template v-if="totalPages !== null"> / 共 {{ totalPages }} 页</template>）
             </span>
           </div>
           <div v-if="moreErr" class="inline-warn jobs-more-err" role="alert" data-jobs-more-error="1">
             <AppIcon name="warning" :size="14" />
             <span>
-              加载更多失败：{{ moreErr }}<template v-if="entries.length">（已保留已加载的 {{ entries.length }} 个条目与下一页游标）</template>
+              加载更多失败：{{ moreErr }}<template v-if="loadedEntries">（已保留已加载的 {{ loadedEntries }} 个条目与下一页游标）</template>
             </span>
             <button type="button" class="btn btn-sm btn-ghost" data-jobs-retry-more="1" :disabled="loadingMore || loading" @click="retryMore">重试</button>
           </div>
@@ -837,7 +850,7 @@ onBeforeUnmount(() => {
             </button>
             <span v-else class="hmore-done jobs-end" data-jobs-end="1">
               <AppIcon name="check" :size="14" />
-              已加载全部（服务端 has_more=false）· 共 {{ entries.length }} 个条目
+              已加载全部（服务端 has_more=false）· 共 {{ loadedEntries }} 个条目
             </span>
             <span v-if="hasMore" class="small muted hmore-hint">
               每页 {{ filters.size }} 个条目；按服务端 next_cursor 继续加载，不重复请求已加载页。
@@ -1376,6 +1389,27 @@ onBeforeUnmount(() => {
 }
 .gkids {
   background: var(--surface-1);
+}
+
+/* Round 5：扁平虚拟行下 group-header / group-child 是独立行（各自被虚拟窗口挂载），
+   用圆角/边框/阴影衔接成同一张「组卡」的视觉边界；loose 行仍是独立 .jobcard。 */
+.gcard-head {
+  border-radius: var(--r-card, 20px) var(--r-card, 20px) 0 0;
+}
+.gcard-head .ghead {
+  border-bottom: 1px solid var(--hair);
+}
+.gcard-child {
+  border-radius: 0;
+  border-top: 0;
+  box-shadow: none;
+}
+.gcard-child.is-last-child {
+  border-radius: 0 0 var(--r-card, 20px) var(--r-card, 20px);
+  box-shadow: var(--shadow-1, 0 1px 2px rgba(15, 23, 42, 0.04));
+}
+:deep(.gcard-child:not(.is-first-child) .jr) {
+  border-top: 1px solid var(--hair);
 }
 
 /* ---------- 分页 ---------- */

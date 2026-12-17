@@ -1,21 +1,27 @@
-// 同步任务列表的状态模型（Round 4：任务组级服务端 cursor 分页）。
+// 同步任务列表的状态模型（Round 5：任务组级服务端 cursor 分页 + 会话级增量 accumulator + 虚拟行）。
 //
 // 职责：URL query 双向同步（q/status/source/mode/sort/page/size）、搜索防抖、筛选/排序/
-// size 变化重置 cursor、首屏/按序重放已加载页、加载更多（next_cursor）追加去重、Abort +
+// size 变化重置 cursor、首屏/按序重放已加载页、加载更多（next_cursor）增量追加去重、Abort +
 // generation 防旧响应覆盖、失败保留已加载数据并可重试、chains 独立面板过滤、sourceOptions。
 //
-// URL 语义（最终约定，见交付说明）：
+// Round 5 数据层（见 lib/jobsVirtualList.ts）：
+// - 每个查询会话一个 `JobsListAccumulator`：entries/rows/entryByKey/jobOwner/jobById/
+//   childrenByParent/sourceCounts 增量维护；首页/新查询由临时 builder 构建后整体切换，
+//   后续 cursor append 仅遍历本页 incoming items（existingScanned=0），不重建历史 Map；
+// - 正常 append 只追加新行（`appendFrom=旧行数`）；全量替换/结构异常回退时 `appendFrom=null`；
+// - `rows` 为扁平 group-header/group-child/loose-job 虚拟行活数组，`rowsVersion` 每次发布 +1；
+// - `entries`/`jobs` 仅为兼容旧测试/旧代码保留的 computed（生产模板不再使用，避免每次 append 全量 map）。
+//
+// URL 语义（Round 4 起约定）：
 // - `page` = 已加载页数（1-based；1 时省略）；刷新/前进/后退到 page>1 时从第一页起按顺序
 //   重放 cursor 链（cursor 不写 URL）；`size` 默认 50，新选项 25/50/100，同时接受旧
 //   URL 的 8/12/24（原样保留，后端 limit 接受 1..200）。
 // - 所有会改变结果/顺序的筛选（q/status/source/mode/sort/size）都由服务端完成并参与
 //   cursor 指纹；变化时清空旧 entries、重置 page=1、丢弃 cursor、Abort 旧请求、只请求第一页。
-// - 加载更多失败：保留已加载 entries 与 next_cursor，显示内联错误，可重试。
+// - 加载更多失败：保留已加载 entries/rows 与 next_cursor，显示内联错误，可重试。
 // - 数据变更（保存/删除/启停/归组/解散/刷新）由页面调用 `reload({keepEntries:true})`：
 //   重置到第一页并替换已加载前缀，不盲目 append；旧列表在新结果返回前保留（失败不清空）。
-//
-// 服务端契约/解析/合并规则在 `lib/jobsGroupsCursor.ts`；本文件只做状态与请求编排。
-import { computed, getCurrentInstance, onBeforeUnmount, reactive, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, reactive, ref, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from 'vue'
 import { ApiHttpError, api, isAbortError, type ChainOut, type Connection, type Job } from '../api'
 import {
   DEFAULT_FILTERS,
@@ -32,13 +38,16 @@ import {
 import {
   flattenJobsGroupEntries,
   jobsGroupsTotalPages,
-  mergeJobsGroupEntries,
   toJobsGroupListEntries,
   toJobsGroupsParams,
-  type JobsGroupServerEntry,
   type JobsGroupsPage,
   type JobsGroupsRequestParams,
 } from '../lib/jobsGroupsCursor'
+import {
+  JobsListAccumulator,
+  type JobVirtualRow,
+  type JobsAccumulatorSnapshot,
+} from '../lib/jobsVirtualList'
 
 /** 与 vue-router 的 LocationQuery 结构兼容（测试可直接传普通对象）。 */
 export type JobsQueryValue = string | null | (string | null)[] | undefined
@@ -78,15 +87,43 @@ export interface JobsListModelOptions {
 
 export type JobsListNoticeTone = 'info' | 'warn'
 
+/** 诊断钩子（只 key/计数/范围/耗时；无任务正文/凭证），供 `window.__D2X_JOBS_VIRTUAL__.snapshot()` 合并。 */
+export interface JobsListDiagnostics extends JobsAccumulatorSnapshot {
+  loadedPages: number
+  hasMore: boolean
+  total: number | null
+  entries: number
+  rows: number
+  /** 别名：与 DOM data-jobs-loaded / data-jobs-total-rows 同口径（entries / 扁平行）。 */
+  loadedEntries: number
+  loadedRows: number
+  loading: boolean
+  loadingMore: boolean
+}
+
 export interface JobsListModel {
   filters: JobsFilters
   qInput: Ref<string>
-  /** 已加载的 entries（服务端组级顺序；group 映射成模板旧形状 `{group:{job,kids}}`）。 */
+  /** 兼容旧测试/旧代码：已加载 entries 的旧模板形状（生产模板不用；每次访问全量 map）。 */
   entries: ComputedRef<ListEntry[]>
   /** 兼容旧模板名：cursor 模式下就是已加载 entries（不再做前端切片）。 */
   pagedEntries: ComputedRef<ListEntry[]>
-  /** 已加载 entries 展平后的任务（父任务→kids→loose，按 id 去重）。 */
+  /** 兼容旧测试：已加载 entries 展平后的任务（生产模板不用）。 */
   jobs: ComputedRef<Job[]>
+  /** 兼容旧视图形状（生产模板不用；jview 内部会访问 entries）。 */
+  jview: ComputedRef<JobsView>
+  /** 扁平虚拟行活数组（group-header/group-child/loose-job）；配合 rowsVersion 触发渲染。 */
+  rows: JobVirtualRow[]
+  /** 同 `rows` 的响应式引用（Jobs.vue 模板用；全量 reload 成功后 .value 会整体换新数组）。 */
+  rowsRef: ShallowRef<JobVirtualRow[]>
+  /** 每次 accumulator 发布 +1。 */
+  rowsVersion: Ref<number>
+  /** 追加模式下为新行开始下标；全量替换/结构异常回退为 null。 */
+  appendFrom: Ref<number | null>
+  /** 已加载 entries 数（服务端 groups/loose；=旧 data-jobs-loaded 语义）。 */
+  loadedEntries: Ref<number>
+  /** 已加载扁平虚拟行数（header + child + loose）。 */
+  loadedRows: Ref<number>
   stats: ComputedRef<{ tasks: number; enabled: number; failed: number; running: number }>
   total: Ref<number | null>
   matchedTasks: Ref<number>
@@ -103,10 +140,8 @@ export interface JobsListModel {
   dirty: ComputedRef<boolean>
   sourceOptions: ComputedRef<JobsSourceOption[]>
   sizeOptions: ComputedRef<number[]>
-  /** chains 独立过滤结果（基于已加载 jobs；目标未加载时宽松保留，见 jobsList.filterChainsForJobs）。 */
+  /** chains 独立过滤结果（基于增量 jobById；目标未加载时宽松保留，见 jobsList.filterChainsForJobs）。 */
   filteredChains: ComputedRef<ChainOut[]>
-  /** 兼容旧视图形状（groups/loose 仅已加载；chains 为过滤后；matchedTasks/totalTasks 服务端口径）。 */
-  jview: ComputedRef<JobsView>
   commitSearch: () => void
   clearSearch: () => void
   resetFilters: () => void
@@ -118,6 +153,10 @@ export interface JobsListModel {
   retryMore: () => Promise<void>
   /** 跳到第 p 页（按已加载页数语义重放 cursor 链）；主要用于测试/URL 语义。 */
   goPage: (p: number) => void
+  /** 增量索引查找（不触发全量 jobs computed）。 */
+  getJob: (id: number) => Job | undefined
+  childrenOf: (parentId: number) => Job[]
+  getDiagnostics: () => JobsListDiagnostics
   dispose: () => void
 }
 
@@ -148,11 +187,25 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
   const filters = reactive<JobsFilters>(parseJobsQuery(route.query))
   const qInput = ref(filters.q)
 
-  /** 已加载的服务端原始 entries（shallow：整页替换，避免对大量 Job 做深度响应式代理）。 */
-  const rawEntries = shallowRef<JobsGroupServerEntry[]>([])
-  const entries = computed<ListEntry[]>(() => toJobsGroupListEntries(rawEntries.value))
+  /** 查询会话级增量 accumulator（单一事实来源；reset/新查询时整体清理/切换）。 */
+  let accumulator = new JobsListAccumulator()
+  /** 扁平虚拟行活数组：与 accumulator.getRows() 同一引用；全量切换时换新数组。 */
+  const virtualRows = shallowRef<JobVirtualRow[]>(accumulator.getRows())
+  const rowsVersion = ref(0)
+  const appendFrom = ref<number | null>(null)
+  const loadedEntries = ref(0)
+  const loadedRows = ref(0)
+
+  // 兼容旧测试/旧代码的 computed：生产模板不再访问（否则每次 append 都会 map 全部历史）。
+  const entries = computed<ListEntry[]>(() => {
+    void rowsVersion.value
+    return toJobsGroupListEntries(accumulator.getEntries())
+  })
   const pagedEntries = entries
-  const jobs = computed<Job[]>(() => flattenJobsGroupEntries(rawEntries.value))
+  const jobs = computed<Job[]>(() => {
+    void rowsVersion.value
+    return flattenJobsGroupEntries(accumulator.getEntries())
+  })
 
   const total = ref<number | null>(null)
   const matchedTasks = ref(0)
@@ -194,12 +247,22 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
     }
   }
 
+  function publishRows(nextAppendFrom: number | null): void {
+    appendFrom.value = nextAppendFrom
+    rowsVersion.value += 1
+    loadedEntries.value = accumulator.getEntryCount()
+    loadedRows.value = accumulator.getRowCount()
+  }
+
   const dirty = computed(() => hasActiveFilters(filters) || filters.sort !== 'default')
   const totalPages = computed(() => jobsGroupsTotalPages(total.value, filters.size))
   const sizeOptions = computed(() => sizeOptionsFor(filters.size))
 
-  const jobsById = computed(() => new Map(jobs.value.map((j) => [j.id, j])))
-  const filteredChains = computed<ChainOut[]>(() => filterChainsForJobs(chains.value, filters, jobsById.value))
+  // chains 仅查询目标 job（jobById 增量 Map），不遍历全部 jobs。
+  const filteredChains = computed<ChainOut[]>(() => {
+    void rowsVersion.value
+    return filterChainsForJobs(chains.value, filters, accumulator.getJobById())
+  })
 
   const stats = computed(() => serverStats.value)
   const jview = computed<JobsView>(() => ({
@@ -210,10 +273,12 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
     totalTasks: serverStats.value.tasks,
   }))
 
+  // sourceOptions：conns + accumulator 增量 sourceCounts（不扫全部 jobs）。
   const sourceOptions = computed<JobsSourceOption[]>(() => {
+    void rowsVersion.value
     const m = new Map<number, string>()
     for (const c of conns.value) m.set(Number(c.id), c.name)
-    for (const j of jobs.value) if (!m.has(Number(j.source_conn_id))) m.set(Number(j.source_conn_id), `连接 #${j.source_conn_id}`)
+    for (const id of accumulator.getSourceIds()) if (!m.has(id)) m.set(id, `连接 #${id}`)
     if (filters.source !== 'all' && !m.has(Number(filters.source))) m.set(Number(filters.source), `连接 #${filters.source}`)
     return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
   })
@@ -225,7 +290,9 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
   }
 
   function clearLoadedState(): void {
-    rawEntries.value = []
+    accumulator.reset()
+    virtualRows.value = accumulator.getRows()
+    publishRows(null)
     total.value = null
     matchedTasks.value = 0
     counts.value = { groups: 0, loose: 0, entries: 0 }
@@ -254,6 +321,8 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
    * 重新加载：默认目标第 1 页（`targetPage` 可重放至第 N 页）。
    * - `keepEntries=false`（筛选/排序/size 变化、路由回放）：立即清空旧列表，失败也不显示旧筛选结果；
    * - `keepEntries=true`（保存/删除/刷新后）：旧列表保留到新第一页成功返回，失败时保留旧数据+错误。
+   * 新前缀在独立 builder 中增量构建（不扫描旧历史），成功后才整体切换 accumulator；
+   * 因此旧列表在 pending 期间完全不动（失败也不丢）。
    */
   async function reload(loadOpts: { keepEntries?: boolean; targetPage?: number } = {}): Promise<void> {
     if (disposed) return
@@ -270,13 +339,11 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
     loadErr.value = ''
     moreErr.value = ''
     notice.value = ''
-    if (!keepEntries) {
-      clearLoadedState()
-    }
+    if (!keepEntries) clearLoadedState()
     const snapshot = querySnapshot()
-    // 新前缀始终从空开始累加：keepEntries 只决定“旧列表在成功前是否继续显示”，
+    // 新前缀始终从空开始累加（独立 builder）：keepEntries 只决定旧列表是否继续显示，
     // 绝不能在刷新/重载时把旧页与新第一页 append 在一起。
-    let raw: JobsGroupServerEntry[] = []
+    const builder = new JobsListAccumulator()
     let cursor: string | null = null
     let last: JobsGroupsPage | null = null
     let fetchedPages = 0
@@ -285,7 +352,7 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
       for (let pageNo = 1; pageNo <= targetPage; pageNo += 1) {
         const resp = await fetchPage(toJobsGroupsParams(snapshot, cursor), { signal: ac.signal })
         if (seq !== loadSeq || disposed) return
-        raw = mergeJobsGroupEntries(raw, resp.items).entries
+        builder.append(resp.items)
         last = resp
         fetchedPages = pageNo
         cursor = resp.has_more ? resp.next_cursor : null
@@ -296,13 +363,15 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
       if (seq !== loadSeq || disposed || isAbortError(e)) return
       loading.value = false
       loadErr.value = errorText(e)
-      // keepEntries=true 时保留旧 entries/游标/统计，仅显示错误（模板 inline-warn + 重试）；
-      // keepEntries=false 时 entries 已在上面清空，模板显示错误态，不返回旧筛选数据。
+      // keepEntries=true 时旧 accumulator/rows 仍完整保留，仅显示错误（模板 inline-warn + 重试）；
+      // keepEntries=false 时旧列表已在上面清空，模板显示错误态，不返回旧筛选数据。
       return
     }
 
     if (seq !== loadSeq || disposed || !last) return
-    rawEntries.value = raw
+    accumulator = builder
+    virtualRows.value = accumulator.getRows()
+    publishRows(null)
     total.value = last.total
     matchedTasks.value = last.matched_tasks
     counts.value = { ...last.counts }
@@ -320,8 +389,9 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
   }
 
   /**
-   * 加载下一页：next_cursor 原样回传（opaque，不解析）；成功按 entry/job 去重后追加、
-   * page+1 写 URL；失败保留 entries/游标/页码并显示内联错误，重试再次调用本函数。
+   * 加载下一页：next_cursor 原样回传（opaque，不解析）；成功走 accumulator.append 增量追加
+   * （只处理本页 items；纯新增时 appendFrom=旧行数，只延长虚拟几何 offsets；失败保留 entries/
+   * rows/游标/页码并显示内联错误，重试再次调用本函数）。
    */
   async function loadMore(): Promise<void> {
     if (disposed || loading.value || loadingMore.value || !hasMore.value || !nextCursor.value) return
@@ -342,8 +412,9 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
         moreErr.value = '服务端返回的翻页游标没有前进（has_more=true 但 next_cursor 未变化），已停止加载以免重复请求。'
         return
       }
-      const merged = mergeJobsGroupEntries(rawEntries.value, resp.items)
-      rawEntries.value = merged.entries
+      const outcome = accumulator.append(resp.items)
+      virtualRows.value = accumulator.getRows()
+      publishRows(outcome.appendFrom)
       total.value = resp.total
       matchedTasks.value = resp.matched_tasks
       counts.value = { ...resp.counts }
@@ -421,6 +492,27 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
     void reload({ keepEntries: false, targetPage: target })
   }
 
+  function getJob(id: number): Job | undefined {
+    return accumulator.getJob(id)
+  }
+  function childrenOf(parentId: number): Job[] {
+    return accumulator.getChildrenByParent().get(parentId) || []
+  }
+  function getDiagnostics(): JobsListDiagnostics {
+    return {
+      ...accumulator.getSnapshot(),
+      loadedPages: loadedPages.value,
+      hasMore: hasMore.value,
+      total: total.value,
+      entries: loadedEntries.value,
+      rows: loadedRows.value,
+      loadedEntries: loadedEntries.value,
+      loadedRows: loadedRows.value,
+      loading: loading.value,
+      loadingMore: loadingMore.value,
+    }
+  }
+
   /* ------------------------------ watchers ------------------------------ */
 
   // 非搜索筛选项 / 排序 / 每页条数变化：重置 page=1、清空旧 cursor 与旧列表，只请求第一页。
@@ -485,6 +577,15 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
     entries,
     pagedEntries,
     jobs,
+    jview,
+    get rows() {
+      return virtualRows.value
+    },
+    rowsRef: virtualRows,
+    rowsVersion,
+    appendFrom,
+    loadedEntries,
+    loadedRows,
     stats,
     total,
     matchedTasks,
@@ -502,7 +603,6 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
     sourceOptions,
     sizeOptions,
     filteredChains,
-    jview,
     commitSearch,
     clearSearch,
     resetFilters,
@@ -511,6 +611,9 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
     loadMore,
     retryMore,
     goPage,
+    getJob,
+    childrenOf,
+    getDiagnostics,
     dispose,
   }
 }

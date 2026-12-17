@@ -578,6 +578,7 @@ export function deriveEvidenceSummary(json, kind) {
     }
 
     case 'jobs_cursor':
+    case 'jobs_virtual':
     case 'pagination': {
       const sm = s || {};
       const results = Array.isArray(json.results) ? json.results : [];
@@ -684,6 +685,31 @@ export function deriveEvidenceSummary(json, kind) {
 
     case 'runs_virtual': {
       // scripts/frontend_runs_virtual_round4.mjs：schema 字段为 json.schema；summary={scenario_count,measured_samples_total,measured_ok_total,source_stable,served_assets_stable,checks_total,checks_passed,checks_failed}
+      const r5RunsVirtual = String(json.schema || '').startsWith('data2x.frontend-runs-virtual-round5');
+      if (r5RunsVirtual) {
+        // Round5 scripts/frontend_runs_virtual_round5.mjs：checks[] 为断言数组（checks_total/passed/failed），
+        // scenarios[] 为场景诊断；无 measured_runs_* 时 canonical total/passed/failed 取 checks。
+        const sm5 = s || {};
+        const scenarios5 = Array.isArray(json.scenarios) ? json.scenarios : [];
+        const checks5 = Array.isArray(json.checks) ? json.checks : [];
+        const cTotal = checks5.length;
+        const cPassed = checks5.filter((c) => c && c.pass === true).length;
+        derive('total', cTotal, 'checks.length');
+        derive('passed', cPassed, 'checks[].pass===true');
+        derive('failed', cTotal - cPassed, 'checks.length - checks_passed');
+        derive('checks_total', cTotal, 'checks.length');
+        derive('checks_passed', cPassed, 'checks[].pass===true');
+        derive('checks_failed', cTotal - cPassed, 'checks.length - checks_passed');
+        derive('scenario_count', scenarios5.length, 'scenarios.length');
+        check('summary-checks-total', 'summary.checks_total', sm5.checks_total, cTotal);
+        check('summary-checks-passed', 'summary.checks_passed', sm5.checks_passed, cPassed);
+        check('summary-checks-failed', 'summary.checks_failed', sm5.checks_failed, cTotal - cPassed);
+        if (failuresArr) derive('failures', failuresArr.length, 'failures.length');
+        if (warningsArr) derive('warnings', warningsArr.length, 'warnings.length');
+        else { derive('warnings', 0, 'warnings 数组缺失，按 0 记录'); }
+        expectedExit = cTotal - cPassed > 0 ? 1 : 0;
+        break;
+      }
       const sm = s || {};
       const scenarios = Array.isArray(json.scenarios) ? json.scenarios : [];
       const samplesTotal = scenarios.reduce((n, sc) => n + (typeof sc.measured_runs_completed === 'number' ? sc.measured_runs_completed : 0), 0);
@@ -743,6 +769,28 @@ export function deriveEvidenceSummary(json, kind) {
       setWarnings([['summary.warnings_count', sm.warnings_count], ['summary.warnings', sm.warnings]]);
       if (Array.isArray(json.warnings) === false && Array.isArray(json.notes)) notes.push('Doris 证据的 notes 不是 warnings；未计入 warnings');
       expectedExit = failed > 0 || json.fatal_error ? 1 : 0;
+      break;
+    }
+
+    case 'runs_inp': {
+      // scripts/frontend_runs_inp_round5.mjs：schema=data2x.frontend-runs-inp-round5/v1
+      // summary={measured_runs_requested,measured_runs_completed,measured_runs_ok,search_inp_ms,...}；top-level samples[]/failures[]。
+      const sm = s || {};
+      const samples = Array.isArray(json.samples) ? json.samples : [];
+      const measured = samples.filter((x) => x && x.measured === true);
+      const okSamples = measured.filter((x) => !x.error);
+      const totalN = measured.length || (typeof sm.measured_runs_completed === 'number' ? sm.measured_runs_completed : 0);
+      const passedN = measured.length ? okSamples.length : (typeof sm.measured_runs_ok === 'number' ? sm.measured_runs_ok : 0);
+      derive('total', totalN, 'samples[].measured===true（否则 summary.measured_runs_completed）');
+      derive('passed', passedN, 'measured samples 中无 error（否则 summary.measured_runs_ok）');
+      derive('failed', Math.max(0, totalN - passedN), 'total - passed');
+      if (typeof sm.measured_runs_completed === 'number') check('summary-completed', 'summary.measured_runs_completed', sm.measured_runs_completed, totalN);
+      if (typeof sm.measured_runs_ok === 'number') check('summary-ok', 'summary.measured_runs_ok', sm.measured_runs_ok, passedN);
+      if (failuresArr) derive('failures', failuresArr.length, 'failures.length');
+      if (warningsArr) derive('warnings', warningsArr.length, 'warnings.length');
+      else { derive('warnings', 0, 'warnings 数组缺失，按 0 记录'); }
+      setWarnings([]);
+      expectedExit = (failuresArr ? failuresArr.length : 0) > 0 || passedN < totalN ? 1 : 0;
       break;
     }
 

@@ -22,6 +22,13 @@
  *                ellipsis 无完整值、line-clamp 无完整值 → ellipsisNoFullValue
  *            13) 非装饰盒子内容溢出 → boxOverflow
  *            14) 表格局部横向滚动 → tableHScroll（不误报 boxOverflow/textClip）
+ *   CARDS 15) Round 5 §9.3：`.stat.err` inline 半透明徽标不归 content card，改为对比度/可见性/边界检查
+ *            16) 透明 `.card` 仍 fail；glassy `.card` 仍 fail
+ *            17) card 内嵌 badge 不覆盖父 card（opaque 父通过；transparent 父仍被标）
+ *            18) transparent `.panel/.subpanel/.content-section/.modal/.modal-content/.jobcard/.gcard/
+ *                div.stat(content)` 仍 fail
+ *            19) pill / toast / tooltip / chrome glass sheet 不触发 card 规则
+ *            20) 低对比度 / 低 opacity / 被裁切 / 越界 inline badge → inlineBadgeIssues → fail
  *
  * 用法：node scripts/frontend_audit_selftest.mjs [--json=docs/audit/frontend-audit-selftest.json] [--keep-fixtures]
  * 退出码：0 所有自检场景通过；1 有场景失败；2 环境错误。
@@ -40,6 +47,7 @@ import {
 } from './lib/audit-meta.mjs';
 import { createHttpAuditor, buildAllowlistRules, validateAllowlistRule } from './lib/http-audit.mjs';
 import { collectClippingAudit } from './lib/clip-audit.mjs';
+import { collectCardAudit } from './lib/audit-cards.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
@@ -88,6 +96,112 @@ const CLIP_PAGE = `<!doctype html><html><head><meta charset="utf-8"><link rel="i
   <span class="sr-only">Screen reader only text must not be flagged</span>
 </div></body></html>`;
 
+/* ── Round 5 AUDIT-01 内容面 / inline badge fixtures（§9.3 正负向）────────────────────────
+ * 用独立 DOM/CSS（不依赖产品页面现状）。颜色/材质遵循：
+ *   - 内容面：不透明实色或 alpha=1 的 gradient；chrome `.sheet/.overlay` 可玻璃、不是内容卡；
+ *   - `.stat` 徽标：Jobs `.hero-stats > span.stat` 的胶囊形态（26px 高、999px 圆角、半透明 tint）。
+ */
+const CARDS_POSITIVE_PAGE = `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>cards positive fixture</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 20px; font: 14px/1.4 sans-serif; color: #111; background: #eef2f8; }
+  .card { background: linear-gradient(180deg, #ffffff, #f8fafd); border: 1px solid #d9e0ec; border-radius: 20px; padding: 14px 16px; margin: 0 0 10px; }
+  .panel { background: linear-gradient(180deg, #ffffff, #f7f9fd); border: 1px solid #d9e0ec; border-radius: 16px; padding: 12px; margin: 0 0 10px; }
+  .subpanel { background: #f7f9fd; border: 1px solid #dde3ee; border-radius: 12px; padding: 10px; margin: 0 0 10px; }
+  .content-section { background: #ffffff; border: 1px solid #dde3ee; border-radius: 12px; padding: 10px; margin: 0 0 10px; }
+  .modal { background: #ffffff; border: 1px solid #dde3ee; border-radius: 16px; padding: 10px; margin: 0 0 10px; }
+  .modal-content { background: #f7f9fd; border-radius: 12px; padding: 10px; }
+  .jobcard, .gcard { background: #ffffff; border: 1px solid #d9e0ec; border-radius: 16px; padding: 10px 12px; margin: 0 0 10px; }
+  .stat { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; background: #f7f9fd; color: #374151; white-space: nowrap; font-size: 12px; }
+  .hero-stats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .stat.err { background: rgba(255, 59, 48, 0.1); color: #a3243a; }
+  .stat.run { background: rgba(37, 99, 235, 0.1); color: #1d4ed8; }
+  .content-stat { display: block; height: auto; border-radius: 20px; padding: 14px 16px; background: linear-gradient(180deg, #ffffff, #f5f9ff); color: #111; }
+  .pill { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; background: rgba(15, 157, 104, 0.1); color: #0f6b49; font-size: 12px; }
+  .tag { display: inline-block; padding: 0 6px; }
+  .sf-toast { display: inline-block; padding: 6px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.5); backdrop-filter: blur(8px); }
+  .tt-drop { display: inline-block; padding: 6px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.4); backdrop-filter: blur(6px); }
+  .tooltip { display: inline-block; padding: 4px 8px; }
+  .overlay { background: rgba(16, 24, 42, 0.34); padding: 8px; border-radius: 12px; margin: 0 0 10px; }
+  .sheet { display: inline-block; padding: 10px 12px; border-radius: 16px; background: linear-gradient(180deg, rgba(255,255,255,0.88), rgba(255,255,255,0.76)); backdrop-filter: blur(12px); }
+</style></head>
+<body><div id="fixture-ready">
+  <section class="card jobs-hero" id="pos-hero">
+    <strong>Jobs</strong>
+    <div class="hero-stats" id="pos-hero-stats" aria-label="任务统计">
+      <span class="stat" id="pos-stat">12 个任务</span>
+      <span class="stat err" id="pos-stat-err"><span class="dot"></span>5 最近失败</span>
+      <span class="stat run" id="pos-stat-run">1 运行中</span>
+    </div>
+  </section>
+  <section class="card" id="pos-card">opaque content card</section>
+  <div class="panel" id="pos-panel">opaque panel</div>
+  <div class="subpanel" id="pos-subpanel">opaque subpanel</div>
+  <div class="content-section" id="pos-section">opaque content section</div>
+  <section class="modal" id="pos-modal"><div class="modal-content" id="pos-modal-content">opaque modal content</div></section>
+  <div class="jobcard" id="pos-jobcard">opaque jobcard</div>
+  <article class="gcard" id="pos-gcard">opaque gcard</article>
+  <div class="stat content-stat" id="pos-stat-card">opaque content stat (div.stat)</div>
+  <span class="pill" id="pos-pill">ok</span>
+  <span class="tag" id="pos-tag">tag</span>
+  <span class="sf-toast" id="pos-toast" role="status">toast</span>
+  <div class="tt-drop" id="pos-ttdrop" role="tooltip">tooltip (tt-drop)</div>
+  <div class="tooltip" id="pos-tooltip" role="tooltip">tooltip (generic)</div>
+  <div class="overlay" id="pos-overlay"><div class="sheet" id="pos-sheet">chrome glass sheet (allowed chrome)</div></div>
+</div></body></html>`;
+
+const CARDS_NEGATIVE_PAGE = `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>cards negative fixture</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 20px; font: 14px/1.4 sans-serif; color: #111; background: #eef2f8; }
+  .card { background: linear-gradient(180deg, #ffffff, #f8fafd); border: 1px solid #d9e0ec; border-radius: 20px; padding: 14px 16px; margin: 0 0 10px; }
+  .panel { background: linear-gradient(180deg, #ffffff, #f7f9fd); border: 1px solid #d9e0ec; border-radius: 16px; padding: 12px; margin: 0 0 10px; }
+  .subpanel { background: #f7f9fd; border: 1px solid #dde3ee; border-radius: 12px; padding: 10px; margin: 0 0 10px; }
+  .content-section { background: #ffffff; border: 1px solid #dde3ee; border-radius: 12px; padding: 10px; margin: 0 0 10px; }
+  .modal { background: #ffffff; border: 1px solid #dde3ee; border-radius: 16px; padding: 10px; margin: 0 0 10px; }
+  .modal-content { background: #f7f9fd; border-radius: 12px; padding: 10px; }
+  .jobcard, .gcard { background: #ffffff; border: 1px solid #d9e0ec; border-radius: 16px; padding: 10px 12px; margin: 0 0 10px; }
+  .stat { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; background: #f7f9fd; color: #374151; white-space: nowrap; font-size: 12px; }
+  .hero-stats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .stat.err { background: rgba(255, 59, 48, 0.1); color: #a3243a; }
+  .content-stat { display: block; height: auto; border-radius: 20px; padding: 14px 16px; background: #ffffff; color: #111; }
+  .pill { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; background: rgba(15, 157, 104, 0.1); color: #0f6b49; font-size: 12px; }
+  .tag { display: inline-block; padding: 0 6px; }
+  .sf-toast { display: inline-block; padding: 6px 10px; border-radius: 999px; }
+  .tt-drop { display: inline-block; padding: 6px 10px; border-radius: 10px; }
+  .tooltip { display: inline-block; padding: 4px 8px; }
+  .sheet { display: inline-block; padding: 10px 12px; border-radius: 16px; }
+</style></head>
+<body><div id="fixture-ready">
+  <section class="card" id="neg-card-transparent" style="background: transparent; background-image: none">transparent .card</section>
+  <section class="card" id="neg-card-glassy" style="backdrop-filter: blur(8px)">glassy .card (opaque bg but backdrop-filter)</section>
+  <section class="card" id="echo-opaque-card-with-badge">opaque card + badge <span class="stat err" id="echo-card-badge">5 最近失败</span></section>
+  <section class="card" id="neg-card-with-badge" style="background: transparent; background-image: none">transparent card + badge <span class="stat err" id="neg-card-badge">7 最近失败</span></section>
+  <div class="panel" id="neg-panel" style="background: transparent; background-image: none">transparent .panel</div>
+  <div class="subpanel" id="neg-subpanel" style="background: transparent; background-image: none">transparent .subpanel</div>
+  <div class="content-section" id="neg-section" style="background: transparent; background-image: none">transparent .content-section</div>
+  <div class="modal" id="neg-modal" style="background: transparent; background-image: none">transparent .modal</div>
+  <div class="modal-content" id="neg-modal-content" style="background: transparent; background-image: none">transparent .modal-content</div>
+  <div class="jobcard" id="neg-jobcard" style="background: transparent; background-image: none">transparent .jobcard</div>
+  <article class="gcard" id="neg-gcard" style="background: transparent; background-image: none">transparent .gcard</article>
+  <div class="stat content-stat" id="neg-stat-card" style="background: transparent; background-image: none">transparent div.stat content card</div>
+  <span class="pill" id="neg-pill" style="background: transparent; backdrop-filter: blur(6px)">pill</span>
+  <span class="tag" id="neg-tag" style="background: transparent">tag</span>
+  <span class="sf-toast" id="neg-toast" style="background: transparent; backdrop-filter: blur(8px)">toast</span>
+  <div class="tt-drop" id="neg-tooltip" role="tooltip" style="background: transparent; backdrop-filter: blur(8px)">tooltip</div>
+  <div class="tooltip" id="neg-tooltip2" role="tooltip" style="background: transparent">tooltip2</div>
+  <div class="sheet" id="neg-sheet" style="background: rgba(255,255,255,.7); backdrop-filter: blur(10px)">chrome sheet (allowed chrome glass)</div>
+  <section class="card" id="neg-badge-stage">
+    <div class="hero-stats" id="neg-hero-stats">
+      <span class="stat err" id="neg-badge-ok">3 最近失败</span>
+      <span class="stat" id="neg-badge-lowcontrast" style="background: #f7f9fd; color: #f5f5f5">低对比度徽标</span>
+      <span class="stat" id="neg-badge-opacity" style="background: #f7f9fd; color: #374151; opacity: .35">低透明度徽标</span>
+      <span class="stat" id="neg-badge-clipped" style="background: #f7f9fd; color: #374151; max-width: 70px; overflow: hidden; white-space: nowrap">被裁切的长徽标文字内容很多很多</span>
+      <span class="stat" id="neg-badge-outside" style="position: relative; left: 880px; background: #f7f9fd; color: #374151">越界徽标</span>
+    </div>
+  </section>
+</div></body></html>`;
+
 function startFixtureServer() {
   const log = [];
   const server = http.createServer((req, res) => {
@@ -116,6 +230,8 @@ function startFixtureServer() {
     }
     if (u.pathname === '/fixture/http' || u.pathname === '/spa/any/route') return html(200, HTTP_PAGE);
     if (u.pathname === '/fixture/clip') return html(200, CLIP_PAGE);
+    if (u.pathname === '/fixture/cards-positive') return html(200, CARDS_POSITIVE_PAGE);
+    if (u.pathname === '/fixture/cards-negative') return html(200, CARDS_NEGATIVE_PAGE);
     if (u.pathname === '/api/ok') return json(200, { ok: true });
     if (u.pathname === '/api/fixture-500') return json(500, { error: 'fixture: ordinary API 500' });
     if (u.pathname === '/api/auth/me') return json(401, { error: '未登录或会话已过期，请重新登录' });
@@ -675,6 +791,142 @@ async function main() {
         },
       };
     });
+    /* ==================== 内容面 / inline badge（Round 5 §9.3） ==================== */
+
+    await runScenario('card-audit-positive', '正向 fixture：.stat.err 半透明 inline 徽标不误报；不透明 card/panel/modal/section/list card/content stat 全通过；非卡元素不触发 card 规则', { allowlist: () => [] }, async ({ page, auditor, expect }) => {
+      await gotoFixture(auditor, page, '/fixture/cards-positive');
+      const ca = await page.evaluate(collectCardAudit);
+      const contentEls = ca.contentSurfaces.map((s) => s.el);
+      const badgeOf = (id) => ca.inlineBadges.find((b) => b.el.includes('#' + id));
+      expect('正向：0 个透明内容面 + 0 个 glassy 内容面', ca.transparentCardCount === 0 && ca.glassyCards.length === 0, JSON.stringify({ t: ca.transparentCards, g: ca.glassyCards }));
+      expect(
+        '正向：识别 10 个内容面（content_card2 / content_panel2 / content_section1 / content_modal2 / list_card2 / content_stat1）',
+        ca.contentSurfaceCount === 10 && ca.contentSurfaceKinds.content_card === 2 && ca.contentSurfaceKinds.content_panel === 2 && ca.contentSurfaceKinds.content_section === 1 && ca.contentSurfaceKinds.content_modal === 2 && ca.contentSurfaceKinds.list_card === 2 && ca.contentSurfaceKinds.content_stat === 1,
+        JSON.stringify(ca.contentSurfaceKinds),
+      );
+      expect(
+        '`.stat.err` inline 徽标不在 content surfaces（不再被当内容卡）；同时被归类 inline badge',
+        !contentEls.some((x) => x.includes('stat err') || x.includes('pos-stat-err')) && ca.inlineBadges.some((b) => b.cls === 'stat err' && b.el.includes('#pos-stat-err')),
+        JSON.stringify(contentEls.filter((x) => x.includes('stat'))),
+      );
+      const errBadge = badgeOf('pos-stat-err');
+      expect(
+        '`.stat.err` 半透明徽标通过对比度/可见性/边界检查（不要求不透明）',
+        !!errBadge && errBadge.issues.length === 0 && errBadge.contrast >= 4.5 && errBadge.opacity === 1 && errBadge.in_viewport_x && errBadge.in_parent && errBadge.clipped === false,
+        JSON.stringify(errBadge),
+      );
+      expect('3 个 hero-stats inline badge 全部 pass（inlineBadgeIssueCount=0）', ca.inlineBadgeCount === 3 && ca.inlineBadgeIssueCount === 0 && ca.inlineBadges.every((b) => b.issues.length === 0), JSON.stringify(ca.inlineBadges.map((b) => ({ el: b.el, ratio: b.contrast, issues: b.issues }))));
+      const allSurfaceEls = ca.contentSurfaces.map((s) => s.el).join(' | ');
+      expect(
+        'pill/tag/toast/tooltip/chrome sheet 不在 content surfaces（透明/玻璃不触发 card 规则）',
+        ['pos-pill', 'pos-tag', 'pos-toast', 'pos-ttdrop', 'pos-tooltip', 'pos-sheet', 'pos-overlay'].every((id) => !allSurfaceEls.includes('#' + id)),
+        allSurfaceEls.slice(0, 200),
+      );
+      expect('excludedNonCards 统计到 pill/tag/toast/tooltip/chrome', ca.excludedNonCards.pill >= 1 && ca.excludedNonCards.tag >= 1 && ca.excludedNonCards.toast >= 1 && ca.excludedNonCards.tooltip >= 2 && ca.excludedNonCards.chrome >= 2, JSON.stringify(ca.excludedNonCards));
+      const gateFail = ca.transparentCardCount > 0 || ca.glassyCards.length > 0 || ca.inlineBadgeIssueCount > 0;
+      expect('正向 fixture 门禁结果 = 0 failures（exit 0）', gateFail === false);
+      return {
+        extra: {
+          cardAudit: {
+            counts: { content: ca.contentSurfaceCount, kinds: ca.contentSurfaceKinds, transparent: ca.transparentCardCount, glassy: ca.glassyCards.length, inlineBadges: ca.inlineBadgeCount, inlineBadgeIssues: ca.inlineBadgeIssueCount },
+            badges: ca.inlineBadges.map((b) => ({ el: b.el, text: b.text, contrast: b.contrast, need: b.need, opacity: b.opacity, issues: b.issues })),
+            excludedNonCards: ca.excludedNonCards,
+          },
+        },
+      };
+    });
+
+    await runScenario('card-audit-transparent-card-fails', '负向：透明 .card 仍被 transparentCards 捕获；glassy .card 仍被 glassyCards 捕获 → 原有不透明/无 backdrop-filter 断言仍 fail', { allowlist: () => [] }, async ({ page, auditor, expect }) => {
+      await gotoFixture(auditor, page, '/fixture/cards-negative');
+      const ca = await page.evaluate(collectCardAudit);
+      const tEls = ca.transparentCards.map((x) => x.el);
+      const glassEls = ca.contentSurfaces.filter((s) => s.glassy).map((s) => s.el);
+      expect('透明 .card 仍在 transparentCards（kind=content_card）', ca.transparentCards.some((x) => x.el.includes('#neg-card-transparent') && x.kind === 'content_card'), JSON.stringify(tEls));
+      expect('glassy .card 仍在 glassyCards（backdrop-filter）', glassEls.some((x) => x.includes('#neg-card-glassy')) && ca.glassyCardDetails.some((x) => x.el.includes('#neg-card-glassy')), JSON.stringify(glassEls));
+      expect('原「内容卡非不透明」门禁对负向 fixture 会 fail（transparentCardCount>0）', ca.transparentCardCount > 0 && ca.transparentCards.length > 0);
+      expect('原「backdrop-filter」门禁对负向 fixture 会 fail（glassyCards>0）', ca.glassyCards.length > 0);
+      return { extra: { negative: { transparentEls: tEls, glassyEls: glassEls } } };
+    });
+
+    await runScenario('card-audit-nested-badge-independent', '负向：card 内嵌 badge 不覆盖父 card 判定（opaque 父通过；transparent 父仍被标；badge 自身不进 content surfaces）', { allowlist: () => [] }, async ({ page, auditor, expect }) => {
+      await gotoFixture(auditor, page, '/fixture/cards-negative');
+      const ca = await page.evaluate(collectCardAudit);
+      const tEls = ca.transparentCards.map((x) => x.el);
+      const allEls = ca.contentSurfaces.map((s) => s.el);
+      expect('opaque card + 半透明 badge：父 card 仍通过（不在 transparentCards，仍在 content surfaces）', !tEls.some((x) => x.includes('#echo-opaque-card-with-badge')) && allEls.some((x) => x.includes('#echo-opaque-card-with-badge')), JSON.stringify(tEls));
+      expect('card 内嵌 badge（#echo-card-badge / #neg-card-badge）被归类 inline badge 且不在 content surfaces', ['echo-card-badge', 'neg-card-badge'].every((id) => ca.inlineBadges.some((b) => b.el.includes('#' + id)) && !allEls.some((x) => x.includes('#' + id))), JSON.stringify(allEls.filter((x) => x.includes('badge'))));
+      expect('transparent card 内嵌 badge 不掩盖父 card：父仍进 transparentCards（kind=content_card）', ca.transparentCards.some((x) => x.el.includes('#neg-card-with-badge') && x.kind === 'content_card'), JSON.stringify(tEls.filter((x) => x.includes('card'))));
+      expect('transparent card 仍在 content surfaces 中（独立判定，不被 badge 替代）', allEls.some((x) => x.includes('#neg-card-with-badge')));
+    });
+
+    await runScenario('card-audit-noncard-exclusions', '负向：透明/玻璃 pill、tag、toast、tooltip、chrome sheet 不触发 card 规则（不在 content / transparent / glassy 列表）', { allowlist: () => [] }, async ({ page, auditor, expect }) => {
+      await gotoFixture(auditor, page, '/fixture/cards-negative');
+      const ca = await page.evaluate(collectCardAudit);
+      const ids = ['neg-pill', 'neg-tag', 'neg-toast', 'neg-tooltip', 'neg-tooltip2', 'neg-sheet'];
+      const tEls = ca.transparentCards.map((x) => x.el);
+      const glassEls = ca.contentSurfaces.filter((s) => s.glassy).map((s) => s.el);
+      const allEls = ca.contentSurfaces.map((s) => s.el);
+      expect('6 个非卡元素均不在 content surfaces', ids.every((id) => !allEls.some((x) => x.includes('#' + id))), JSON.stringify(allEls.filter((x) => ids.some((id) => x.includes('#' + id)))));
+      expect('非卡元素不在 transparentCards / glassyCards', ids.every((id) => !tEls.some((x) => x.includes('#' + id)) && !glassEls.some((x) => x.includes('#' + id))), JSON.stringify({ t: tEls, g: glassEls }));
+      expect('excludedNonCards 记录 pill/tag/toast/tooltip/chrome', ca.excludedNonCards.pill >= 1 && ca.excludedNonCards.tag >= 1 && ca.excludedNonCards.toast >= 1 && ca.excludedNonCards.tooltip >= 2 && ca.excludedNonCards.chrome >= 1, JSON.stringify(ca.excludedNonCards));
+      expect('透明/玻璃非卡元素没有扩大 transparentCardCount（仍=10：2 card + 8 其它内容面）', ca.transparentCardCount === 10, `transparentCardCount=${ca.transparentCardCount}`);
+    });
+
+    await runScenario('card-audit-transparent-panel-modal-section-fails', '负向：透明 .panel/.subpanel/.content-section/.modal/.modal-content/.jobcard/.gcard/非 inline div.stat 仍进 transparentCards → 真实内容面断言仍 fail', { allowlist: () => [] }, async ({ page, auditor, expect }) => {
+      await gotoFixture(auditor, page, '/fixture/cards-negative');
+      const ca = await page.evaluate(collectCardAudit);
+      const expected = [
+        ['neg-panel', 'content_panel'],
+        ['neg-subpanel', 'content_panel'],
+        ['neg-section', 'content_section'],
+        ['neg-modal', 'content_modal'],
+        ['neg-modal-content', 'content_modal'],
+        ['neg-jobcard', 'list_card'],
+        ['neg-gcard', 'list_card'],
+        ['neg-stat-card', 'content_stat'],
+      ];
+      for (const [id, kind] of expected) {
+        expect(`透明 #${id} 仍被标 transparent（kind=${kind}）`, ca.transparentCards.some((x) => x.el.includes('#' + id) && x.kind === kind), JSON.stringify(ca.transparentCards.filter((x) => x.el.includes('#' + id))));
+      }
+      expect('transparentCardCount=10（2 个 .card + 8 个上述内容面）', ca.transparentCardCount === 10, `transparentCardCount=${ca.transparentCardCount}`);
+      expect('非 inline 的 div.stat 仍作为 content_stat 受检（未随 inline badge 一起被豁免）', ca.contentSurfaceKinds.content_stat === 1 && ca.transparentCards.some((x) => x.el.includes('#neg-stat-card') && x.kind === 'content_stat'));
+    });
+
+    await runScenario('card-audit-inline-badge-issues', '负向：inline badge 低对比度 / 低 opacity / 被裁切 / 越界 → inlineBadgeIssues 非空并使新增 inline badge 断言 fail', { allowlist: () => [] }, async ({ page, auditor, expect }) => {
+      await gotoFixture(auditor, page, '/fixture/cards-negative');
+      const ca = await page.evaluate(collectCardAudit);
+      const issueOf = (id) => ca.inlineBadgeIssues.find((b) => b.el.includes('#' + id));
+      expect('inlineBadgeCount=7（3 个通过：neg-badge-ok + 2 个 card 内嵌 badge；4 个负向）', ca.inlineBadgeCount === 7, `inlineBadgeCount=${ca.inlineBadgeCount}: ${JSON.stringify(ca.inlineBadges.map((b) => b.el))}`);
+      expect('合法 .stat.err 徽标（#neg-badge-ok）保持 0 issues 且对比度达标', !!ca.inlineBadges.find((b) => b.el.includes('#neg-badge-ok') && b.issues.length === 0 && b.contrast >= 4.5), JSON.stringify(ca.inlineBadges.find((b) => b.el.includes('#neg-badge-ok'))));
+      const lc = issueOf('neg-badge-lowcontrast');
+      expect('低对比度徽标被标 contrast 且 ratio < need', !!lc && lc.issues.includes('contrast') && lc.contrast + 0.05 < lc.need, JSON.stringify(lc));
+      const lo = issueOf('neg-badge-opacity');
+      expect('低 opacity 徽标被标 low_opacity', !!lo && lo.issues.includes('low_opacity'), JSON.stringify(lo));
+      const cl = issueOf('neg-badge-clipped');
+      expect('被裁切徽标被标 clipped', !!cl && cl.issues.includes('clipped'), JSON.stringify(cl));
+      const out = issueOf('neg-badge-outside');
+      expect('越界徽标被标 outside_viewport / outside_container', !!out && out.issues.includes('outside_viewport') && out.issues.includes('outside_container'), JSON.stringify(out));
+      expect('inlineBadgeIssueCount=4 → 新 inline badge 断言会 fail', ca.inlineBadgeIssueCount === 4 && ca.inlineBadgeIssues.length === 4, `inlineBadgeIssueCount=${ca.inlineBadgeIssueCount}`);
+      const gateFail = ca.transparentCardCount > 0 || ca.glassyCards.length > 0 || ca.inlineBadgeIssueCount > 0;
+      expect('负向 fixture 综合门禁 fail = true（证明真实透明面/badge 问题不会静默通过）', gateFail === true);
+      expect('透明 .stat.err 背景本身不被判 fail（只按对比度/可见性/边界）', ca.inlineBadges.find((b) => b.el.includes('#neg-badge-ok')).contrast >= 4.5);
+    });
+
+    await runScenario('card-audit-live-dom-state', '动态 DOM：opaque .card 改 transparent 后重判被捕获；.stat.err 改低对比色后被 inline badge 对比度检查捕获（实时 computed style，不缓存）', { allowlist: () => [] }, async ({ page, auditor, expect }) => {
+      await gotoFixture(auditor, page, '/fixture/cards-positive');
+      const before = await page.evaluate(collectCardAudit);
+      await page.evaluate(() => {
+        const c = document.getElementById('pos-card');
+        c.style.background = 'transparent';
+        c.style.backgroundImage = 'none';
+        const b = document.getElementById('pos-stat-err');
+        b.style.color = '#f7f9fd';
+      });
+      const after = await page.evaluate(collectCardAudit);
+      expect('改前：pos-card 不在 transparentCards；改后：同一元素被标 transparent（仍 kind=content_card）', !before.transparentCards.some((x) => x.el.includes('#pos-card')) && after.transparentCards.some((x) => x.el.includes('#pos-card') && x.kind === 'content_card'), JSON.stringify(after.transparentCards.map((x) => x.el)));
+      const b = after.inlineBadgeIssues.find((x) => x.el.includes('#pos-stat-err'));
+      expect('改色后 .stat.err 仍归类 inline badge（未变 content card），且对比度 issue 被捕获', !!b && b.issues.includes('contrast') && !after.contentSurfaces.some((s) => s.el.includes('pos-stat-err')), JSON.stringify(b));
+    });
   } finally {
     try {
       await browser.close();
@@ -693,7 +945,7 @@ async function main() {
   const exitCode = failed || scenarioFailed || allFailures.length ? 1 : 0;
   const report = {
     audit_schema: 'data2x.frontend-audit-selftest/v1',
-    description: '真实 Playwright + 本地临时 HTTP fixture，直接调用 scripts/lib/http-audit.mjs / clip-audit.mjs 的审计判定函数',
+    description: '真实 Playwright + 本地临时 HTTP fixture，直接调用 scripts/lib/http-audit.mjs / clip-audit.mjs / audit-cards.mjs 的审计判定函数',
     generatedAt: new Date().toISOString(),
     started_at: startedAt,
     completed_at: new Date().toISOString(),

@@ -65,10 +65,10 @@ function mkChain(id: number, targetJobId: number, extra: Partial<ChainOut> = {})
   }
 }
 
-function group(id: number, kidIds: number[]): JobsGroupServerEntry {
+function group(id: number, kidIds: number[], extra: Partial<Job> = {}): JobsGroupServerEntry {
   return {
     kind: 'group',
-    job: mkJob(id, `group-${id}`),
+    job: mkJob(id, `group-${id}`, extra),
     kids: kidIds.map((k) => mkJob(k, `kid-${k}`, { parent_id: id })),
   }
 }
@@ -897,6 +897,378 @@ describe('Jobs cursor 模型 — URL 刷新重放 / 前进后退 / source / chai
     vi.advanceTimersByTime(500)
     await nextTick()
     expect(h.fetchCalls).toHaveLength(0)
+  })
+})
+
+describe('Jobs cursor 模型 — R5 增量 accumulator / 虚拟行 fast path / 冲突 / 诊断', () => {
+  it('首屏构建扁平虚拟行（group-header→group-child→loose-job），loadMore 走 appendFrom=旧行数、existingScanned=0、itemsProcessed=本页条数', async () => {
+    const h = makeHarness(
+      {},
+      {
+        fetchPage: async (p) => {
+          if (!p.cursor) {
+            return makePage([group(100, [101, 102]), loose(5)], {
+              hasMore: true,
+              next: 'c2',
+              total: 4,
+              matched: 5,
+              groups: 1,
+              looseCount: 3,
+            })
+          }
+          return makePage([loose(6), loose(7)], { total: 4, matched: 5, groups: 1, looseCount: 3 })
+        },
+      },
+    )
+    await h.model.reload()
+    expect(h.model.appendFrom.value).toBeNull()
+    expect(h.model.loadedEntries.value).toBe(2)
+    expect(h.model.loadedRows.value).toBe(4)
+    expect(h.model.rowsRef.value).toBe(h.model.rows) // 模板用响应式 ref；与测试 getter 同数组
+    expect(h.model.rows.map((r) => r.key)).toEqual(['g:100', 'k:100:101', 'k:100:102', 'j:5'])
+    expect(h.model.rows.map((r) => r.kind)).toEqual(['group-header', 'group-child', 'group-child', 'loose-job'])
+    expect(h.model.rows[0].kids?.map((k) => k.id)).toEqual([101, 102])
+    expect(h.model.rows[2]).toMatchObject({ parentJobId: 100, isFirstChild: false, isLastChild: true })
+    expect(h.model.childrenOf(100).map((k) => k.id)).toEqual([101, 102])
+    expect(h.model.getJob(5)?.name).toBe('loose-5')
+    const v0 = h.model.rowsVersion.value
+    const d0 = h.model.getDiagnostics()
+    expect(d0).toMatchObject({
+      loadedPages: 1,
+      entries: 2,
+      rows: 4,
+      entryCount: 2,
+      rowCount: 4,
+      hasMore: true,
+      total: 4,
+    })
+    expect(d0.appendHistory).toHaveLength(1)
+    expect(d0.lastAppend).toMatchObject({ itemsProcessed: 2, addedEntries: 2, addedRows: 4, existingScanned: 0 })
+    // 兼容 computed 仍可访问（测试/旧代码用；生产模板不读）
+    expect(h.model.entries.value.map((e) => (e.kind === 'group' ? `g${e.group.job.id}` : `j${e.job.id}`))).toEqual([
+      'g100',
+      'j5',
+    ])
+    expect(h.model.jobs.value.map((j) => j.id)).toEqual([100, 101, 102, 5])
+    const rowArrayRef = h.model.rows
+
+    await h.model.loadMore()
+    expect(h.model.rowsVersion.value).toBe(v0 + 1)
+    expect(h.model.appendFrom.value).toBe(4)
+    expect(h.model.loadedEntries.value).toBe(4)
+    expect(h.model.loadedRows.value).toBe(6)
+    expect(h.model.rows).toBe(rowArrayRef)
+    expect(h.model.rowsRef.value).toBe(rowArrayRef)
+    expect(h.model.rows.map((r) => r.key)).toEqual(['g:100', 'k:100:101', 'k:100:102', 'j:5', 'j:6', 'j:7'])
+    const d1 = h.model.getDiagnostics()
+    expect(d1.loadedPages).toBe(2)
+    expect(d1.appendHistory).toHaveLength(2)
+    expect(d1.lastAppend).toMatchObject({
+      seq: 2,
+      itemsProcessed: 2,
+      addedEntries: 2,
+      addedRows: 2,
+      updatedEntries: 0,
+      conflicts: 0,
+      existingScanned: 0,
+    })
+    expect(d1.appendHistory.every((s) => s.existingScanned === 0)).toBe(true)
+    expect(new Set(h.model.rows.map((r) => r.key)).size).toBe(h.model.rows.length)
+  })
+
+  it('同 entry key 字段更新不丢最新：父/子/loose 替换 job 引用、不新增行；sourceOptions/sourceCounts 增量更新', async () => {
+    const h = makeHarness(
+      {},
+      {
+        fetchPage: async (p) => {
+          if (!p.cursor) {
+            return makePage([group(100, [101], { name: 'g-old', source_conn_id: 1 }), loose(5, { name: 'old-5', source_conn_id: 1 }), loose(6, { source_conn_id: 2 })], {
+              hasMore: true,
+              next: 'c2',
+              total: 3,
+              matched: 3,
+              groups: 1,
+              looseCount: 2,
+            })
+          }
+          return makePage(
+            [
+              loose(5, { name: 'new-5', source_conn_id: 3, enabled: false }),
+              {
+                kind: 'group',
+                job: mkJob(100, 'g-new', { source_conn_id: 2, enabled: false }),
+                kids: [mkJob(101, 'kid-new', { parent_id: 100, source_conn_id: 2, enabled: false })],
+              },
+            ],
+            { total: 3, matched: 3, groups: 1, looseCount: 2 },
+          )
+        },
+      },
+    )
+    await h.model.reload()
+    expect(h.model.sourceOptions.value.map((s) => s.id)).toEqual([1, 2])
+    const oldLoose = h.model.getJob(5)
+    const oldKid = h.model.getJob(101)
+    const oldParent = h.model.getJob(100)
+    const oldRows = h.model.rows.map((r) => r.key)
+    const beforeVersion = h.model.rowsVersion.value
+
+    await h.model.loadMore()
+    expect(h.model.rowsVersion.value).toBe(beforeVersion + 1)
+    expect(h.model.appendFrom.value).toBe(4)
+    expect(h.model.rows.map((r) => r.key)).toEqual(oldRows)
+    expect(h.model.loadedEntries.value).toBe(3)
+    expect(h.model.loadedRows.value).toBe(4)
+    expect(h.model.getJob(5)).toMatchObject({ name: 'new-5', enabled: false, source_conn_id: 3 })
+    expect(h.model.getJob(5)).not.toBe(oldLoose)
+    expect(h.model.getJob(101)).toMatchObject({ name: 'kid-new', enabled: false, source_conn_id: 2 })
+    expect(h.model.getJob(101)).not.toBe(oldKid)
+    expect(h.model.getJob(100)).toMatchObject({ name: 'g-new', source_conn_id: 2, enabled: false })
+    expect(h.model.getJob(100)).not.toBe(oldParent)
+    expect(h.model.rows[0].job.name).toBe('g-new')
+    expect(h.model.rows[0].kids?.map((k) => k.name)).toEqual(['kid-new'])
+    expect(h.model.rows[1].job.name).toBe('kid-new')
+    expect(h.model.rows[2].job.name).toBe('new-5')
+    expect(h.model.rows[3].job.name).toBe('loose-6')
+    expect(h.model.childrenOf(100).map((k) => k.name)).toEqual(['kid-new'])
+    // 旧 source 1 不再有任何 job → 不再出现在 sourceOptions；新 source 2/3 增量出现。
+    expect(h.model.sourceOptions.value.map((s) => s.id)).toEqual([2, 3])
+    const d = h.model.getDiagnostics()
+    expect(d.lastAppend).toMatchObject({
+      itemsProcessed: 2,
+      addedEntries: 0,
+      updatedEntries: 2,
+      addedRows: 0,
+      updatedRows: 3,
+      conflicts: 0,
+      existingScanned: 0,
+    })
+    expect(d.appendHistory.every((s) => s.existingScanned === 0)).toBe(true)
+  })
+
+  it('跨页冲突：loose 重复已有 kid / 新 group 复用已有 kid / 新 group 父 id 冲突 → 丢弃/跳过并诊断，不重复显示', async () => {
+    const h = makeHarness(
+      {},
+      {
+        fetchPage: async (p) => {
+          if (!p.cursor) {
+            return makePage([group(100, [101, 102]), loose(5)], {
+              hasMore: true,
+              next: 'c2',
+              total: 4,
+              matched: 5,
+              groups: 2,
+              looseCount: 2,
+            })
+          }
+          return makePage([loose(101), group(200, [5, 201]), loose(7)], {
+            total: 4,
+            matched: 5,
+            groups: 2,
+            looseCount: 2,
+          })
+        },
+      },
+    )
+    await h.model.reload()
+    expect(h.model.rows.map((r) => r.key)).toEqual(['g:100', 'k:100:101', 'k:100:102', 'j:5'])
+    await h.model.loadMore()
+    expect(h.model.rows.map((r) => r.key)).toEqual([
+      'g:100',
+      'k:100:101',
+      'k:100:102',
+      'j:5',
+      'g:200',
+      'k:200:201',
+      'j:7',
+    ])
+    expect(new Set(h.model.rows.map((r) => r.key)).size).toBe(7)
+    expect(h.model.loadedEntries.value).toBe(4)
+    expect(h.model.loadedRows.value).toBe(7)
+    expect(h.model.appendFrom.value).toBe(4)
+    expect(h.model.getJob(101)?.name).toBe('kid-101')
+    expect(h.model.getJob(5)?.name).toBe('loose-5')
+    expect(h.model.childrenOf(200).map((k) => k.id)).toEqual([201])
+    const d = h.model.getDiagnostics()
+    expect(d.totalConflicts).toBe(2)
+    expect(d.totalDroppedKids).toBe(1)
+    expect(d.totalSkippedEntries).toBe(1)
+    expect(d.lastAppend).toMatchObject({
+      itemsProcessed: 3,
+      addedEntries: 2,
+      addedRows: 3,
+      skippedEntries: 1,
+      conflicts: 2,
+      droppedKids: 1,
+      existingScanned: 0,
+    })
+    expect(d.conflictDetails.map((c) => c.kind).sort()).toEqual(['entry-role-conflict', 'kid-role-conflict'])
+  })
+
+  it('查询条件变化 reset：旧 accumulator 索引/rows 立即清空，新查询从空会话构建（appendHistory 重置、旧 jobById 不再可查）', async () => {
+    const h = makeHarness(
+      {},
+      {
+        fetchPage: async (p) => {
+          if (p.status === 'failed') {
+            return makePage([loose(11, { name: 'failed-only' })], {
+              total: 1,
+              matched: 1,
+              groups: 0,
+              looseCount: 1,
+            })
+          }
+          if (!p.cursor) {
+            return makePage([group(100, [101]), loose(5)], {
+              hasMore: true,
+              next: 'c2',
+              total: 3,
+              matched: 3,
+              groups: 1,
+              looseCount: 2,
+            })
+          }
+          return makePage([loose(6)], { total: 3, matched: 3, groups: 1, looseCount: 2 })
+        },
+      },
+    )
+    await h.model.reload()
+    await h.model.loadMore()
+    expect(h.model.loadedRows.value).toBe(4)
+    expect(h.model.getJob(101)?.name).toBe('kid-101')
+    expect(h.model.getDiagnostics().appendHistory).toHaveLength(2)
+
+    const vBefore = h.model.rowsVersion.value
+    h.model.filters.status = 'failed'
+    // 筛选变化同步清空旧列表（在请求返回前）
+    expect(h.model.loadedEntries.value).toBe(0)
+    expect(h.model.loadedRows.value).toBe(0)
+    expect(h.model.rows).toEqual([])
+    expect(h.model.getJob(101)).toBeUndefined()
+    expect(h.model.appendFrom.value).toBeNull()
+    expect(h.model.rowsVersion.value).toBeGreaterThan(vBefore)
+    await until(() => h.model.loadedEntries.value === 1 && !h.model.loading.value)
+    expect(h.model.rows.map((r) => r.key)).toEqual(['j:11'])
+    expect(h.model.getJob(11)?.name).toBe('failed-only')
+    expect(h.model.getJob(5)).toBeUndefined()
+    expect(h.model.childrenOf(100)).toEqual([])
+    const d = h.model.getDiagnostics()
+    expect(d.appendHistory).toHaveLength(1)
+    expect(d.lastAppend?.seq).toBe(1)
+    expect(d.totalConflicts).toBe(0)
+    expect(d.sourceCount).toBe(1)
+  })
+
+  it('URL 刷新 page=2 重放：同一 accumulator 内按序构建两页 → appendFrom=null 全量替换、rows 连续、无重；随后 loadMore 恢复 fast path', async () => {
+    const h = makeHarness(
+      { page: '2' },
+      {
+        fetchPage: async (p) => {
+          if (!p.cursor) {
+            return makePage([group(100, [101])], {
+              hasMore: true,
+              next: 'c2',
+              total: 3,
+              matched: 3,
+              groups: 1,
+              looseCount: 2,
+            })
+          }
+          if (p.cursor === 'c2') {
+            return makePage([loose(2)], { hasMore: true, next: 'c3', total: 3, matched: 3, groups: 1, looseCount: 2 })
+          }
+          return makePage([loose(3)], { total: 3, matched: 3, groups: 1, looseCount: 2 })
+        },
+      },
+    )
+    await h.model.reload({ targetPage: 2 })
+    expect(h.fetchCalls).toHaveLength(2)
+    expect(h.model.appendFrom.value).toBeNull()
+    expect(h.model.loadedPages.value).toBe(2)
+    expect(h.model.loadedEntries.value).toBe(2)
+    expect(h.model.loadedRows.value).toBe(3)
+    expect(h.model.rows.map((r) => r.key)).toEqual(['g:100', 'k:100:101', 'j:2'])
+    const d = h.model.getDiagnostics()
+    expect(d.appendHistory).toHaveLength(2)
+    expect(d.appendHistory[0]).toMatchObject({ seq: 1, itemsProcessed: 1, addedRows: 2, existingScanned: 0 })
+    expect(d.appendHistory[1]).toMatchObject({ seq: 2, itemsProcessed: 1, addedRows: 1, existingScanned: 0 })
+    // 重放完成后 appendFrom=null（新会话全量替换），但 next_cursor 来自第 2 页 → 可继续 fast path
+    expect(h.model.hasMore.value).toBe(true)
+    expect(h.model.nextCursor.value).toBe('c3')
+    await h.model.loadMore()
+    expect(h.model.appendFrom.value).toBe(3)
+    expect(h.model.loadedEntries.value).toBe(3)
+    expect(h.model.loadedRows.value).toBe(4)
+    expect(h.model.rows.map((r) => r.key)).toEqual(['g:100', 'k:100:101', 'j:2', 'j:3'])
+    expect(h.model.filters.page).toBe(3)
+    expect(h.route.query).toEqual({ page: '3' })
+    expect(h.model.getDiagnostics().lastAppend).toMatchObject({
+      seq: 3,
+      itemsProcessed: 1,
+      addedRows: 1,
+      existingScanned: 0,
+    })
+  })
+
+  it('50 页连续 loadMore（2500 条 loose）：每页 appendFrom 递增、itemsProcessed=50、existingScanned=0、mapWrites 恒定、appendHistory=50', async () => {
+    const perPage = 50
+    const totalPages = 50
+    const h = makeHarness(
+      {},
+      {
+        fetchPage: async (p) => {
+          const pageNo = p.cursor ? Number(p.cursor.slice(1)) : 1
+          const start = (pageNo - 1) * perPage
+          const items = Array.from({ length: perPage }, (_, i) => loose(start + i + 1))
+          return makePage(items, {
+            hasMore: pageNo < totalPages,
+            next: pageNo < totalPages ? `p${pageNo + 1}` : null,
+            total: totalPages * perPage,
+            matched: totalPages * perPage,
+            groups: 0,
+            looseCount: totalPages * perPage,
+          })
+        },
+      },
+    )
+    await h.model.reload()
+    const versionAfterFirst = h.model.rowsVersion.value
+    for (let page = 2; page <= totalPages; page += 1) {
+      await h.model.loadMore()
+      const d = h.model.getDiagnostics()
+      expect(d.loadedPages).toBe(page)
+      expect(d.loadedEntries).toBe(page * perPage)
+      expect(d.loadedRows).toBe(page * perPage)
+      expect(h.model.appendFrom.value).toBe((page - 1) * perPage)
+      expect(d.lastAppend).toMatchObject({
+        seq: page,
+        itemsProcessed: perPage,
+        addedEntries: perPage,
+        addedRows: perPage,
+        updatedEntries: 0,
+        conflicts: 0,
+        existingScanned: 0,
+      })
+    }
+    expect(h.fetchCalls).toHaveLength(totalPages)
+    expect(h.model.rowsVersion.value).toBe(versionAfterFirst + totalPages - 1)
+    const d = h.model.getDiagnostics()
+    expect(d.appendHistory).toHaveLength(totalPages)
+    expect(d.appendHistory.every((s) => s.itemsProcessed === perPage && s.existingScanned === 0)).toBe(true)
+    expect(new Set(d.appendHistory.map((s) => s.mapWrites)).size).toBe(1)
+    expect(d.appendHistory[0].mapWrites).toBeLessThanOrEqual(perPage * 8)
+    expect(h.model.loadedEntries.value).toBe(2500)
+    expect(h.model.loadedRows.value).toBe(2500)
+    expect(h.model.rows[0].key).toBe('j:1')
+    expect(h.model.rows[2499].key).toBe('j:2500')
+    expect(new Set(h.model.rows.map((r) => r.key)).size).toBe(2500)
+    expect(h.model.filters.page).toBe(50)
+    expect(h.route.query).toEqual({ page: '50' })
+    expect(h.model.hasMore.value).toBe(false)
+    expect(h.model.nextCursor.value).toBeNull()
+    // 末页后再点不请求
+    await h.model.loadMore()
+    expect(h.fetchCalls).toHaveLength(totalPages)
   })
 })
 
