@@ -15,7 +15,7 @@
 | code_head（被测源码 commit） | `d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd` |
 | evidence_head（证据 commit；含 evidence/runlog/截图/extra） | `de53d232a0c9db47787a34a638bdf5b336220363` |
 | report_commit（首次交付报告/manifest 的 commit） | `d41d9fd557cb2b028119c79df036fffe9947b99a` |
-| head_at_generation（manifest 生成时 HEAD） | `965013057be6009e98c35ea043ebcd25fb5f75f6`（role=post_evidence_generation_head） |
+| head_at_generation（manifest 生成时 HEAD） | `0db0de49f4d70b752605ae74b0fab02a03b96e5f`（role=post_evidence_generation_head） |
 | branch | `main` |
 | source_fingerprint_sha256 | `e87ff99c32032b8ca32a4d8ccd920e91a1d3443bca6c142ab62739a6bd191f87` |
 | worktree_clean / source_stable | true / true |
@@ -656,7 +656,10 @@ Round7 实测汇总（d93c3e9）：Web 594/594、check 0 errors/202 warnings、b
 **真实环境未验证**：真实 Android/iOS 触屏设备、真实硬件 GPU、真实用户 RUM/生产 P75、屏幕阅读器、Safari/Firefox、生产等价 staging DB（如未实际执行）等未验证；详见 §14。
 
 Open items（manifest.open_items）：
-- 见报告 §13/§15 未完成/门槛未达项
+- CI（GitHub Actions）未运行/blocked：workflow scope 缺失（真实 push 被拒 `refusing to allow an OAuth App to create or update workflow`），无 run id；见 round7-ci-run.json；不得写成 CI 通过。
+- G1 Jobs B INP NOT_MET（2/5 PASS；LT 382–486ms）；G2 Runs INP NOT_MET（4/5；search LT244/P95 512）；G3 NOT_MET（heap 改善但 desktop 1k/5k load/LT 回退、mobile 5k gap/load 回退）；G4 NOT_MET（after 8/8 但 exit1 120/128 harness 口径 bug；baseline 7/8 缺 25k@50）；G5 MET；G6 NOT_MET/blocked；G7 NOT_MET。
+- 未验证真实环境：真实生产 HANA/Doris、真实硬件 GPU、真实用户 RUM/P75、真实 Android/iOS 触屏设备、屏幕阅读器、真实中文输入法、Safari/Firefox；详见 §14；mock/QA/headless 证据不描述为生产通过。
+- baseline 缺口：pipeline baseline 7/8（25k@50 缺失）；perf baseline 仅 6 loaded 复用 R6 after，flow/25k baseline 未采；Runs INP after 为 ba95662 owner evidence（Runs 源码与 d93c3e9 无 diff）。
 
 headless Edge + SwiftShader 软件渲染；实验室小样本；mock cursor/oversized fixture 不代表生产/Doris/真实 GPU/RUM。
 Jobs/Runs INP 与性能数字为实验室测量，非真实用户/真实设备；viewport 模拟不是真机触屏。
