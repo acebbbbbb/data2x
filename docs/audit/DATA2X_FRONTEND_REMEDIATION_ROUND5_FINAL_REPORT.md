@@ -5,7 +5,7 @@
 > 叙述性章节来自 spec.report_sections；本轮结构化数据来自 spec.round5_report。修改报告后必须重新运行生成器与 manifest（report hash 绑定）。
 
 - manifest：`docs/audit/frontend-remediation-round5-final.json`（schema `data2x.frontend-evidence-manifest/v3`，mode `round5-strict`）
-- code_head `06d2cee78a2141832fa5028ef75a3fa773f8b1a6`；evidence_head `e0b4d9f8a33734c86e53efb2abb38943557683e0`；report_commit `—`；branch `main`
+- code_head `06d2cee78a2141832fa5028ef75a3fa773f8b1a6`；evidence_head `e0b4d9f8a33734c86e53efb2abb38943557683e0`；report_commit `227a742efcd6a320e4ab427dcab4ef658ef96263`；branch `main`
 - runlog：`docs/audit/frontend-evidence-runlog-round5.json`（sha256 `eee8d4ac95be0a3d37a383987c4e6d33f2033ecee56fe4b7944388d52527aeff`；producer_runs=17，validator_runs=17）
 
 ## 1. 本轮 code_head / evidence_head / report_commit / branch / source fingerprint（自动）
@@ -14,8 +14,8 @@
 |---|---|
 | code_head（被测源码 commit） | `06d2cee78a2141832fa5028ef75a3fa773f8b1a6` |
 | evidence_head（证据 commit；含 evidence/runlog/截图/extra） | `e0b4d9f8a33734c86e53efb2abb38943557683e0` |
-| report_commit（首次交付报告/manifest 的 commit） | `—` |
-| head_at_generation（manifest 生成时 HEAD） | `e0b4d9f8a33734c86e53efb2abb38943557683e0`（role=evidence_head） |
+| report_commit（首次交付报告/manifest 的 commit） | `227a742efcd6a320e4ab427dcab4ef658ef96263` |
+| head_at_generation（manifest 生成时 HEAD） | `227a742efcd6a320e4ab427dcab4ef658ef96263`（role=post_evidence_generation_head） |
 | branch | `main` |
 | source_fingerprint_sha256 | `5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec` |
 | worktree_clean / source_stable | true / true |
@@ -794,11 +794,6 @@ Evidence 派生 warning（逐项保留，不隐藏；warning≠failure）：
 - draft_concurrency: mock:mock-signals-spec-only — data_source=mixed 的 mock 分类来自 spec/声明配置（raw 自动扫描未命中）；已按 producer 配置记录
 - runs_virtual_after: mock:mock-signals-spec-only — data_source=mixed 的 mock 分类来自 spec/声明配置（raw 自动扫描未命中）；已按 producer 配置记录
 - visual_metrics_selftest: mock:mock-signals-spec-only — data_source=mock 的 mock 分类来自 spec/声明配置（raw 自动扫描未命中）；已按 producer 配置记录
-
-Manifest build_warnings：
-- source_files 不存在: docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md
-- 报告尚不存在: docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md；manifest.report=null（先 build manifest draft → build report → 重建 manifest → checker）
-- report_commit 未回填：最终 round5 strict checker 要求 report_commit 为包含报告的真实 commit（先提交 delivery commit C=report commit，再用 --report-commit=C 重建 report/manifest → 后续 commit D 提交并运行 checker）
 
 **未达标/回退如实保留**：Runs INP final after median 64ms / P95 176ms / max 240ms、LongTask max 0ms（baseline median 92ms / P95 608ms / LongTask max 256ms）；targets.verdict=met，未达标项如实列出。Jobs B 交互 INP 见 targets；perf comparison 自动列出 12 条 regressions（软件渲染/负载/夹具差异），不能以平均/单项 median 宣称全胜。
 **A/B/夹具限制**：A 的 loaded-state oversized 首响应是 non-contract 夹具；Jobs/Runs mock 为确定性合成数据；B-real QA 数据规模小且可能随 QA 状态变化；Runs real QA 503 error_state 不作性能对比。
