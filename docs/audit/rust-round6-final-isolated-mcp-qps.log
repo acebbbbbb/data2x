@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.91s
+     Running unittests src\lib.rs (target\debug\build\data2x-server/d4a4d0df3a9f3545\out\data2x_server-d4a4d0df3a9f3545.exe)
+
+running 1 test
+test api::mcp::tests::batch_every_item_consumes_qps_token ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 407 filtered out; finished in 1.12s
+

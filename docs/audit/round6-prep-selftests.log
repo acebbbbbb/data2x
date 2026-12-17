@@ -1,0 +1,80 @@
+
+### node scripts\__tests__\round6-report-claims-selftest.mjs --manifest=data/_testtmp/round5-revision-tmp-manifest.json
+PASS 正向 Round5 修订报告 claims/source/commit 校验（bindings=10, targetChecks=1） — passes=220 failures=0
+PASS 负向: 注入 “Runs INP P95 992ms 未达标” 矛盾 — after-sha:forbidden-pattern, after-sha:forbidden-pattern, target:RUNS-INP:met-contradiction
+PASS 负向: 注入旧 after SHA 8f7add8 — after-sha:forbidden, claims-sidecar:report-sha, claims-sidecar:report-bytes
+PASS 负向: 报告 §1 code_head 行 ≠ manifest.code_head — after-sha:table, claims-sidecar:report-sha
+PASS 负向: 报告指标漂移（176→199ms）与 source JSON 不再绑定 — binding:inp-after-summary:report, claims-sidecar:report-sha
+PASS 负向: 绑定期望与 source JSON 不一致 — binding:inp-after-summary:expected
+PASS 负向: manifest.report.sha256 不匹配当前报告 — report:sha
+PASS 负向: claims 文本在报告中不存在 — claims:line-01:text, claims:manifest-sidecar-match
+PASS 负向: manifest.report_claims value 与 total_lines 不一致 — claims:manifest-sidecar-match, claims:line-01:value, claims:line-01:text-no-value
+PASS 负向: report_commit 不是真实 commit（commit chain） — report-commit:table, report-commit:text, claims-sidecar:report_commit
+PASS 负向: manifest.code_head 改成 8f7add8 而报告仍 06d2cee — after-sha:table, claims-sidecar:code_head
+
+round6-report-claims-selftest: passed=11 failed=0
+EXIT=0
+### node scripts\__tests__\round6-audit-records-selftest.mjs
+PASS 正向：3 pass records 独立重算无 fail
+PASS 正向：total/passed/failed=3/3/0 来自 records — {"total":3,"passed":3,"failed":0}
+PASS 正向：records 存在时不再出现 total-not-derivable warning
+PASS 正向：1 failed record（exit=1/failures 一致）无 fail
+PASS 正向：failed=1/passed=2 从 records 重算 — {"total":3,"passed":2,"failed":1,"unique_ids":3,"duplicate_ids":[],"failures":1,"warnings":0,"ok":false,"route_checks":2,"auth_steps":0,"viewports":1,"screenshots":0}
+PASS 负向：top-level total 篡改（records 3，total 4） — audit:top-total-vs-records
+PASS 负向：summary.passed 篡改 — audit:summary-passed-vs-records
+PASS 负向：assertion_summary.failed 篡改 — audit:assertion-summary-failed
+PASS 负向：翻转一条 record ok→false 但计数未更新 — audit:top-passed-vs-records, audit:top-failed-vs-records, audit:summary-passed-vs-records, audit:summary-failed-vs-records, audit:summary-ok-vs-records, audit:assertion-summary-passed
+PASS 负向：重复 assertion id — audit:assertion-record-id, audit:assertion-record-duplicates, audit:assertion-summary-unique-ids, audit:assertion-summary-duplicate-ids
+PASS 负向：缺 observed — audit:assertion-record-observed
+PASS 负向：缺 expected — audit:assertion-record-expected
+PASS 负向：ok 非 boolean — audit:assertion-record-ok, audit:assertion-records-unknown-ok, audit:top-passed-vs-records, audit:summary-passed-vs-records, audit:assertion-summary-passed, audit:assertion-summary-by-scenario
+PASS 负向：failures 与 failed records.message 不一致 — audit:top-passed-vs-records, audit:top-failed-vs-records, audit:summary-passed-vs-records, audit:summary-failed-vs-records, audit:summary-ok-vs-records, audit:assertion-summary-passed
+PASS 负向：failures 内容不一致但计数/exit 一致 — audit:failures-vs-records
+PASS 负向：assertion_records_schema 错 — audit:assertion-records-schema
+PASS 负向：exit_code 与 failed>0 矛盾 — audit:exit-code
+PASS 负向：id 非稳定派生 — audit:assertion-record-id
+PASS 负向：assertion_summary 缺失 — audit:assertion-summary-missing
+PASS 兼容：无 records 的 Round5 旧 audit 保留 total-not-derivable warning
+PASS 兼容：无 records 的 Round5 旧 audit 不 fail
+
+round6-audit-records-selftest: passed=21 failed=0
+EXIT=0
+### node scripts\__tests__\round6-mock-composition-selftest.mjs
+PASS 正向：valid structured composition manifest 无 fail
+PASS 正向：valid structured manifest 不再出现 spec-only warning
+PASS 正向：出现 composition-consistent pass（不是删 warning，而是结构化校验）
+PASS 负向：缺 endpoints — fail:composition-endpoints-missing, fail:composition-mixed-endpoints
+PASS 负向：schema 错 — fail:composition-schema
+PASS 负向：data_source 不一致 — fail:composition-data-source
+PASS 负向：mixed 缺 real_components — fail:composition-mixed-missing-real, fail:composition-mixed-signals-no-real, fail:composition-composition-no-real, fail:mixed-missing-real
+PASS 负向：mixed endpoints 无 real 来源 — fail:composition-mixed-endpoints
+PASS 负向：composition categories 与 mock_signals 不一致 — fail:composition-signals-not-in-composition
+PASS 负向：非法 mock category — fail:composition-category-value, fail:composition-categories-not-in-signals, fail:composition-signals-not-in-composition, fail:composition-auto-not-in-composition
+PASS 负向：缺 provenance — fail:composition-provenance-missing
+PASS 负向：缺 note — fail:composition-note-missing
+PASS 负向：real 带 mock endpoint — fail:composition-real-endpoints, fail:composition-real-has-mock-endpoint, fail:real-auto-mock
+PASS 无 manifest：仍保留 spec-only warning（不删 warning 冒充 pass） — warn:mock-signals-spec-only,pass:mock-consistent
+PASS 无 manifest：mixed 缺 real_components 仍 fail — fail:mixed-missing-real,warn:mock-signals-spec-only,pass:mock-consistent
+
+round6-mock-composition-selftest: passed=15 failed=0
+EXIT=0
+### node scripts\__tests__\round6-revision-context-selftest.mjs
+PASS 正向：exact revision_context（2 个非证据路径）通过
+PASS 正向：currentHead=delivered_after_code_head（相等）通过
+PASS 无 revision_context：helper 不激活（checker 走原 strict stale）
+PASS stale 基线：无 revision_context 时 Round6 源码变更被严格判 stale — code_head 之后存在非证据变更 2 个: scripts/round6_new.mjs, src/app.js | 工作树相对 code_head 有非证据改动: scripts/round6_new.mjs, src/app.js
+PASS stale + validated revision_context allowed 列表：仅列出的 Round6 源码变更被允许 → stale=false
+PASS 负向：allowed 少一项（missing src/app.js） — revision-context:allowed-equals-diff
+PASS 负向：allowed 多一项（extra 未变更路径） — revision-context:allowed-equals-diff
+PASS 负向：allowed 含 docs/audit 路径 — revision-context:allowed-docs
+PASS 负向：allowed 重复路径 — revision-context:allowed-duplicate
+PASS 负向：kind 伪造（round6-report-revision） — revision-context:kind
+PASS 负向：manifest.code_head 不是 06d2cee（改成别的 commit） — revision-context:manifest-code-head, revision-context:context-code-head, revision-context:allowed-equals-diff
+PASS 负向：manifest.evidence_head 被改 — revision-context:manifest-evidence-head, revision-context:context-evidence-head
+PASS 负向：context.code_head 与 manifest 不一致 — revision-context:context-code-head
+PASS 负向：delivered_after_code_head 不存在 — revision-context:delivered-head
+PASS 负向：delivered_after_code_head 不是当前 HEAD 祖先（另一分支 commit） — revision-context:delivered-ancestor
+PASS 负向：currentHead=另一分支时 delivered/HEAD ancestry 不通过
+
+round6-revision-context-selftest: passed=16 failed=0
+EXIT=0
