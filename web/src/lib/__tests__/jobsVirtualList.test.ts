@@ -453,7 +453,6 @@ describe('JobsVirtualGeometry — 24 页 append / 动态高 / 锚点 / 范围 / 
     // 记录到测试输出（不用于脆弱的时间门槛断言）
     const first = samples.slice(0, 5).reduce((n, s) => n + s.ms, 0) / 5
     const last = samples.slice(-5).reduce((n, s) => n + s.ms, 0) / 5
-    // eslint-disable-next-line no-console
     console.info(`[jobsVirtualList] 50-page append: first5Avg=${first.toFixed(3)}ms last5Avg=${last.toFixed(3)}ms mapWrites=${writes[0]} existingScanned=0`)
   })
 })

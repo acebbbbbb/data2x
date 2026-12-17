@@ -59,6 +59,8 @@ import { isRound5Manifest } from './round5_lib.mjs';
 import { runRound5Check } from './round5_check_impl.mjs';
 import { isRound6Manifest } from './round6_lib.mjs';
 import { runRound6Check } from './round6_check_impl.mjs';
+import { isRound7Manifest } from './round7_lib.mjs';
+import { runRound7Check } from './round7_check_impl.mjs';
 
 // 默认仓库根 = 本脚本所在仓库；DATA2X_EVIDENCE_ROOT 可指向另一 checkout/worktree（历史复核/隔离运行）。
 const ROOT = process.env.DATA2X_EVIDENCE_ROOT
@@ -155,13 +157,18 @@ function main() {
 const round4Default = 'docs/audit/frontend-remediation-round4-final.json';
 const round5Default = 'docs/audit/frontend-remediation-round5-final.json';
 const round6Default = 'docs/audit/frontend-remediation-round6-final.json';
-const candidates = explicit ? [explicit] : [round6Default, round5Default, round4Default];
+const round7Default = 'docs/audit/frontend-remediation-round7-final.json';
+const candidates = explicit ? [explicit] : [round7Default, round6Default, round5Default, round4Default];
     let probe = null;
     for (const c of candidates) {
       const candidate = path.resolve(ROOT, c);
       if (!existsSync(candidate)) continue;
       try { probe = JSON.parse(readFileSync(candidate, 'utf8')); } catch { probe = null; }
       if (probe) break;
+    }
+    if (probe && isRound7Manifest(probe)) {
+      process.exitCode = runRound7Check({ ROOT, args });
+      return;
     }
     if (probe && isRound6Manifest(probe)) {
       process.exitCode = runRound6Check({ ROOT, args });
@@ -175,6 +182,10 @@ const candidates = explicit ? [explicit] : [round6Default, round5Default, round4
       process.exitCode = runRound4Check({ ROOT, args });
       return;
     }
+  if (!probe && explicit && /round7/i.test(explicit)) {
+    process.exitCode = runRound7Check({ ROOT, args });
+    return;
+  }
   if (!probe && explicit && /round6/i.test(explicit)) {
     process.exitCode = runRound6Check({ ROOT, args });
     return;

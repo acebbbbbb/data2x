@@ -61,6 +61,7 @@ function propsOf(s: RunsHistorySession, resetToken = '1', loadedCount = s.rowCou
     appendInfo: s.lastTransition,
     sessionDiagnostics: s.getDiagnostics(),
     rowTotal: s.rowCount,
+    session: s, // R7：生产路径传原始 session（组件不再复制 rowKeys/rowEntryIndex 等索引）
     loadedCount,
     hasMore: true,
     mode: 'cursor',
@@ -240,5 +241,128 @@ describe('RunsHistoryVirtualList R6 — 显式 append contract', () => {
     expect(sp.applyEntriesDiag).toHaveProperty('explicitAppend')
     expect(sp.applyEntriesDiag).toHaveProperty('existingKeysCopied')
     expect(sp.applyEntriesDiag).toHaveProperty('modelOffsetsComputed')
+    // R7：session 权威索引（生产路径不复制本地 rowKeys/rowEntryIndex/ordinal 数组）；offsetDiag/memoryDiag 透传
+    expect(sp.rowViews).toBe(3)
+    expect(sp.mapSizes.localRowEntryIndex).toBe(0)
+    expect(sp.mapSizes.localEntryIndexByOrdinal).toBe(0)
+    expect(sp.mapSizes.sessionRowEntryIndex).toBe(3)
+    expect(sp.mapSizes.keyToOrdinal).toBe(0)
+    expect(sp.offsetDiag.structure).toBe('fenwick')
+    expect(sp.offsetDiag.n).toBe(4) // 1 group + 3 rows
+    // 顶层/offsetDiag.rebuilds 是最近一次高度批（初始 replace 还没高度批 → 0）；初始 full rebuild 在 cumulative/lastStructure
+    expect(sp.offsetDiag.rebuilds).toBe(0)
+    expect(sp.offsetDiag.lastStructure.rebuilds).toBeGreaterThanOrEqual(1)
+    expect(sp.offsetDiag.cumulative.rebuilds).toBeGreaterThanOrEqual(1)
+    expect(sp.memoryDiag.n).toBe(4)
+    expect(sp.memoryDiag.keys).toBe(4)
+    expect(sp.memoryDiag.offsetsArray).toBe(0) // Fenwick：不再保存 N+1 长 offset 数组
+    expect(sp.memoryDiag.measuredMapSize).toBe(sp.measuredKeyCount)
+    expect(sp.session?.structure).toBe('session-v2')
+    expect(sp.session?.rowViewCount).toBe(3)
+    expect(sp.session?.groupMetadataCount).toBe(1)
+    expect(sp.session?.groupsHaveItems).toBe(false)
+    expect(sp.session?.mapSizes.keyToOrdinal).toBe(0)
+  })
+})
+
+describe('RunsHistoryVirtualList R7 — session 权威索引/键盘/偏移诊断（生产路径）', () => {
+  it('session 路径：键盘 ArrowDown/End/focusRowByKey/scrollToIndex 用 session 索引，append 后仍正确；unmount 不清 session', async () => {
+    const all = makeItems(120, 1000)
+    const s = new RunsHistorySession()
+    s.reset(all.slice(0, 50), { reason: 'query', queryGeneration: 1 })
+    const w = mountSession(s)
+    await nextTick()
+    const rows = w.findAll('.hrow')
+    expect(rows.length).toBeGreaterThan(2)
+    ;(rows[0].element as HTMLElement).focus()
+    await w.find('.v-scroll').trigger('keydown', { key: 'ArrowDown' })
+    await nextTick(); await nextTick()
+    const activeKey = document.activeElement?.getAttribute('data-history-key')
+    expect(activeKey).toBeTruthy()
+    expect(activeKey).not.toBe(rows[0].attributes('data-history-key'))
+    await w.find('.v-scroll').trigger('keydown', { key: 'End' })
+    await nextTick(); await nextTick(); await nextTick()
+    await new Promise((r) => setTimeout(r, 0))
+    await nextTick()
+    expect(document.activeElement?.getAttribute('data-history-key')).toBe(s.rowKeys[s.rowKeys.length - 1])
+    // focusRowByKey 走 session.rowEntryIndex / ordinal
+    const vm = w.vm as unknown as {
+      focusRowByKey: (key: string | null | undefined) => Promise<boolean>
+      scrollToIndex: (index: number) => void
+    }
+    await vm.focusRowByKey(s.rowKeys[3])
+    await nextTick()
+    expect(document.activeElement?.getAttribute('data-history-key')).toBe(s.rowKeys[3])
+    // scrollToIndex 走 session.entryIndexOfOrdinal
+    vm.scrollToIndex(10)
+    await nextTick()
+    expect(snap(w).renderedKeys).toContain(s.rowKeys[10])
+    // append 后 End 仍到新最后一行
+    const res = s.appendPage(all.slice(50, 60), { expectedRowCount: 50, expectedResetToken: s.resetToken, expectedGeneration: 1 })
+    expect(res.fallbackReason).toBeNull()
+    await w.setProps({ ...propsOf(s), loadedCount: s.rowCount })
+    await nextTick(); await nextTick()
+    await w.find('.v-scroll').trigger('keydown', { key: 'End' })
+    await nextTick(); await nextTick(); await nextTick()
+    await new Promise((r) => setTimeout(r, 0))
+    await nextTick()
+    expect(document.activeElement?.getAttribute('data-history-key')).toBe(s.rowKeys[59])
+    // unmount 只释放组件自己的 model/临时数组；session.rowKeys 不被清空
+    w.unmount()
+    wrapper = null
+    expect(s.rowKeys).toHaveLength(60)
+    expect(s.hasKey(s.rowKeys[59])).toBe(true)
+  })
+
+  it('R7 measured 只留偏差 + Fenwick 计数 + reset 清理旧 query measured / 结构有界', async () => {
+    const all = makeItems(100, 20)
+    const s = new RunsHistorySession()
+    s.reset(all.slice(0, 60), { reason: 'query', queryGeneration: 1 })
+    const w = mountSession(s, '1')
+    await nextTick(); await nextTick()
+    const ro = FakeResizeObserver.instances[FakeResizeObserver.instances.length - 1]
+    const item = w.find('.v-item[data-vtype="row"]').element as HTMLElement
+    expect(item.getAttribute('data-vkey')).toBeTruthy()
+    const offBefore = snap(w).offsetDiag
+    // 高度 == estimate(60) → 不写 measured（runs-fenwick R7-03 语义；组件无需过滤）
+    ro.trigger([{ target: item, height: 60 }])
+    await Promise.resolve(); await nextTick(); await nextTick()
+    let sp = snap(w)
+    expect(sp.measuredKeyCount).toBe(0)
+    expect(sp.memoryDiag.measuredMapSize).toBe(0)
+    // 真实偏差 90 → 只存该偏差；Fenwick 点更新，无 suffix/full rebuild
+    ro.trigger([{ target: item, height: 90 }])
+    await Promise.resolve(); await nextTick(); await nextTick()
+    sp = snap(w)
+    expect(sp.measuredKeyCount).toBe(1)
+    expect(sp.memoryDiag.measuredMapSize).toBe(1)
+    expect(sp.offsetDiag.structure).toBe('fenwick')
+    expect(sp.offsetDiag.applied ?? sp.offsetDiag.lastHeightBatch?.applied ?? 0).toBeGreaterThanOrEqual(1)
+    // 高度批自身：0 rebuild / 0 suffix；Fenwick 真实节点访问增长（不把初始 replace 的 rebuild 当高度批）
+    expect(sp.offsetDiag.rebuilds).toBe(0)
+    expect(sp.offsetDiag.offsetSuffixRecomputed).toBe(0)
+    expect(sp.offsetDiag.lastHeightBatch.rebuilds).toBe(0)
+    expect(sp.offsetDiag.lastHeightBatch.offsetSuffixRecomputed).toBe(0)
+    expect(sp.offsetDiag.cumulative.treeNodesVisited).toBeGreaterThan(offBefore.cumulative.treeNodesVisited)
+    expect(sp.offsetDiag.cumulative.treeNodesUpdated).toBeGreaterThan(offBefore.cumulative.treeNodesUpdated)
+    expect(sp.offsetDiag.cumulative.aggregateUpdates).toBeGreaterThan(offBefore.cumulative.aggregateUpdates)
+    expect(sp.offsetDiag.cumulative.rebuilds).toBe(offBefore.cumulative.rebuilds)
+    expect(sp.offsetDiag.cumulative.offsetSuffixRecomputed).toBe(offBefore.cumulative.offsetSuffixRecomputed)
+    expect(sp.offsetDiag.legacy.suffixRebuilds).toBe(0)
+    // 新 query reset → resetToken 变化 → measured 仅保留新查询仍存在的 key（这里全换 key → 0）
+    const nextItems = makeItems(40, 20).map((x) => ({ ...x, id: x.id + 50000, job_id: x.job_id + 50000 }))
+    s.reset(nextItems, { reason: 'query', queryGeneration: 2 })
+    await w.setProps({ ...propsOf(s, '2'), loadedCount: s.rowCount })
+    await nextTick(); await nextTick()
+    sp = snap(w)
+    expect(sp.measuredKeyCount).toBe(0)
+    expect(sp.memoryDiag.measuredMapSize).toBe(0)
+    expect(sp.rowViews).toBe(40)
+    expect(sp.mapSizes.localRowEntryIndex).toBe(0)
+    expect(sp.mapSizes.localEntryIndexByOrdinal).toBe(0)
+    expect(sp.mapSizes.sessionRowEntryIndex).toBe(40)
+    expect(sp.session?.rowViewCount).toBe(40)
+    expect(sp.session?.mapSizes.rowEntryIndex).toBe(40)
+    expect(sp.session?.groupsHaveItems).toBe(false)
   })
 })

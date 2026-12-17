@@ -160,6 +160,164 @@ export function countOutcomes(arr) {
   return { total: arr.length, passed, failed, unknown };
 }
 
+/**
+ * Round7 R7-05: Jobs B INP 证据状态建模（evidence validation 与 target verdict 分离）。
+ *
+ * 三类互不混淆：
+ *  - producer_failed：producer 非零退出/status=failed/errors/结构损坏（interactions 缺失、verdict 汇总矛盾、
+ *    target 与 interactions 不一致、必需字段缺失/非法）。
+ *  - measurement_incomplete：producer 正常退出但测量不完整（NOT_MEASURED、n_valid/n_requested < required n、
+ *    interactionId 覆盖不足、关键测量字段缺失）。
+ *  - target_not_met：producer exit0、每次交互都有完整 n>=required 的有效测量，但 targets/verdict 为 NOT_MET。
+ *    **evidence_validation_status=passed 与 target_verdict=NOT_MET 可且必须并存**；不把目标未达当作 producer 失败。
+ *
+ * 返回 structure_errors / producer_failed_reasons / incomplete_reasons / per_interaction，以便 validator、checker、
+ * report builder 复用；不得只信任 evidence 自报的 verdict/status。
+ */
+export function analyzeJobsInpEvidence(json) {
+  const out = {
+    evidence_validation_status: 'failed',
+    evidence_validation_state: 'measurement_incomplete',
+    target_verdict: 'UNKNOWN',
+    target_verdict_raw: null,
+    states: { producer_failed: false, measurement_incomplete: false, target_not_met: false },
+    producer_failed_reasons: [],
+    incomplete_reasons: [],
+    structure_errors: [],
+    required_n: null,
+    interactions_total: 0,
+    measured_complete: 0,
+    incomplete_count: 0,
+    target_passed: 0,
+    target_not_met: 0,
+    target_not_measured: 0,
+    per_interaction: [],
+  };
+  if (!json || typeof json !== 'object' || Array.isArray(json)) {
+    out.structure_errors.push('evidence JSON 顶层不是对象');
+    out.states.producer_failed = true;
+    out.evidence_validation_state = 'producer_failed';
+    return out;
+  }
+  const rawStatus = String(json.status ?? '').toLowerCase();
+  if (typeof json.exit_code !== 'number' || !Number.isInteger(json.exit_code)) out.structure_errors.push('exit_code 缺失/非整数（producer 执行结果不可核验）');
+  else if (json.exit_code !== 0) out.producer_failed_reasons.push(`producer exit_code=${json.exit_code} ≠ 0`);
+  if (rawStatus && ['failed', 'error', 'fatal', 'timeout'].includes(rawStatus)) out.producer_failed_reasons.push(`producer status=${json.status}`);
+  if (!rawStatus) out.structure_errors.push('status 缺失');
+  if (Array.isArray(json.errors) && json.errors.length) out.producer_failed_reasons.push(`errors.length=${json.errors.length}`);
+
+  const ints = Array.isArray(json.interactions) ? json.interactions : null;
+  const intsArr = ints || [];
+  out.interactions_total = intsArr.length;
+  if (!ints || ints.length === 0) out.structure_errors.push('interactions[] 缺失/为空');
+
+  const targetKey = json.targets && typeof json.targets === 'object' && json.targets['RUNS-INP'] ? 'RUNS-INP' : 'JOBS-B-INP';
+  const tgt = json.targets && typeof json.targets === 'object' ? json.targets[targetKey] : null;
+  out.target_key = targetKey;
+  if (!tgt || (typeof tgt !== 'string' && (typeof tgt !== 'object' || Array.isArray(tgt) || typeof tgt.status !== 'string'))) {
+    out.structure_errors.push(`targets["${targetKey}"] 缺失或缺少 status（target verdict 不可核验）`);
+  }
+  let targetVerdict = null;
+  if (tgt && typeof tgt === 'object' && typeof tgt.status === 'string') targetVerdict = tgt.status;
+  else if (typeof tgt === 'string') targetVerdict = tgt;
+  else if (json.verdict && typeof json.verdict === 'object' && typeof json.verdict.status === 'string') targetVerdict = json.verdict.status;
+  out.target_verdict_raw = targetVerdict;
+  out.target_verdict = targetVerdict && ['PASS', 'NOT_MET', 'NOT_MEASURED'].includes(targetVerdict) ? targetVerdict : (targetVerdict ? String(targetVerdict) : 'UNKNOWN');
+  if (!targetVerdict) out.structure_errors.push(`targets["${targetKey}"]/verdict.status 缺失`);
+  else if (!['PASS', 'NOT_MET', 'NOT_MEASURED'].includes(targetVerdict)) out.structure_errors.push(`target verdict 非法: ${JSON.stringify(targetVerdict)}`);
+
+  // required n：优先 target thresholds.n；否则 method.n_requested_per_interaction / 各交互 n_requested 的最小值；目标默认 20。
+  let reqN = null;
+  if (tgt && typeof tgt === 'object' && tgt.thresholds) {
+    if (typeof tgt.thresholds.n === 'number' && tgt.thresholds.n > 0) reqN = tgt.thresholds.n;
+    else if (typeof tgt.thresholds.n_valid_min === 'number' && tgt.thresholds.n_valid_min > 0) reqN = tgt.thresholds.n_valid_min;
+  }
+  if (reqN === null && json.method && typeof json.method === 'object' && Number.isFinite(json.method.n_requested_per_interaction)) reqN = json.method.n_requested_per_interaction;
+  if (reqN === null) {
+    const reqs = intsArr.map((x) => (x && Number.isFinite(x.n_requested) ? x.n_requested : null)).filter((v) => v !== null);
+    if (reqs.length) reqN = Math.min(...reqs);
+  }
+  if (reqN === null || !(reqN > 0)) reqN = 20;
+  out.required_n = reqN;
+
+  const passCountRaw = intsArr.filter((x) => x && x.verdict === 'PASS').length;
+  if (ints && json.verdict && typeof json.verdict === 'object') {
+    if (typeof json.verdict.interactions_total === 'number' && json.verdict.interactions_total !== ints.length) out.structure_errors.push(`verdict.interactions_total=${json.verdict.interactions_total} ≠ interactions.length=${ints.length}`);
+    if (typeof json.verdict.interactions_passed === 'number' && json.verdict.interactions_passed !== passCountRaw) out.structure_errors.push(`verdict.interactions_passed=${json.verdict.interactions_passed} ≠ PASS count=${passCountRaw}`);
+    if (json.verdict.all_pass === true && passCountRaw !== ints.length) out.structure_errors.push(`verdict.all_pass=true 但 PASS=${passCountRaw}/${ints.length}`);
+    if (json.verdict.all_pass === false && ints.length > 0 && passCountRaw === ints.length) out.structure_errors.push('verdict.all_pass=false 但全部 interactions PASS');
+  }
+  if (typeof json.n_interactions === 'number' && json.n_interactions !== intsArr.length) out.structure_errors.push(`n_interactions=${json.n_interactions} ≠ interactions.length=${intsArr.length}`);
+  if (typeof json.n_interactions_passed === 'number' && json.n_interactions_passed !== passCountRaw) out.structure_errors.push(`n_interactions_passed=${json.n_interactions_passed} ≠ PASS count=${passCountRaw}`);
+  if (json.summary && typeof json.summary === 'object') {
+    const top = json.summary;
+    if (typeof top.interactions_total === 'number' && top.interactions_total !== intsArr.length) out.structure_errors.push(`summary.interactions_total=${top.interactions_total} ≠ interactions.length=${intsArr.length}`);
+    if (typeof top.interactions_passed === 'number' && top.interactions_passed !== passCountRaw) out.structure_errors.push(`summary.interactions_passed=${top.interactions_passed} ≠ PASS count=${passCountRaw}`);
+    if (typeof top.interactions_not_met === 'number' && top.interactions_not_met !== (intsArr.length - passCountRaw)) out.structure_errors.push(`summary.interactions_not_met=${top.interactions_not_met} ≠ non-PASS count=${intsArr.length - passCountRaw}`);
+  }
+  if (targetVerdict === 'PASS' && passCountRaw !== intsArr.length) out.structure_errors.push(`targets.status=PASS 但 PASS=${passCountRaw}/${intsArr.length}`);
+  if (ints && (targetVerdict === 'NOT_MET' || targetVerdict === 'NOT_MEASURED') && ints.length > 0 && passCountRaw === ints.length) out.structure_errors.push(`全部 interactions PASS 但 target status=${targetVerdict}`);
+
+  let measured = 0, incomplete = 0, passN = 0, notMetN = 0, notMeasuredN = 0;
+  intsArr.forEach((x, i) => {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) out.structure_errors.push(`interactions[${i}] 不是对象`);
+    const it = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+    const id = String(it.id || it.interaction || `#${i + 1}`);
+    const verdict = typeof it.verdict === 'string' ? it.verdict : 'INVALID';
+    const sm = it.summary && typeof it.summary === 'object' ? it.summary : {};
+    const inp = sm.inp_proxy_ms && typeof sm.inp_proxy_ms === 'object' ? sm.inp_proxy_ms : {};
+    const lt = (sm.longtask_max_ms && typeof sm.longtask_max_ms === 'object' ? sm.longtask_max_ms : null) || (sm.long_task_max_ms && typeof sm.long_task_max_ms === 'object' ? sm.long_task_max_ms : {});
+    const nValid = Number.isFinite(it.n_valid) ? it.n_valid : (Number.isFinite(inp.n) ? inp.n : null);
+    const nReq = Number.isFinite(it.n_requested) ? it.n_requested : reqN;
+    const idsCov = it.coverage && typeof it.coverage === 'object'
+      ? (Number.isFinite(it.coverage.samples_with_interaction_id) ? it.coverage.samples_with_interaction_id : (Number.isFinite(it.coverage.interaction_id_present) ? it.coverage.interaction_id_present : null))
+      : null;
+    const reasons = [];
+    if (!it.id && !it.interaction) reasons.push('id 缺失');
+    if (!['PASS', 'NOT_MET', 'NOT_MEASURED'].includes(verdict)) reasons.push(`verdict 非法/缺失: ${JSON.stringify(it.verdict)}`);
+    if (verdict === 'NOT_MEASURED') reasons.push('verdict=NOT_MEASURED（无有效 interactionId/未测到）');
+    if (nValid === null) reasons.push('n_valid 缺失');
+    else if (nValid < reqN) reasons.push(`n_valid=${nValid} < required n=${reqN}`);
+    if (!(nReq >= reqN)) reasons.push(`n_requested=${nReq} < required n=${reqN}`);
+    if (idsCov === null) reasons.push('coverage.samples_with_interaction_id 缺失');
+    else if (nValid !== null && idsCov < nValid) reasons.push(`interactionId coverage=${idsCov}/${nValid} 不完整`);
+    if (!(Number.isFinite(inp.median) && Number.isFinite(inp.p95) && Number.isFinite(inp.max))) reasons.push('summary.inp_proxy_ms median/p95/max 缺失或非数值');
+    if (!Number.isFinite(lt.max)) reasons.push('summary.longtask_max_ms/long_task_max_ms.max 缺失或非数值');
+    // 只有 producer 成功 + verdict 非 NOT_MEASURED + n_valid>=required + interactionId 覆盖完整 + 测量字段齐备，
+    // 才算“完整测量”；target=NOT_MET 不进入 incomplete。
+    const complete = reasons.length === 0 && verdict !== 'NOT_MEASURED' && verdict !== 'INVALID';
+    if (verdict === 'PASS') passN++;
+    else if (verdict === 'NOT_MET') notMetN++;
+    else if (verdict === 'NOT_MEASURED') notMeasuredN++;
+    if (complete) measured++; else { incomplete++; for (const r of reasons) out.incomplete_reasons.push(`${id}: ${r}`); }
+    out.per_interaction.push({ id, verdict, n_valid: nValid, n_requested: nReq, required_n: reqN, valid_interaction_id_count: idsCov, measured_complete: complete, reasons });
+  });
+  out.measured_complete = measured;
+  out.incomplete_count = incomplete;
+  out.target_passed = passN;
+  out.target_not_met = notMetN;
+  out.target_not_measured = notMeasuredN;
+  // target=NOT_MEASURED 也是 measurement incomplete（即使样本数字看起来够，也不得当作已测目标）。
+  if (targetVerdict === 'NOT_MEASURED') out.incomplete_reasons.push('target verdict=NOT_MEASURED');
+  if (ints && targetVerdict === 'NOT_MET' && notMeasuredN > 0) out.incomplete_reasons.push(`target NOT_MET 但含 ${notMeasuredN} 个 NOT_MEASURED 交互（测量不完整）`);
+
+  out.states.producer_failed = out.producer_failed_reasons.length > 0 || out.structure_errors.length > 0;
+  out.states.measurement_incomplete = incomplete > 0 || out.incomplete_reasons.length > 0 || (ints !== null && ints.length === 0);
+  out.states.target_not_met = out.target_verdict === 'NOT_MET';
+  if (out.states.producer_failed) {
+    out.evidence_validation_state = 'producer_failed';
+    out.evidence_validation_status = 'failed';
+  } else if (out.states.measurement_incomplete) {
+    out.evidence_validation_state = 'measurement_incomplete';
+    out.evidence_validation_status = 'failed';
+  } else {
+    // producer 成功 + 完整测量；target 可以 PASS 或 NOT_MET（目标未达 ≠ 证据无效）。
+    out.evidence_validation_state = out.states.target_not_met ? 'target_not_met' : 'target_passed';
+    out.evidence_validation_status = 'passed';
+  }
+  return out;
+}
+
 /** 校验单份 evidence 内部 summary/顶层聚合与明细数组是否一致。 */
 export function deriveEvidenceSummary(json, kind) {
   const k = kind || 'unknown';
@@ -745,9 +903,21 @@ export function deriveEvidenceSummary(json, kind) {
       derive('total', scenarios.length, 'scenarios.length');
       derive('failed', failedScenarios, 'unique(failures[].scenario).size（无 scenario 时 failures.length）');
       derive('passed', Math.max(0, scenarios.length - failedScenarios), 'scenarios.length - failed');
-      check('summary-scenarios', 'summary.scenarios', sm.scenarios, scenarios.length);
-      check('summary-expected-scenarios', 'summary.expected_scenarios', sm.expected_scenarios, scenarios.length);
-      derive('expected_scenarios', sm.expected_scenarios, 'declared');
+      if (typeof sm.scenarios_total === 'number') {
+        // Round7 frontend_perf_round7_runs.mjs: summary={scenarios_total, scenarios_ok:boolean, valid_measured_samples, traces, failures, anomalies}
+        check('summary-scenarios-total', 'summary.scenarios_total', sm.scenarios_total, scenarios.length);
+        if (typeof sm.scenarios_ok === 'boolean') {
+          const allOk = scenarios.length > 0 && scenarios.every((x) => x && x.measured_runs_ok > 0);
+          if (sm.scenarios_ok !== allOk) fail('summary-scenarios-ok', `summary.scenarios_ok=${sm.scenarios_ok} ≠ 重算 all measured_runs_ok>0 (${allOk})`);
+        }
+        if (typeof sm.failures === 'number' && sm.failures !== failures.length) fail('summary-failures', `summary.failures=${sm.failures} ≠ failures.length=${failures.length}`);
+        derive('expected_scenarios', sm.scenarios_total, 'summary.scenarios_total（Round7 runs fair）');
+        if (typeof sm.valid_measured_samples === 'number') notes.push('summary.valid_measured_samples / traces / anomalies 来自脚本统计，未独立重算 → builder 会列入 declared_only');
+      } else {
+        check('summary-scenarios', 'summary.scenarios', sm.scenarios, scenarios.length);
+        check('summary-expected-scenarios', 'summary.expected_scenarios', sm.expected_scenarios, scenarios.length);
+        derive('expected_scenarios', sm.expected_scenarios, 'declared');
+      }
       if (failuresArr) derive('failures', failuresArr.length, 'failures.length');
       if (warningsArr) derive('warnings', warningsArr.length, 'warnings.length');
       else { derive('warnings', 0, 'warnings 数组缺失，按 0 记录'); }
@@ -848,6 +1018,33 @@ export function deriveEvidenceSummary(json, kind) {
     }
 
     case 'runs_inp': {
+      // Round7 R7-06: runs_inp_round7 schema (interactions[] like Jobs INP, targets['RUNS-INP']) —
+      // same R7-05 evidence-validation vs target-verdict separation (valid complete measurement + target NOT_MET
+      // must pass evidence validation while retaining target_verdict=NOT_MET; NOT_MEASURED/n<required/exit!=0 fail).
+      if (Array.isArray(json.interactions) && json.targets && typeof json.targets === 'object' && json.targets['RUNS-INP']) {
+        const a = analyzeJobsInpEvidence(json);
+        const evidenceFailed = a.states.producer_failed ? Math.max(1, a.incomplete_count || 1) : a.incomplete_count;
+        derive('total', a.interactions_total, 'interactions.length');
+        derive('passed', Math.max(0, a.interactions_total - evidenceFailed), 'interactions with complete measurement（证据有效性，不是 target PASS 数）');
+        derive('failed', evidenceFailed, 'incomplete/structural invalid measurements（target NOT_MET 不计入 evidence failed）');
+        derive('evidence_validation_status', a.evidence_validation_status, 'producer exit/status + complete n>=required measurement + structure');
+        derive('evidence_validation_state', a.evidence_validation_state, 'producer_failed | measurement_incomplete | target_not_met | target_passed');
+        derive('target_verdict', a.target_verdict, 'targets["RUNS-INP"].status（与 evidence validity 分离）');
+        derive('target_passed', a.target_passed, 'interactions[].verdict===PASS（target 口径）');
+        derive('target_not_met', a.target_not_met, 'interactions[].verdict===NOT_MET（target 口径）');
+        derive('target_not_measured', a.target_not_measured, 'interactions[].verdict===NOT_MEASURED');
+        derive('required_n', a.required_n, 'target thresholds.n/n_valid_min / method.n_requested_per_interaction / 默认 20');
+        derive('measurement_complete', !a.states.measurement_incomplete && !a.states.producer_failed, 'evidence completeness');
+        for (const r of a.structure_errors) fail('producer-failed:structure', r);
+        for (const r of a.producer_failed_reasons) fail('producer-failed', r);
+        for (const r of a.incomplete_reasons.slice(0, 24)) fail('measurement-incomplete', r);
+        if (a.evidence_validation_status === 'passed') notes.push(`runs_inp evidence_valid=true; target_verdict=${a.target_verdict}; target_passed=${a.target_passed}/${a.interactions_total}; measured_complete=${a.measured_complete}/${a.interactions_total}; required_n=${a.required_n}`);
+        if (warningsArr) derive('warnings', warningsArr.length, 'warnings.length');
+        else { derive('warnings', 0, 'warnings 数组缺失，按 0 记录'); }
+        setWarnings([]);
+        expectedExit = typeof json.exit_code === 'number' ? (json.exit_code === 0 ? 0 : 1) : null;
+        break;
+      }
       // scripts/frontend_runs_inp_round5.mjs：schema=data2x.frontend-runs-inp-round5/v1
       // summary={measured_runs_requested,measured_runs_completed,measured_runs_ok,search_inp_ms,...}；top-level samples[]/failures[]。
       const sm = s || {};
@@ -870,38 +1067,70 @@ export function deriveEvidenceSummary(json, kind) {
     }
 
     case 'jobs_inp': {
-      // Round6 scripts/frontend_jobs_inp_round6.mjs: schema=data2x.frontend-jobs-inp-round6/v1
-      // interactions[] each {id, verdict:'PASS'|'NOT_MET'|'NOT_MEASURED', summary{inp_proxy_ms{...},...}}；targets['JOBS-B-INP']。
-      const sm = s || {};
-      const ints = Array.isArray(json.interactions) ? json.interactions : [];
-      const passedN = ints.filter((x) => x && x.verdict === 'PASS').length;
-      const failedN = ints.length - passedN;
-      const errorsN = Array.isArray(json.errors) ? json.errors.length : 0;
-      derive('total', ints.length, 'interactions.length');
-      derive('passed', passedN, 'interactions[].verdict===PASS');
-      derive('failed', failedN, 'interactions.length - PASS');
-      if (json.verdict && typeof json.verdict === 'object') {
-        check('verdict-total', 'verdict.interactions_total', json.verdict.interactions_total, ints.length, { optional: true });
-        check('verdict-passed', 'verdict.interactions_passed', json.verdict.interactions_passed, passedN, { optional: true });
-        if (json.verdict.all_pass === true && failedN > 0) fail('verdict-all-pass', `verdict.all_pass=true 但 interactions 有 ${failedN} 个非 PASS`);
-        if (json.verdict.all_pass === false && failedN === 0) fail('verdict-all-pass', 'verdict.all_pass=false 但全部 interactions 为 PASS');
+      // R7-05: evidence validation 与 target verdict 分离。
+      //  - total/passed/failed 表示 **证据/测量完整性**（producer 成功 + n>=required + interactionId 覆盖 + 字段齐备），
+      //    不等于交互目标 PASS 数；target PASS/NOT_MET 单独由 target_verdict/target_passed/target_not_met 表达。
+      //  - 合法完整测量但 target NOT_MET：failed=0 → evidence validation passed；target_verdict 仍 NOT_MET。
+      //  - NOT_MEASURED / n_valid<n / 缺测量字段 → measurement_incomplete → fail；
+      //    非零 exit / status=failed / errors / 结构损坏 → producer_failed → fail。
+      const a = analyzeJobsInpEvidence(json);
+      const evidenceFailed = a.states.producer_failed ? Math.max(1, a.incomplete_count || 1) : a.incomplete_count;
+      derive('total', a.interactions_total, 'interactions.length');
+      derive('passed', Math.max(0, a.interactions_total - evidenceFailed), 'interactions with complete measurement（证据有效性，不是 target PASS 数）');
+      derive('failed', evidenceFailed, 'incomplete/structural invalid measurements（target NOT_MET 不计入 evidence failed）');
+      derive('evidence_validation_status', a.evidence_validation_status, 'producer exit/status + complete n>=required measurement + structure');
+      derive('evidence_validation_state', a.evidence_validation_state, 'producer_failed | measurement_incomplete | target_not_met | target_passed');
+      derive('target_verdict', a.target_verdict, 'targets["JOBS-B-INP"].status（与 evidence validity 分离）');
+      derive('target_passed', a.target_passed, 'interactions[].verdict===PASS（target 口径）');
+      derive('target_not_met', a.target_not_met, 'interactions[].verdict===NOT_MET（target 口径）');
+      derive('target_not_measured', a.target_not_measured, 'interactions[].verdict===NOT_MEASURED');
+      derive('required_n', a.required_n, 'target thresholds.n / method.n_requested_per_interaction / 默认 20');
+      derive('measurement_complete', !a.states.measurement_incomplete && !a.states.producer_failed, 'evidence completeness');
+      for (const r of a.structure_errors) fail('producer-failed:structure', r);
+      for (const r of a.producer_failed_reasons) fail('producer-failed', r);
+      for (const r of a.incomplete_reasons.slice(0, 24)) fail('measurement-incomplete', r);
+      if (a.evidence_validation_status === 'passed') {
+        notes.push(`jobs_inp evidence_valid=true; target_verdict=${a.target_verdict}; target_passed=${a.target_passed}/${a.interactions_total}; measured_complete=${a.measured_complete}/${a.interactions_total}; required_n=${a.required_n}`);
       }
-      if (typeof json.n_interactions === 'number') check('n-interactions', 'n_interactions', json.n_interactions, ints.length);
-      if (typeof json.n_interactions_passed === 'number') check('n-interactions-passed', 'n_interactions_passed', json.n_interactions_passed, passedN);
-      const tgt = json.targets && typeof json.targets === 'object' ? json.targets['JOBS-B-INP'] : null;
-      if (tgt && typeof tgt === 'object') {
-        const st = typeof tgt === 'object' ? tgt.status : tgt;
-        if (st === 'PASS' && failedN > 0) fail('target-pass', `targets['JOBS-B-INP'].status=PASS 但 interactions 有 ${failedN} 个非 PASS`);
-        if (st !== 'PASS' && failedN === 0 && errorsN === 0) fail('target-not-pass', `全部 interactions PASS 但 targets['JOBS-B-INP'].status=${fmtVal(st)}`);
-      } else warn('targets-missing', '缺少 targets["JOBS-B-INP"]，无法核对总体 target');
-      if (errorsN) derive('errors', errorsN, 'errors.length');
       if (warningsArr) derive('warnings', warningsArr.length, 'warnings.length');
       else { derive('warnings', 0, 'warnings 数组缺失，按 0 记录'); }
       setWarnings([]);
-      // Note: frontend_jobs_inp_round6 exits 0 for a completed measurement even when some interaction
-      // targets are NOT_MET (target verdict is reported separately; baseline is 0/5 NOT_MET with exit 0).
-      // Only fatal/run errors may set exit 1. Do not treat a target miss as a producer crash.
-      expectedExit = errorsN > 0 ? (json.exit_code === 0 ? 0 : 1) : 0;
+      expectedExit = typeof json.exit_code === 'number' ? (json.exit_code === 0 ? 0 : 1) : null;
+      break;
+    }
+
+    case 'jobs_ime': {
+      // Round7 R7-01: frontend_jobs_ime_round7.mjs — schema data2x.frontend-jobs-ime-round7/v1.
+      // cases[].checks object / summary.checks [{case,check,ok}] are the per-check truth; summary counts must match.
+      const sm = s || {};
+      let checks = [];
+      if (Array.isArray(json.summary?.checks) && json.summary.checks.length) checks = json.summary.checks;
+      else if (Array.isArray(json.cases)) {
+        for (const c of json.cases) {
+          if (c && c.checks && typeof c.checks === 'object' && !Array.isArray(c.checks)) for (const [k, v] of Object.entries(c.checks)) checks.push({ case: c.case || c.id || '—', check: k, ok: v === true });
+        }
+      }
+      const total = checks.length;
+      const passed = checks.filter((c) => c && c.ok === true).length;
+      const failed = total - passed;
+      derive('total', total, 'summary.checks/cases[].checks 断言总数');
+      derive('passed', passed, 'checks[].ok===true');
+      derive('failed', failed, 'checks[].ok!==true');
+      if (typeof sm.total_checks === 'number') check('summary-total', 'summary.total_checks', sm.total_checks, total);
+      if (typeof sm.passed === 'number') check('summary-passed', 'summary.passed', sm.passed, passed);
+      if (typeof sm.failed === 'number') check('summary-failed', 'summary.failed', sm.failed, failed);
+      if (json.verdict && typeof json.verdict === 'object') {
+        if (typeof json.verdict.checks_total === 'number') check('verdict-total', 'verdict.checks_total', json.verdict.checks_total, total);
+        if (typeof json.verdict.checks_passed === 'number') check('verdict-passed', 'verdict.checks_passed', json.verdict.checks_passed, passed);
+        const expectedStatus = failed === 0 && total > 0 ? 'PASS' : 'FAIL';
+        if (typeof json.verdict.status === 'string' && json.verdict.status !== expectedStatus) fail('verdict-status', `verdict.status=${json.verdict.status} 与 checks 重算 ${expectedStatus}（passed=${passed}/${total}）不一致`);
+      }
+      if (total === 0) fail('checks-missing', 'jobs_ime evidence 无任何 check（结构损坏）');
+      if (failuresArr) derive('failures', failuresArr.length, 'failures.length');
+      if (warningsArr) derive('warnings', warningsArr.length, 'warnings.length');
+      else derive('warnings', 0, 'warnings 数组缺失，按 0 记录');
+      setWarnings([]);
+      expectedExit = typeof json.exit_code === 'number' ? (json.exit_code === 0 ? 0 : 1) : null;
       break;
     }
 

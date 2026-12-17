@@ -917,7 +917,7 @@ describe('useRunsHistory — Round6 全链路增量 session（cursor append / fa
     expect(firstRowObj.ariaLabel).toContain('task-1')
     expect(history.histGroups.value).toHaveLength(1)
     expect(history.histGroups.value[0]).toBe(groupEntry) // 同一 group 对象（count 原位更新）
-    expect(history.histGroups.value[0].items).toHaveLength(6)
+    expect(history.histGroups.value[0].count).toBe(6) // R7：group 只保留轻量元数据，不再持有 items 引用数组
     const sess = history.histSessionDiagnostics.value
     expect(sess.lastAppend).toMatchObject({
       kind: 'append',

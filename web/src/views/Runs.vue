@@ -81,7 +81,7 @@ const {
   histErr, histMoreErr, histPages, histCaps, histFrom0, histAutoPaused,
   histMode, histSourceUnavailable, histNotice, histTotal, histFilterOn, histFiltered, histGroups,
   histEntries, histEntriesRevision, histEntriesTransition, histSessionDiagnostics, histRowCount,
-  histExpandedKey, setHistExpandedKey, histHasKey,
+  histExpandedKey, setHistExpandedKey, histHasKey, histSession,
   histHasMore, histAllDone, histOldestDay, histEmptyHint, histFilterActive, quickOn,
   loadHist, loadMoreHist, reloadHist, setKind, pickQuick, clearHistFilters, useLegacyFallback, segCount,
   applyKeyword,
@@ -700,6 +700,7 @@ const today = computed(() => {
             :append-info="histEntriesTransition"
             :session-diagnostics="histSessionDiagnostics"
             :row-total="histRowCount"
+            :session="histSession"
             :loaded-count="hist.length"
             :has-more="histHasMore"
             :mode="histMode"
