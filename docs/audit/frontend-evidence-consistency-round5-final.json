@@ -1,7 +1,7 @@
 {
   "consistency_schema": "data2x.frontend-evidence-consistency/v3",
-  "generatedAt": "2026-12-17T12:43:58.380Z",
-  "startedAt": "2026-12-17T12:43:11.817Z",
+  "generatedAt": "2026-12-17T12:44:38.045Z",
+  "startedAt": "2026-12-17T12:44:15.607Z",
   "strict": true,
   "ok": true,
   "manifest": {
@@ -21,13 +21,13 @@
     "manifest_sha256": "ffd94bc7d45dc5858a25bfa335e880ff56a88f7173712a06f98c94f7573ee328"
   },
   "source_meta": {
-    "collected_at": "2026-12-17T12:43:55.622Z",
-    "git_head": "b5f7f1bf1a78b72d497771d5744db51f54084f6a",
+    "collected_at": "2026-12-17T12:44:35.871Z",
+    "git_head": "73a228e1969f7c1010b246338e03d1617fe02cd5",
     "branch": "main",
     "worktree_clean": true,
     "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "source_fingerprint_sha256": "8339379e084c6cc02b95bcae36023e8b01903ed1695abd1c334059f9317afa4d",
+    "source_fingerprint_sha256": "8b33b1ee2779c57bdb6c308f9ba2b919aafdeda60d6ebba703382ee110e35ebc",
     "excluded_from_source_hash": [
       "data/_testtmp",
       "data/_testtmp/round5-evidence-spec.json",
@@ -171,7 +171,7 @@
     "reasons": [],
     "non_evidence_changed": [],
     "worktree_non_evidence_changed": [],
-    "current_head": "b5f7f1bf1a78b72d497771d5744db51f54084f6a",
+    "current_head": "73a228e1969f7c1010b246338e03d1617fe02cd5",
     "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
     "evidence_head": "e0b4d9f8a33734c86e53efb2abb38943557683e0"
   },
@@ -2197,7 +2197,7 @@
       "id": "head-at-generation:ancestor-of-head",
       "group": "head-at-generation",
       "status": "pass",
-      "message": "head_at_generation 是当前 HEAD=b5f7f1bf1a78b72d497771d5744db51f54084f6a 的祖先/相等"
+      "message": "head_at_generation 是当前 HEAD=73a228e1969f7c1010b246338e03d1617fe02cd5 的祖先/相等"
     },
     {
       "id": "head-at-generation:branch-current",
@@ -3439,7 +3439,7 @@
       "id": "revision-context:allowed-equals-diff",
       "group": "revision-context",
       "status": "pass",
-      "message": "allowed_non_evidence_paths == git diff 06d2cee78a2141832fa5028ef75a3fa773f8b1a6..b5f7f1bf1a78b72d497771d5744db51f54084f6a 非 docs/audit 路径集合（44 项）"
+      "message": "allowed_non_evidence_paths == git diff 06d2cee78a2141832fa5028ef75a3fa773f8b1a6..73a228e1969f7c1010b246338e03d1617fe02cd5 非 docs/audit 路径集合（44 项）"
     },
     {
       "id": "revision-context:summary",
@@ -3475,7 +3475,7 @@
       "id": "source:head-at-generation",
       "group": "source",
       "status": "info",
-      "message": "head_at_generation=99f975d8ba1011b7bc483f60356588b0217c7753，当前 HEAD=b5f7f1bf1a78b72d497771d5744db51f54084f6a（允许：manifest 在证据 execute 后生成/重建）"
+      "message": "head_at_generation=99f975d8ba1011b7bc483f60356588b0217c7753，当前 HEAD=73a228e1969f7c1010b246338e03d1617fe02cd5（允许：manifest 在证据 execute 后生成/重建）"
     }
   ],
   "failures": [],
