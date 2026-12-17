@@ -13,24 +13,31 @@
   "evidence_head": "e0b4d9f8a33734c86e53efb2abb38943557683e0",
   "evidence_head_status": "declared",
   "evidence_head_note": "evidence_head=e0b4d9f8a33734c86e53efb2abb38943557683e0 由 spec/--evidence-head 声明；strict checker 会验证 commit 存在、为 code_head 后代、包含所列 evidence/runlog(producer_runs+validator_runs)/截图/extra，且其后无非证据源码变更。",
-  "head_at_generation": "e0b4d9f8a33734c86e53efb2abb38943557683e0",
-  "head_at_generation_role": "evidence_head",
+  "head_at_generation": "227a742efcd6a320e4ab427dcab4ef658ef96263",
+  "head_at_generation_role": "post_evidence_generation_head",
   "head_at_generation_ref": "main",
   "head_at_generation_ancestry": {
     "code_head_ancestor": true,
     "evidence_head_ancestor": true,
     "is_current_head": true,
-    "current_head": "e0b4d9f8a33734c86e53efb2abb38943557683e0",
+    "current_head": "227a742efcd6a320e4ab427dcab4ef658ef96263",
     "branch": "main",
     "branch_contains": true,
     "remote_refs_containing": []
   },
-  "report_commit": null,
-  "report_commit_info": null,
+  "report_commit": "227a742efcd6a320e4ab427dcab4ef658ef96263",
+  "report_commit_info": {
+    "commit": "227a742efcd6a320e4ab427dcab4ef658ef96263",
+    "report_present_at_commit": true,
+    "report_sha256_at_commit": "8e044144ffcaf6c1512362ac0845084cf489e94ec8adf11f5b6e60ab4ef71009",
+    "evidence_head_ancestor": true,
+    "ancestor_of_head_at_generation": true,
+    "role": "report_commit（首次交付报告/manifest 的 commit；最终报告/manifest 可在其后提交中回填引用它）"
+  },
   "generation": {
-    "head_at_generation": "e0b4d9f8a33734c86e53efb2abb38943557683e0",
+    "head_at_generation": "227a742efcd6a320e4ab427dcab4ef658ef96263",
     "live_head_matches_code_head": false,
-    "live_source_fingerprint_sha256": "bd28d6fac4bb118bc043159f38c0712f23d24f133447bb0ff70a3f0b05441efb",
+    "live_source_fingerprint_sha256": "9521857bf1d18791d80da8387cc046c5b2c6a67ef84b7b6467737f4e604fc3f3",
     "live_worktree_clean": true,
     "live_matches_runlog_source": null,
     "non_evidence_changed_since_code_head": []
@@ -5751,10 +5758,10 @@
     {
       "file": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "exists": true,
-      "total_lines": 913,
-      "non_empty_lines": 822,
-      "bytes": 110733,
-      "sha256": "8e044144ffcaf6c1512362ac0845084cf489e94ec8adf11f5b6e60ab4ef71009"
+      "total_lines": 908,
+      "non_empty_lines": 818,
+      "bytes": 110270,
+      "sha256": "8294de5e53e2d56836cf51b648d131cb58cce48d4aeb5b83d114802e2cf16e48"
     },
     {
       "file": "scripts/__tests__/round5-evidence-selftest.mjs",
@@ -6233,8 +6240,8 @@
   },
   "report": {
     "path": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
-    "sha256": "8e044144ffcaf6c1512362ac0845084cf489e94ec8adf11f5b6e60ab4ef71009",
-    "bytes": 110733
+    "sha256": "8294de5e53e2d56836cf51b648d131cb58cce48d4aeb5b83d114802e2cf16e48",
+    "bytes": 110270
   },
   "report_claims": [
     {
@@ -6575,7 +6582,7 @@
     }
   ],
   "report_claims_file": "docs/audit/frontend-round5-report-claims.json",
-  "report_claims_sidecar_sha256": "c12ccf60508a39c9be30dca5831a435f7624d6e3a1cf1478f2fc362a71af26dd",
+  "report_claims_sidecar_sha256": "0a6c9669cab19377f52e69a8b359976795a3e0843ab9ad84448f5d728efe793b",
   "extra_artifacts": [
     {
       "key": "audit_log",
@@ -7181,9 +7188,7 @@
     "真实环境未验证（GPU/RUM/生产 DB/屏幕阅读器/IME/触屏/Safari/Firefox）"
   ],
   "exit_zero_policy": "computed_by_checker_only",
-  "build_warnings": [
-    "report_commit 未回填：最终 round5 strict checker 要求 report_commit 为包含报告的真实 commit（先提交 delivery commit C=report commit，再用 --report-commit=C 重建 report/manifest → 后续 commit D 提交并运行 checker）"
-  ],
+  "build_warnings": [],
   "source": {
     "collected_at": "2026-12-17T09:53:56.482Z",
     "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
