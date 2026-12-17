@@ -8,6 +8,7 @@ import AppIcon from '../components/AppIcon.vue'
 import CompareSheet from '../components/CompareSheet.vue'
 import HistoryDetail from '../components/HistoryDetail.vue'
 import RunsHistoryVirtualList from '../components/runs/RunsHistoryVirtualList.vue'
+import RunsSearchInput from '../components/runs/RunsSearchInput.vue'
 import {
   HIST_DAY_CAP, HIST_KINDS, HIST_PAGE, HIST_STATUS_FILTERS, KIND_LABEL,
   durText, errText, histClock, histDur, isDay, isoDay, triggerLabel,
@@ -85,6 +86,7 @@ const {
   histMode, histSourceUnavailable, histNotice, histTotal, histFilterOn, histFiltered, histGroups,
   histHasMore, histAllDone, histOldestDay, histEmptyHint, histFilterActive, quickOn,
   loadHist, loadMoreHist, reloadHist, setKind, pickQuick, clearHistFilters, useLegacyFallback, segCount,
+  applyKeyword,
 } = useRunsHistory({
   initialKind,
   initialFrom,
@@ -94,6 +96,19 @@ const {
 })
 
 const histDetail = ref<HistoryItem | null>(null)
+/** Round5：搜索输入隔离组件（本地 draft + IME composition + 240ms debounce）；只在此 emit 后应用 keyword。 */
+const searchInputRef = ref<InstanceType<typeof RunsSearchInput> | null>(null)
+function onSearchApplied(value: string) {
+  applyKeyword(value)
+}
+/** 点击状态/类型/快捷时间/日期等筛选前，先 flush 尚未 debounce 的搜索草稿（不丢词）。 */
+function flushSearchDraft() {
+  searchInputRef.value?.flush()
+}
+/** 清除筛选：即使 keyword 已是 ''（仅状态筛选生效、草稿尚未应用）也要清掉输入框里的未应用草稿。 */
+function clearSearchDraft() {
+  searchInputRef.value?.clear()
+}
 
 /* ---------------------- 虚拟列表：展开/选中/回顶/诊断 ---------------------- */
 // 展开状态按 historyKey 保存（不随滚动/加载更多丢失）；列表替换后若该 key 不存在则清掉。
@@ -547,12 +562,12 @@ const today = computed(() => {
           <div class="card-sub">表同步、视图同步、变更队列放在同一条时间线上；点任意一行看明细</div>
         </div>
         <div class="spacer" />
-        <button type="button" class="btn btn-sm" :disabled="histBusy" @click="reloadHist">
+        <button type="button" class="btn btn-sm" :disabled="histBusy" @click="flushSearchDraft(); reloadHist()">
           {{ histBusy ? '查询中…' : '重新查询' }}
         </button>
       </div>
 
-      <div class="hbar">
+      <div class="hbar" @click.capture="flushSearchDraft" @change.capture="flushSearchDraft">
         <div class="segmented hseg" role="group" aria-label="同步类型">
           <button
             v-for="k in HIST_KINDS"
@@ -579,19 +594,20 @@ const today = computed(() => {
       </div>
 
       <div class="hfilter">
-        <label class="hsearch">
-          <AppIcon name="search" :size="16" />
-          <input
-            v-model="keyword"
-            type="search"
-            class="hsearch-in"
-            :placeholder="histMode === 'legacy' ? '在已加载的记录里搜任务、表名或报错' : '在全部记录里搜任务、表名或报错（服务端筛选）'"
-            :aria-label="histMode === 'legacy' ? '在已加载的记录里搜索' : '在全部记录里搜索（服务端筛选）'"
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </label>
-        <div class="hstatus" role="group" :aria-label="histMode === 'legacy' ? '按状态筛选已加载记录' : '按状态筛选全部记录'">
+        <RunsSearchInput
+          ref="searchInputRef"
+          :model-value="keyword"
+          :busy="histSearchPending"
+          :placeholder="histMode === 'legacy' ? '在已加载的记录里搜任务、表名或报错' : '在全部记录里搜任务、表名或报错（服务端筛选）'"
+          :aria-label="histMode === 'legacy' ? '在已加载的记录里搜索' : '在全部记录里搜索（服务端筛选）'"
+          @search="onSearchApplied"
+        />
+        <div
+          class="hstatus"
+          role="group"
+          :aria-label="histMode === 'legacy' ? '按状态筛选已加载记录' : '按状态筛选全部记录'"
+          @click.capture="flushSearchDraft"
+        >
           <button
             v-for="s in HIST_STATUS_FILTERS"
             :key="s.value"
@@ -646,9 +662,6 @@ const today = computed(() => {
             <template v-if="histOldestDay"> · 最早到 {{ histOldestDay }}</template>
             · 第 {{ histPages }} 批<template v-if="histMode === 'cursor'"> · {{ histTotal === null ? '总数未知（服务端未提供 total）' : `服务端总数 ${histTotal} 条` }}</template>
           </span>
-          <span v-if="histSearchPending" class="hsearch-pending" role="status" aria-live="polite" data-hist-filtering="1">
-            <span class="rspin" aria-hidden="true" />筛选更新中…
-          </span>
           <span class="hscope-tag" :class="histAllDone ? 'is-done' : 'is-more'">
             <AppIcon :name="histAllDone ? 'check' : 'info'" :size="13" />
             <template v-if="histMode === 'legacy'">{{ histAllDone ? '已到所选范围起点' : '范围未取尽，可能还有更早记录' }}</template>
@@ -658,7 +671,7 @@ const today = computed(() => {
             <template v-if="histMode === 'legacy'">筛选仅针对已加载记录</template>
             <template v-else>筛选由服务端执行（覆盖完整范围；旧版「筛选仅针对已加载记录」的口径已切换）</template>
           </span>
-          <button v-if="histFilterOn" type="button" class="linkbtn" @click="clearHistFilters">清除筛选</button>
+          <button v-if="histFilterOn" type="button" class="linkbtn" @click="clearSearchDraft(); clearHistFilters()">清除筛选</button>
         </div>
 
         <!-- 旧接口降级：旧响应没有 has_more，不能把 has_more=false 当末页 -->
@@ -778,7 +791,7 @@ const today = computed(() => {
           <div class="hempty-msg">已加载的 {{ hist.length }} 条里，没有符合筛选条件的记录</div>
           <div class="small muted">状态与关键字只筛选已加载到浏览器的记录（旧接口没有 status / q 参数），不是全量筛选。</div>
           <div class="row wrap hempty-btns">
-            <button type="button" class="btn btn-sm" @click="clearHistFilters">清除筛选</button>
+            <button type="button" class="btn btn-sm" @click="clearSearchDraft(); clearHistFilters()">清除筛选</button>
             <button v-if="histHasMore" type="button" class="btn btn-sm btn-ghost" :disabled="histLoadingMore" @click="loadMoreHist">
               {{ histLoadingMore ? '加载中…' : '加载更早记录再找' }}
             </button>

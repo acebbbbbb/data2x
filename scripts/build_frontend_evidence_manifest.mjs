@@ -41,6 +41,8 @@ import {
 } from './lib/evidence-common.mjs';
 import { buildRound4Manifest } from './round4_manifest_impl.mjs';
 import { isRound4Spec } from './round4_lib.mjs';
+import { buildRound5Manifest } from './round5_manifest_impl.mjs';
+import { isRound5Spec } from './round5_lib.mjs';
 
 // 默认仓库根 = 本脚本所在仓库；DATA2X_EVIDENCE_ROOT 可指向另一 checkout/worktree（历史复核/隔离运行）。
 const ROOT = process.env.DATA2X_EVIDENCE_ROOT
@@ -340,6 +342,11 @@ function main() {
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) fatal('spec 顶层必须是 JSON 对象');
 
   // Round4 严格模式（manifest_schema v2）：走独立实现，legacy round2/round3 路径保持不变。
+  if (isRound5Spec(spec) || args.round5) {
+    if (!isRound5Spec(spec)) fatal('--round5 需要 round5 spec（spec_schema=data2x.frontend-evidence-spec/v3 或 round=round5 / strict=true）');
+    process.exitCode = buildRound5Manifest({ ROOT, spec, specPath: specPath || null, args });
+    return;
+  }
   if (isRound4Spec(spec) || args.round4) {
     if (!isRound4Spec(spec)) fatal('--round4 需要 round4 spec（spec_schema=data2x.frontend-evidence-spec/v2 或 round=round4 / strict=true）');
     process.exitCode = buildRound4Manifest({ ROOT, spec, specPath: specPath || null, args });

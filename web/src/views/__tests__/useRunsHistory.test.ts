@@ -743,3 +743,113 @@ describe('useRunsHistory — Round4 轻量搜索 loading / shallowRef / 防抖 /
     history.dispose() // 幂等
   })
 })
+
+describe('useRunsHistory — Round5 applyKeyword（已防抖输入立即应用，不二次防抖/不双触发）', () => {
+  it('applyKeyword 立即应用并只发 1 次请求；240ms 后不会再有 watcher 的第二请求；pending 期间保留旧列表', async () => {
+    vi.useFakeTimers()
+    const calls: PageRequest[] = []
+    const second = deferred<PageResponse<HistoryItem>>()
+    const history = setup({
+      fetchCursor: (params) => {
+        calls.push(params)
+        if (calls.length === 1) return Promise.resolve(page([item(3), item(2), item(1)], 'c1', true, null))
+        return second.promise
+      },
+    })
+    await history.loadHist()
+    const oldRef = history.hist.value
+    const seq0 = history.histResetSeq.value
+    history.applyKeyword('ACDOCA')
+    // 立即发请求（不等 240ms），watcher 被抑制
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toMatchObject({ keyword: 'ACDOCA', status: 'all' })
+    expect(calls[1].cursor).toBeUndefined()
+    expect(history.keyword.value).toBe('ACDOCA')
+    expect(history.histBusy.value).toBe(true)
+    expect(history.histRefreshing.value).toBe(true)
+    expect(history.histLoaded.value).toBe(true)
+    expect(history.hist.value).toBe(oldRef)
+    expect(history.histSearchPending.value).toBe(true)
+    expect(history.histFilterOn.value).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(calls).toHaveLength(2) // 无二次 debounce 请求
+    second.resolve(page([item(2, { name: 'ACDOCA 订单' })], null, false, 1))
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.waitFor(() => expect(history.hist.value.map((x) => x.id)).toEqual([2]))
+    expect(calls).toHaveLength(2)
+    expect(history.hist.value.map((x) => x.id)).toEqual([2])
+    expect(history.histRefreshing.value).toBe(false)
+    expect(history.histBusy.value).toBe(false)
+    expect(history.histSearchPending.value).toBe(false)
+    expect(history.histResetSeq.value).toBe(seq0 + 1)
+    // 相同值再 apply 不发请求
+    history.applyKeyword('ACDOCA')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(calls).toHaveLength(2)
+    // applyKeyword('') 立即清词并只发 1 次（keyword 从请求中移除）
+    history.applyKeyword('')
+    expect(calls).toHaveLength(3)
+    expect(calls[2].keyword).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(calls).toHaveLength(3)
+    history.dispose()
+  })
+
+  it('状态切换后又 applyKeyword：清掉 0ms 的状态 watcher timer，只发 1 次组合请求（status+keyword）', async () => {
+    vi.useFakeTimers()
+    const calls: PageRequest[] = []
+    const history = setup({
+      fetchCursor: async (params) => {
+        calls.push(params)
+        return page([item(2, { status: 'FAILED', name: 'ACDOCA 失败' })], null, false, 1)
+      },
+    })
+    await history.loadHist()
+    expect(calls).toHaveLength(1)
+    history.statusFilter.value = 'fail' // watcher 调度 0ms timer
+    history.applyKeyword('ACDOCA') // 立即发组合请求并清 timer
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toMatchObject({ status: 'fail', keyword: 'ACDOCA' })
+    expect(calls[1].cursor).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1000) // 若有重复 timer 会再发
+    expect(calls).toHaveLength(2)
+    await vi.waitFor(() => expect(history.hist.value.map((x) => x.id)).toEqual([2]))
+    expect(history.hist.value.map((x) => x.id)).toEqual([2])
+    expect(history.histFilterOn.value).toBe(true)
+    history.dispose()
+  })
+
+  it('legacy 模式 applyKeyword 只本地过滤 + 回顶 seq（不发请求）；composition/防抖由输入组件负责', async () => {
+    vi.useFakeTimers()
+    let cursorCalls = 0
+    const legacy = [
+      item(7, { status: 'FAILED', name: 'ACDOCA 失败' }),
+      item(6, { status: 'SUCCEEDED', name: 'VBAK 成功' }),
+      item(5, { status: 'FAILED', name: 'ACDOCA 第二条' }),
+    ]
+    const history = setup({
+      fetchCursor: async (params) => {
+        cursorCalls += 1
+        return { items: [], next_cursor: null, has_more: false, total: null, legacy: true, from: params.from ?? undefined, to: params.to ?? undefined, kind: 'table' }
+      },
+      fetchLegacy: async () => legacy,
+    })
+    await history.loadHist()
+    expect(history.histMode.value).toBe('legacy')
+    expect(cursorCalls).toBe(1)
+    const seq0 = history.histResetSeq.value
+    history.applyKeyword('ACDOCA')
+    expect(history.keyword.value).toBe('ACDOCA')
+    expect(history.histSearchPending.value).toBe(false)
+    expect(history.histFilterOn.value).toBe(true)
+    expect(history.histFiltered.value.map((x) => x.id)).toEqual([7, 5])
+    expect(history.histResetSeq.value).toBe(seq0 + 1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(cursorCalls).toBe(1) // legacy 不请求
+    // 清空：history.clearHistFilters 保持 legacy 立即清除行为
+    history.clearHistFilters()
+    expect(history.keyword.value).toBe('')
+    expect(history.histFiltered.value).toHaveLength(3)
+    history.dispose()
+  })
+})

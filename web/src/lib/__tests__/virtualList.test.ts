@@ -163,3 +163,250 @@ describe('VirtualListModel — 动态行高测量与缓存', () => {
     expect(model.scrollTopForIndex(999, 560, 'start')).toBe(model.totalHeight - 560)
   })
 })
+
+describe('VirtualListModel — Round5 append fast path / suffix / truncate / measured 生命周期', () => {
+  it('append 1 页与连续 append 10 页：mode=append、rebuiltEntries=0、offset 只算新增；旧 measured 保留', () => {
+    const model = new VirtualListModel()
+    model.setEntries(entries(100), 60)
+    model.applyHeights([{ key: 'row:0', height: 90 }, { key: 'row:50', height: 70 }])
+    const oldTotal = model.totalHeight
+    // 连续 append 10 页（100 → 1100）
+    for (let page = 2; page <= 11; page++) {
+      const n = page * 100
+      expect(model.setEntries(entries(n), 60)).toBe(true)
+      expect(model.lastUpdate.mode).toBe('append')
+      expect(model.lastUpdate.appended).toBe(100)
+      expect(model.lastUpdate.rebuiltEntries).toBe(0)
+      expect(model.lastUpdate.offsetsComputed).toBe(100)
+      expect(model.lastUpdate.fromIndex).toBe(n - 100)
+      if (page === 2) {
+        expect(model.count).toBe(200)
+        expect(model.totalHeight).toBe(oldTotal + 100 * 60)
+        expect(model.heightAt(0)).toBe(90)
+        expect(model.heightAt(50)).toBe(70)
+        expect(model.measuredKeyCount).toBe(2)
+        expect(model.offsetAt(150)).toBe(model.offsetAt(100) + 50 * 60)
+      }
+    }
+    expect(model.count).toBe(1100)
+    const stats = model.getUpdateStats().cumulative
+    // 初始空 → 100 也走 append 快路径（0 comparisons、无重建），再加 10 次追加 = 11 次 append
+    expect(stats.appends).toBe(11)
+    expect(stats.suffixRebuilds).toBe(0)
+    expect(stats.fullRebuilds).toBe(0)
+    expect(stats.rebuiltEntries).toBe(0)
+    expect(stats.appendedEntries).toBe(1100)
+    // 1100（append：初始 100 + 10×100）+ 100（前面 applyHeights(row:0) 从 idx 0 重算一次 offsets）
+    expect(stats.offsetsComputed).toBe(1200)
+    // prefixComparisons 每次 append = 旧长度（100+200+...+1000 = 5500），不是重建
+    expect(stats.prefixComparisons).toBe(5500)
+    expect(model.measuredKeyCount).toBe(2)
+    // 追加后新 key 的 offset 正确
+    expect(model.offsetAt(1100)).toBe(model.totalHeight)
+    expect(model.indexAtOffset(model.totalHeight - 1)).toBe(1099)
+  })
+
+  it('同 key 序列：estimatedHeight 更新不覆盖 measured；未测项 estimate 变化只重算必要 suffix', () => {
+    const model = new VirtualListModel()
+    const a = entries(20)
+    model.setEntries(a, 60)
+    model.applyHeights([{ key: 'row:0', height: 90 }, { key: 'row:5', height: 75 }])
+    const total0 = model.totalHeight
+    const b = entries(20).map((e) => ({ ...e, estimatedHeight: 60 }))
+    b[0].estimatedHeight = 130 // 已测 → 不覆盖 90
+    b[5].estimatedHeight = 100 // 已测 → 不覆盖 75
+    b[10].estimatedHeight = 80 // 未测 → 60→80 (+20)
+    b[15].estimatedHeight = 80 // 未测 → +20
+    const changed = model.setEntries(b, 60)
+    expect(changed).toBe(true)
+    expect(model.lastUpdate.mode).toBe('same')
+    expect(model.lastUpdate.rebuiltEntries).toBe(0)
+    expect(model.lastUpdate.metadataChanged).toBe(4)
+    expect(model.lastUpdate.fromIndex).toBe(10)
+    expect(model.lastUpdate.offsetsComputed).toBe(10)
+    expect(model.heightAt(0)).toBe(90)
+    expect(model.heightAt(5)).toBe(75)
+    expect(model.heightAt(10)).toBe(80)
+    expect(model.heightAt(15)).toBe(80)
+    expect(model.totalHeight).toBe(total0 + 40)
+    expect(model.measuredKeyCount).toBe(2)
+    // 第二次相同输入无变化
+    expect(model.setEntries(b, 60)).toBe(false)
+    expect(model.lastUpdate).toMatchObject({ mode: 'same', offsetsComputed: 0, changed: false })
+    expect(model.getUpdateStats().cumulative.sameUpdates).toBe(2)
+  })
+
+  it('中间插入 expanded entry / 收起：suffix rebuild（非 full），measured 随 key 保留', () => {
+    const model = new VirtualListModel()
+    const base = entries(100)
+    model.setEntries(base, 60)
+    model.applyHeights([{ key: 'row:3', height: 78 }, { key: 'row:50', height: 70 }])
+    const total0 = model.totalHeight
+    const expanded = entries(100, { expandAt: 10 }) // row:10 后插入 x:row:10
+    expect(model.setEntries(expanded, 60)).toBe(true)
+    expect(model.lastUpdate.mode).toBe('suffix')
+    expect(model.lastUpdate.fromIndex).toBe(11) // 前 11 个 key 相同（row:0..row:10）
+    expect(model.lastUpdate.rebuiltEntries).toBe(90) // 101-11
+    expect(model.count).toBe(101)
+    expect(model.keyAt(10)).toBe('row:10')
+    expect(model.keyAt(11)).toBe('x:row:10')
+    expect(model.heightAt(11)).toBe(140)
+    expect(model.heightAt(3)).toBe(78)
+    expect(model.offsetAt(12)).toBe(model.offsetAt(11) + 140) // row:11 在展开后
+    expect(model.offsetAt(50)).toBeGreaterThan(0)
+    expect(model.totalHeight).toBe(total0 + 140)
+    expect(model.getUpdateStats().cumulative.suffixRebuilds).toBe(1)
+    expect(model.getUpdateStats().cumulative.fullRebuilds).toBe(0)
+    // 收起：回到原 entries → row:11.. 与旧 suffix 不同，从 11 suffix rebuild
+    expect(model.setEntries(base, 60)).toBe(true)
+    expect(model.lastUpdate.mode).toBe('suffix')
+    expect(model.lastUpdate.fromIndex).toBe(11)
+    expect(model.count).toBe(100)
+    expect(model.heightAt(3)).toBe(78)
+    expect(model.heightAt(50)).toBe(70)
+    expect(model.totalHeight).toBe(total0)
+    expect(model.measuredKeyCount).toBe(2)
+  })
+
+  it('删除中间项 → suffix；尾部删除 → truncate；排序变化 → full；测量跟随 key', () => {
+    const model = new VirtualListModel()
+    const base = entries(100)
+    model.setEntries(base, 60)
+    model.applyHeights([{ key: 'row:5', height: 88 }, { key: 'row:80', height: 72 }])
+    // 删除中间 row:50
+    const removedMid = [...base.slice(0, 50), ...base.slice(51)]
+    model.setEntries(removedMid, 60)
+    expect(model.lastUpdate.mode).toBe('suffix')
+    expect(model.lastUpdate.fromIndex).toBe(50)
+    expect(model.lastUpdate.rebuiltEntries).toBe(49) // 99 - 50
+    expect(model.count).toBe(99)
+    expect(model.keyAt(50)).toBe('row:51')
+    expect(model.heightAt(5)).toBe(88)
+    expect(model.offsetAt(80)).toBe(model.offsetAt(81) - 60) // row:80 现在下标 79?
+    // 尾部删除 49 项 → truncate
+    model.setEntries(removedMid.slice(0, 50), 60)
+    expect(model.lastUpdate.mode).toBe('truncate')
+    expect(model.lastUpdate.removedEntries).toBe(49)
+    expect(model.lastUpdate.rebuiltEntries).toBe(0)
+    expect(model.count).toBe(50)
+    expect(model.keyAt(49)).toBe('row:49')
+    expect(model.heightAt(5)).toBe(88)
+    expect(model.measuredKeyCount).toBe(2) // row:80 仍保留在 measured（新查询 reset 才 prune）
+    // 排序（逆序）→ full
+    const reversed = entries(100).reverse()
+    model.setEntries(reversed, 60)
+    expect(model.lastUpdate.mode).toBe('full')
+    expect(model.lastUpdate.fromIndex).toBe(0)
+    expect(model.lastUpdate.rebuiltEntries).toBe(100)
+    expect(model.count).toBe(100)
+    expect(model.keyAt(0)).toBe('row:99')
+    expect(model.keyAt(99)).toBe('row:0')
+    expect(model.heightAt(94)).toBe(88) // row:5 现在 idx 94
+    expect(model.heightAt(19)).toBe(72) // row:80 → idx 19
+    expect(model.keyAt(19)).toBe('row:80')
+  })
+
+  it('多次新查询 reset：prune 只保留仍存在 keys；旧 key 删除、同 key 保留；measuredKeyCount 有界', () => {
+    const model = new VirtualListModel()
+    let current = entries(100)
+    model.setEntries(current, 60)
+    model.applyHeights([{ key: 'row:0', height: 90 }, { key: 'row:50', height: 70 }])
+    expect(model.measuredKeyCount).toBe(2)
+    for (let q = 1; q <= 5; q++) {
+      // 每个新查询 100 条：前 20 个 key 与上一查询重叠，其余为新 key
+      const overlap = current.slice(0, 20).map((e) => ({ ...e, key: `q${q}:old:${e.key}`, estimatedHeight: 60 }))
+      const keptOld = current.filter((e) => e.key === 'row:50') // 保留一个已测 key 做生命周期验证
+      const fresh = Array.from({ length: 80 }, (_, i) => ({ key: `q${q}:new:${i}`, type: 'row', estimatedHeight: 60 }))
+      current = [...overlap, ...keptOld, ...fresh]
+      model.setEntries(current, 60)
+      // 模拟 reset token 变化 → prune 到新 entries
+      const before = model.measuredKeyCount
+      const removed = model.resetMeasurementsForQuery(current)
+      expect(removed).toBe(before - 1) // 每次只保留仍存在的 row:50；row:0 在首次被删，之后无其它失效测量
+      const keys = new Set(current.map((e) => e.key))
+      const measuredKeys = Object.keys(model.measuredSnapshot())
+      expect(measuredKeys.every((k) => keys.has(k))).toBe(true)
+      expect(model.measuredKeyCount).toBeLessThanOrEqual(current.length)
+      expect(model.measuredKeyCount).toBeLessThanOrEqual(2)
+    }
+    // 5 次查询后旧 row:0 已不在 keys，row:50 若在最新 keys 才保留；总之不得累积
+    expect(model.measuredKeyCount).toBeLessThanOrEqual(2)
+    const keys = new Set(current.map((e) => e.key))
+    expect(Object.keys(model.measuredSnapshot()).every((k) => keys.has(k))).toBe(true)
+    expect(Object.keys(model.measuredSnapshot())).not.toContain('row:0')
+    const stats = model.getUpdateStats().cumulative
+    expect(stats.prunes).toBe(5)
+  })
+
+  it('同查询加载更多/滚出视口绝不 prune：measured 常驻；pruneMeasuredToKeys 精确返回删除数', () => {
+    const model = new VirtualListModel()
+    model.setEntries(entries(100), 60)
+    model.applyHeights([{ key: 'row:0', height: 90 }, { key: 'row:99', height: 70 }])
+    // append 多页 + 同 key 重排（模拟滚出视口/重新渲染）
+    model.setEntries(entries(300), 60)
+    model.setEntries(entries(300), 60)
+    expect(model.measuredKeyCount).toBe(2)
+    expect(model.measuredHeight('row:0')).toBe(90)
+    expect(model.measuredHeight('row:99')).toBe(70)
+    // 新查询只保留 row:99 + 新 key
+    const next = entries(50).map((e, i) => ({ ...e, key: i === 0 ? 'row:99' : `n:${i}` }))
+    model.setEntries(next, 60)
+    const removed = model.resetMeasurementsForQuery(next)
+    expect(removed).toBe(1) // row:0 删除；row:99 保留
+    expect(model.measuredKeyCount).toBe(1)
+    expect(model.measuredHeight('row:99')).toBe(70)
+    expect(model.measuredHeight('row:0')).toBeNull()
+    // pruneMeasuredToKeys 接受 Set/数组；不存在的 key 不报错
+    expect(model.pruneMeasuredToKeys(new Set(['none']))).toBe(1)
+    expect(model.measuredKeyCount).toBe(0)
+  })
+
+  it('applyHeights 一批一次结构更新：同 key 重复只取最后值；累计 offset 计算次数只算一次 batch', () => {
+    const model = new VirtualListModel()
+    model.setEntries(entries(50), 60)
+    const before = model.getUpdateStats().cumulative
+    const changed = model.applyHeights([
+      { key: 'row:2', height: 80 },
+      { key: 'row:2', height: 100 }, // 同批重复 → 最后 100
+      { key: 'row:10', height: 80 },
+      { key: 'unknown', height: 999 },
+      { key: 'row:20', height: 0 }, // 非法忽略
+    ])
+    expect(changed).toBe(true)
+    expect(model.heightAt(2)).toBe(100)
+    expect(model.heightAt(10)).toBe(80)
+    expect(model.heightAt(20)).toBe(60)
+    const after = model.getUpdateStats().cumulative
+    expect(after.heightBatches - before.heightBatches).toBe(1)
+    expect(after.heightChangedBatches - before.heightChangedBatches).toBe(1)
+    expect(after.heightEntries - before.heightEntries).toBe(5)
+    expect(after.heightApplied - before.heightApplied).toBe(2)
+    expect(after.offsetsComputed - before.offsetsComputed).toBe(48) // 从 idx 2 重算到 50
+    // 锚点补偿量：测量 row:2(+40) 与 row:10(+20) 前 offsetAt(row:20)=1200 → 之后=1260，差 60
+    expect(model.offsetAt(20)).toBe(20 * 60 + 60)
+  })
+
+  it('release 释放全部缓存；之后 measuredKeyCount=0、lastUpdate=none', () => {
+    const model = new VirtualListModel()
+    model.setEntries(entries(100), 60)
+    model.applyHeights([{ key: 'row:0', height: 90 }])
+    model.release()
+    expect(model.count).toBe(0)
+    expect(model.totalHeight).toBe(0)
+    expect(model.measuredKeyCount).toBe(0)
+    expect(model.measuredSnapshot()).toEqual({})
+    expect(model.lastUpdate.mode).toBe('none')
+  })
+
+  it('append 新 key 重复时回退 full rebuild，不产生重复下标/错误 keyIndex', () => {
+    const model = new VirtualListModel()
+    model.setEntries(entries(10), 60)
+    const dup = [...entries(10), { key: 'row:3', type: 'row', estimatedHeight: 60 }, { key: 'row:20', type: 'row', estimatedHeight: 60 }]
+    model.setEntries(dup, 60)
+    expect(model.lastUpdate.mode).toBe('full')
+    expect(model.count).toBe(12)
+    expect(model.keyAt(10)).toBe('row:3')
+    expect(model.keyAt(11)).toBe('row:20')
+    expect(model.keyAt(9)).toBe('row:9')
+  })
+})

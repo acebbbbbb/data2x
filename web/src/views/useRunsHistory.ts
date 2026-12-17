@@ -102,6 +102,8 @@ export interface UseRunsHistory {
   histFrom: Ref<string>
   histTo: Ref<string>
   keyword: Ref<string>
+  /** 立即应用已 debounce 的关键词（RunsSearchInput 已等 240ms）：只发一次请求，不走 keyword watcher 的二次防抖 */
+  applyKeyword: (value: string) => void
   statusFilter: Ref<HistStatusFilter>
   /* 列表状态 */
   hist: Ref<HistoryItem[]>
@@ -205,6 +207,7 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
   let histGen = 0
   let abortCtrl: AbortController | null = null
   let filterTimer: ReturnType<typeof setTimeout> | null = null
+  let suppressKeywordWatcher = false
   const stopHandles: (() => void)[] = []
 
   function clearFilterTimer(): void {
@@ -626,6 +629,25 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
     // cursor 模式下由 watch 触发重查；legacy 模式立即清除本地过滤。
   }
 
+  /**
+   * 搜索输入组件已做 240ms debounce + IME composition 处理后调用：立即把 keyword 应用到查询并发起一次请求。
+   * 抑制 keyword watcher，避免二次 240ms 防抖/重复请求；keepList 轻量 loading/Abort/generation/cursor reset 语义保持。
+   */
+  function applyKeyword(value: string): void {
+    const v = String(value ?? '').trim()
+    clearFilterTimer()
+    if (keyword.value === v) return
+    suppressKeywordWatcher = true
+    keyword.value = v
+    suppressKeywordWatcher = false
+    if (histMode.value === 'legacy') {
+      legacyKeyword.value = v
+      histResetSeq.value += 1
+      return
+    }
+    void loadHist({ keepList: histLoaded.value })
+  }
+
   /** 明确由用户触发的降级：仅用于 503 source_unavailable 后的显式选择。 */
   function useLegacyFallback(): void {
     if (histLoadingMore.value) return
@@ -646,6 +668,7 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
     watch(
       [statusFilter, keyword] as const,
       (next, prev) => {
+        if (suppressKeywordWatcher) return
         clearFilterTimer()
         const statusChanged = next[0] !== prev[0]
         if (histMode.value === 'legacy') {
@@ -690,6 +713,7 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
     histFrom,
     histTo,
     keyword,
+    applyKeyword,
     statusFilter,
     hist,
     histBusy,
