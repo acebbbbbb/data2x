@@ -43,6 +43,8 @@ import { buildRound4Manifest } from './round4_manifest_impl.mjs';
 import { isRound4Spec } from './round4_lib.mjs';
 import { buildRound5Manifest } from './round5_manifest_impl.mjs';
 import { isRound5Spec } from './round5_lib.mjs';
+import { buildRound6Manifest } from './round6_manifest_impl.mjs';
+import { isRound6Spec } from './round6_lib.mjs';
 
 // 默认仓库根 = 本脚本所在仓库；DATA2X_EVIDENCE_ROOT 可指向另一 checkout/worktree（历史复核/隔离运行）。
 const ROOT = process.env.DATA2X_EVIDENCE_ROOT
@@ -341,8 +343,14 @@ function main() {
   }
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) fatal('spec 顶层必须是 JSON 对象');
 
-  // Round4 严格模式（manifest_schema v2）：走独立实现，legacy round2/round3 路径保持不变。
-  if (isRound5Spec(spec) || args.round5) {
+// Round6（round:'round6'；沿用 v3 数据形状 + round6 工具链）：先于 round5 判定（共享 v3 schema）。
+if (isRound6Spec(spec) || args.round6) {
+  if (!isRound6Spec(spec)) fatal('--round6 需要 round6 spec（round:"round6" + strict=true / spec_schema v3）');
+  process.exitCode = buildRound6Manifest({ ROOT, spec, specPath: specPath || null, args });
+  process.exit(process.exitCode || 0);
+}
+// Round4 严格模式（manifest_schema v2）：走独立实现，legacy round2/round3 路径保持不变。
+if (isRound5Spec(spec) || args.round5) {
     if (!isRound5Spec(spec)) fatal('--round5 需要 round5 spec（spec_schema=data2x.frontend-evidence-spec/v3 或 round=round5 / strict=true）');
     process.exitCode = buildRound5Manifest({ ROOT, spec, specPath: specPath || null, args });
     return;

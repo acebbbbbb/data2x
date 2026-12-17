@@ -178,7 +178,8 @@ function afterGeometryCommit(): void {
   // 全量替换/重置时 measured 被清空，但 key 相同且 DOM 复用的行不会再次触发 ResizeObserver；
   // 每次几何发布后在 DOM 更新完成的下一 tick 主动实测当前渲染行，避免 geometry 仍用估算高度
   // （表现为 DOM 行高 85 vs layout 68、滚动/空窗口判断基于错的高度）。
-  refreshMeasurements()
+  // append（rows 已测）无需再强制 getBoundingClientRect；只在有未测量 rendered 行时实测。
+  if (rendered.value.some((it) => !geom.hasMeasured(it.key))) refreshMeasurements()
   const key = focusBeforeUpdate
   focusBeforeUpdate = null
   if (!key) return

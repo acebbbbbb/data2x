@@ -67,6 +67,7 @@ import {
   validateProducerFieldsInJson,
 } from './round5_lib.mjs';
 import { validateMockSignals } from './round5_mock_signals.mjs';
+import { validateRevisionContext } from './round6_revision_context.mjs';
 
 export { isRound5Manifest };
 
@@ -934,7 +935,15 @@ export function runRound5Check({ ROOT, args = {} }) {
       excluded_from_source_hash: liveExcl,
       matches_manifest_source: live.git_head === codeHead && live.source_fingerprint_sha256 === sourceFp,
     };
-    staleState = computeStaleState({ root: ROOT, gitTry, codeHead, evidenceHead, currentHead: live.git_head, manifest: raw, manifestRel, consistencyRel: jsonRel || null });
+    // Round5 report-only revision delivered after Round6 code commits: only explicit, exact, audited
+    // revision_context may add non-evidence paths to stale's extraAllowed. Everything else stays strict.
+    const revCtx = validateRevisionContext({ root: ROOT, manifest: raw, currentHead: live.git_head });
+    if (revCtx.active) {
+      for (const f of revCtx.failures) { const [g, ...rest] = String(f.id).split(':'); add('fail', g || 'revision-context', rest.join(':') || 'invalid', f.message); }
+      for (const p of revCtx.passes) { const [g, ...rest] = String(p.id).split(':'); add('pass', g || 'revision-context', rest.join(':') || 'ok', p.message); }
+      if (revCtx.ok) add('info', 'revision-context', 'summary', `Round5 report-only revision after Round6 code_head；allowed non-evidence paths=${revCtx.allowed.length}（exact git diff allowlist）；evidence_head 仍 ${raw.evidence_head}`);
+    }
+    staleState = computeStaleState({ root: ROOT, gitTry, codeHead, evidenceHead, currentHead: live.git_head, manifest: raw, manifestRel, consistencyRel: jsonRel || null, extraAllowed: revCtx.active && revCtx.ok ? revCtx.allowed : [] });
     // worktree must be clean excluding docs/audit + manifest/consistency/report etc.
     if (!live.worktree_clean) {
       staleState.stale = true;

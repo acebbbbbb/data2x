@@ -29,6 +29,11 @@
  *                div.stat(content)` 仍 fail
  *            19) pill / toast / tooltip / chrome glass sheet 不触发 card 规则
  *            20) 低对比度 / 低 opacity / 被裁切 / 越界 inline badge → inlineBadgeIssues → fail
+ *   RECORDS 21) Round 6 §7：assertion records schema（稳定 id / ok / observed / expected / scope）；
+ *                独立重算 total/passed/failed；falsy observed/expected 保留；重复 base id ~2 后缀唯一
+ *            22) 篡改检测：翻转 ok、删除 record 保留旧 total、重复 id、缺 observed/expected、
+ *                failures 与 record.message 不一致、ok 非 boolean、非派生 id、exit_code 矛盾 → 均被检出
+ *            23) 可选 `--audit-json=<round6-final.json>`：对真实 producer 输出独立校验 records 并重算 summary
  *
  * 用法：node scripts/frontend_audit_selftest.mjs [--json=docs/audit/frontend-audit-selftest.json] [--keep-fixtures]
  * 退出码：0 所有自检场景通过；1 有场景失败；2 环境错误。
@@ -36,7 +41,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import {
   loadPlaywright,
   collectEnvironment,
@@ -48,6 +53,14 @@ import {
 import { createHttpAuditor, buildAllowlistRules, validateAllowlistRule } from './lib/http-audit.mjs';
 import { collectClippingAudit } from './lib/clip-audit.mjs';
 import { collectCardAudit } from './lib/audit-cards.mjs';
+import {
+  ASSERTION_RECORDS_SCHEMA,
+  createAssertionRecorder,
+  summarizeAssertionRecords,
+  validateAssertionRecords,
+  stableAssertionId,
+  routePathOf,
+} from './lib/audit-records.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
@@ -56,6 +69,8 @@ const args = Object.fromEntries(
   }),
 );
 const OUT = path.resolve(args.json || 'docs/audit/frontend-audit-selftest.json');
+// 可选：--audit-json=docs/audit/frontend-audit-round6-final.json → 追加“真实 producer 输出 records 独立校验”场景。
+const AUDIT_JSON = args['audit-json'] ? path.resolve(args['audit-json']) : null;
 const EDGE = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const VIEWPORT = { width: 900, height: 700 };
 
@@ -927,6 +942,136 @@ async function main() {
       const b = after.inlineBadgeIssues.find((x) => x.el.includes('#pos-stat-err'));
       expect('改色后 .stat.err 仍归类 inline badge（未变 content card），且对比度 issue 被捕获', !!b && b.issues.includes('contrast') && !after.contentSurfaces.some((s) => s.el.includes('pos-stat-err')), JSON.stringify(b));
     });
+
+    /* ============ Round 6 EVIDENCE-QUALITY-06：assertion records 完整性/唯一/重算/篡改检测 ============ */
+
+    await runScenario('assertion-records-schema', 'assertion records：稳定 id、必填字段、falsy observed/expected 保留、summary 由 records 重算、occurrence 后缀唯一', { allowlist: () => [] }, async ({ expect }) => {
+      const rec = createAssertionRecorder();
+      const base = { scenario: 'route', viewport: '1440x900', route: '/jobs', page: '/jobs' };
+      const r1 = rec.record({ ...base, check: 'h1-present', title: '页面存在 h1', ok: true, observed: { h1: 'Jobs' }, expected: { nonEmpty: true } });
+      const r2 = rec.record({ ...base, check: 'nav-links-count', title: '主导航含 14 个入口', ok: true, observed: 14, expected: 14 });
+      const r3 = rec.record({ ...base, check: 'zero-observed-retained', title: '零值 observed/expected 保留', ok: true, observed: 0, expected: false });
+      const authFailMsg = '[auth] 错误口令有明确错误提示且留在登录页: 账号或口令不对';
+      const r4 = rec.record({
+        scenario: 'auth-flow',
+        viewport: '1440x900-auth',
+        route: '/login',
+        page: '/login?next=/settings',
+        check: 'wrong-password-error',
+        title: '错误口令有明确错误提示且留在登录页',
+        ok: false,
+        observed: { error: '账号或口令不对', path: '/login?next=/settings' },
+        expected: { errorNonEmpty: true },
+        message: authFailMsg,
+      });
+      const sum = rec.summary();
+      expect('4 records：total=4, passed=3, failed=1, ok=false', sum.total === 4 && sum.passed === 3 && sum.failed === 1 && sum.ok === false, JSON.stringify(sum));
+      expect('id 由 scenario|viewport|route|check 稳定派生（r1）', r1.id === 'route|1440x900|/jobs|h1-present' && r1.id === stableAssertionId({ ...base, check: 'h1-present' }), r1.id);
+      const rec2 = createAssertionRecorder();
+      const r1b = rec2.record({ ...base, check: 'h1-present', title: '页面存在 h1', ok: true, observed: { h1: 'Jobs' }, expected: { nonEmpty: true } });
+      expect('同一 scenario/viewport/route/check 重记录得到相同 id（稳定，不含序号/时间）', r1b.id === r1.id);
+      const requiredKeys = ['id', 'scenario', 'viewport', 'route', 'page', 'check', 'title', 'ok', 'observed', 'expected', 'message'];
+      expect(
+        '每条 record 含全部必填字段（id/scenario/viewport/route/page/check/title/ok/observed/expected/message）且 ok 为 boolean',
+        rec.records.every((r) => requiredKeys.every((k) => Object.prototype.hasOwnProperty.call(r, k))) && rec.records.every((r) => typeof r.ok === 'boolean'),
+        JSON.stringify(Object.keys(rec.records[0])),
+      );
+      expect('observed/expected 的 falsy 值（0 / false）原样保留，不被 truthy 判断丢失', Object.prototype.hasOwnProperty.call(r3, 'observed') && Object.prototype.hasOwnProperty.call(r3, 'expected') && r3.observed === 0 && r3.expected === false, JSON.stringify({ o: r3.observed, e: r3.expected }));
+      expect('fail record.message === failures 文案；pass record.message === null', r4.message === authFailMsg && rec.records.filter((r) => r.ok).every((r) => r.message === null), r4.message);
+      expect(
+        'summary.by_scenario / by_viewport 由 records 重算（route 3 pass；auth-flow 1 fail；auth viewport 1 fail）',
+        sum.by_scenario.route.total === 3 && sum.by_scenario.route.passed === 3 && sum.by_scenario.route.failed === 0 && sum.by_scenario['auth-flow'].total === 1 && sum.by_scenario['auth-flow'].failed === 1 && sum.by_viewport['1440x900'].passed === 3 && sum.by_viewport['1440x900-auth'].failed === 1,
+        JSON.stringify({ s: sum.by_scenario, v: sum.by_viewport }),
+      );
+      const v = validateAssertionRecords(rec.records, { declared: sum, failures: [authFailMsg], exit_code: 1, requirePassMessageNull: true });
+      expect('validateAssertionRecords 通过：declared summary / failures / exit_code 与 records 一致', v.ok === true, JSON.stringify(v.errors));
+      const rec3 = createAssertionRecorder();
+      const dupBase = { scenario: 'http-gate', viewport: '1440x900', route: '/jobs', page: '/jobs' };
+      const d1 = rec3.record({ ...dupBase, check: 'http-fail', title: 'HTTP 门禁失败', ok: false, observed: { n: 1 }, expected: { n: 0 }, message: 'm1' });
+      const d2 = rec3.record({ ...dupBase, check: 'http-fail', title: 'HTTP 门禁失败', ok: false, observed: { n: 2 }, expected: { n: 0 }, message: 'm2' });
+      expect('同 base 的重复 check 用 ~2 后缀保证唯一（duplicate_ids=[]）', d1.id !== d2.id && d2.id === d1.id + '~2' && rec3.summary().unique_ids === 2 && rec3.summary().duplicate_ids.length === 0, `${d1.id} / ${d2.id}`);
+      expect('routePathOf 去掉 query/hash（/login?next=/settings → /login）', routePathOf('/login?next=/settings') === '/login' && routePathOf('/runs#x') === '/runs' && routePathOf('/jobs') === '/jobs');
+    });
+
+    await runScenario('assertion-records-tamper-detection', 'assertion records 篡改检测：翻转 ok / 删 record / 重复 id / 缺 observed/expected / failures 与 message 不一致 / ok 非 boolean / 非派生 id / exit_code 矛盾 均被 validate 检出', { allowlist: () => [] }, async ({ expect }) => {
+      const rec = createAssertionRecorder();
+      const base = { scenario: 'route', viewport: '1440x900', route: '/jobs', page: '/jobs' };
+      for (let i = 0; i < 6; i++) rec.record({ ...base, check: `check-${i}`, title: `检查 ${i}`, ok: true, observed: { i }, expected: { ok: true } });
+      const valid = rec.records;
+      const declared = rec.summary();
+      expect('基线：validate(records, declared summary, failures=[], exit_code=0) 通过', validateAssertionRecords(valid, { declared, failures: [], exit_code: 0, requirePassMessageNull: true }).ok === true);
+      // 1) 人为翻转 ok
+      const flipped = valid.map((r, i) => (i === 0 ? { ...r, ok: false, message: 'tampered fail' } : r));
+      const fv = validateAssertionRecords(flipped, { declared, failures: [], exit_code: 0, requirePassMessageNull: true });
+      expect('翻转 1 条 ok=true→false：records 重算 failed=1，declared.failed=0 不一致被检出', summarizeAssertionRecords(flipped).failed === 1 && fv.ok === false && fv.errors.some((e) => /declared\.failed/.test(e)), JSON.stringify(fv.errors.slice(0, 3)));
+      // 2) 删除 record 但保留旧 total
+      const deleted = valid.slice(0, -1);
+      const dv = validateAssertionRecords(deleted, { declared, failures: [], exit_code: 0 });
+      expect('删除 1 条但保留旧 total：重算 total=5 ≠ declared 6 被检出', summarizeAssertionRecords(deleted).total === 5 && dv.ok === false && dv.errors.some((e) => /declared\.total/.test(e)), JSON.stringify(dv.errors.slice(0, 2)));
+      // 3) 重复 id
+      const duplicated = [...valid, { ...valid[0] }];
+      const dupv = validateAssertionRecords(duplicated, {});
+      expect('重复 id：duplicate_ids 非空且 validate 报重复', summarizeAssertionRecords(duplicated).duplicate_ids.includes(valid[0].id) && dupv.ok === false && dupv.errors.some((e) => /重复/.test(e)), JSON.stringify(dupv.errors.slice(0, 2)));
+      // 4) 缺 observed / expected
+      const withoutKey = (idx, key) =>
+        valid.map((r, i) => {
+          if (i !== idx) return r;
+          const c = { ...r };
+          delete c[key];
+          return c;
+        });
+      const mov = validateAssertionRecords(withoutKey(0, 'observed'), { declared, failures: [], exit_code: 0 });
+      const mev = validateAssertionRecords(withoutKey(0, 'expected'), { declared, failures: [], exit_code: 0 });
+      expect('缺 observed 被检出', mov.ok === false && mov.errors.some((e) => /缺少 observed/.test(e)), JSON.stringify(mov.errors.slice(0, 2)));
+      expect('缺 expected 被检出', mev.ok === false && mev.errors.some((e) => /缺少 expected/.test(e)), JSON.stringify(mev.errors.slice(0, 2)));
+      // 5) failures 与 fail record.message 不一致
+      const fRec = createAssertionRecorder();
+      fRec.record({ ...base, check: 'http-500', title: 'HTTP 500 门禁', ok: false, observed: { status: 500 }, expected: { status: 200 }, message: 'msg-A' });
+      const fs = fRec.summary();
+      const goodFail = validateAssertionRecords(fRec.records, { declared: fs, failures: ['msg-A'], exit_code: 1 });
+      const badFail = validateAssertionRecords(fRec.records, { declared: fs, failures: ['msg-B'], exit_code: 1 });
+      expect('fail record 与 failures[0] 一致时通过；message 不一致被检出', goodFail.ok === true && badFail.ok === false && badFail.errors.some((e) => /failures\[0\]/.test(e)), JSON.stringify(badFail.errors.slice(0, 2)));
+      // 6) ok 非 boolean
+      const badType = valid.map((r, i) => (i === 0 ? { ...r, ok: 'true' } : r));
+      const btv = validateAssertionRecords(badType, { declared, failures: [], exit_code: 0 });
+      expect('ok 非 boolean 被检出', btv.ok === false && btv.errors.some((e) => /ok 不是 boolean/.test(e)), JSON.stringify(btv.errors.slice(0, 2)));
+      // 7) id 非派生
+      const badId = valid.map((r, i) => (i === 0 ? { ...r, id: 'assertion-1' } : r));
+      const biv = validateAssertionRecords(badId, {});
+      expect('id 非 scenario/viewport/route/check 派生（assertion-1）被检出', biv.ok === false && biv.errors.some((e) => /稳定派生/.test(e)), JSON.stringify(biv.errors.slice(0, 2)));
+      // 8) exit_code 与 failed 矛盾
+      const exv = validateAssertionRecords(valid, { declared, failures: [], exit_code: 1 });
+      expect('failed=0 但 exit_code=1 被检出', exv.ok === false && exv.errors.some((e) => /exit_code/.test(e)), JSON.stringify(exv.errors.slice(0, 2)));
+      return { extra: { tamperDetection: { baseline: { total: declared.total, passed: declared.passed, failed: declared.failed }, flipErrors: fv.errors.slice(0, 3) } } };
+    });
+
+    if (AUDIT_JSON) {
+      await runScenario('assertion-records-live-audit', `真实 audit 输出 assertion records 独立校验（${path.basename(AUDIT_JSON)}）`, { allowlist: () => [] }, async ({ expect }) => {
+        const raw = JSON.parse(readFileSync(AUDIT_JSON, 'utf8'));
+        const records = raw.assertion_records;
+        const v = validateAssertionRecords(records, { declared: raw.assertion_summary, failures: raw.failures, exit_code: raw.exit_code, requirePassMessageNull: true });
+        expect('assertion_records_schema === data2x.assertion-records/v1 且 records 非空数组', raw.assertion_records_schema === ASSERTION_RECORDS_SCHEMA && Array.isArray(records) && records.length > 0, String(raw.assertion_records_schema));
+        expect('validateAssertionRecords(真实 records) 全通过', v.ok === true, v.errors.slice(0, 5).join('; '));
+        expect(
+          'records 重算 total/passed/failed === 顶层 total/passed/failed === summary(total/passed/failed) === assertion_summary(total/passed/failed)',
+          v.recomputed.total === raw.total &&
+            v.recomputed.passed === raw.passed &&
+            v.recomputed.failed === raw.failed &&
+            raw.summary.total === v.recomputed.total &&
+            raw.summary.passed === v.recomputed.passed &&
+            raw.summary.failed === v.recomputed.failed &&
+            raw.assertion_summary.total === v.recomputed.total &&
+            raw.assertion_summary.passed === v.recomputed.passed &&
+            raw.assertion_summary.failed === v.recomputed.failed,
+          JSON.stringify({ rec: { t: v.recomputed.total, p: v.recomputed.passed, f: v.recomputed.failed }, top: { t: raw.total, p: raw.passed, f: raw.failed } }),
+        );
+        expect('unique ids === total 且 duplicate_ids=[]', v.recomputed.unique_ids === v.recomputed.total && v.recomputed.duplicate_ids.length === 0 && raw.assertion_summary.unique_ids === v.recomputed.unique_ids, `unique=${v.recomputed.unique_ids} total=${v.recomputed.total}`);
+        expect('failures 与 fail records 的 message 数量/顺序一致', raw.failures.length === v.recomputed.failed && records.filter((r) => r.ok === false).every((r, i) => r.message === raw.failures[i]), `failures=${raw.failures.length} failedRecords=${v.recomputed.failed}`);
+        expect('每条 record 都有 observed/expected 且非 undefined', records.every((r) => Object.prototype.hasOwnProperty.call(r, 'observed') && Object.prototype.hasOwnProperty.call(r, 'expected') && r.observed !== undefined && r.expected !== undefined));
+        expect('覆盖 route / auth-flow / page-errors 等 scenario（均有记录）', ['route', 'auth-flow', 'page-errors'].every((s) => v.recomputed.by_scenario[s] && v.recomputed.by_scenario[s].total > 0), JSON.stringify(Object.keys(v.recomputed.by_scenario)));
+        return { extra: { auditRecordsValidation: { path: path.basename(AUDIT_JSON), schema: raw.assertion_records_schema, total: v.recomputed.total, passed: v.recomputed.passed, failed: v.recomputed.failed, unique_ids: v.recomputed.unique_ids, by_scenario: v.recomputed.by_scenario } } };
+      });
+    }
   } finally {
     try {
       await browser.close();
@@ -945,7 +1090,7 @@ async function main() {
   const exitCode = failed || scenarioFailed || allFailures.length ? 1 : 0;
   const report = {
     audit_schema: 'data2x.frontend-audit-selftest/v1',
-    description: '真实 Playwright + 本地临时 HTTP fixture，直接调用 scripts/lib/http-audit.mjs / clip-audit.mjs / audit-cards.mjs 的审计判定函数',
+    description: '真实 Playwright + 本地临时 HTTP fixture，直接调用 scripts/lib/http-audit.mjs / clip-audit.mjs / audit-cards.mjs / audit-records.mjs 的审计判定函数；含 Round6 assertion records schema/重算/篡改检测',
     generatedAt: new Date().toISOString(),
     started_at: startedAt,
     completed_at: new Date().toISOString(),

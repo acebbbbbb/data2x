@@ -561,7 +561,7 @@ describe('useRunsHistory — 静默刷新与自动暂停', () => {
 })
 
 describe('useRunsHistory — Round4 轻量搜索 loading / shallowRef / 防抖 / 卸载清理', () => {
-  it('只读历史列表用 shallowRef（不做深层响应式代理），数组替换才触发更新', async () => {
+  it('只读历史列表用 shallowRef；R6 cursor append 保持稳定数组（不复制旧 hist）+ revision 触发更新', async () => {
     let calls = 0
     const history = setup({
       fetchCursor: async () => {
@@ -572,9 +572,25 @@ describe('useRunsHistory — Round4 轻量搜索 loading / shallowRef / 防抖 /
     await history.loadHist()
     expect(isShallow(history.hist)).toBe(true)
     const before = history.hist.value
+    const revBefore = history.histEntriesRevision.value
+    const entriesBefore = history.histEntries.value
     await history.loadMoreHist()
-    expect(history.hist.value).not.toBe(before)
+    // R6 全链路增量：cursor append 原地 push 新页（不复制旧数组/旧 entries），靠 revision/transition 触发 Vue
+    expect(history.hist.value).toBe(before)
+    expect(history.histEntries.value).toBe(entriesBefore)
+    expect(history.histEntriesRevision.value).toBeGreaterThan(revBefore)
     expect(history.hist.value).toHaveLength(4)
+    expect(history.histRowCount.value).toBe(4)
+    const sess = history.histSessionDiagnostics.value
+    expect(sess.lastAppend).toMatchObject({
+      incomingItemsProcessed: 2,
+      incomingRowsAdded: 2,
+      existingHistoryItemsScanned: 0,
+      existingEntriesScanned: 0,
+      existingRowViewsRebuilt: 0,
+      existingKeysCopied: 0,
+      prefixComparisons: 0,
+    })
     history.dispose()
   })
 
@@ -850,6 +866,189 @@ describe('useRunsHistory — Round5 applyKeyword（已防抖输入立即应用�
     history.clearHistFilters()
     expect(history.keyword.value).toBe('')
     expect(history.histFiltered.value).toHaveLength(3)
+    history.dispose()
+  })
+})
+
+describe('useRunsHistory — Round6 全链路增量 session（cursor append / fallback / expanded / reset）', () => {
+  const hist = (id: number, minute = 0, extra: Partial<HistoryItem> = {}) =>
+    item(id, { started_at: `2026-12-16T10:${String(59 - minute).padStart(2, '0')}:00+08:00`, ...extra })
+
+  it('cursor loadMore：稳定 hist/entries/row 对象；只 append incoming；existing*=0；total getter/ARIA 更新；同一天 group 延续', async () => {
+    const calls: PageRequest[] = []
+    const pages = [
+      [hist(1, 0), hist(2, 1), hist(3, 2), hist(4, 3)],
+      [hist(5, 4), hist(6, 5)],
+    ]
+    const history = setup({
+      fetchCursor: async (p) => {
+        calls.push(p)
+        return calls.length === 1 ? page(pages[0], 'c1', true, 6) : page(pages[1], null, false, 6)
+      },
+    })
+    await history.loadHist()
+    const histRef = history.hist.value
+    const entriesRef = history.histEntries.value
+    const rev0 = history.histEntriesRevision.value
+    const firstRowEntry = history.histEntries.value.find((e) => e.type === 'row')!
+    const firstRowObj = (firstRowEntry as { row: { total: number; ordinal: number; ariaLabel: string } }).row
+    expect(firstRowObj.total).toBe(4)
+    expect(firstRowObj.ariaLabel).toContain('第 1/4 条')
+    expect(history.histGroups.value).toHaveLength(1)
+    const groupEntry = history.histGroups.value[0]
+    await history.loadMoreHist()
+    expect(calls).toHaveLength(2)
+    expect(history.hist.value).toBe(histRef) // 稳定数组（不复制旧 hist）
+    expect(history.histEntries.value).toBe(entriesRef) // 稳定 entries 数组（原地 push）
+    expect(history.histEntriesRevision.value).toBeGreaterThan(rev0)
+    expect(history.hist.value.map((x) => x.id)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(history.histRowCount.value).toBe(6)
+    expect(history.histEntriesTransition.value?.kind).toBe('append')
+    const tr = history.histEntriesTransition.value
+    if (tr && tr.kind === 'append') {
+      expect(tr.appendFrom).toBe(5) // 1 group + 4 rows
+      expect(tr.appendedEntries).toBe(2)
+      expect(tr.rowEntriesCreated).toBe(2)
+    }
+    expect(history.histEntries.value.find((e) => e.type === 'row')).toBe(firstRowEntry)
+    expect(firstRowObj.total).toBe(6)
+    expect(firstRowObj.ordinal).toBe(1)
+    expect(firstRowObj.ariaLabel).toContain('第 1/6 条')
+    expect(firstRowObj.ariaLabel).toContain('task-1')
+    expect(history.histGroups.value).toHaveLength(1)
+    expect(history.histGroups.value[0]).toBe(groupEntry) // 同一 group 对象（count 原位更新）
+    expect(history.histGroups.value[0].items).toHaveLength(6)
+    const sess = history.histSessionDiagnostics.value
+    expect(sess.lastAppend).toMatchObject({
+      kind: 'append',
+      incomingItemsProcessed: 2,
+      incomingRowsAdded: 2,
+      groupsCreated: 0,
+      groupsTouched: 1,
+      existingHistoryItemsScanned: 0,
+      existingEntriesScanned: 0,
+      existingRowViewsRebuilt: 0,
+      existingKeysCopied: 0,
+      prefixComparisons: 0,
+      rowEntriesCreated: 2,
+    })
+    expect(sess.cumulative.fallbackBatches).toBe(0)
+    expect(history.histHasKey(firstRowEntry.key)).toBe(true)
+    history.dispose()
+  })
+
+  it('cursor 重复项：去重跳过不改旧 key/ordinal；duplicatesSkipped；不重建旧 entry', async () => {
+    const calls: PageRequest[] = []
+    const initial = [hist(1, 0), hist(2, 1), hist(3, 2), hist(4, 3)]
+    const next = [hist(3, 2), hist(4, 3), hist(5, 4), hist(6, 5)]
+    const history = setup({
+      fetchCursor: async (p) => {
+        calls.push(p)
+        return calls.length === 1 ? page(initial, 'c1', true, 6) : page(next, null, false, 6)
+      },
+    })
+    await history.loadHist()
+    const firstRowEntry = history.histEntries.value.find((e) => e.type === 'row')!
+    const keysBefore = history.hist.value.map((x) => x.id)
+    await history.loadMoreHist()
+    expect(history.hist.value.map((x) => x.id)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(keysBefore).toEqual([1, 2, 3, 4])
+    expect(history.histRowCount.value).toBe(6)
+    expect(history.histEntries.value.find((e) => e.type === 'row')).toBe(firstRowEntry)
+    const rows = history.histEntries.value.filter((e) => e.type === 'row').map((e) => (e as any).row)
+    expect(rows.map((r) => [r.index, r.ordinal])).toEqual([[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6]])
+    const d = history.histSessionDiagnostics.value.lastAppend!
+    expect(d.duplicatesSkipped).toBe(2)
+    expect(d.incomingItemsProcessed).toBe(4)
+    expect(d.incomingRowsAdded).toBe(2)
+    expect(d.existingHistoryItemsScanned).toBe(0)
+    expect(d.existingEntriesScanned).toBe(0)
+    expect(d.existingRowViewsRebuilt).toBe(0)
+    expect(d.existingKeysCopied).toBe(0)
+    expect(d.prefixComparisons).toBe(0)
+    history.dispose()
+  })
+
+  it('乱序页 → session 安全 fallback：合并 sort 后无重复/顺序正确；fallback 诊断非零；已加载 cursor 状态保留', async () => {
+    const calls: PageRequest[] = []
+    const initial = [hist(1, 0), hist(2, 1), hist(3, 2), hist(4, 3)]
+    // 新页：先 older(5=10:53)，再 99=10:54（比页内前一项新、但仍旧于初始尾部 10:56）→ incoming-out-of-order
+    const badPage = [hist(5, 6), hist(99, 5, { id: 99, name: '任务 99 · 逆序页' }), hist(98, 4, { id: 98, name: '任务 98 · 逆序页' })]
+    const history = setup({
+      fetchCursor: async (p) => {
+        calls.push(p)
+        return calls.length === 1 ? page(initial, 'c1', true, 9) : page(badPage, 'c2', true, 9)
+      },
+    })
+    await history.loadHist()
+    const oldRow = history.histEntries.value.find((e) => e.type === 'row')!
+    await history.loadMoreHist()
+    expect(history.histEntriesTransition.value?.kind).toBe('fallback')
+    expect(history.hist.value.map((x) => x.id)).toEqual([1, 2, 3, 4, 98, 99, 5])
+    expect(history.histRowCount.value).toBe(7)
+    expect(new Set(history.hist.value.map((x) => x.id)).size).toBe(7)
+    expect(history.histPages.value).toBe(2)
+    expect(history.histNextCursor.value).toBe('c2')
+    expect(history.histCursorHasMore.value).toBe(true)
+    const d = history.histSessionDiagnostics.value
+    expect(d.fallbackCount).toBe(1)
+    expect(d.fallbacks[0].reason).toBe('incoming-out-of-order')
+    expect(d.lastAppend?.kind).toBe('fallback')
+    expect(d.lastAppend?.existingHistoryItemsScanned).toBe(4)
+    expect(d.lastAppend?.existingEntriesScanned).toBe(5)
+    expect(d.lastAppend?.existingKeysCopied).toBe(4)
+    // 全量重建后旧 row wrapper 不再是同一对象（fallback 的真实成本已记录），但按 sort 后顺序正确
+    expect(history.histEntries.value.find((e) => e.type === 'row')).not.toBe(oldRow)
+    expect(history.histEntries.value.filter((e) => e.type === 'row').map((e) => (e as any).row.index)).toEqual([0, 1, 2, 3, 4, 5, 6])
+    history.dispose()
+  })
+
+  it('expanded 在 loadMore 保留；新查询 reset 后失效 expanded/active 校验与旧 key 清理；revision/transition 正确', async () => {
+    const calls: PageRequest[] = []
+    const firstPage = [hist(1, 0), hist(2, 1), hist(3, 2), hist(4, 3)]
+    const morePage = [hist(5, 4), hist(6, 5)]
+    const resetPage = [hist(7, 0, { name: '任务 7 · ACDOCA' }), hist(8, 1, { name: '任务 8 · ACDOCA' })]
+    const history = setup({
+      fetchCursor: async (p) => {
+        calls.push(p)
+        if (calls.length === 1) return page(firstPage, 'c1', true, 6)
+        if (calls.length === 2) return page(morePage, null, false, 6)
+        return page(resetPage, null, false, 2)
+      },
+    })
+    await history.loadHist()
+    const key = history.histEntries.value.find((e) => e.type === 'row')!.key
+    history.setHistExpandedKey(key)
+    expect(history.histExpandedKey.value).toBe(key)
+    expect(history.histEntriesTransition.value?.kind).toBe('expand')
+    expect(history.histEntries.value.some((e) => e.type === 'expanded' && e.row.key === key)).toBe(true)
+    const revExpand = history.histEntriesRevision.value
+    // load more：expanded 保留；新 rows 追加在末尾；entries 稳定数组
+    const entriesRef = history.histEntries.value
+    await history.loadMoreHist()
+    expect(history.histEntriesTransition.value?.kind).toBe('append')
+    expect(history.histEntriesRevision.value).toBeGreaterThan(revExpand)
+    expect(history.histEntries.value).toBe(entriesRef)
+    expect(history.histEntries.value.some((e) => e.type === 'expanded' && e.row.key === key)).toBe(true)
+    expect(history.histRowCount.value).toBe(6)
+    const pos = history.histEntries.value.findIndex((e) => e.key === key)
+    expect(history.histEntries.value[pos + 1].type).toBe('expanded')
+    // 新查询：ACDOCA reset → 旧 key 清除、expanded 失效自动清
+    vi.useFakeTimers()
+    history.keyword.value = 'ACDOCA'
+    await vi.advanceTimersByTimeAsync(240)
+    await vi.waitFor(() => expect(history.hist.value.map((x) => x.id)).toEqual([7, 8]))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(history.histEntriesTransition.value?.kind).toBe('reset')
+    expect(history.histExpandedKey.value).toBeNull()
+    expect(history.histHasKey(key)).toBe(false)
+    const newKey = history.histEntries.value.find((e) => e.type === 'row')!.key
+    expect(history.histHasKey(newKey)).toBe(true)
+    expect(history.histEntries.value.some((e) => e.type === 'expanded')).toBe(false)
+    expect(history.histRowCount.value).toBe(2)
+    expect(history.histEntries.value.filter((e) => e.type === 'row')).toHaveLength(2)
+    expect((history.histEntries.value.find((e) => e.type === 'row') as any).row.ariaLabel).toContain('第 1/2 条')
+    vi.useRealTimers()
     history.dispose()
   })
 })

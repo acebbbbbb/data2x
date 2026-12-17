@@ -724,6 +724,9 @@ export function buildRound5Manifest({ ROOT, spec, specPath, args = {} }) {
     build_warnings: warnings,
     source,
   };
+  // Round5 report-only revision delivered after Round6 code commits: copy the explicit revision context
+  // (checked by round5_check_impl; see round6_revision_context.mjs). Never modifies evidence binding.
+  if (spec.revision_context && typeof spec.revision_context === 'object') manifest.revision_context = spec.revision_context;
 
   const outAbs = path.join(ROOT, outRel);
   mkdirSync(path.dirname(outAbs), { recursive: true });
