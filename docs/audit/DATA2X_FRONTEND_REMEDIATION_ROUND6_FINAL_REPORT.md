@@ -5,7 +5,7 @@
 > 叙述性章节来自 spec.report_sections；本轮结构化数据来自 spec.round6_report。修改报告后必须重新运行生成器与 manifest（report hash 绑定）。
 
 - manifest：`docs/audit/frontend-remediation-round6-final.json`（schema `data2x.frontend-evidence-manifest/v3`，mode `round6-strict`）
-- code_head `04e9ced8732a3021e335dc699f6bfc4dcf0b3769`；evidence_head `d1d7f05f3d256edfefbc9e02befe8449d87cc52e`；report_commit `—`；branch `main`
+- code_head `04e9ced8732a3021e335dc699f6bfc4dcf0b3769`；evidence_head `d1d7f05f3d256edfefbc9e02befe8449d87cc52e`；report_commit `e5a969241908525070b5b43ce6a8000140466694`；branch `main`
 - runlog：`docs/audit/frontend-evidence-runlog-round6.json`（sha256 `a51710060d45dd4fe2cb8f7c96e0294508b0976f943111656081f5e54b8bdb23`；producer_runs=17，validator_runs=17）
 
 ## 1. 本轮 code_head / evidence_head / report_commit / branch / source fingerprint（自动）
@@ -14,8 +14,8 @@
 |---|---|
 | code_head（被测源码 commit） | `04e9ced8732a3021e335dc699f6bfc4dcf0b3769` |
 | evidence_head（证据 commit；含 evidence/runlog/截图/extra） | `d1d7f05f3d256edfefbc9e02befe8449d87cc52e` |
-| report_commit（首次交付报告/manifest 的 commit） | `—` |
-| head_at_generation（manifest 生成时 HEAD） | `d1d7f05f3d256edfefbc9e02befe8449d87cc52e`（role=evidence_head） |
+| report_commit（首次交付报告/manifest 的 commit） | `e5a969241908525070b5b43ce6a8000140466694` |
+| head_at_generation（manifest 生成时 HEAD） | `e5a969241908525070b5b43ce6a8000140466694`（role=post_evidence_generation_head） |
 | branch | `main` |
 | source_fingerprint_sha256 | `330aa70d7a529e5e472694760cc47dde8631ea0cc888c5086816f7b680ca628c` |
 | worktree_clean / source_stable | true / true |
@@ -507,11 +507,6 @@ Open items（manifest.open_items）：
 - RUNS-INP=NOT_REMEASURED_R6；pipeline 25k@50 仅 browser unit-only（PIPELINE-SCALE=PASS_WITH_COVERAGE_GAP 7 combos）
 - 真实环境未验证（GPU/RUM/生产 DB/屏幕阅读器/IME/触屏/Safari/Firefox）
 - Rust attempt1 2 timing flakes + isolated dataapi deadline retry 失败（保留）；Web 203 lint warnings；audit warnings 76（保留）
-
-Manifest build_warnings：
-- source_files 不存在: docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND6_FINAL_REPORT.md
-- 报告尚不存在: docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND6_FINAL_REPORT.md；manifest.report=null（先 build manifest draft → build report → 重建 manifest → checker）
-- report_commit 未回填：最终 round6 strict checker 要求 report_commit 为包含报告的真实 commit（先提交 delivery commit C=report commit，再用 --report-commit=C 重建 report/manifest → 后续 commit D 提交并运行 checker）
 
 headless Edge + --disable-gpu（SwiftShader/ANGLE 软件渲染，real_gpu=false）；实验室单机 n=5/10/20，非真实 GPU、非真实用户 RUM/生产 P75/P95；mobile 为 390×844 视口 + 鼠标/键盘，不是物理触屏/真机。
 Jobs B INP 为确定性 2000 mock-flow（所有 /api/jobs/groups 与 shell APIs page.route mock，50/页 cursor）；after 页面由 QA 18877 最终 build 提供，但业务/shell API 全 mock；非真实 QA/Doris/生产数据；baseline 用静态 stub r6-baseline-dist；baseline/after 同 harness 同数据。
