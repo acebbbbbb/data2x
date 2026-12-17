@@ -33,7 +33,7 @@ pub const CURSOR_MAX_LEN: usize = 4096;
 pub const RUNS_ALL_SORT: &str = "started_at";
 pub const RUNS_ALL_ORDER: &str = "desc";
 
-pub const CURSOR_ENDPOINTS: [&str; 3] = ["jobs", "runs-all", "runs"];
+pub const CURSOR_ENDPOINTS: [&str; 4] = ["jobs", "jobs-groups", "runs-all", "runs"];
 
 /* ------------------------------- 错误类型 ------------------------------- */
 
@@ -382,6 +382,7 @@ pub struct CursorToken {
 pub fn sort_allowed(endpoint: &str, sort: &str) -> bool {
     match endpoint {
         "jobs" => matches!(sort, "updated_at" | "created_at" | "name" | "tables" | "id"),
+        "jobs-groups" => matches!(sort, "default" | "name" | "tables"),
         "runs-all" => sort == RUNS_ALL_SORT,
         "runs" => matches!(sort, "started_at" | "id"),
         _ => false,
@@ -410,6 +411,16 @@ pub fn validate_token(token: &CursorToken) -> Result<(), &'static str> {
     }
     if token.endpoint == "runs-all" && token.order != RUNS_ALL_ORDER {
         return Err("runs-all cursor 只支持 desc");
+    }
+    if token.endpoint == "jobs-groups" {
+        let want = match token.sort.as_str() {
+            "name" => "asc",
+            "default" | "tables" => "desc",
+            _ => return Err("jobs-groups cursor sort 非法"),
+        };
+        if token.order != want {
+            return Err("jobs-groups cursor order 与 sort 不匹配");
+        }
     }
     if token.fp.len() != 16
         || !token
@@ -545,6 +556,30 @@ pub fn runs_all_fingerprint(
 /// runs 指纹字段序列：`["runs", keyword, status, sort, order]`。
 pub fn runs_fingerprint(keyword: &str, status: &str, sort: &str, order: &str) -> String {
     let parts = ["runs", keyword, status, sort, order];
+    filter_fingerprint(&parts)
+}
+
+/// jobs-groups 指纹字段序列（新端点，客户端把 cursor 当 opaque）：
+/// `["jobs-groups", keyword, status, source_id("all"或十进制), mode, sort, order]`。
+/// `order` 由 sort 派生（name=asc；default/tables=desc），与 token 中 order 一致。
+pub fn jobs_groups_fingerprint(
+    keyword: &str,
+    status: &str,
+    source_id: Option<i64>,
+    mode: &str,
+    sort: &str,
+    order: &str,
+) -> String {
+    let source = source_id.map_or_else(|| "all".to_string(), |v| v.to_string());
+    let parts = [
+        "jobs-groups",
+        keyword,
+        status,
+        source.as_str(),
+        mode,
+        sort,
+        order,
+    ];
     filter_fingerprint(&parts)
 }
 

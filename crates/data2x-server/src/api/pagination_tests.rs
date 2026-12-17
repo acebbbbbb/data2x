@@ -106,6 +106,22 @@ async fn get_json(app: &Router, uri: &str) -> (StatusCode, Value) {
     get_json_auth(app, uri, None).await
 }
 
+async fn post_json(app: &Router, uri: &str, body: &str) -> (StatusCode, Value) {
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .expect("构造 POST 请求失败");
+    let resp = app.clone().oneshot(req).await.expect("oneshot 失败");
+    let status = resp.status();
+    let bytes = axum::body::to_bytes(resp.into_body(), 32 << 20)
+        .await
+        .expect("读取响应体失败");
+    let value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, value)
+}
+
 /// 取第一页 + 用 next_cursor 取第二页（用于大集排序/筛选的白名单覆盖；完整翻完由
 /// `walk_page` 在默认排序、tables 排序、runs 与 runs/all 等用例中覆盖）。
 async fn first_two_pages(app: &Router, base: &str, limit: usize) -> (Value, Vec<Value>) {
@@ -2363,14 +2379,14 @@ async fn schema_v3_indexes_upgrade_idempotent_and_failure_blocks_startup() {
     remove_db_files(&path);
     let path_s = path.to_str().unwrap().to_string();
 
-    // 新建库 → 版本 3 + 新索引就位。
+    // 新建库 → 版本 4（v3 列表分页索引 + v4 任务组父级索引）就位。
     let pool = crate::db::open(&path_s).await.expect("新库 open");
     let ver: i64 = sqlx::query_scalar("SELECT MAX(version) FROM schema_migration")
         .fetch_one(&pool)
         .await
         .unwrap();
     assert_eq!(ver, crate::db::SCHEMA_VERSION);
-    assert_eq!(ver, 3);
+    assert_eq!(ver, 4);
     for idx in [
         "idx_job_updated_id",
         "idx_job_created_id",
@@ -2385,6 +2401,7 @@ async fn schema_v3_indexes_upgrade_idempotent_and_failure_blocks_startup() {
         "idx_run_status_id",
         "idx_chain_run_ts_id",
         "idx_chain_run_status_ts_id",
+        "idx_job_parent_id_id",
     ] {
         let c: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name = ?",
@@ -2395,8 +2412,8 @@ async fn schema_v3_indexes_upgrade_idempotent_and_failure_blocks_startup() {
         .unwrap();
         assert_eq!(c, 1, "新索引 {idx} 缺失");
     }
-    // 写入数据，然后模拟「已升级到 v3 之前」的旧库：删除 v3 记录与索引 → 重开应重跑 v3 并保留数据。
-    // job.source_conn_id/target_conn_id 有外键 → 先插两条 conn（v3 测试也顺带验证旧数据保留）。
+    // 写入数据，然后模拟「已升级到 v3 之前」的旧库：删除 v3/v4 记录与对应索引 → 重开应重跑 v3+v4 并保留数据。
+    // job.source_conn_id/target_conn_id 有外键 → 先插两条 conn（迁移测试也顺带验证旧数据保留）。
     sqlx::raw_sql(
         "INSERT INTO conn (name, kind, host, port, database, username, password, created_at, updated_at) \
          VALUES ('legacy-src','hana','127.0.0.1',30015,'dwd','u','','2026-01-01T00:00:00+08:00','2026-01-01T00:00:00+08:00'), \
@@ -2411,28 +2428,34 @@ async fn schema_v3_indexes_upgrade_idempotent_and_failure_blocks_startup() {
         .unwrap();
     sqlx::raw_sql(
         "DROP INDEX idx_job_updated_id; DROP INDEX idx_run_started_id; \
-         DROP INDEX idx_chain_run_ts_id; DELETE FROM schema_migration WHERE version = 3;",
+         DROP INDEX idx_chain_run_ts_id; DROP INDEX idx_job_parent_id_id; \
+         DELETE FROM schema_migration WHERE version >= 3;",
     )
     .execute(&pool)
     .await
     .unwrap();
     pool.close().await;
 
-    let pool = crate::db::open(&path_s).await.expect("v2 → v3 升级 open");
+    let pool = crate::db::open(&path_s).await.expect("v2 → v4 升级 open");
     let ver: i64 = sqlx::query_scalar("SELECT MAX(version) FROM schema_migration")
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(ver, 3);
-    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schema_migration WHERE version = 3")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(rows, 1, "v3 迁移记录只能有一行");
+    assert_eq!(ver, 4);
+    for v in [3i64, 4] {
+        let rows: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM schema_migration WHERE version = ?")
+                .bind(v)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(rows, 1, "v{v} 迁移记录只能有一行");
+    }
     for idx in [
         "idx_job_updated_id",
         "idx_run_started_id",
         "idx_chain_run_ts_id",
+        "idx_job_parent_id_id",
     ] {
         let c: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name = ?",
@@ -2455,7 +2478,7 @@ async fn schema_v3_indexes_upgrade_idempotent_and_failure_blocks_startup() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(rows, 3, "重复启动不能产生重复版本行");
+    assert_eq!(rows, 4, "重复启动不能产生重复版本行");
     pool.close().await;
 
     // 迁移失败阻塞启动：v2 旧库 + 同名对象挡住 v3 的 CREATE INDEX。
@@ -2464,7 +2487,7 @@ async fn schema_v3_indexes_upgrade_idempotent_and_failure_blocks_startup() {
     let path2_s = path2.to_str().unwrap().to_string();
     let pool = crate::db::open(&path2_s).await.unwrap();
     sqlx::raw_sql(
-        "DROP INDEX idx_job_updated_id; DELETE FROM schema_migration WHERE version = 3; \
+        "DROP INDEX idx_job_updated_id; DELETE FROM schema_migration WHERE version >= 3; \
          CREATE VIEW idx_job_updated_id AS SELECT 1 AS x;",
     )
     .execute(&pool)
@@ -2520,6 +2543,7 @@ async fn cursor_mode_auth_guard_precedes_handler_validation() {
     // 未登录/无权限优先于 query 校验（这些 URI 若进 handler 会是 400 invalid_*）。
     for uri in [
         "/api/jobs?pagination=cursor&bogus=1",
+        "/api/jobs/groups?pagination=cursor&bogus=1",
         "/api/runs?pagination=cursor&limit=0",
         "/api/runs/all?pagination=cursor&from=bad&to=bad&kind=all",
     ] {
@@ -2534,6 +2558,17 @@ async fn cursor_mode_auth_guard_precedes_handler_validation() {
     assert_eq!(s, StatusCode::OK, "{jobs}");
     assert_eq!(jobs["items"], json!([]));
     assert_eq!(jobs["total"], 0);
+    let (s, groups) = get_json_auth(
+        &app,
+        "/api/jobs/groups?pagination=cursor&limit=5",
+        Some(&t_editor),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{groups}");
+    assert_eq!(groups["items"], json!([]));
+    assert_eq!(groups["total"], 0);
+    assert!(groups["counts"].is_object());
+    assert!(groups["stats"].is_object());
     let (s, runs) =
         get_json_auth(&app, "/api/runs?pagination=cursor&limit=5", Some(&t_editor)).await;
     assert_eq!(s, StatusCode::OK, "{runs}");
@@ -2541,6 +2576,14 @@ async fn cursor_mode_auth_guard_precedes_handler_validation() {
     // editor 通过鉴权后才看到严格参数校验的 400 code。
     let (s, body) =
         get_json_auth(&app, "/api/jobs?pagination=cursor&bogus=1", Some(&t_editor)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["code"], "unknown_parameter");
+    let (s, body) = get_json_auth(
+        &app,
+        "/api/jobs/groups?pagination=cursor&bogus=1",
+        Some(&t_editor),
+    )
+    .await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["code"], "unknown_parameter");
     let (s, body) = get_json_auth(
@@ -2559,4 +2602,1299 @@ async fn cursor_mode_auth_guard_precedes_handler_validation() {
     assert!(legacy.is_array());
 
     cleanup(st, path).await;
+}
+
+/* ===================== R4-JOBS-BACKEND: /api/jobs/groups ===================== */
+
+async fn set_parent(db: &SqlitePool, kid: i64, parent: i64) {
+    sqlx::query("UPDATE job SET parent_id = ? WHERE id = ?")
+        .bind(parent)
+        .bind(kid)
+        .execute(db)
+        .await
+        .expect("set parent_id 失败");
+}
+
+struct GroupFixture {
+    a: i64,
+    b: i64,
+    c: i64,
+    d: i64,
+    a1: i64,
+    a2: i64,
+    a3: i64,
+    b1: i64,
+    b2: i64,
+    c1: i64,
+    d1: i64,
+    l1: i64,
+    l2: i64,
+    l3: i64,
+    l4: i64,
+}
+
+/// 4 组（组 A/C 带父任务自身 tables，用于证明组排序只看 kids）+ 7 个 kids + 4 个 loose。
+/// 叶子任务=11：enabled=8，failed=3（a2,b1,l2），running=2（a3,l3）；父任务自身 run 不计入 stats。
+async fn seed_group_fixture(st: &AppState) -> GroupFixture {
+    seed_conns(&st.db, true).await;
+    let t = "2026-01-01T00:00:00+08:00";
+    let a = insert_job(&st.db, "Alpha Group", 1, "dwd_a", true, t, t).await;
+    let b = insert_job(&st.db, "beta group", 2, "dwd_b", true, t, t).await;
+    let c = insert_job(&st.db, "Same Group", 3, "dwd_c", true, t, t).await;
+    let d = insert_job(&st.db, "same group", 3, "dwd_c", true, t, t).await;
+    // 父任务自身 tables：不应影响 group sort_tables（旧 n(g) 只看 kids）。
+    for k in 0..3 {
+        insert_job_table(
+            &st.db,
+            c,
+            "PARENT",
+            &format!("parent-c-{k}"),
+            &format!("tgt-parent-c-{k}"),
+            "full",
+        )
+        .await;
+    }
+    let a1 = insert_job(&st.db, "kid-a1", 1, "dwd_a", true, t, t).await;
+    let a2 = insert_job(&st.db, "kid-a2", 2, "dwd_a", false, t, t).await;
+    let a3 = insert_job(&st.db, "kid-a3", 1, "dwd_a", true, t, t).await;
+    let b1 = insert_job(&st.db, "kid-b1", 2, "dwd_b", true, t, t).await;
+    let b2 = insert_job(&st.db, "kid-b2", 2, "dwd_b", false, t, t).await;
+    let c1 = insert_job(&st.db, "kid-c1", 3, "dwd_c", true, t, t).await;
+    let d1 = insert_job(&st.db, "kid-d1", 3, "dwd_c", true, t, t).await;
+    for kid in [a1, a2, a3] {
+        set_parent(&st.db, kid, a).await;
+    }
+    for kid in [b1, b2] {
+        set_parent(&st.db, kid, b).await;
+    }
+    set_parent(&st.db, c1, c).await;
+    set_parent(&st.db, d1, d).await;
+    // 表数：a1=1(full) a2=1(slice) a3=2(full) b1=1(full) b2=2(full) c1=1 d1=1
+    insert_job_table(&st.db, a1, "S", "src-a1-0", "tgt-a1-0", "full").await;
+    insert_job_table(&st.db, a2, "S", "src-a2-0", "tgt-a2-0", "slice").await;
+    insert_job_table(&st.db, a3, "S", "src-a3-0", "tgt-a3-0", "full").await;
+    insert_job_table(&st.db, a3, "S", "src-a3-1", "tgt-a3-1", "full").await;
+    insert_job_table(&st.db, b1, "S", "src-b1-0", "tgt-b1-0", "full").await;
+    insert_job_table(&st.db, b2, "S", "src-b2-0", "tgt-b2-0", "full").await;
+    insert_job_table(&st.db, b2, "S", "src-b2-1", "tgt-b2-1", "full").await;
+    insert_job_table(&st.db, c1, "S", "src-c1-0", "tgt-c1-0", "full").await;
+    insert_job_table(&st.db, d1, "S", "src-d1-0", "tgt-d1-0", "full").await;
+    let l1 = insert_job(&st.db, "loose-one", 1, "dwd_a", true, t, t).await;
+    let l2 = insert_job(&st.db, "Loose Two", 2, "dwd_b", false, t, t).await;
+    let l3 = insert_job(&st.db, "loose-three", 3, "dwd_c", true, t, t).await;
+    let l4 = insert_job(&st.db, "Aardvark", 1, "dwd_a", true, t, t).await;
+    insert_job_table(&st.db, l1, "S", "src-l1-0", "tgt-l1-0", "full").await;
+    insert_job_table(&st.db, l1, "S", "src-l1-1", "tgt-l1-1", "full").await;
+    insert_job_table(&st.db, l2, "S", "src-l2-0", "tgt-l2-0", "slice").await;
+
+    // 父容器自身 run：不得进入 stats（stats 只看叶子任务），也不影响组容器筛选。
+    insert_run(
+        &st.db,
+        a,
+        "FAILED",
+        "2026-01-01T01:00:00+08:00",
+        Some("parent fail"),
+    )
+    .await;
+    insert_run(
+        &st.db,
+        b,
+        "RUNNING",
+        "2026-01-01T01:00:00+08:00",
+        Some("parent running"),
+    )
+    .await;
+    // 每个叶子任务最近一次 run 决定 failed/running。
+    let rt = "2026-01-01T02:00:00+08:00";
+    insert_run(&st.db, a1, "FAILED", rt, Some("old fail")).await;
+    insert_run(&st.db, a1, "SUCCEEDED", rt, Some("latest ok")).await;
+    insert_run(&st.db, a2, "FAILED", rt, Some("fail")).await;
+    insert_run(&st.db, a3, "RUNNING", rt, Some("running")).await;
+    insert_run(&st.db, b1, "SUCCEEDED", rt, Some("old ok")).await;
+    insert_run(&st.db, b1, "FAILED", rt, Some("latest fail")).await;
+    insert_run(&st.db, b2, "SUCCEEDED", rt, Some("ok")).await;
+    insert_run(&st.db, c1, "SUCCEEDED", rt, Some("ok")).await;
+    insert_run(&st.db, d1, "SUCCEEDED", rt, Some("ok")).await;
+    insert_run(&st.db, l1, "SUCCEEDED", rt, Some("ok")).await;
+    insert_run(&st.db, l2, "FAILED", rt, Some("fail")).await;
+    insert_run(&st.db, l3, "RUNNING", rt, Some("running")).await;
+    insert_run(&st.db, l4, "SUCCEEDED", rt, Some("ok")).await;
+
+    GroupFixture {
+        a,
+        b,
+        c,
+        d,
+        a1,
+        a2,
+        a3,
+        b1,
+        b2,
+        c1,
+        d1,
+        l1,
+        l2,
+        l3,
+        l4,
+    }
+}
+
+fn key_list(pairs: &[(&str, i64)]) -> Vec<(String, i64)> {
+    pairs.iter().map(|(k, id)| (k.to_string(), *id)).collect()
+}
+
+fn group_entry_keys(items: &[Value]) -> Vec<(String, i64)> {
+    items
+        .iter()
+        .map(|v| {
+            (
+                v["kind"].as_str().expect("item.kind").to_string(),
+                v["job"]["id"].as_i64().expect("item.job.id"),
+            )
+        })
+        .collect()
+}
+
+fn group_kid_ids(item: &Value) -> Vec<i64> {
+    item["kids"]
+        .as_array()
+        .unwrap_or_else(|| panic!("group kids 不是数组: {item}"))
+        .iter()
+        .map(|k| k["id"].as_i64().expect("kid.id"))
+        .collect()
+}
+
+fn group_item<'a>(items: &'a [Value], id: i64) -> &'a Value {
+    items
+        .iter()
+        .find(|it| it["kind"] == "group" && it["job"]["id"] == id)
+        .unwrap_or_else(|| panic!("未找到 group {id}"))
+}
+
+/// 沿 next_cursor 翻完所有页，并逐页校验 groups envelope 不变量。
+async fn walk_groups(app: &Router, base: &str, limit: usize) -> Vec<Value> {
+    let sep = if base.contains('?') { '&' } else { '?' };
+    let mut out: Vec<Value> = Vec::new();
+    let mut cursor: Option<String> = None;
+    let mut seen_total: Option<i64> = None;
+    let mut seen_matched: Option<i64> = None;
+    let mut seen_stats: Option<Value> = None;
+    let mut pages = 0usize;
+    loop {
+        pages += 1;
+        assert!(pages <= 100, "groups 分页循环过多：{base}");
+        let mut uri = format!("{base}{sep}pagination=cursor&limit={limit}");
+        if let Some(c) = &cursor {
+            uri.push_str(&format!("&cursor={}", enc(c)));
+        }
+        let (s, body) = get_json(app, &uri).await;
+        assert_eq!(s, StatusCode::OK, "GET {uri} 失败：{body}");
+        assert_eq!(body["limit"], limit, "limit 回显：{body}");
+        let items = body["items"]
+            .as_array()
+            .unwrap_or_else(|| panic!("items 非数组：{body}"));
+        assert!(items.len() <= limit, "单页超过 limit：{uri}");
+        let total = body["total"]
+            .as_i64()
+            .unwrap_or_else(|| panic!("total 必须是非负整数：{body}"));
+        let groups = body["counts"]["groups"].as_i64().expect("counts.groups");
+        let loose = body["counts"]["loose"].as_i64().expect("counts.loose");
+        let entries = body["counts"]["entries"].as_i64().expect("counts.entries");
+        assert_eq!(entries, total, "entries == total：{body}");
+        assert_eq!(total, groups + loose, "total == groups + loose：{body}");
+        let matched = body["matched_tasks"].as_i64().expect("matched_tasks");
+        let stats = body["stats"].clone();
+        for k in ["tasks", "enabled", "failed", "running"] {
+            assert!(stats[k].is_i64(), "stats.{k} 必须是整数：{stats}");
+        }
+        if let Some(prev) = seen_total {
+            assert_eq!(prev, total, "total 各页应一致：{uri}");
+            assert_eq!(
+                seen_matched,
+                Some(matched),
+                "matched_tasks 各页应一致：{uri}"
+            );
+            assert_eq!(seen_stats.as_ref(), Some(&stats), "stats 各页应一致：{uri}");
+        } else {
+            seen_total = Some(total);
+            seen_matched = Some(matched);
+            seen_stats = Some(stats);
+        }
+        for it in items {
+            let kind = it["kind"].as_str().expect("item.kind");
+            assert!(matches!(kind, "group" | "job"), "未知 item.kind：{it}");
+            assert!(it["job"].is_object(), "item.job 应为 JobOut：{it}");
+            assert!(it["job"]["id"].is_i64());
+            if kind == "group" {
+                let kids = it["kids"]
+                    .as_array()
+                    .unwrap_or_else(|| panic!("group.kids 非数组：{it}"));
+                for kid in kids {
+                    assert_eq!(
+                        kid["parent_id"], it["job"]["id"],
+                        "kid.parent_id 应指向组：{kid}"
+                    );
+                }
+                let ids = group_kid_ids(it);
+                let mut sorted = ids.clone();
+                sorted.sort_by(|a, b| b.cmp(a));
+                assert_eq!(ids, sorted, "kids 应按 id DESC：{it}");
+            } else {
+                assert!(it.get("kids").is_none(), "kind=job 不应有 kids：{it}");
+            }
+        }
+        let has_more = body["has_more"].as_bool().expect("has_more 应为布尔");
+        let nc = &body["next_cursor"];
+        if has_more {
+            let c = nc
+                .as_str()
+                .unwrap_or_else(|| panic!("has_more=true 需 next_cursor：{body}"));
+            assert!(!c.is_empty());
+            cursor = Some(c.to_string());
+        } else {
+            assert!(
+                nc.is_null(),
+                "has_more=false 时 next_cursor 必须 null：{body}"
+            );
+            cursor = None;
+        }
+        out.extend(items.iter().cloned());
+        if !has_more {
+            break;
+        }
+    }
+    assert_eq!(
+        out.len() as i64,
+        seen_total.unwrap_or(0),
+        "实际条目数应等于 total：{base}"
+    );
+    out
+}
+
+/// 对某筛选/排序 query 翻完所有页并断言 entries/total/matched_tasks/counts/stats。
+#[allow(clippy::too_many_arguments)]
+async fn check_groups(
+    app: &Router,
+    query: &str,
+    limit: usize,
+    want: &[(&str, i64)],
+    matched: i64,
+    groups: i64,
+    loose: i64,
+    stats: (i64, i64, i64, i64),
+) -> Vec<Value> {
+    let base = if query.is_empty() {
+        "/api/jobs/groups".to_string()
+    } else {
+        format!("/api/jobs/groups?{query}")
+    };
+    let sep = if query.is_empty() { '?' } else { '&' };
+    let (s, first) = get_json(app, &format!("{base}{sep}pagination=cursor&limit={limit}")).await;
+    assert_eq!(s, StatusCode::OK, "query={query} body={first}");
+    assert_eq!(first["total"], groups + loose, "query={query}");
+    assert_eq!(first["matched_tasks"], matched, "query={query}");
+    assert_eq!(
+        first["counts"],
+        json!({"groups": groups, "loose": loose, "entries": groups + loose}),
+        "query={query}"
+    );
+    assert_eq!(
+        first["stats"],
+        json!({"tasks": stats.0, "enabled": stats.1, "failed": stats.2, "running": stats.3}),
+        "query={query}"
+    );
+    let all = walk_groups(app, &base, limit).await;
+    assert_eq!(group_entry_keys(&all), key_list(want), "query={query}");
+    all
+}
+
+#[tokio::test]
+async fn jobs_groups_cursor_default_pages_kids_and_counts() {
+    let (st, path) = new_state("jobs-groups-default", false).await;
+    let f = seed_group_fixture(&st).await;
+    let app = api_router(&st);
+    let stats = (11, 8, 3, 2);
+    let default_keys = [
+        ("group", f.d),
+        ("group", f.c),
+        ("group", f.b),
+        ("group", f.a),
+        ("job", f.l4),
+        ("job", f.l3),
+        ("job", f.l2),
+        ("job", f.l1),
+    ];
+
+    let (s, p1) = get_json(&app, "/api/jobs/groups?pagination=cursor&limit=2").await;
+    assert_eq!(s, StatusCode::OK, "{p1}");
+    assert_eq!(p1["limit"], 2);
+    assert_eq!(p1["total"], 8);
+    assert_eq!(p1["matched_tasks"], 11);
+    assert_eq!(p1["counts"], json!({"groups": 4, "loose": 4, "entries": 8}));
+    assert_eq!(
+        p1["stats"],
+        json!({"tasks": 11, "enabled": 8, "failed": 3, "running": 2})
+    );
+    assert_eq!(p1["has_more"], true);
+    assert!(p1["next_cursor"].is_string());
+    let items = p1["items"].as_array().unwrap();
+    assert_eq!(
+        group_entry_keys(items),
+        key_list(&[("group", f.d), ("group", f.c)])
+    );
+    // 组容器 JobOut 保留自身全部 tables；kids 只含可见子任务、按 id DESC。
+    assert_eq!(group_kid_ids(&items[0]), vec![f.d1]);
+    assert_eq!(group_kid_ids(&items[1]), vec![f.c1]);
+    assert_eq!(items[1]["job"]["tables"].as_array().unwrap().len(), 3);
+    assert_eq!(items[1]["kids"][0]["tables"][0]["target_table"], "tgt-c1-0");
+    assert_eq!(items[1]["job"]["parent_id"], Value::Null);
+
+    // 默认序：groups 父 id DESC → loose id DESC；limit=1/2/3/4/8 全翻完均无重无漏。
+    for limit in [1usize, 2, 3, 8] {
+        let all = check_groups(&app, "", limit, &default_keys, 11, 4, 4, stats).await;
+        assert_eq!(all.len(), 8, "limit={limit}");
+    }
+    let all2 = walk_groups(&app, "/api/jobs/groups", 2).await;
+    assert_eq!(
+        group_kid_ids(group_item(&all2, f.a)),
+        vec![f.a3, f.a2, f.a1]
+    );
+    assert_eq!(group_kid_ids(group_item(&all2, f.b)), vec![f.b2, f.b1]);
+    assert_eq!(group_kid_ids(group_item(&all2, f.c)), vec![f.c1]);
+    assert_eq!(group_kid_ids(group_item(&all2, f.d)), vec![f.d1]);
+    // 叶子 loose：无 kids 键，完整 JobOut。
+    let loose_item = all2
+        .iter()
+        .find(|it| it["kind"] == "job" && it["job"]["id"] == f.l1)
+        .expect("loose l1");
+    assert!(loose_item.get("kids").is_none());
+    assert_eq!(loose_item["job"]["name"], "loose-one");
+    assert_eq!(loose_item["job"]["tables"].as_array().unwrap().len(), 2);
+    assert_eq!(loose_item["job"]["parent_id"], Value::Null);
+
+    // limit=4 恰好：第一页=4 个 group，第二页=4 个 loose；组跨页不拆散。
+    let (s, gp) = get_json(&app, "/api/jobs/groups?pagination=cursor&limit=4").await;
+    assert_eq!(s, StatusCode::OK, "{gp}");
+    assert_eq!(
+        group_entry_keys(gp["items"].as_array().unwrap()),
+        key_list(&default_keys[..4])
+    );
+    assert_eq!(gp["has_more"], true);
+    let c = gp["next_cursor"].as_str().unwrap().to_string();
+    let (s, lp) = get_json(
+        &app,
+        &format!(
+            "/api/jobs/groups?pagination=cursor&limit=4&cursor={}",
+            enc(&c)
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{lp}");
+    assert_eq!(
+        group_entry_keys(lp["items"].as_array().unwrap()),
+        key_list(&default_keys[4..])
+    );
+    assert_eq!(lp["has_more"], false);
+    assert_eq!(lp["next_cursor"], Value::Null);
+
+    // 恰好一页（entries==limit）→ has_more=false、next_cursor=null。
+    let (s, exact) = get_json(&app, "/api/jobs/groups?pagination=cursor&limit=8").await;
+    assert_eq!(s, StatusCode::OK, "{exact}");
+    assert_eq!(exact["has_more"], false);
+    assert_eq!(exact["next_cursor"], Value::Null);
+    assert_eq!(exact["items"].as_array().unwrap().len(), 8);
+    assert_eq!(exact["total"], 8);
+
+    cleanup(st, path).await;
+}
+
+#[tokio::test]
+async fn jobs_groups_cursor_filters_keyword_and_empty() {
+    let (st, path) = new_state("jobs-groups-filters", false).await;
+    let f = seed_group_fixture(&st).await;
+    let app = api_router(&st);
+    let stats = (11, 8, 3, 2);
+    let kw = |s: &str| format!("keyword={}", enc(s));
+
+    // 默认（无筛选）group 顺序 d,c,b,a + loose l4,l3,l2,l1。
+    check_groups(
+        &app,
+        "",
+        3,
+        &[
+            ("group", f.d),
+            ("group", f.c),
+            ("group", f.b),
+            ("group", f.a),
+            ("job", f.l4),
+            ("job", f.l3),
+            ("job", f.l2),
+            ("job", f.l1),
+        ],
+        11,
+        4,
+        4,
+        stats,
+    )
+    .await;
+
+    // status：只筛 kids/loose，不筛组容器；组仅在有可见 kid 时出现。
+    let enabled = check_groups(
+        &app,
+        "status=enabled",
+        2,
+        &[
+            ("group", f.d),
+            ("group", f.c),
+            ("group", f.b),
+            ("group", f.a),
+            ("job", f.l4),
+            ("job", f.l3),
+            ("job", f.l1),
+        ],
+        8,
+        4,
+        3,
+        stats,
+    )
+    .await;
+    assert_eq!(group_kid_ids(group_item(&enabled, f.a)), vec![f.a3, f.a1]);
+    assert_eq!(group_kid_ids(group_item(&enabled, f.b)), vec![f.b1]);
+    assert_eq!(group_kid_ids(group_item(&enabled, f.c)), vec![f.c1]);
+    assert_eq!(group_kid_ids(group_item(&enabled, f.d)), vec![f.d1]);
+
+    let failed = check_groups(
+        &app,
+        "status=failed",
+        1,
+        &[("group", f.b), ("group", f.a), ("job", f.l2)],
+        3,
+        2,
+        1,
+        stats,
+    )
+    .await;
+    assert_eq!(group_kid_ids(group_item(&failed, f.b)), vec![f.b1]);
+    assert_eq!(group_kid_ids(group_item(&failed, f.a)), vec![f.a2]);
+
+    check_groups(
+        &app,
+        "status=running",
+        2,
+        &[("group", f.a), ("job", f.l3)],
+        2,
+        1,
+        1,
+        stats,
+    )
+    .await;
+    let disabled = check_groups(
+        &app,
+        "status=disabled",
+        2,
+        &[("group", f.b), ("group", f.a), ("job", f.l2)],
+        3,
+        2,
+        1,
+        stats,
+    )
+    .await;
+    assert_eq!(group_kid_ids(group_item(&disabled, f.b)), vec![f.b2]);
+    assert_eq!(group_kid_ids(group_item(&disabled, f.a)), vec![f.a2]);
+
+    // source_id：组 A 的父任务 source=1，但 kid a2 source=2 → 筛 source=2 时 A 仍出现（容器本身不被筛）。
+    let src2 = check_groups(
+        &app,
+        "source_id=2",
+        2,
+        &[("group", f.b), ("group", f.a), ("job", f.l2)],
+        4,
+        2,
+        1,
+        stats,
+    )
+    .await;
+    assert_eq!(group_kid_ids(group_item(&src2, f.a)), vec![f.a2]);
+    assert_eq!(group_kid_ids(group_item(&src2, f.b)), vec![f.b2, f.b1]);
+
+    // mode：按 kids / loose 的 tables 是否含 load_mode=slice 判定；无表=full。
+    check_groups(
+        &app,
+        "mode=slice",
+        2,
+        &[("group", f.a), ("job", f.l2)],
+        2,
+        1,
+        1,
+        stats,
+    )
+    .await;
+    let full = check_groups(
+        &app,
+        "mode=full",
+        2,
+        &[
+            ("group", f.d),
+            ("group", f.c),
+            ("group", f.b),
+            ("group", f.a),
+            ("job", f.l4),
+            ("job", f.l3),
+            ("job", f.l1),
+        ],
+        9,
+        4,
+        3,
+        stats,
+    )
+    .await;
+    assert_eq!(group_kid_ids(group_item(&full, f.a)), vec![f.a3, f.a1]);
+    assert_eq!(group_kid_ids(group_item(&full, f.b)), vec![f.b2, f.b1]);
+
+    // 组合：source=2 + enabled → 只有 b 组，kid b1。
+    let combo = check_groups(
+        &app,
+        "source_id=2&status=enabled",
+        2,
+        &[("group", f.b)],
+        1,
+        1,
+        0,
+        stats,
+    )
+    .await;
+    assert_eq!(group_kid_ids(group_item(&combo, f.b)), vec![f.b1]);
+
+    // keyword 命中父任务名：保留该组全部 nonQ 通过的 kids（不管 kid 名称）。
+    let alpha = check_groups(&app, &kw("Alpha"), 2, &[("group", f.a)], 3, 1, 0, stats).await;
+    assert_eq!(
+        group_kid_ids(group_item(&alpha, f.a)),
+        vec![f.a3, f.a2, f.a1]
+    );
+    // 父名命中 + status=disabled：只保留 nonQ 通过的 kid a2。
+    let alpha_disabled = check_groups(
+        &app,
+        &format!("{}&status=disabled", kw("Alpha")),
+        2,
+        &[("group", f.a)],
+        1,
+        1,
+        0,
+        stats,
+    )
+    .await;
+    assert_eq!(group_kid_ids(group_item(&alpha_disabled, f.a)), vec![f.a2]);
+    // keyword 命中父任务 #id → groupQHit；#3 只命中 group C 的 #3（无 loose/kid 的 #id 含 #3）。
+    let hash3 = check_groups(&app, &kw("#3"), 2, &[("group", f.c)], 1, 1, 0, stats).await;
+    assert_eq!(group_kid_ids(group_item(&hash3, f.c)), vec![f.c1]);
+
+    // keyword 只命中某个 kid：组保留但只含命中的 kid。
+    let kid_b1 = check_groups(&app, &kw("kid-b1"), 2, &[("group", f.b)], 1, 1, 0, stats).await;
+    assert_eq!(group_kid_ids(group_item(&kid_b1, f.b)), vec![f.b1]);
+
+    // keyword 按 kid/loose 的 jobSearchText 字段（如 target_db=dwd_b）：b1/b2 + loose L2。
+    let dwd_b = check_groups(
+        &app,
+        &kw("dwd_b"),
+        2,
+        &[("group", f.b), ("job", f.l2)],
+        3,
+        1,
+        1,
+        stats,
+    )
+    .await;
+    assert_eq!(group_kid_ids(group_item(&dwd_b, f.b)), vec![f.b2, f.b1]);
+
+    // keyword 只命中 loose：groups 全隐藏，只返回 loose。
+    check_groups(
+        &app,
+        &kw("loose"),
+        2,
+        &[("job", f.l3), ("job", f.l2), ("job", f.l1)],
+        3,
+        0,
+        3,
+        stats,
+    )
+    .await;
+    check_groups(&app, &kw("Aardvark"), 2, &[("job", f.l4)], 1, 0, 1, stats).await;
+
+    // % / _ 是字面量；空结果 envelope 完整（stats 仍是全库统计）。
+    for raw in ["Alpha_Group", "%", "no-such-group-or-kid"] {
+        let q = kw(raw);
+        let empty = check_groups(&app, &q, 2, &[], 0, 0, 0, stats).await;
+        assert!(empty.is_empty());
+    }
+    let (s, empty) = get_json(
+        &app,
+        &format!(
+            "/api/jobs/groups?pagination=cursor&limit=50&{}",
+            kw("zzz-not-found")
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{empty}");
+    assert_eq!(empty["items"], json!([]));
+    assert_eq!(empty["limit"], 50);
+    assert_eq!(empty["has_more"], false);
+    assert_eq!(empty["next_cursor"], Value::Null);
+    assert_eq!(empty["total"], 0);
+    assert_eq!(empty["matched_tasks"], 0);
+    assert_eq!(
+        empty["counts"],
+        json!({"groups": 0, "loose": 0, "entries": 0})
+    );
+    assert_eq!(
+        empty["stats"],
+        json!({"tasks": 11, "enabled": 8, "failed": 3, "running": 2})
+    );
+
+    cleanup(st, path).await;
+}
+
+#[tokio::test]
+async fn jobs_groups_cursor_name_and_tables_sort_orders() {
+    let (st, path) = new_state("jobs-groups-sorts", false).await;
+    let f = seed_group_fixture(&st).await;
+    let app = api_router(&st);
+    let stats = (11, 8, 3, 2);
+
+    // sort=name：groups 在前，随后 loose；组内/loose 内 name COLLATE NOCASE ASC，同 NOCASE 同名 id ASC。
+    // 组：Alpha Group(a) < beta group(b) < Same Group(c) < same group(d)（c/d NOCASE 相等 → id 小者 c 在前）。
+    // loose：Aardvark(l4) < "Loose Two"(l2) < loose-one(l1) < loose-three(l3)
+    // （SQLite NOCASE/二进制比较中空格 0x20 < '-' 0x2D；这正是与旧拼音序不同的例子）；
+    // 即使 Aardvark 名称在组名之前，loose 仍排在所有 groups 之后。
+    let name_keys = [
+        ("group", f.a),
+        ("group", f.b),
+        ("group", f.c),
+        ("group", f.d),
+        ("job", f.l4),
+        ("job", f.l2),
+        ("job", f.l1),
+        ("job", f.l3),
+    ];
+    check_groups(&app, "sort=name", 3, &name_keys, 11, 4, 4, stats).await;
+    check_groups(&app, "sort=name", 1, &name_keys, 11, 4, 4, stats).await;
+
+    // name + disabled：可见组 a[a2]、b[b2]；loose 只有 l2；空组 c/d 隐藏。
+    check_groups(
+        &app,
+        "sort=name&status=disabled",
+        2,
+        &[("group", f.a), ("group", f.b), ("job", f.l2)],
+        3,
+        2,
+        1,
+        stats,
+    )
+    .await;
+
+    // sort=tables（全量）：组排序值=可见 kids 表数之和：a=4, b=3, c=1, d=1；
+    // c 父任务自身有 3 张表但**不计入**（否则 c 会变成 4 并靠前）；c/d 同为 1，name NOCASE 相等 → id DESC，d 先。
+    // loose：l1=2, l2=1, l3=0, l4=0；0 表 tie：Aardvark(l4) < loose-three(l3)。
+    let tables_keys = [
+        ("group", f.a),
+        ("group", f.b),
+        ("group", f.d),
+        ("group", f.c),
+        ("job", f.l1),
+        ("job", f.l2),
+        ("job", f.l4),
+        ("job", f.l3),
+    ];
+    check_groups(&app, "sort=tables", 2, &tables_keys, 11, 4, 4, stats).await;
+    check_groups(&app, "sort=tables", 1, &tables_keys, 11, 4, 4, stats).await;
+
+    // tables + enabled：组排序值随可见 kids 变化：a=3(a1+a3), b=1(b1), c=1, d=1；
+    // 1 表 tie 按 name：b("beta group") < Same/same（NOCASE 相等 → id DESC，d 在 c 前）→ a,b,d,c。
+    // loose enabled：l1=2, l4=0, l3=0 → l1, l4(Aardvark), l3。
+    check_groups(
+        &app,
+        "sort=tables&status=enabled",
+        2,
+        &[
+            ("group", f.a),
+            ("group", f.b),
+            ("group", f.d),
+            ("group", f.c),
+            ("job", f.l1),
+            ("job", f.l4),
+            ("job", f.l3),
+        ],
+        8,
+        4,
+        3,
+        stats,
+    )
+    .await;
+
+    // tables + source=1：只有 a 组（kid a1=1 + a3=2 → 3；b/c/d 无 source=1 kid 隐藏），
+    // loose l1=2、l4=0（l3 是 source3 被滤掉）；排序 a, l1, l4。
+    let src1 = check_groups(
+        &app,
+        "sort=tables&source_id=1",
+        2,
+        &[("group", f.a), ("job", f.l1), ("job", f.l4)],
+        4,
+        1,
+        2,
+        stats,
+    )
+    .await;
+    assert_eq!(group_kid_ids(group_item(&src1, f.a)), vec![f.a3, f.a1]);
+
+    cleanup(st, path).await;
+}
+
+#[tokio::test]
+async fn jobs_groups_cursor_errors_legacy_and_post_compat() {
+    let (st, path) = new_state("jobs-groups-errors", false).await;
+    let f = seed_group_fixture(&st).await;
+    let app = api_router(&st);
+
+    // 必须显式 pagination=cursor；GET 没有 legacy 模式。
+    for uri in [
+        "/api/jobs/groups",
+        "/api/jobs/groups?limit=2",
+        "/api/jobs/groups?pagination=foo",
+        "/api/jobs/groups?pagination=",
+    ] {
+        expect_error(
+            &app,
+            uri,
+            StatusCode::BAD_REQUEST,
+            "invalid_pagination_mode",
+            Some("pagination"),
+        )
+        .await;
+    }
+
+    let (s, p1) = get_json(&app, "/api/jobs/groups?pagination=cursor&limit=2").await;
+    assert_eq!(s, StatusCode::OK, "{p1}");
+    let c = p1["next_cursor"].as_str().unwrap().to_string();
+    assert_eq!(
+        group_entry_keys(p1["items"].as_array().unwrap()),
+        key_list(&[("group", f.d), ("group", f.c)])
+    );
+    // limit 不参与指纹：同一 cursor 可改 limit 继续（2→3：下一页 b,a,l4）。
+    let (s, p2) = get_json(
+        &app,
+        &format!(
+            "/api/jobs/groups?pagination=cursor&limit=3&cursor={}",
+            enc(&c)
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{p2}");
+    assert_eq!(
+        group_entry_keys(p2["items"].as_array().unwrap()),
+        key_list(&[("group", f.b), ("group", f.a), ("job", f.l4)])
+    );
+    assert_eq!(p2["total"], 8);
+
+    // 任一影响结果/顺序的条件变化 → cursor_filter_mismatch（不沿用旧位置）。
+    for uri in [
+        format!(
+            "/api/jobs/groups?pagination=cursor&keyword=Alpha&cursor={}",
+            enc(&c)
+        ),
+        format!(
+            "/api/jobs/groups?pagination=cursor&status=enabled&cursor={}",
+            enc(&c)
+        ),
+        format!(
+            "/api/jobs/groups?pagination=cursor&source_id=2&cursor={}",
+            enc(&c)
+        ),
+        format!(
+            "/api/jobs/groups?pagination=cursor&mode=slice&cursor={}",
+            enc(&c)
+        ),
+        format!(
+            "/api/jobs/groups?pagination=cursor&sort=name&cursor={}",
+            enc(&c)
+        ),
+        format!(
+            "/api/jobs/groups?pagination=cursor&sort=tables&cursor={}",
+            enc(&c)
+        ),
+    ] {
+        expect_error(
+            &app,
+            &uri,
+            StatusCode::BAD_REQUEST,
+            "cursor_filter_mismatch",
+            Some("cursor"),
+        )
+        .await;
+    }
+    // 跨端点复用 cursor 同样拒绝（jobs cursor 是 endpoint=jobs/updated_at；groups cursor 是 endpoint=jobs-groups）。
+    let (_, jp) = get_json(&app, "/api/jobs?pagination=cursor&limit=1").await;
+    let jc = jp["next_cursor"].as_str().expect("jobs cursor").to_string();
+    expect_error(
+        &app,
+        &format!("/api/jobs/groups?pagination=cursor&cursor={}", enc(&jc)),
+        StatusCode::BAD_REQUEST,
+        "cursor_filter_mismatch",
+        Some("cursor"),
+    )
+    .await;
+    expect_error(
+        &app,
+        &format!("/api/jobs?pagination=cursor&cursor={}", enc(&c)),
+        StatusCode::BAD_REQUEST,
+        "cursor_filter_mismatch",
+        Some("cursor"),
+    )
+    .await;
+
+    // 坏 cursor：坏 base64 / 坏 JSON / 错版本 / 错 endpoint / 错 sort/order / 错 key 形状。
+    let fp_default = pagination::jobs_groups_fingerprint("", "all", None, "all", "default", "desc");
+    let mk = |v: u8, endpoint: &str, sort: &str, order: &str, fp: &str, key: Vec<Scalar>| {
+        pagination::encode_cursor(&CursorToken {
+            v,
+            endpoint: endpoint.into(),
+            sort: sort.into(),
+            order: order.into(),
+            fp: fp.into(),
+            key,
+        })
+    };
+    let bad_json = base64::Engine::encode(
+        &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+        b"{not json",
+    );
+    let bad: Vec<String> = vec![
+        "not base64!!".to_string(),
+        bad_json,
+        mk(
+            2,
+            "jobs-groups",
+            "default",
+            "desc",
+            &fp_default,
+            vec![Scalar::Int(0), Scalar::Int(4)],
+        ),
+        mk(
+            1,
+            "unknown",
+            "default",
+            "desc",
+            &fp_default,
+            vec![Scalar::Int(0), Scalar::Int(4)],
+        ),
+        mk(
+            1,
+            "jobs-groups",
+            "updated_at",
+            "desc",
+            &fp_default,
+            vec![Scalar::Int(0), Scalar::Int(4)],
+        ),
+        mk(
+            1,
+            "jobs-groups",
+            "name",
+            "desc",
+            &fp_default,
+            vec![Scalar::Int(0), Scalar::Str("x".into()), Scalar::Int(4)],
+        ),
+        mk(
+            1,
+            "jobs-groups",
+            "default",
+            "asc",
+            &fp_default,
+            vec![Scalar::Int(0), Scalar::Int(4)],
+        ),
+        mk(1, "jobs-groups", "default", "desc", &fp_default, vec![]),
+        mk(
+            1,
+            "jobs-groups",
+            "default",
+            "desc",
+            &fp_default,
+            vec![
+                Scalar::Int(0),
+                Scalar::Int(1),
+                Scalar::Int(2),
+                Scalar::Int(3),
+                Scalar::Int(4),
+                Scalar::Int(5),
+                Scalar::Int(6),
+                Scalar::Int(7),
+                Scalar::Int(8),
+            ],
+        ),
+        mk(
+            1,
+            "jobs-groups",
+            "default",
+            "desc",
+            &fp_default,
+            vec![Scalar::Int(0)],
+        ),
+        mk(
+            1,
+            "jobs-groups",
+            "default",
+            "desc",
+            &fp_default,
+            vec![Scalar::Str("0".into()), Scalar::Int(4)],
+        ),
+        mk(
+            1,
+            "jobs-groups",
+            "default",
+            "desc",
+            &fp_default,
+            vec![Scalar::Int(2), Scalar::Int(4)],
+        ),
+        mk(
+            1,
+            "jobs-groups",
+            "default",
+            "desc",
+            &fp_default,
+            vec![Scalar::Int(0), Scalar::Str("x".into())],
+        ),
+    ];
+    for token in bad {
+        let uri = format!("/api/jobs/groups?pagination=cursor&cursor={}", enc(&token));
+        expect_error(
+            &app,
+            &uri,
+            StatusCode::BAD_REQUEST,
+            "invalid_cursor",
+            Some("cursor"),
+        )
+        .await;
+    }
+    // 排序与当前请求一致（sort=name / sort=tables）时，合法结构但 key 形状/类型非法 → invalid_cursor。
+    let fp_name = pagination::jobs_groups_fingerprint("", "all", None, "all", "name", "asc");
+    let fp_tables = pagination::jobs_groups_fingerprint("", "all", None, "all", "tables", "desc");
+    let bad_key_cases = [
+        (
+            "sort=name",
+            mk(
+                1,
+                "jobs-groups",
+                "name",
+                "asc",
+                &fp_name,
+                vec![Scalar::Int(0), Scalar::Int(4), Scalar::Int(1)],
+            ),
+        ),
+        (
+            "sort=name",
+            mk(
+                1,
+                "jobs-groups",
+                "name",
+                "asc",
+                &fp_name,
+                vec![Scalar::Int(2), Scalar::Str("x".into()), Scalar::Int(1)],
+            ),
+        ),
+        (
+            "sort=tables",
+            mk(
+                1,
+                "jobs-groups",
+                "tables",
+                "desc",
+                &fp_tables,
+                vec![
+                    Scalar::Int(0),
+                    Scalar::Int(-1),
+                    Scalar::Str("x".into()),
+                    Scalar::Int(1),
+                ],
+            ),
+        ),
+        (
+            "sort=tables",
+            mk(
+                1,
+                "jobs-groups",
+                "tables",
+                "desc",
+                &fp_tables,
+                vec![Scalar::Int(0), Scalar::Int(1), Scalar::Int(2)],
+            ),
+        ),
+    ];
+    for (sort_q, token) in bad_key_cases {
+        let uri = format!(
+            "/api/jobs/groups?pagination=cursor&{sort_q}&cursor={}",
+            enc(&token)
+        );
+        expect_error(
+            &app,
+            &uri,
+            StatusCode::BAD_REQUEST,
+            "invalid_cursor",
+            Some("cursor"),
+        )
+        .await;
+    }
+
+    // 参数白名单/错误码沿用 pagination 约定；order 不存在（严格未知参数）。
+    for (q, code, field) in [
+        ("limit=0", "invalid_limit", "limit"),
+        ("limit=201", "invalid_limit", "limit"),
+        ("limit=abc", "invalid_limit", "limit"),
+        ("limit=", "invalid_limit", "limit"),
+        ("status=bogus", "invalid_status", "status"),
+        ("sort=bogus", "invalid_sort", "sort"),
+        ("source_id=0", "invalid_source_id", "source_id"),
+        ("source_id=-1", "invalid_source_id", "source_id"),
+        ("source_id=abc", "invalid_source_id", "source_id"),
+        ("mode=bogus", "invalid_mode", "mode"),
+        ("order=desc", "unknown_parameter", "order"),
+        ("page=1", "unknown_parameter", "page"),
+        ("size=10", "unknown_parameter", "size"),
+        ("q=Alpha", "unknown_parameter", "q"),
+        ("limit=5&limit=6", "duplicate_parameter", "limit"),
+    ] {
+        let uri = format!("/api/jobs/groups?pagination=cursor&{q}");
+        expect_error(&app, &uri, StatusCode::BAD_REQUEST, code, Some(field)).await;
+    }
+    let long_kw = "测".repeat(201);
+    expect_error(
+        &app,
+        &format!(
+            "/api/jobs/groups?pagination=cursor&keyword={}",
+            enc(&long_kw)
+        ),
+        StatusCode::BAD_REQUEST,
+        "invalid_keyword",
+        Some("keyword"),
+    )
+    .await;
+    // 空 keyword / status / sort / mode / source_id=all 等价于默认（不是错误）。
+    let (s, _) = get_json(
+        &app,
+        "/api/jobs/groups?pagination=cursor&keyword=&status=&sort=&mode=&source_id=all",
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    // limit 允许 8/12/24（旧 URL size）与 1..200 任意值；200 合法、201 非法（上面已测）。
+    for lim in ["8", "12", "24", "25", "50", "100", "200"] {
+        let (s, body) = get_json(
+            &app,
+            &format!("/api/jobs/groups?pagination=cursor&limit={lim}"),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "limit={lim} body={body}");
+        assert_eq!(body["limit"], lim.parse::<i64>().unwrap());
+    }
+
+    // 旧 `/api/jobs` 裸数组不变；旧扁平 cursor `/api/jobs?pagination=cursor` 也不变。
+    let (s, legacy) = get_json(&app, "/api/jobs").await;
+    assert_eq!(s, StatusCode::OK);
+    let jobs = legacy.as_array().expect("legacy /api/jobs 仍为裸数组");
+    assert_eq!(jobs.len(), 15);
+    assert_eq!(jobs[0]["id"], f.l4, "legacy 仍 id DESC");
+    assert_eq!(jobs[14]["id"], f.a);
+    let (s, flat) = get_json(&app, "/api/jobs?pagination=cursor&limit=5").await;
+    assert_eq!(s, StatusCode::OK, "{flat}");
+    assert_eq!(flat["total"], 15);
+    assert_eq!(flat["items"].as_array().unwrap().len(), 5);
+    assert!(
+        flat["items"][0].get("kind").is_none(),
+        "旧扁平 cursor 接口不变"
+    );
+
+    // 同 path 的 POST 创建组仍可用（policy 中仍为 Admin；此处 AUTH=off）。
+    let (s, created) = post_json(
+        &app,
+        "/api/jobs/groups",
+        &format!(r#"{{"name":"post-group","ids":[{},{}]}}"#, f.l4, f.l3),
+    )
+    .await;
+    assert_eq!(
+        s,
+        StatusCode::OK,
+        "POST /api/jobs/groups 应仍可用：{created}"
+    );
+    assert_eq!(created["name"], "post-group");
+    let new_group_id = created["id"].as_i64().unwrap();
+    assert_eq!(created["parent_id"], Value::Null);
+    let (s, after) = get_json(&app, "/api/jobs/groups?pagination=cursor&limit=1").await;
+    assert_eq!(s, StatusCode::OK, "{after}");
+    assert_eq!(after["items"][0]["kind"], "group");
+    assert_eq!(after["items"][0]["job"]["id"], new_group_id);
+    assert_eq!(
+        group_kid_ids(&after["items"][0]),
+        vec![f.l4, f.l3],
+        "新建组的 kids 按 id DESC"
+    );
+
+    cleanup(st, path).await;
+}
+
+/* ===================== DORIS：view SQL 按连接 database 过滤 MvDatabaseName ===================== */
+
+fn view_query_for_scope_test() -> ViewQuery {
+    ViewQuery {
+        from: "2026-03-15".into(),
+        to_exclusive: "2026-03-16".into(),
+        status: RunStatusFilter::All,
+        keyword_lower: None,
+        cursor: None,
+        limit: 51,
+    }
+}
+
+#[test]
+fn mv_database_filter_only_applies_for_nonempty_database_and_escapes_literal() {
+    // 连接 database 为空/None/纯空白 → 保留旧全局行为（不加 MvDatabaseName 过滤）。
+    assert_eq!(runs::mv_database_filter(None), "");
+    assert_eq!(runs::mv_database_filter(Some("")), "");
+    assert_eq!(runs::mv_database_filter(Some("   ")), "");
+    // 非空 → 精确等值过滤；字符串字面量转义：单引号翻倍、反斜杠转义（防注入/非法 SQL）。
+    assert_eq!(
+        runs::mv_database_filter(Some("qa_r4_db")),
+        " AND MvDatabaseName = 'qa_r4_db'"
+    );
+    assert_eq!(
+        runs::mv_database_filter(Some("  qa_r4_db  ")),
+        " AND MvDatabaseName = 'qa_r4_db'",
+        "连接 database 前后空白应忽略后再判定/使用"
+    );
+    assert_eq!(
+        runs::mv_database_filter(Some(r"qa' OR 1=1 --\x")),
+        r" AND MvDatabaseName = 'qa'' OR 1=1 --\\x'"
+    );
+    assert_eq!(
+        runs::mv_database_filter(Some("a\nb\r\0c")),
+        r" AND MvDatabaseName = 'a\nb\r\0c'"
+    );
+}
+
+#[test]
+fn cursor_view_sql_scopes_mv_database_without_changing_fingerprint_or_old_behavior() {
+    let req = view_query_for_scope_test();
+    let unscoped = runs::build_view_sql(&req, 51, None);
+    assert!(
+        !unscoped.contains("MvDatabaseName"),
+        "None 时保持旧全局: {unscoped}"
+    );
+    let empty = runs::build_view_sql(&req, 51, Some(""));
+    assert!(
+        !empty.contains("MvDatabaseName"),
+        "空 database 保持旧全局: {empty}"
+    );
+    let blank = runs::build_view_sql(&req, 51, Some("  "));
+    assert!(
+        !blank.contains("MvDatabaseName"),
+        "空白 database 保持旧全局: {blank}"
+    );
+
+    let scoped = runs::build_view_sql(&req, 51, Some("qa_r4_db"));
+    assert!(
+        scoped.contains("AND MvDatabaseName = 'qa_r4_db'"),
+        "cursor view SQL 必须按连接 database 过滤: {scoped}"
+    );
+    assert!(scoped.contains("FROM tasks('type'='mv')"));
+    assert!(scoped.contains("CreateTime >= '2026-03-15 00:00:00'"));
+    assert!(scoped.contains("CreateTime < '2026-03-16 00:00:00'"));
+    let db_pos = scoped.find("MvDatabaseName").unwrap();
+    let order_pos = scoped.find("ORDER BY").unwrap();
+    assert!(
+        db_pos < order_pos,
+        "过滤必须在 ORDER BY/LIMIT 之前: {scoped}"
+    );
+
+    // database 也走 mysql_literal 转义。
+    let escaped = runs::build_view_sql(&req, 51, Some(r"q'x\y"));
+    assert!(
+        escaped.contains(r"AND MvDatabaseName = 'q''x\\y'"),
+        "database literal 必须转义: {escaped}"
+    );
+
+    // 与 status/keyword/cursor 过滤共存；cursor token/fingerprint 格式不变。
+    let mut filtered = view_query_for_scope_test();
+    filtered.status = RunStatusFilter::Fail;
+    filtered.keyword_lower = Some("boom".into());
+    filtered.cursor = Some(AllSortKey {
+        started_at_key: "2026-03-15 12:00:00".into(),
+        rank: 1,
+        id: 7,
+        name: "mv'x".into(),
+        raw_task_id: "7".into(),
+    });
+    let both = runs::build_view_sql(&filtered, 51, Some("qa_r4_db"));
+    assert!(both.contains("AND MvDatabaseName = 'qa_r4_db'"), "{both}");
+    assert!(both.contains("AND Status IN ('FAILED')"), "{both}");
+    assert!(
+        both.contains("instr(lower(COALESCE(MvName,'')), 'boom') > 0"),
+        "{both}"
+    );
+    // 过滤/排序改变时 fp 仍只由既有字段决定；database 不进入 fp（避免破坏 TS 金向量/旧 cursor）。
+    let fp_a = pagination::runs_all_fingerprint(
+        "2026-03-15",
+        "2026-03-16",
+        "all",
+        "fail",
+        "boom",
+        "started_at",
+        "desc",
+    );
+    assert_eq!(fp_a.len(), 16);
+    assert_ne!(
+        fp_a,
+        pagination::runs_all_fingerprint(
+            "2026-03-15",
+            "2026-03-16",
+            "all",
+            "ok",
+            "boom",
+            "started_at",
+            "desc"
+        ),
+        "fp 仍随过滤条件变化（database 不参与 fp）"
+    );
+}
+
+#[test]
+fn legacy_and_detail_view_sql_scope_mv_database_and_keep_legacy_shape() {
+    // legacy view 查询：保留旧字段/旧闭区间（<= 'to 23:59:59'）与 since 覆盖下界语义。
+    let unscoped = runs::legacy_view_inner_sql("2026-03-10", "2026-03-16", None);
+    assert!(!unscoped.contains("MvDatabaseName"));
+    assert!(unscoped.contains("CreateTime >= '2026-03-10 00:00:00'"));
+    assert!(unscoped.contains("CreateTime <= '2026-03-16 23:59:59'"));
+    assert!(unscoped.starts_with(
+        "SELECT MvName, Status, DurationMs, CreateTime, FinishTime, ErrorMsg, TaskId FROM tasks('type'='mv')"
+    ));
+    let empty = runs::legacy_view_inner_sql("2026-03-10", "2026-03-16", Some(""));
+    assert_eq!(
+        empty, unscoped,
+        "空 database 的 legacy view SQL 必须与旧行为逐字节一致"
+    );
+    let scoped = runs::legacy_view_inner_sql("2026-03-10", "2026-03-16", Some("qa_r4_db"));
+    assert!(scoped.contains("CreateTime <= '2026-03-16 23:59:59' AND MvDatabaseName = 'qa_r4_db'"));
+    assert!(scoped.contains("AND MvDatabaseName = 'qa_r4_db'"));
+    let escaped = runs::legacy_view_inner_sql("2026-03-10", "2026-03-16", Some(r"q'x\y"));
+    assert!(escaped.contains(r"AND MvDatabaseName = 'q''x\\y'"));
+
+    // /api/runs/all/view/{id} 详情：保留旧投影；database 过滤在 LIMIT 之前。
+    let detail_unscoped = runs::view_detail_sql(42, None);
+    assert_eq!(
+        detail_unscoped,
+        "SELECT MvName, Status, DurationMs, CreateTime, FinishTime, ErrorMsg, TaskId \
+         FROM tasks('type'='mv') WHERE TaskId = 42 LIMIT 1"
+    );
+    let detail_scoped = runs::view_detail_sql(42, Some("qa_r4_db"));
+    assert!(
+        detail_scoped.contains("WHERE TaskId = 42 AND MvDatabaseName = 'qa_r4_db' LIMIT 1"),
+        "{detail_scoped}"
+    );
+    let detail_escaped = runs::view_detail_sql(42, Some(r"q'x\y"));
+    assert!(detail_escaped.contains(r"AND MvDatabaseName = 'q''x\\y' LIMIT 1"));
+    let detail_empty = runs::view_detail_sql(42, Some(""));
+    assert_eq!(detail_empty, detail_unscoped);
 }

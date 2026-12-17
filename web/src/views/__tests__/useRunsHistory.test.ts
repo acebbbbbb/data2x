@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isShallow } from 'vue'
 import { ApiHttpError, type HistoryItem } from '../../api'
 import type { PageRequest, PageResponse } from '../../lib/listPagination'
 import { useRunsHistory, type UseRunsHistoryOptions } from '../useRunsHistory'
@@ -556,5 +557,189 @@ describe('useRunsHistory — 静默刷新与自动暂停', () => {
     expect(history.histErr.value).toBe('')
     expect(history.histBusy.value).toBe(false)
     history.dispose()
+  })
+})
+
+describe('useRunsHistory — Round4 轻量搜索 loading / shallowRef / 防抖 / 卸载清理', () => {
+  it('只读历史列表用 shallowRef（不做深层响应式代理），数组替换才触发更新', async () => {
+    let calls = 0
+    const history = setup({
+      fetchCursor: async () => {
+        calls += 1
+        return calls === 1 ? page([item(2), item(1)], 'c1', true, null) : page([item(4), item(3)], null, false, 4)
+      },
+    })
+    await history.loadHist()
+    expect(isShallow(history.hist)).toBe(true)
+    const before = history.hist.value
+    await history.loadMoreHist()
+    expect(history.hist.value).not.toBe(before)
+    expect(history.hist.value).toHaveLength(4)
+    history.dispose()
+  })
+
+  it('keyword 请求在途：保留旧列表 + histRefreshing（轻量 loading），不置 histLoaded=false/不清空；响应后替换', async () => {
+    vi.useFakeTimers()
+    const calls: PageRequest[] = []
+    const second = deferred<PageResponse<HistoryItem>>()
+    const history = setup({
+      fetchCursor: (params) => {
+        calls.push(params)
+        if (calls.length === 1) return Promise.resolve(page([item(3), item(2), item(1)], 'c1', true, null))
+        return second.promise
+      },
+    })
+    await history.loadHist()
+    const firstSeq = history.histResetSeq.value
+    const oldValues = history.hist.value
+    expect(firstSeq).toBeGreaterThan(0)
+
+    history.keyword.value = 'ACDOCA'
+    // 防抖期间：仅 pending bool 变 true；旧列表与 histLoaded 保留；不请求
+    expect(history.histSearchPending.value).toBe(true)
+    expect(history.histFilterOn.value).toBe(false)
+    expect(history.histLoaded.value).toBe(true)
+    expect(history.histRefreshing.value).toBe(false)
+    expect(history.hist.value).toBe(oldValues)
+    expect(calls).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(240)
+    expect(calls).toHaveLength(2)
+    expect(calls[1].keyword).toBe('ACDOCA')
+    expect(calls[1].cursor).toBeUndefined()
+    // 请求在途：轻量 loading（histBusy+histRefreshing），旧列表仍在（不闪整页 .hwait）
+    expect(history.histBusy.value).toBe(true)
+    expect(history.histRefreshing.value).toBe(true)
+    expect(history.histLoaded.value).toBe(true)
+    expect(history.hist.value).toBe(oldValues)
+    expect(history.histSearchPending.value).toBe(true)
+    expect(history.histFilterOn.value).toBe(false)
+    expect(history.histResetSeq.value).toBe(firstSeq)
+
+    second.resolve(page([item(2, { name: 'ACDOCA 订单' })], null, false, 1))
+    await vi.waitFor(() => expect(history.histLoaded.value).toBe(true))
+    expect(history.histRefreshing.value).toBe(false)
+    expect(history.histBusy.value).toBe(false)
+    expect(history.histSearchPending.value).toBe(false)
+    expect(history.hist.value.map((x) => x.id)).toEqual([2])
+    expect(history.histFilterOn.value).toBe(true)
+    expect(history.histResetSeq.value).toBe(firstSeq + 1)
+    expect(history.histPages.value).toBe(1)
+    history.dispose()
+  })
+
+  it('keyword 轻量刷新失败：进入错误态并清空旧列表（不把旧数据留在新筛选下）', async () => {
+    vi.useFakeTimers()
+    let n = 0
+    const history = setup({
+      fetchCursor: async () => {
+        n += 1
+        if (n === 1) return page([item(3), item(2)], 'c1', true, null)
+        throw new Error('mock search failed')
+      },
+    })
+    await history.loadHist()
+    history.keyword.value = 'BOOM'
+    await vi.advanceTimersByTimeAsync(240)
+    await vi.waitFor(() => expect(history.histErr.value).not.toBe(''))
+    expect(history.histLoaded.value).toBe(false)
+    expect(history.histRefreshing.value).toBe(false)
+    expect(history.histBusy.value).toBe(false)
+    expect(history.hist.value).toEqual([])
+    expect(history.histErr.value).toContain('mock search failed')
+    history.dispose()
+  })
+
+  it('状态筛选仍清空旧列表（立即生效、旧数据不冒充新条件）；keyword 才走保留列表路径', async () => {
+    const second = deferred<PageResponse<HistoryItem>>()
+    const history = setup({
+      fetchCursor: (params) => {
+        if (params.status === 'fail') return second.promise
+        return Promise.resolve(page([item(3), item(2)], 'c1', true, null))
+      },
+    })
+    await history.loadHist()
+    history.statusFilter.value = 'fail'
+    await tick(5)
+    expect(history.histBusy.value).toBe(true)
+    expect(history.histRefreshing.value).toBe(false)
+    expect(history.histLoaded.value).toBe(false)
+    expect(history.hist.value).toEqual([])
+    second.resolve(page([item(2, { status: 'FAILED' })], null, false, 1))
+    await vi.waitFor(() => expect(history.histLoaded.value).toBe(true))
+    expect(history.hist.value.map((x) => x.id)).toEqual([2])
+    history.dispose()
+  })
+
+  it('legacy 模式关键词同样 240ms 防抖后本地过滤（输入中不重算全量）；状态立即过滤', async () => {
+    vi.useFakeTimers()
+    const legacy = [
+      item(7, { status: 'FAILED', name: 'ACDOCA 失败' }),
+      item(6, { status: 'SUCCEEDED', name: 'VBAK 成功' }),
+      item(5, { status: 'FAILED', name: 'ACDOCA 第二条' }),
+    ]
+    const history = setup({
+      fetchCursor: async (params) => ({
+        items: [],
+        next_cursor: null,
+        has_more: false,
+        total: null,
+        legacy: true,
+        from: params.from ?? undefined,
+        to: params.to ?? undefined,
+        kind: typeof params.kind === 'string' ? params.kind : undefined,
+      }),
+      fetchLegacy: async () => legacy,
+    })
+    await history.loadHist()
+    expect(history.histMode.value).toBe('legacy')
+    expect(history.histFiltered.value).toHaveLength(3)
+    history.keyword.value = 'ACDOCA'
+    // 防抖期间：histSearchPending=true，但 histFiltered 仍是旧结果（不每键全量 filter）
+    expect(history.histSearchPending.value).toBe(true)
+    expect(history.histFilterOn.value).toBe(false)
+    expect(history.histFiltered.value).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(239)
+    expect(history.histFiltered.value).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(history.histSearchPending.value).toBe(false)
+    expect(history.histFilterOn.value).toBe(true)
+    expect(history.histFiltered.value.map((x) => x.id)).toEqual([7, 5])
+    // 状态本地立即生效（与 keyword 组合）
+    history.statusFilter.value = 'fail'
+    expect(history.histFiltered.value.map((x) => x.id)).toEqual([7, 5])
+    history.clearHistFilters()
+    expect(history.keyword.value).toBe('')
+    expect(history.statusFilter.value).toBe('all')
+    expect(history.histFiltered.value).toHaveLength(3)
+    history.dispose()
+  })
+
+  it('dispose：清理防抖定时器、中止在途请求、旧请求不再写状态', async () => {
+    vi.useFakeTimers()
+    const first = deferred<PageResponse<HistoryItem>>()
+    let calls = 0
+    const history = setup({
+      fetchCursor: (params, init) => {
+        calls += 1
+        void params
+        // 记录 signal 供断言
+        ;(globalThis as any).__r4Sig = init.signal
+        return first.promise
+      },
+    })
+    const p = history.loadHist()
+    expect(calls).toBe(1)
+    const sig = (globalThis as any).__r4Sig as AbortSignal
+    expect(sig.aborted).toBe(false)
+    history.keyword.value = 'late'
+    history.dispose()
+    expect(sig.aborted).toBe(true)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(calls).toBe(1) // 防抖定时器已清，不再发新请求
+    first.resolve(page([item(1)], null, false, 1))
+    await p
+    expect(history.hist.value).toEqual([]) // 已 dispose：晚到响应不写状态
+    expect(history.histLoaded.value).toBe(false)
+    history.dispose() // 幂等
   })
 })

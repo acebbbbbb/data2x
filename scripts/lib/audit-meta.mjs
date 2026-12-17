@@ -93,6 +93,10 @@ export const EVIDENCE_OUTPUT_EXCLUDES = [
   'docs/audit/frontend-review-screenshots-round3-final',
   'docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md',
   'docs/audit/frontend-remediation-round3-final.json',
+  // Round 4：所有 docs/audit 输出（含 manifest/报告/截图/trace/性能/上游 Doris 证据）都是
+  // 生成物，不参与源码指纹/clean 判定；data/_testtmp 同样是本机临时区。
+  'docs/audit',
+  'data/_testtmp',
 ];
 
 export function sha256Hex(data) {

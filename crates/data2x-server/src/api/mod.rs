@@ -12,6 +12,7 @@ pub mod health;
 pub mod incremental;
 pub mod internal;
 pub mod jobs;
+pub mod jobs_groups;
 pub mod lineage;
 pub mod mcp;
 pub mod meta;

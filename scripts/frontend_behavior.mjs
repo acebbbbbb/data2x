@@ -539,31 +539,48 @@ const main = async () => {
      * ===================================================================== */
     group('P2-05 任务列表搜索与过滤')
     {
-      await go('/jobs')
-      await page.waitForSelector('.jobs-list .jobcard, .jobs-list .gcard', { timeout: 15000 })
-      await page.waitForSelector('.pager')
-      const pagerText0 = await page.locator('.pager-info').innerText()
-      const totalText0 = await page.locator('.filter-foot').innerText()
-      const firstP1 = (await page.locator('.jobs-list .jobcard .jr-title, .jobs-list .gcard .gname').first().innerText()).trim()
+await go('/jobs')
+await page.waitForSelector('.jobs-list .jobcard, .jobs-list .gcard', { timeout: 15000 })
+await page.waitForSelector('.pager')
+const pagerText0 = await page.locator('.pager-info').innerText()
+const totalText0 = await page.locator('.filter-foot').innerText()
+const firstP1 = (await page.locator('.jobs-list .jobcard .jr-title, .jobs-list .gcard .gname').first().innerText()).trim()
+const jobsRoot0 = await page.evaluate(() => {
+  const r = document.querySelector('.jobs-page')
+  return { loaded: Number(r?.getAttribute('data-jobs-loaded') || 0), total: Number(r?.getAttribute('data-jobs-total') || 0), pages: Number(r?.getAttribute('data-jobs-loaded-pages') || 0), hasMore: r?.getAttribute('data-jobs-has-more') === '1' }
+})
 
-      await check('P2-05a', '任务列表加载并分页（默认 8 条/页）', async () => {
-        assert(/共\s*\d+\s*条/.test(pagerText0), `分页信息=${pagerText0}`)
-        assert(/第 1–8 条/.test(pagerText0), `首屏范围=${pagerText0}`)
-        assert(/共\s*\d+\s*个任务/.test(totalText0), `总数=${totalText0}`)
-        return `${pagerText0.replace(/\s+/g, ' ')}`
-      })
+await check('P2-05a', '任务列表首屏只加载第 1 页服务端 Cursor（默认 50 条/页）', async () => {
+  assert(/已加载\s*\d+\s*个条目/.test(pagerText0), `分页信息=${pagerText0}`)
+  assert(/共\s*\d+\s*个条目/.test(pagerText0), `总数=${pagerText0}`)
+  assert(/共\s*\d+\s*个任务/.test(totalText0), `总数=${totalText0}`)
+  assert(jobsRoot0.loaded > 0 && jobsRoot0.loaded <= 50, `首屏加载条目=${jobsRoot0.loaded}`)
+  assert(jobsRoot0.pages === 1, `首屏已加载页数=${jobsRoot0.pages}`)
+  assert(jobsRoot0.total >= jobsRoot0.loaded, `total=${jobsRoot0.total} < loaded=${jobsRoot0.loaded}`)
+  assert(jobsRoot0.hasMore === (jobsRoot0.total > jobsRoot0.loaded), `has_more 与 total/loaded 不一致`)
+  return `已加载 ${jobsRoot0.loaded}/${jobsRoot0.total} 个条目，page=1；${pagerText0.replace(/\s+/g, ' ').slice(0, 80)}`
+})
 
-      await page.locator('button[aria-label="第 2 页"]').click()
-      await page.waitForFunction(() => location.search.includes('page=2'))
-      await page.waitForFunction(() => {
-        const el = document.querySelector('.pager-info')
-        return el && /第 9–16 条/.test(el.textContent || '')
-      })
-      const firstP2 = (await page.locator('.jobs-list .jobcard .jr-title, .jobs-list .gcard .gname').first().innerText()).trim()
-      await check('P2-05b', '翻到第 2 页：URL 记录 page=2，内容变化', async () => {
-        assert(firstP1 !== firstP2, '第 2 页首项与第 1 页相同')
-        return `P1 首项=${firstP1.slice(0, 24)} / P2 首项=${firstP2.slice(0, 24)}`
-      })
+const beforeMore = jobsRoot0.loaded
+await page.locator('[data-jobs-load-more]').click()
+await page.waitForFunction((n) => {
+  const r = document.querySelector('.jobs-page')
+  return Number(r?.getAttribute('data-jobs-loaded') || 0) > n && location.search.includes('page=2')
+}, beforeMore, { timeout: 15000 })
+const jobsRoot1 = await page.evaluate(() => {
+  const r = document.querySelector('.jobs-page')
+  return { loaded: Number(r?.getAttribute('data-jobs-loaded') || 0), pages: Number(r?.getAttribute('data-jobs-loaded-pages') || 0), hasMore: r?.getAttribute('data-jobs-has-more') === '1' }
+})
+const firstAfterMore = (await page.locator('.jobs-list .jobcard .jr-title, .jobs-list .gcard .gname').first().innerText()).trim()
+await check('P2-05b', '加载更多：next_cursor 追加下一页、无重复，URL 记录 page=已加载页数', async () => {
+  assert(jobsRoot1.loaded > beforeMore, `加载前 ${beforeMore} → 加载后 ${jobsRoot1.loaded}`)
+  assert(jobsRoot1.loaded <= jobsRoot0.total, `加载条目 ${jobsRoot1.loaded} 超过 total ${jobsRoot0.total}`)
+  assert(jobsRoot1.pages === 2, `已加载页数=${jobsRoot1.pages}`)
+  eq(firstAfterMore, firstP1, '加载更多后首项（追加不应重排/重置）')
+  const pagerText1 = (await page.locator('.pager-info').innerText()).replace(/\s+/g, ' ')
+  assert(pagerText1.includes(`已加载 ${jobsRoot1.loaded} 个条目`), `分页信息=${pagerText1}`)
+  return `${beforeMore} → ${jobsRoot1.loaded}/${jobsRoot0.total} 个条目；第 ${jobsRoot1.pages} 批；首项保持`
+})
 
       // 从 API 数据中挑一个 ASCII 关键词（QA 库里的任务名带历史编码，但 ACDOCA 等标识可搜）
       const token = (sampleJob.name.match(/[A-Za-z0-9_]{4,}/) || [String(sampleJob.id)])[0]
@@ -576,12 +593,14 @@ const main = async () => {
       })
       const afterSearch = new URL(page.url()).searchParams
       const matched = Number((await page.locator('.filter-foot').innerText()).match(/命中\s*(\d+)/)?.[1] || 0)
-      await check('P2-05c', `搜索「${token}」：命中数收敛、URL 写入 q、页码重置为 1`, async () => {
-        assert(matched > 0, '命中数为 0')
-        assert(!afterSearch.has('page'), `搜索后仍带 page: ${page.url()}`)
-        assert(afterSearch.get('q') === token, `URL q=${afterSearch.get('q')}`)
-        return `命中 ${matched} 个任务`
-      })
+await check('P2-05c', `搜索「${token}」：命中数收敛、URL 写入 q、页码重置为 1`, async () => {
+  assert(matched > 0, '命中数为 0')
+  assert(!afterSearch.has('page'), `搜索后仍带 page: ${page.url()}`)
+  assert(afterSearch.get('q') === token, `URL q=${afterSearch.get('q')}`)
+  const pagesNow = await page.evaluate(() => document.querySelector('.jobs-page')?.getAttribute('data-jobs-loaded-pages'))
+  eq(pagesNow, '1', '搜索后已加载页数')
+  return `命中 ${matched} 个任务`
+})
 
       await page.locator('select[aria-label="按状态筛选"]').selectOption('failed')
       await waitFor(async () => new URL(page.url()).searchParams.get('status') === 'failed', 5000)
@@ -680,24 +699,40 @@ const main = async () => {
         const rows = [...document.querySelectorAll('.hrow')]
         return { n: rows.length }
       })
-      const beforeCount = await page.locator('.hrow').count()
-      await page.locator('.btn-more').click()
-      await page.waitForFunction(() => /第 2 批/.test(document.querySelector('.hmeta')?.textContent || ''), null, { timeout: 30000 })
-      await check('P2-06b', '「加载更早记录」按天向前翻到第 2 批，记录累加且无重复', async () => {
-        // 用 historyKey（kind|id|started_at|name）判重；aria-label 只含到分钟，同名同分钟的不同运行会相同。
-        const keys = await page.locator('.hrow').evaluateAll((els) => els.map((e) => e.getAttribute('data-history-key') || ''))
-        assert(keys.length > beforeCount, `加载前 ${beforeCount} → 加载后 ${keys.length}`)
-        assert(keys.every((k) => k.length > 0), '存在没有 data-history-key 的行')
-        assert(new Set(keys).size === keys.length, `翻页后出现重复记录: ${keys.length - new Set(keys).size} 条`)
-        return `${beforeCount} → ${keys.length} 条，第 2 批，无重复`
-      })
-      await check('P2-06c', '历史已加载条数随翻页更新', async () => {
-        const meta = await page.locator('.hmeta').innerText()
-        const loaded = Number(meta.match(/已加载\s*(\d+)/)?.[1] || 0)
-        eq(loaded, await page.locator('.hrow').count(), '已加载数字与行数')
-        assert(loaded > beforeCount, '已加载数未增加')
-        return `已加载 ${loaded} 条`
-      })
+const histDiag = async () => page.evaluate(() => {
+  const api = window.__D2X_RUNS_VIRTUAL__
+  return api && typeof api.snapshot === 'function' ? api.snapshot() : null
+})
+const diagBefore = await histDiag()
+const beforeVisible = await page.locator('.hrow').count()
+const beforeCount = Number(diagBefore?.loadedCount ?? beforeVisible)
+await page.locator('.btn-more').click()
+await page.waitForFunction(() => /第 2 批/.test(document.querySelector('.hmeta')?.textContent || ''), null, { timeout: 30000 })
+await check('P2-06b', '「加载更早记录」按天向前翻到第 2 批，已加载 keys 累加且无重复（虚拟列表）', async () => {
+  // 用 historyKey（kind|id|started_at|name）判重；aria-label 只含到分钟，同名同分钟的不同运行会相同。
+  const diag = await histDiag()
+  assert(diag && Array.isArray(diag.rowKeys), '虚拟列表诊断钩子 window.__D2X_RUNS_VIRTUAL__.snapshot() 缺失')
+  const keys = diag.rowKeys
+  assert(diag.loadedCount > beforeCount, `加载前 ${beforeCount} → 加载后 ${diag.loadedCount}`)
+  eq(keys.length, diag.loadedCount, 'rowKeys 数 = loadedCount')
+  assert(keys.every((k) => k.length > 0), '存在没有 data-history-key 的行')
+  assert(new Set(keys).size === keys.length, `翻页后出现重复记录: ${keys.length - new Set(keys).size} 条`)
+  const visible = await page.locator('.hrow').count()
+  assert(visible > 0 && visible <= diag.renderedRows + 2, `可视 DOM 行数 ${visible} 与诊断 renderedRows=${diag.renderedRows} 不一致`)
+  assert(visible < diag.loadedCount, `已加载 ${diag.loadedCount} 条却渲染了 ${visible} 个 .hrow（非虚拟化？）`)
+  assert(diag.virtualized === true, '诊断 virtualized 非 true')
+  return `已加载 ${beforeCount} → ${diag.loadedCount} 条（可视 DOM ${visible} 行），第 2 批，keys 无重复`
+})
+await check('P2-06c', '历史已加载条数随翻页更新', async () => {
+  const meta = await page.locator('.hmeta').innerText()
+  const loaded = Number(meta.match(/已加载\s*(\d+)/)?.[1] || 0)
+  const diag = await histDiag()
+  const visible = await page.locator('.hrow').count()
+  eq(loaded, Number(diag?.loadedCount ?? -1), '已加载数字与诊断 loadedCount')
+  assert(visible > 0 && visible < loaded, `可视 DOM ${visible} / 已加载 ${loaded}`)
+  assert(loaded > beforeCount, '已加载数未增加')
+  return `已加载 ${loaded} 条（可视 DOM ${visible} 行）`
+})
 
       // 本地筛选（仅作用于已加载记录）：换一个 96 条的小范围，保证失败/关键字都在首批已加载里
       await go('/runs?kind=table&from=2026-11-25&to=2026-11-27')
@@ -714,7 +749,7 @@ const main = async () => {
         const pills = await page.locator('.hrow .pill').allInnerTexts()
         assert(pills.every((p) => p.trim() === '失败'), `出现非失败行: ${JSON.stringify(pills.filter((p) => p.trim() !== '失败').slice(0, 3))}`)
         const meta = await page.locator('.hmeta').innerText()
-        assert(meta.includes('筛选仅针对已加载记录'), `缺少口径说明: ${meta}`)
+        assert(/筛选(仅针对已加载记录|由服务端执行)/.test(meta), `缺少口径说明: ${meta}`)
         return `${rows} 条失败记录`
       })
       await statusGroup.getByRole('button', { name: '全部状态', exact: true }).click()
@@ -728,16 +763,22 @@ const main = async () => {
         const filtered = Number(meta.match(/筛选后\s*(\d+)/)?.[1] || 0)
         const shown = await page.locator('.hrow').count()
         assert(filtered > 0, `关键字筛选后没有记录: ${meta.replace(/\s+/g, ' ')}`)
-        eq(shown, filtered, '筛选后条数与行数')
-        assert(shown < 96, `关键字未收窄结果: ${shown}/96`)
+        const diagFiltered = await histDiag()
+        assert(diagFiltered && diagFiltered.loadedCount > 0, '筛选后诊断 loadedCount 缺失')
+        eq(Number(diagFiltered.loadedCount), filtered, '筛选后条数与诊断 loadedCount')
+        assert(filtered < 96, `关键字未收窄结果: ${filtered}/96`)
+        assert(shown > 0 && shown <= filtered, `可视 DOM ${shown} / 筛选后 ${filtered}`)
         await page.locator('.hmeta .linkbtn').click()
         await page.waitForFunction(() => {
           const inp = document.querySelector('.hsearch-in')
-          return inp && inp.value === '' && document.querySelectorAll('.hrow').length >= 96
+          const api = window.__D2X_RUNS_VIRTUAL__
+          const snap = api && typeof api.snapshot === 'function' ? api.snapshot() : null
+          return inp && inp.value === '' && (snap ? snap.loadedCount >= 96 : document.querySelectorAll('.hrow').length >= 96)
         }, null, { timeout: 5000 })
-        const all = await page.locator('.hrow').count()
-        assert(all === 96, `清除筛选后应恢复 96 条，实际 ${all}`)
-        return `筛选后 ${shown} 条 → 清除后 ${all} 条`
+        const diagAll = await histDiag()
+        const all = Number(diagAll?.loadedCount ?? await page.locator('.hrow').count())
+        assert(all >= 96, `清除筛选后应恢复 96 条，实际 ${all}`)
+        return `筛选后 ${filtered} 条（可视 ${shown} 行）→ 清除后已加载 ${all} 条`
       })
 
       // 变更队列（chain）详情

@@ -2,7 +2,10 @@
 /**
  * 同步任务列表。
  *
- * - 搜索 / 筛选 / 排序 / 分页全部写进 URL query（可刷新、可后退、可分享），见 lib/jobsList.ts（P2-05）。
+ * - Round 4：默认走服务端任务组级 cursor 分页 `/api/jobs/groups`（首屏只请求一页；加载更多用
+ *   next_cursor；父子组不拆散）；筛选/排序/分页状态写进 URL query（q/status/source/mode/sort/page/size），
+ *   page = 已加载页数（刷新/前进后退按序重放 cursor 链；cursor 不写 URL）。
+ * - 旧 `/api/jobs` 全量接口仅在归组 picker 打开时懒加载候选（缓存到下次数据变更失效）。
  * - 所有操作反馈走统一反馈层 lib/feedback：成功 toast、失败 toast + 页面内可回看的错误条、
  *   删除 / 解散用 confirmDialog（不再用原生 alert / confirm）。
  * - 新建 / 编辑 / 复制任务由 JobDialog → jobs/JobForm 完成；整页入口 JobDesigner 共用同一个 JobForm（P2-01）。
@@ -19,24 +22,61 @@ import { api, type ChainOut, type Connection, type DdlItem, type Job } from '../
 import { copyText as copy } from '../clipboard'
 import { confirmDialog, toast, toastError } from '../lib/feedback'
 import { chainState, cronText, everyText, groupState } from '../lib/jobs'
-import { PAGE_SIZES } from '../lib/jobsList'
 import { announce } from '../lib/live'
 import { useJobsListModel } from './useJobsListModel'
 
 const route = useRoute()
 const router = useRouter()
 
-/* ------------------------------ 数据 ------------------------------ */
-const jobs = ref<Job[]>([])
+/* ------------------------------ 数据 / 列表模型 ------------------------------ */
+const listRef = ref<HTMLElement | null>(null)
 const chains = ref<ChainOut[]>([])
 const conns = ref<Connection[]>([])
 const lastState = ref<Record<number, string>>({})
 const upstreamCount = ref<Record<number, number>>({})
-const loading = ref(false)
 const refreshing = ref(false)
-const loadErr = ref('')
 /** 操作失败（运行 / 启停 / 队列 / 建表语句…）：页面内保留完整原因，可回看，不只是一闪而过的 toast。 */
 const actionErr = ref<{ title: string; detail: string } | null>(null)
+
+// 列表状态、cursor 请求、防抖搜索、URL 同步、加载更多/失败重试都在 useJobsListModel；
+// 纯解析/合并规则在 lib/jobsGroupsCursor.ts。页面只保留数据加载编排与任务操作。
+const {
+  filters,
+  qInput,
+  entries,
+  pagedEntries,
+  jobs,
+  stats,
+  total,
+  matchedTasks,
+  counts,
+  loadedPages,
+  totalPages,
+  hasMore,
+  nextCursor,
+  loading,
+  loadingMore,
+  loadErr,
+  moreErr,
+  notice,
+  dirty,
+  sourceOptions,
+  sizeOptions,
+  filteredChains,
+  commitSearch,
+  clearSearch,
+  resetFilters,
+  reload: reloadJobs,
+  loadMore,
+  retryMore,
+} = useJobsListModel({
+  route,
+  router,
+  chains,
+  conns,
+  scrollTarget: listRef,
+  searchDebounceMs: 240,
+})
 
 function errText(e: unknown): string {
   if (e instanceof Error) return e.message || '未知错误'
@@ -58,16 +98,20 @@ function showErr(title: string, detail: string) {
 }
 
 /**
- * 列表与配套数据（变更队列 / 最近运行状态 / 依赖图 / 连接）互不依赖，五个请求并行发起。
- * 旧实现先 `await api.jobs.list()` 再并发其余四个：首屏和刷新都被串行放大了至少一个往返。
- * allSettled 保持各错误独立：任务列表失败时仍更新其余能拿到的数据；配套接口失败不影响已拿到的任务列表。
+ * 首屏/刷新/操作后统一加载：
+ * - 任务列表：`reloadJobs` 走 `/api/jobs/groups` cursor（首屏只请求第一页；刷新/重放按
+ *   URL page=已加载页数；`resetPage` 时操作后回到第一页，不把变更记录盲目 append）；
+ * - 配套数据（chains / 最近运行 / 依赖图 / 连接）仍并行请求，错误各自独立。
+ * - **不再调用 `api.jobs.list()` 全量**；全量只在打开归组 picker 时懒加载（见 ensurePickerPool）。
  */
 let loadSeq = 0
-async function load(silent = false) {
+async function load(silent = false, opts: { resetPage?: boolean } = {}) {
   const seq = ++loadSeq
-  if (!silent) loading.value = true
+  // 任务数据可能已变更：picker 候选缓存失效（下次打开时重新懒加载）。
+  invalidatePickerPool()
+  const targetPage = opts.resetPage ? 1 : Math.max(1, filters.page)
   const [j, c, r, g, cn] = await Promise.allSettled([
-    api.jobs.list(),
+    reloadJobs({ keepEntries: true, targetPage }),
     api.chains.list(),
     api.runs.list(80),
     api.jobs.graph(),
@@ -75,13 +119,11 @@ async function load(silent = false) {
   ])
   // 并发刷新/操作后再次 load：只应用最后一次发起的结果，避免旧响应把新数据盖回去。
   if (seq !== loadSeq) return
-  if (j.status === 'fulfilled') {
-    jobs.value = j.value
-    loadErr.value = ''
-  } else {
-    loadErr.value = errText(j.reason)
-    if (!silent) toastError(loadErr.value, '任务列表加载失败')
+  if (j.status === 'rejected') {
+    // reloadJobs 自身会捕获错误并写入 loadErr；这里仅兜底异常 reject。
+    if (!loadErr.value) loadErr.value = errText(j.reason)
   }
+  if (loadErr.value && !silent) toastError(loadErr.value, '任务列表加载失败')
   if (c.status === 'fulfilled') chains.value = c.value
   if (r.status === 'fulfilled') {
     const m: Record<number, string> = {}
@@ -95,7 +137,6 @@ async function load(silent = false) {
     upstreamCount.value = m
   }
   if (cn.status === 'fulfilled') conns.value = cn.value
-  loading.value = false
 }
 
 async function refresh() {
@@ -108,29 +149,6 @@ async function refresh() {
 onMounted(() => {
   void load()
 })
-
-/* --------------------------- 筛选 / URL / 分页 --------------------------- */
-// 列表状态、筛选、防抖搜索与 URL query 同步集中在 useJobsListModel；
-// 纯筛选 / 排序 / 分页规则在 lib/jobsList.ts。页面只保留数据加载与任务操作。
-const listRef = ref<HTMLElement | null>(null)
-const {
-  filters,
-  qInput,
-  jview,
-  entries,
-  totalPages,
-  safePage,
-  pageFrom,
-  pageTo,
-  pagedEntries,
-  dirty,
-  sourceOptions,
-  pages,
-  commitSearch,
-  clearSearch,
-  resetFilters,
-  goPage,
-} = useJobsListModel({ route, router, jobs, chains, lastState, conns, scrollTarget: listRef })
 
 /* ------------------------------ 统计 / 归组索引 ------------------------------ */
 // 一次遍历建立「父任务 id → 子任务」索引。旧实现 kidsOf/hasKids 每次调用都 filter/some 全表，
@@ -146,28 +164,9 @@ const kidsByParent = computed(() => {
   }
   return m
 })
-const parentIds = computed(() => new Set(kidsByParent.value.keys()))
 function kidsOf(g: Job): Job[] {
   return kidsByParent.value.get(g.id) || []
 }
-const stats = computed(() => {
-  // 单次遍历统计：只有「不是任何任务父级」的叶子任务计入（与旧 realTasks 口径一致）。
-  let tasks = 0
-  let enabled = 0
-  let failed = 0
-  let running = 0
-  const parents = parentIds.value
-  const state = lastState.value
-  for (const j of jobs.value) {
-    if (parents.has(j.id)) continue
-    tasks += 1
-    if (j.enabled) enabled += 1
-    const st = state[j.id]
-    if (st === 'FAILED') failed += 1
-    else if (st === 'RUNNING') running += 1
-  }
-  return { tasks, enabled, failed, running }
-})
 function anyEnabled(g: Job): boolean {
   return kidsOf(g).some((k) => k.enabled)
 }
@@ -197,7 +196,7 @@ async function removeJob(j: Job) {
     toast(msg, 'success')
     announce(msg)
     cancelGroupRunIfNeeded()
-    await load(true)
+    await load(true, { resetPage: true })
   } catch (e) {
     showErr(`「${j.name}」没能删除`, errText(e))
   }
@@ -220,7 +219,7 @@ async function removeGroup(g: Job) {
     const msg = `总任务「${g.name}」已解散，子任务已回到单独任务`
     toast(msg, 'success')
     announce(msg)
-    await load(true)
+    await load(true, { resetPage: true })
   } catch (e) {
     showErr(`总任务「${g.name}」没能解散`, errText(e))
   }
@@ -248,7 +247,7 @@ async function toggleEnabled(j: Job) {
     const msg = `${j.name} 已${j.enabled ? '暂停' : '启用'}`
     announce(msg)
     toast(msg, 'success')
-    await load(true)
+    await load(true, { resetPage: true })
   } catch (e) {
     showErr(`「${j.name}」没能${j.enabled ? '暂停' : '启用'}`, errText(e))
   } finally {
@@ -282,7 +281,7 @@ async function toggleGroup(g: Job) {
     const msg = `总任务「${g.name}」已${on ? '全部启用' : '全部停用'}`
     toast(msg, 'success')
     announce(msg)
-    await load(true)
+    await load(true, { resetPage: true })
   } catch (e) {
     showErr(`总任务「${g.name}」没能${on ? '启用' : '停用'}`, errText(e))
   } finally {
@@ -384,12 +383,57 @@ async function compare(j: Job) {
 const picker = ref<{ id: number | null; name: string; ids: number[] } | null>(null)
 const pickerBusy = ref(false)
 const pickerErr = ref('')
+/**
+ * 归组候选仍来自旧全量 `GET /api/jobs`（groups envelope 不含全部候选）：
+ * 只在打开 picker 时懒加载一次并缓存；任何任务数据变更/刷新（load()）都会 invalidate，
+ * 下次打开重新取；取消/关闭保留缓存（不反复请求）。
+ */
+const pickerPool = ref<Job[] | null>(null)
+const pickerLoading = ref(false)
+const pickerLoadErr = ref('')
+let pickerSeq = 0
+let pickerPoolPromise: Promise<void> | null = null
+function invalidatePickerPool(): void {
+  pickerSeq += 1
+  pickerPool.value = null
+  pickerLoading.value = false
+  pickerLoadErr.value = ''
+  pickerPoolPromise = null
+}
+async function ensurePickerPool(): Promise<void> {
+  if (pickerPool.value) return
+  if (pickerPoolPromise) return pickerPoolPromise
+  const seq = ++pickerSeq
+  pickerLoading.value = true
+  pickerLoadErr.value = ''
+  pickerPoolPromise = (async () => {
+    try {
+      const list = await api.jobs.list()
+      if (seq !== pickerSeq) return
+      pickerPool.value = Array.isArray(list) ? list : []
+    } catch (e) {
+      if (seq === pickerSeq) pickerLoadErr.value = errText(e)
+    } finally {
+      if (seq === pickerSeq) {
+        pickerLoading.value = false
+        pickerPoolPromise = null
+      }
+    }
+  })()
+  return pickerPoolPromise
+}
+function retryPickerPool(): void {
+  pickerLoadErr.value = ''
+  void ensurePickerPool()
+}
 const pickerCandidates = computed(() => {
   const p = picker.value
-  if (!p) return []
-  // 索引查询，避免打开归组弹层时对每个候选再扫全表（旧行为 O(n²)）。
-  const parents = parentIds.value
-  return jobs.value.filter((x) => x.id !== p.id && !parents.has(x.id))
+  const pool = pickerPool.value
+  if (!p || !pool) return []
+  // 一次遍历建立父 id 索引（全量候选仅在 picker 打开时使用），排除父任务自身与其它组容器。
+  const parents = new Set<number>()
+  for (const x of pool) if (x.parent_id != null) parents.add(x.parent_id)
+  return pool.filter((x) => x.id !== p.id && !parents.has(x.id))
 })
 function openGroup(g?: Job, preselect?: number) {
   pickerErr.value = ''
@@ -398,11 +442,13 @@ function openGroup(g?: Job, preselect?: number) {
     name: g?.name ?? '',
     ids: g ? kidsOf(g).map((k) => k.id) : preselect ? [preselect] : [],
   }
+  void ensurePickerPool()
 }
 function closePicker() {
   if (pickerBusy.value) return
   picker.value = null
   pickerErr.value = ''
+  pickerLoadErr.value = ''
 }
 function togglePick(id: number) {
   const p = picker.value
@@ -436,7 +482,7 @@ async function savePicker() {
     pickerErr.value = ''
     toast(msg, 'success')
     announce(msg)
-    await load(true)
+    await load(true, { resetPage: true })
   } catch (e) {
     pickerErr.value = errText(e)
     toastError(pickerErr.value)
@@ -474,16 +520,28 @@ async function onSaved(j: Job) {
   const msg = `任务「${j.name}」已保存`
   toast(msg, 'success')
   announce(msg)
-  await load(true)
+  await load(true, { resetPage: true })
 }
 
 onBeforeUnmount(() => {
   if (chainTimer) clearTimeout(chainTimer)
+  pickerSeq += 1
 })
 </script>
 
 <template>
-  <div class="jobs-page">
+  <div
+    class="jobs-page"
+    :data-jobs-loaded="entries.length"
+    :data-jobs-total="total ?? ''"
+    :data-jobs-matched-tasks="matchedTasks"
+    :data-jobs-has-more="hasMore ? '1' : '0'"
+    :data-jobs-next="nextCursor || ''"
+    :data-jobs-loaded-pages="loadedPages"
+    :data-jobs-loading="loading ? '1' : '0'"
+    :data-jobs-loading-more="loadingMore ? '1' : '0'"
+    :data-jobs-error="loadErr ? 'load' : moreErr ? 'more' : ''"
+  >
     <!-- 页头 -->
     <section class="card jobs-hero" aria-labelledby="jobs-title">
       <div class="hero-main">
@@ -494,7 +552,7 @@ onBeforeUnmount(() => {
         <!-- 顶栏 h1 已是「同步任务」；页内标题改为功能性副标题，避免首屏重复同一文案。 -->
         <h2 id="jobs-title" class="hero-title">任务编排与调度</h2>
         <p class="hero-sub">一个任务包含多张表；可以把若干任务收进「总任务」统管，子任务仍各自按自己的调度与启停状态运行。</p>
-        <div v-if="jobs.length" class="hero-stats" aria-label="任务统计">
+        <div v-if="stats.tasks" class="hero-stats" aria-label="任务统计">
           <span class="stat"><b>{{ stats.tasks }}</b> 个任务</span>
           <span class="stat"><b>{{ stats.enabled }}</b> 已启用</span>
           <span v-if="stats.running" class="stat run"><span class="dot" />{{ stats.running }} 运行中</span>
@@ -590,8 +648,9 @@ onBeforeUnmount(() => {
       </div>
       <div class="filter-foot">
         <span class="small muted" aria-live="polite">
-          <template v-if="loading && !jobs.length">正在读取任务…</template>
-          <template v-else-if="dirty">命中 {{ jview.matchedTasks }} 个任务 · 全部 {{ stats.tasks }} 个</template>
+          <template v-if="loading && !jobs.length && !stats.tasks">正在读取任务…</template>
+          <template v-else-if="loading && !jobs.length">正在读取任务…（共 {{ stats.tasks }} 个任务）</template>
+          <template v-else-if="dirty">命中 {{ matchedTasks }} 个任务 · 全部 {{ stats.tasks }} 个</template>
           <template v-else>共 {{ stats.tasks }} 个任务</template>
           <template v-if="dirty"> · 筛选条件已写入地址栏，可刷新 / 分享</template>
         </span>
@@ -599,29 +658,40 @@ onBeforeUnmount(() => {
     </section>
 
     <!-- 加载失败 -->
-    <section v-if="loadErr && !jobs.length" class="card state-card" role="alert">
+    <section v-if="loadErr && !jobs.length" class="card state-card" role="alert" data-jobs-error="load">
       <div class="state-ico err"><AppIcon name="warning" :size="20" /></div>
       <div class="state-txt">
         <strong>任务列表读取失败</strong>
         <p>{{ loadErr }}</p>
+        <p class="small muted">没有显示任何旧数据；请检查筛选条件或稍后重试。</p>
       </div>
       <button type="button" class="btn btn-primary btn-sm" :disabled="loading" @click="load()">{{ loading ? '重试中…' : '重试' }}</button>
     </section>
 
     <!-- 列表 -->
     <section v-else ref="listRef" class="jobs-list" aria-label="同步任务列表">
-      <div v-if="loadErr && jobs.length" class="inline-warn" role="alert">
+      <div v-if="loadErr && jobs.length" class="inline-warn" role="alert" data-jobs-error="refresh">
         <AppIcon name="warning" :size="14" />
         <span>刷新失败：{{ loadErr }}（当前显示的是上一次的数据）</span>
         <button type="button" class="btn btn-sm btn-ghost" @click="refresh">重试</button>
       </div>
 
-      <div v-if="loading && !jobs.length" class="card state-card" role="status">
+      <div v-if="notice" class="inline-warn jobs-notice" role="status" data-jobs-notice="1">
+        <AppIcon name="info" :size="14" />
+        <span>{{ notice }}</span>
+      </div>
+
+      <div v-if="loading && jobs.length" class="jobs-loading-note small muted" role="status" data-jobs-loading-note="1">
+        <span class="spin on" aria-hidden="true" />
+        正在刷新任务列表…
+      </div>
+
+      <div v-if="loading && !jobs.length" class="card state-card" role="status" data-jobs-loading-state="1">
         <span class="spin on big" aria-hidden="true" />
         <div class="state-txt"><strong>正在读取任务…</strong></div>
       </div>
 
-      <div v-else-if="!jobs.length" class="card state-card empty-card">
+      <div v-else-if="!jobs.length && !dirty" class="card state-card empty-card" data-jobs-empty="all">
         <div class="empty-ico"><AppIcon name="jobs" :size="26" /></div>
         <div class="state-txt">
           <strong>还没有同步任务</strong>
@@ -633,11 +703,11 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <div v-else-if="!entries.length" class="card state-card empty-card">
+      <div v-else-if="!entries.length" class="card state-card empty-card" data-jobs-empty="filtered">
         <div class="empty-ico"><AppIcon name="search" :size="24" /></div>
         <div class="state-txt">
           <strong>没有符合筛选条件的任务</strong>
-          <p>试试换个关键词，或放宽状态 / 数据源 / 同步模式条件。</p>
+          <p>已由服务端按当前关键词 / 状态 / 数据源 / 同步模式筛选，没有命中；试试放宽条件。</p>
         </div>
         <button type="button" class="btn btn-primary" @click="resetFilters">清除全部筛选</button>
       </div>
@@ -726,55 +796,72 @@ onBeforeUnmount(() => {
           </div>
         </template>
 
-        <!-- 分页 -->
-        <div class="card pager" aria-label="分页">
-          <div class="pager-info">
-            第 {{ pageFrom }}–{{ pageTo }} 条 · 共 {{ entries.length }} 条
-            <span class="pager-sub">（{{ stats.tasks }} 个任务 · {{ jview.groups.length }} 个总任务）</span>
+        <!-- 分页（服务端任务组级 cursor）：已加载数量 / 可信 total / 加载更多 / 末页 / 失败重试 -->
+        <div
+          class="card pager jobs-cursor-pager"
+          aria-label="分页"
+          :data-jobs-loaded="entries.length"
+          :data-jobs-total="total ?? ''"
+          :data-jobs-matched-tasks="matchedTasks"
+          :data-jobs-has-more="hasMore ? '1' : '0'"
+          :data-jobs-next="nextCursor || ''"
+          :data-jobs-loaded-pages="loadedPages"
+          :data-jobs-loading-more="loadingMore ? '1' : '0'"
+        >
+          <div class="pager-info" aria-live="polite">
+            已加载 <b>{{ entries.length }}</b> 个条目<template v-if="total !== null"> / 共 <b>{{ total }}</b> 个条目</template><template v-else>（总数未知）</template>
+            · 命中 {{ matchedTasks }} 个任务
+            <span class="pager-sub">
+              （全部 {{ stats.tasks }} 个任务 · {{ stats.enabled }} 已启用 · {{ counts.groups }} 个总任务 · 已加载 {{ loadedPages }} 页<template v-if="totalPages !== null"> / 共 {{ totalPages }} 页</template>）
+            </span>
+          </div>
+          <div v-if="moreErr" class="inline-warn jobs-more-err" role="alert" data-jobs-more-error="1">
+            <AppIcon name="warning" :size="14" />
+            <span>
+              加载更多失败：{{ moreErr }}<template v-if="entries.length">（已保留已加载的 {{ entries.length }} 个条目与下一页游标）</template>
+            </span>
+            <button type="button" class="btn btn-sm btn-ghost" data-jobs-retry-more="1" :disabled="loadingMore || loading" @click="retryMore">重试</button>
           </div>
           <div class="pager-ctrl">
-            <button type="button" class="btn btn-sm btn-ghost pager-arrow" :disabled="safePage <= 1" aria-label="上一页" @click="goPage(safePage - 1)">
-              <AppIcon name="arrow-left" :size="13" />
-              <span class="pager-arrow-txt">上一页</span>
+            <button
+              v-if="hasMore"
+              type="button"
+              class="btn btn-sm btn-more jobs-load-more"
+              data-jobs-load-more="1"
+              :disabled="loadingMore || loading"
+              :aria-busy="loadingMore"
+              @click="loadMore"
+            >
+              <AppIcon v-if="!loadingMore" name="chevron-down" :size="15" />
+              {{ loadingMore ? '正在加载更多…' : '加载更多' }}
             </button>
-            <template v-for="(p, i) in pages" :key="typeof p === 'number' ? 'p' + p : 'e' + i">
-              <span v-if="p === 'l' || p === 'r'" class="page-gap" aria-hidden="true">…</span>
-              <button
-                v-else
-                type="button"
-                class="page-num"
-                :class="{ on: p === safePage }"
-                :aria-current="p === safePage ? 'page' : undefined"
-                :aria-label="`第 ${p} 页`"
-                @click="goPage(p)"
-              >
-                {{ p }}
-              </button>
-            </template>
-            <button type="button" class="btn btn-sm btn-ghost pager-arrow" :disabled="safePage >= totalPages" aria-label="下一页" @click="goPage(safePage + 1)">
-              <span class="pager-arrow-txt">下一页</span>
-              <AppIcon name="chevron-right" :size="13" />
-            </button>
-            <select v-model="filters.size" class="select size-sel" aria-label="每页显示条数">
-              <option v-for="s in PAGE_SIZES" :key="s" :value="s">{{ s }} 条/页</option>
+            <span v-else class="hmore-done jobs-end" data-jobs-end="1">
+              <AppIcon name="check" :size="14" />
+              已加载全部（服务端 has_more=false）· 共 {{ entries.length }} 个条目
+            </span>
+            <span v-if="hasMore" class="small muted hmore-hint">
+              每页 {{ filters.size }} 个条目；按服务端 next_cursor 继续加载，不重复请求已加载页。
+            </span>
+            <select v-model="filters.size" class="select size-sel" aria-label="每页显示条数" :disabled="loading">
+              <option v-for="s in sizeOptions" :key="s" :value="s">{{ s }} 条/页{{ s === 8 || s === 12 || s === 24 ? '（旧版）' : '' }}</option>
             </select>
           </div>
         </div>
       </template>
 
       <!-- 变更队列 -->
-      <article v-if="jview.chains.length" class="card chains">
+      <article v-if="filteredChains.length" class="card chains" data-jobs-chains>
         <header class="chains-head">
           <div class="chains-title">
             <span class="gicon"><AppIcon name="runs" :size="16" /></span>
             <div>
               <div class="gname">变更队列</div>
-              <div class="gsub">扫变更字段拿单据号，再按单据号同步明细表；{{ jview.chains.length }} 条</div>
+              <div class="gsub">扫变更字段拿单据号，再按单据号同步明细表；{{ filteredChains.length }} 条</div>
             </div>
           </div>
         </header>
         <div class="chain-list">
-          <div v-for="c in jview.chains" :key="'c' + c.id" class="chain">
+          <div v-for="c in filteredChains" :key="'c' + c.id" class="chain">
             <div class="chain-main">
               <div class="chain-name">{{ c.name }}</div>
               <div class="chain-sub">
@@ -854,7 +941,15 @@ onBeforeUnmount(() => {
           <span>勾选要放进这个总任务的子任务</span>
           <span class="small muted">已选 {{ picker.ids.length }} 个</span>
         </div>
-        <div v-if="!pickerCandidates.length" class="pick-empty">暂时没有可归入总任务的任务；先新建几个单独任务。</div>
+        <div v-if="pickerLoadErr" class="inline-err" role="alert" data-jobs-picker-error="1">
+          <AppIcon name="warning" :size="14" />
+          <span>候选任务加载失败：{{ pickerLoadErr }}</span>
+          <button type="button" class="btn btn-sm btn-ghost" data-jobs-picker-retry="1" @click="retryPickerPool">重试</button>
+        </div>
+        <div v-else-if="pickerLoading && !pickerPool" class="pick-empty" role="status" data-jobs-picker-loading="1">
+          <span class="spin on" aria-hidden="true" /> 正在加载全部候选任务（仅打开归组时懒加载一次）…
+        </div>
+        <div v-else-if="!pickerCandidates.length" class="pick-empty">暂时没有可归入总任务的任务；先新建几个单独任务。</div>
         <div v-else class="picklist" role="group" aria-label="选择子任务">
           <label v-for="j in pickerCandidates" :key="j.id" class="pick" :class="{ on: picker.ids.includes(j.id) }">
             <input type="checkbox" :checked="picker.ids.includes(j.id)" @change="togglePick(j.id)" />
@@ -872,7 +967,7 @@ onBeforeUnmount(() => {
           <span class="small muted">名称与勾选均为必填</span>
           <div class="spacer" />
           <button type="button" class="btn" :disabled="pickerBusy" @click="closePicker">取消</button>
-          <button type="button" class="btn btn-primary" :disabled="pickerBusy" @click="savePicker">
+          <button type="button" class="btn btn-primary" :disabled="pickerBusy || pickerLoading" @click="savePicker">
             {{ pickerBusy ? '保存中…' : picker.id ? '保存子任务' : '创建总任务' }}
           </button>
         </div>
@@ -1358,6 +1453,39 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   margin-left: 4px;
   width: auto;
+}
+.jobs-cursor-pager .pager-info b {
+  font-variant-numeric: tabular-nums;
+}
+.jobs-cursor-pager .pager-ctrl {
+  row-gap: 8px;
+}
+.jobs-load-more {
+  gap: 4px;
+}
+.jobs-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+.jobs-cursor-pager .hmore-hint {
+  flex-basis: 100%;
+  text-align: right;
+}
+.jobs-cursor-pager .jobs-more-err {
+  flex-basis: 100%;
+  margin: 0;
+}
+.jobs-loading-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 6px;
+}
+.jobs-notice {
+  margin: 0 0 6px;
 }
 
 /* ---------- 变更队列 ---------- */
