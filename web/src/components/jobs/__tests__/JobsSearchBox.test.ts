@@ -185,4 +185,27 @@ describe('JobsSearchBox（Round 7 R7-01 IME composition）', () => {
     await w2.find('.search-inp').setValue('继续输入') // composing 已复位，后续普通输入照常 emit
     expect(w2.emitted('input')).toEqual([['继续输入']])
   })
+
+  it('Escape 取消组合只发“普通 Event input("")（无 isComposing 字段）”：恢复组合前界面文本、不 clear、后续输入恢复', async () => {
+    const wrapper = mount(JobsSearchBox, { props: { value: '已应用' } })
+    const el = wrapper.find('.search-inp').element as HTMLInputElement
+    await wrapper.find('.search-inp').trigger('focusin')
+    await wrapper.find('.search-inp').trigger('compositionstart')
+    el.value = '已应用tongbu'
+    const compInput = new Event('input', { bubbles: true })
+    Object.defineProperty(compInput, 'isComposing', { value: true })
+    el.dispatchEvent(compInput)
+    expect(wrapper.emitted('input')).toBeUndefined()
+    // composing 中的 Escape：guard 不 preventDefault；Chromium 随后用普通 Event input('') 取消候选（无 isComposing 字段）
+    const esc = keydown(el, { key: 'Escape', isComposing: true, keyCode: 229 })
+    expect(esc.defaultPrevented).toBe(false)
+    el.value = ''
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    expect(wrapper.emitted('clear')).toBeUndefined()
+    expect(wrapper.emitted('input')).toBeUndefined()
+    expect(el.value).toBe('已应用')
+    await wrapper.find('.search-inp').setValue('后续')
+    expect(wrapper.emitted('input')).toEqual([['后续']])
+  })
 })
