@@ -15,7 +15,7 @@
  * 竞态：每次重置/重查都递增 generation 并 abort 在途 fetch；晚到的旧响应（含加载更多）
  * 一律丢弃。筛选条件变化会清空旧列表并回到第 1 页，不用旧数据冒充新筛选结果。
  */
-import { computed, getCurrentInstance, onBeforeUnmount, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 import {
   ApiHttpError,
   api,
@@ -27,7 +27,6 @@ import {
   HIST_PAGE,
   errText,
   filterHistory,
-  groupHistory,
   histCursorRequest,
   histQueryOf,
   initialStreams,
@@ -35,7 +34,6 @@ import {
   isoDay,
   kindLabel,
   mergeHistory,
-  mergeHistoryCursorPage,
   pullHistoryPage,
   type HistFetcher,
   type HistGroup,
@@ -45,6 +43,12 @@ import {
   type HistStream,
 } from '../lib/runs'
 import type { PageRequest, PageResponse } from '../lib/listPagination'
+import {
+  RunsHistorySession,
+  type RunsEntriesTransition,
+  type RunsSessionDiagnostics,
+} from '../lib/runsPipeline'
+import type { RunsHistoryVirtualEntry } from '../lib/runsHistoryView'
 
 export type RunsHistoryMode = 'pending' | 'cursor' | 'legacy'
 export type RunsHistoryLegacyReason = '' | 'legacy-response' | 'source-unavailable'
@@ -138,6 +142,15 @@ export interface UseRunsHistory {
   histFilterOn: ComputedRef<boolean>
   histFiltered: ComputedRef<HistoryItem[]>
   histGroups: ComputedRef<HistGroup[]>
+  /* Round6 全链路增量 session：稳定 entries 数组 + revision/transition + 诊断 */
+  histEntries: Ref<RunsHistoryVirtualEntry[]>
+  histEntriesRevision: Ref<number>
+  histEntriesTransition: Ref<RunsEntriesTransition | null>
+  histSessionDiagnostics: Ref<RunsSessionDiagnostics>
+  histRowCount: ComputedRef<number>
+  histExpandedKey: Ref<string | null>
+  setHistExpandedKey: (key: string | null) => void
+  histHasKey: (key: string) => boolean
   histHasMore: ComputedRef<boolean>
   histAllDone: ComputedRef<boolean>
   histOldestDay: ComputedRef<string>
@@ -204,6 +217,45 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
   /** 当前已成功加载到列表里的完整筛选条件（加载更多必须复用它，不能读输入框中间值） */
   const histQuery0 = ref<HistQuery | null>(null)
 
+  /* ---------------------- Round6：全链路增量 session ---------------------- */
+  const session = new RunsHistorySession()
+  const histEntries = shallowRef<RunsHistoryVirtualEntry[]>(session.entries)
+  const histEntriesRevision = ref(0)
+  const histEntriesTransition = shallowRef<RunsEntriesTransition | null>(null)
+  const histSessionDiagnostics = ref<RunsSessionDiagnostics>(session.getDiagnostics())
+  const histExpandedKey = ref<string | null>(null)
+  const histRowCount = computed(() => {
+    void histEntriesRevision.value
+    return session.rowCount
+  })
+  let sessionDiagHandle: { version: number; snapshot: () => RunsSessionDiagnostics } | null = null
+  function publishSession(tr: RunsEntriesTransition | null = session.lastTransition): void {
+    histEntries.value = session.entries
+    histEntriesRevision.value = session.revision
+    histEntriesTransition.value = tr
+    histSessionDiagnostics.value = session.getDiagnostics()
+    if (histExpandedKey.value !== session.expandedKey) histExpandedKey.value = session.expandedKey
+  }
+  function setHistExpandedKey(key: string | null): void {
+    const tr = session.setExpandedKey(key)
+    if (tr) publishSession(tr)
+    else if (histExpandedKey.value !== session.expandedKey) histExpandedKey.value = session.expandedKey
+  }
+  function histHasKey(key: string): boolean {
+    return session.hasKey(key)
+  }
+  function installSessionDiag(): void {
+    if (typeof window === 'undefined') return
+    sessionDiagHandle = Object.freeze({ version: 1, snapshot: () => session.getDiagnostics() })
+    ;(window as unknown as Record<string, unknown>).__D2X_RUNS_SESSION__ = sessionDiagHandle
+  }
+  function uninstallSessionDiag(): void {
+    if (typeof window === 'undefined' || !sessionDiagHandle) return
+    const w = window as unknown as Record<string, unknown>
+    if (w.__D2X_RUNS_SESSION__ === sessionDiagHandle) delete w.__D2X_RUNS_SESSION__
+    sessionDiagHandle = null
+  }
+
   let histGen = 0
   let abortCtrl: AbortController | null = null
   let filterTimer: ReturnType<typeof setTimeout> | null = null
@@ -225,7 +277,11 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
   }
 
   function clearList(): void {
-    hist.value = []
+    const tr = session.clear('clear')
+    hist.value = session.items
+    histEntries.value = session.entries
+    histExpandedKey.value = null
+    publishSession(tr)
     histStreams.value = []
     histCaps.value = []
     histPages.value = 0
@@ -252,6 +308,7 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
   /* ------------------------------ 派生状态 ------------------------------ */
 
   const counts = computed(() => {
+    void histEntriesRevision.value
     const c = { table: 0, view: 0, chain: 0 }
     for (const h of hist.value) c[h.kind]++
     return c
@@ -300,7 +357,28 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
     return hist.value
   })
 
-  const histGroups = computed<HistGroup[]>(() => groupHistory(histFiltered.value))
+  // Round6：cursor/legacy 的 groups 统一来自 session（legacy 通过下面的同步 watcher reset；
+  // cursor reset/append 由 loadHist/loadMoreHist 直接更新 session），避免每次重算 groupHistory 全量。
+  const histGroups = computed<HistGroup[]>(() => {
+    void histEntriesRevision.value
+    return session.groups
+  })
+
+  // legacy 本地筛选（状态/关键词/旧接口加载更多）仍走 filterHistory/mergeHistory 旧逻辑；
+  // 结果同步进 session（这是 reset，不是 cursor append 快路径），UI/虚拟列表统一读 session entries。
+  watch(
+    [histFiltered, histMode] as const,
+    () => {
+      if (histMode.value !== 'legacy') return
+      const tr = session.resetFiltered(histFiltered.value, 'legacy-filter', histExpandedKey.value)
+      histEntries.value = session.entries
+      histEntriesTransition.value = tr
+      histEntriesRevision.value = session.revision
+      histSessionDiagnostics.value = session.getDiagnostics()
+      if (histExpandedKey.value !== session.expandedKey) histExpandedKey.value = session.expandedKey
+    },
+    { flush: 'sync' },
+  )
 
   const histHasMore = computed(() => {
     if (!histLoaded.value) return false
@@ -315,6 +393,7 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
   })
 
   const histOldestDay = computed(() => {
+    void histEntriesRevision.value
     let min = ''
     for (const h of hist.value) {
       const d = (h.started_at || '').slice(0, 10)
@@ -504,7 +583,12 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
       histLegacyReason.value = ''
       histNotice.value = ''
     }
-    hist.value = mergeHistoryCursorPage([], page).items
+    // Round6：新查询 reset 一次 O(N) 构建 session groups/entries；不再 mergeHistoryCursorPage 全量复制
+    const resetTr = session.reset(page.items, { reason: 'query', expandedKey: histExpandedKey.value, queryGeneration: gen })
+    hist.value = session.items
+    histEntries.value = session.entries
+    histExpandedKey.value = session.expandedKey
+    publishSession(resetTr)
     histNextCursor.value = page.next_cursor
     histCursorHasMore.value = page.has_more
     histTotal.value = page.total
@@ -534,6 +618,11 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
       const query = histQuery0.value
       if (!histCursorHasMore.value || !cursor || !query) return
       const gen = histGen
+      // Round6 显式 append contract：取数前冻结 rowCount / session resetToken / generation；
+      // 响应回来若不一致 → session 安全 fallback（不会把旧查询/乱序页拼进当前列表）。
+      const expectedRowCount = session.rowCount
+      const expectedResetToken = session.resetToken
+      const expectedGeneration = gen
       histLoadingMore.value = true
       histMoreErr.value = ''
       histSourceUnavailable.value = false
@@ -552,8 +641,16 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
           histMoreErr.value = '后端返回的翻页游标没有前进（has_more=true 但 next_cursor 未变化），已停止加载以免重复请求。'
           return
         }
-        const merged = mergeHistoryCursorPage(hist.value, page)
-        hist.value = merged.items
+        // Round6：只把 incoming page 交给 session（正常 append O(page)，不复制/扫描旧历史）
+        const appendResult = session.appendPage(page.items, {
+          expectedRowCount,
+          expectedResetToken,
+          expectedGeneration,
+        })
+        hist.value = session.items // append 时同一稳定数组；fallback/reset 时为新数组
+        histEntries.value = session.entries
+        histExpandedKey.value = session.expandedKey
+        publishSession(appendResult.transition)
         histNextCursor.value = page.next_cursor
         histCursorHasMore.value = page.has_more
         if (page.total !== null) histTotal.value = page.total
@@ -705,8 +802,13 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
     stopHandles.splice(0).forEach((stop) => stop())
     histGen += 1
     abortInFlight()
+    uninstallSessionDiag()
+    session.release()
   }
-  if (getCurrentInstance()) onBeforeUnmount(dispose)
+  if (getCurrentInstance()) {
+    onMounted(installSessionDiag)
+    onBeforeUnmount(dispose)
+  }
 
   return {
     histKind,
@@ -742,6 +844,14 @@ export function useRunsHistory(options: UseRunsHistoryOptions = {}): UseRunsHist
     histFilterOn,
     histFiltered,
     histGroups,
+    histEntries,
+    histEntriesRevision,
+    histEntriesTransition,
+    histSessionDiagnostics,
+    histRowCount,
+    histExpandedKey,
+    setHistExpandedKey,
+    histHasKey,
     histHasMore,
     histAllDone,
     histOldestDay,

@@ -52,6 +52,10 @@ export interface VirtualListUpdateStats {
 export interface VirtualListCumulativeStats {
   updates: number
   appends: number
+  /** R6 显式 appendEntries 正常路径次数（不含 setEntries 自动前缀检测的 append） */
+  explicitAppends: number
+  /** R6 显式 appendEntries 契约失败后退回全量 rebuild 的次数 */
+  appendFallbacks: number
   suffixRebuilds: number
   fullRebuilds: number
   truncates: number
@@ -91,9 +95,13 @@ export class VirtualListModel {
   private measured = new Map<string, number>()
 
   private last: VirtualListUpdateStats = { ...EMPTY_UPDATE }
+  /** R6：最近一次显式 appendEntries 的 fallback 原因（正常 null；供组件/诊断只读） */
+  lastExplicitAppendFallback: string | null = null
   private cumulative: VirtualListCumulativeStats = {
     updates: 0,
     appends: 0,
+    explicitAppends: 0,
+    appendFallbacks: 0,
     suffixRebuilds: 0,
     fullRebuilds: 0,
     truncates: 0,
@@ -498,6 +506,115 @@ export class VirtualListModel {
       fromIndex: offsetStart,
       changed: true,
     })
+    return true
+  }
+
+  /**
+   * R6 显式 append（cursor append contract）：调用方保证 [0, appendFrom) 的 key/type/estimate
+   * 与现有前缀完全一致且 appendFrom === 当前长度；本方法**不扫描旧前缀**（prefixComparisons=0）、
+   * 不重建旧 entries、不复制旧数组，只 push 新 key/type/estimate/height/offset/keyIndex。
+   * 契约不成立（appendFrom 不符 / 新 key 重复）→ 退回全量 replaceEntries 并记录 fallback；
+   * 返回是否发生影响渲染的变化。
+   */
+  appendEntries(entries: readonly VirtualListEntry[], appendFrom: number, defaultEstimate = 56): boolean {
+    const n = entries.length
+    const oldN = this.keys.length
+    const estOf = (e: VirtualListEntry) => (typeof e.estimatedHeight === 'number' && e.estimatedHeight > 0 ? e.estimatedHeight : defaultEstimate)
+    if (appendFrom !== oldN || n < oldN || this.offsets.length !== oldN + 1) {
+      this.lastExplicitAppendFallback = 'append-from-mismatch'
+      this.cumulative.appendFallbacks += 1
+      return this.replaceEntries(entries, defaultEstimate)
+    }
+    if (n === oldN) {
+      this.lastExplicitAppendFallback = null
+      this.record({ mode: 'same', prefixComparisons: 0, offsetsComputed: 0, changed: false })
+      return false
+    }
+    // 只验证 incoming 新 key（O(new)；不触碰旧 keys 的逐项比较）
+    const seenNew = new Set<string>()
+    for (let i = oldN; i < n; i++) {
+      const k = entries[i].key
+      if (this.keyIndex.has(k) || seenNew.has(k)) {
+        this.lastExplicitAppendFallback = 'duplicate-key'
+        this.cumulative.appendFallbacks += 1
+        return this.replaceEntries(entries, defaultEstimate)
+      }
+      seenNew.add(k)
+    }
+    this.lastExplicitAppendFallback = null
+    if (this.offsets.length === oldN + 1) this.offsets[oldN] = this.total
+    let off = this.total
+    for (let i = oldN; i < n; i++) {
+      const e = entries[i]
+      const k = e.key
+      const est = estOf(e)
+      this.keys.push(k)
+      this.types.push(e.type)
+      this.estimates.push(est)
+      const m = this.measured.get(k)
+      const h = typeof m === 'number' && m > 0 ? m : est
+      this.heights.push(h)
+      this.keyIndex.set(k, i)
+      off += Math.max(0, h || 0)
+      this.offsets[i + 1] = off
+    }
+    this.total = off
+    this.cumulative.explicitAppends += 1
+    this.record({
+      mode: 'append',
+      prefixComparisons: 0,
+      appended: n - oldN,
+      rebuiltEntries: 0,
+      offsetsComputed: n - oldN,
+      metadataChanged: 0,
+      fromIndex: oldN,
+      changed: true,
+    })
+    return true
+  }
+
+  /**
+   * R6 显式全量替换（新查询 reset / fallback / expand 插入等非普通 append）：
+   * 不猜测前缀（prefixComparisons=0），重建全部 key/type/estimate/height/keyIndex/offsets 并 record full。
+   * 旧 measured 缓存按 key 复用（prune 仍由 resetMeasurementsForQuery 控制）。
+   */
+  replaceEntries(entries: readonly VirtualListEntry[], defaultEstimate = 56): boolean {
+    const n = entries.length
+    const oldN = this.keys.length
+    const estOf = (e: VirtualListEntry) => (typeof e.estimatedHeight === 'number' && e.estimatedHeight > 0 ? e.estimatedHeight : defaultEstimate)
+    if (n === 0) {
+      const had = oldN > 0
+      if (had) {
+        this.keys.length = 0
+        this.types.length = 0
+        this.estimates.length = 0
+        this.heights.length = 0
+        this.offsets = [0]
+        this.total = 0
+        this.keyIndex.clear()
+      }
+      this.record({ mode: had ? 'truncate' : 'none', prefixComparisons: 0, removedEntries: oldN, offsetsComputed: 0, changed: had })
+      return had
+    }
+    this.keys.length = 0
+    this.types.length = 0
+    this.estimates.length = 0
+    this.heights.length = 0
+    this.offsets = new Array(n + 1).fill(0)
+    this.keyIndex.clear()
+    for (let i = 0; i < n; i++) {
+      const e = entries[i]
+      const k = e.key
+      const est = estOf(e)
+      this.keys[i] = k
+      this.types[i] = e.type
+      this.estimates[i] = est
+      const m = this.measured.get(k)
+      this.heights[i] = typeof m === 'number' && m > 0 ? m : est
+      this.keyIndex.set(k, i)
+    }
+    this.rebuildOffsets(0)
+    this.record({ mode: 'full', prefixComparisons: 0, rebuiltEntries: n, offsetsComputed: n, fromIndex: 0, changed: true })
     return true
   }
 

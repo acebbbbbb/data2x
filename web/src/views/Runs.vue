@@ -15,11 +15,7 @@ import {
   type HistKind,
 } from '../lib/runs'
 import { useRunsHistory } from './useRunsHistory'
-import {
-  buildRunsHistoryEntries,
-  historyKeysOfGroups,
-  type RunsHistoryVirtualEntry,
-} from '../lib/runsHistoryView'
+import type { RunsHistoryVirtualEntry } from '../lib/runsHistoryView'
 
 /* ============================== 顶部概览 ============================== */
 // 今日表同步直接从前 100 条运行里数（/api/runs 没有日期筛选，也没有总数）；
@@ -84,6 +80,8 @@ const {
   histKind, histFrom, histTo, keyword, statusFilter, hist, histBusy, histRefreshing, histSearchPending, histResetSeq, histLoadingMore, histLoaded,
   histErr, histMoreErr, histPages, histCaps, histFrom0, histAutoPaused,
   histMode, histSourceUnavailable, histNotice, histTotal, histFilterOn, histFiltered, histGroups,
+  histEntries, histEntriesRevision, histEntriesTransition, histSessionDiagnostics, histRowCount,
+  histExpandedKey, setHistExpandedKey, histHasKey,
   histHasMore, histAllDone, histOldestDay, histEmptyHint, histFilterActive, quickOn,
   loadHist, loadMoreHist, reloadHist, setKind, pickQuick, clearHistFilters, useLegacyFallback, segCount,
   applyKeyword,
@@ -112,19 +110,21 @@ function clearSearchDraft() {
 
 /* ---------------------- 虚拟列表：展开/选中/回顶/诊断 ---------------------- */
 // 展开状态按 historyKey 保存（不随滚动/加载更多丢失）；列表替换后若该 key 不存在则清掉。
-const expandedKey = ref<string | null>(null)
+// Round6：expandedKey 归 session 管（toggle 才 splice entries；append 不复建旧行/旧 key）；
+// 本地别名保留，模板/脚本原用法不变。
+const expandedKey = histExpandedKey
 const activeKey = ref<string | null>(null)
 const vlistRef = ref<InstanceType<typeof RunsHistoryVirtualList> | null>(null)
-const virtualEntries = computed<RunsHistoryVirtualEntry[]>(() =>
-  buildRunsHistoryEntries(histGroups.value, expandedKey.value),
-)
 /** 新查询结果已应用（histResetSeq++）时回顶；加载更多只追加 entries，不改变该 token → 保留 scrollTop。 */
 const virtualResetToken = computed(() => String(histResetSeq.value))
-const historyRowKeySet = computed(() => new Set(historyKeysOfGroups(histGroups.value)))
-watch(historyRowKeySet, (keys) => {
-  if (expandedKey.value && !keys.has(expandedKey.value)) expandedKey.value = null
-  if (activeKey.value && !keys.has(activeKey.value)) activeKey.value = null
-})
+// Round6：不再每次生成 historyKeysOfGroups 全量 key 数组/Set。append-only 不可能删除 key → O(1) 跳过；
+// reset/fallback/legacy filter 才用 session.hasKey O(1) 校验 active/expanded。
+watch(histEntriesRevision, () => {
+  const tr = histEntriesTransition.value
+  if (tr && (tr.kind === 'append' || tr.kind === 'expand' || tr.kind === 'collapse')) return
+  if (expandedKey.value && !histHasKey(expandedKey.value)) expandedKey.value = null
+  if (activeKey.value && !histHasKey(activeKey.value)) activeKey.value = null
+}, { flush: 'sync' })
 
 function onHistoryRowOpen(entry: RunsHistoryVirtualEntry) {
   if (entry.type !== 'row') return
@@ -133,7 +133,7 @@ function onHistoryRowOpen(entry: RunsHistoryVirtualEntry) {
 }
 function onHistoryToggleExpand(key: string) {
   activeKey.value = key
-  expandedKey.value = expandedKey.value === key ? null : key
+  setHistExpandedKey(expandedKey.value === key ? null : key)
 }
 function onHistoryRowOpenDetail(entry: RunsHistoryVirtualEntry) {
   if (entry.type !== 'row') return
@@ -695,7 +695,11 @@ const today = computed(() => {
         >
           <RunsHistoryVirtualList
             ref="vlistRef"
-            :entries="virtualEntries"
+            :entries="histEntries"
+            :entries-revision="histEntriesRevision"
+            :append-info="histEntriesTransition"
+            :session-diagnostics="histSessionDiagnostics"
+            :row-total="histRowCount"
             :loaded-count="hist.length"
             :has-more="histHasMore"
             :mode="histMode"

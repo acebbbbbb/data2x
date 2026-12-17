@@ -14,10 +14,15 @@
  *   新增 sticky 比较/访问计数、groupEntryIndicesLength、measuredKeyCount、lastUpdate/updateStats 等。
  * - 滚出再滚回：测量缓存保留；加载更多（entries 追加）保留 scrollTop；resetToken 变化（新查询）回顶部并 prune。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
 import { VirtualListModel, visibleEntryRange } from '../../lib/virtualList'
 import { RunsStickyGroupIndex } from '../../lib/runsStickyIndex'
 import type { RunsHistoryVirtualEntry } from '../../lib/runsHistoryView'
+import type { RunsEntriesTransition, RunsSessionDiagnostics } from '../../lib/runsPipeline'
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()
+}
 
 const props = withDefaults(
   defineProps<{
@@ -31,6 +36,13 @@ const props = withDefaults(
     defaultEstimate?: number
     resetToken?: string
     fallbackViewportHeight?: number
+    /** R6：session revision（entries 可能原地 append；靠 revision 触发） */
+    entriesRevision?: number
+    /** R6：显式 append contract（由 RunsHistorySession 给出）；缺失时保留 Round5 前缀检测兼容路径 */
+    appendInfo?: RunsEntriesTransition | null
+    /** R6：session 只读诊断（snapshot().session）；空列表时可读 window.__D2X_RUNS_SESSION__ */
+    sessionDiagnostics?: RunsSessionDiagnostics | null
+    rowTotal?: number
   }>(),
   {
     expandedKey: null,
@@ -39,6 +51,10 @@ const props = withDefaults(
     defaultEstimate: 56,
     resetToken: '',
     fallbackViewportHeight: 560,
+    entriesRevision: 0,
+    appendInfo: null,
+    sessionDiagnostics: null,
+    rowTotal: undefined,
   },
 )
 
@@ -62,7 +78,7 @@ const itemEls = new Map<string, HTMLElement>()
 const observed = new Set<Element>()
 let ro: ResizeObserver | null = null
 let diagInstalled = false
-let diagObj: { version: number; virtualized: true; snapshot: () => Record<string, unknown> } | null = null
+let diagObj: { version: number; virtualized: true; snapshot: () => Record<string, unknown>; scrollProfile: () => Record<string, unknown> } | null = null
 let disposed = false
 /** 已应用的 resetToken（首次挂载只记录，不做 prune） */
 let appliedResetToken: string | null = null
@@ -70,10 +86,13 @@ let pendingResetPrune = false
 
 // 当次 entries 的索引结构（不参与渲染依赖，仅键盘/诊断查找）
 const rowEntryIndex = new Map<string, number>() // row key → entries 下标
-const rowKeys = ref<string[]>([])
+// R6：append-only 普通数组（正常 append 只 push；不 concat 复制旧键；仅诊断 snapshot 才 slice）
+const rowKeys: string[] = []
 const rowOrdinalByEntry: number[] = [] // entries 下标 → 0-based 行序号（group/expanded 为 -1）
 const entryIndexByOrdinal: number[] = []
 let entriesRef: RunsHistoryVirtualEntry[] = []
+/** 上一次已应用的 entries 长度（R6：entries 可能原地 push，prev===next 且 prev.length 已是新长度，必须单独记录旧边界） */
+let appliedEntryCount = 0
 /** applyEntries 自身（非 VirtualListModel）的增量诊断：append/同序列不重建 row maps/group 索引 */
 const applyDiag = {
   mode: 'none' as 'none' | 'append' | 'same' | 'full',
@@ -81,32 +100,76 @@ const applyDiag = {
   appendedEntries: 0,
   rebuiltEntries: 0,
   updates: 0,
+  explicitAppend: false,
+  appendFrom: 0,
+  existingEntriesScanned: 0,
+  existingRowViewsRebuilt: 0,
+  existingKeysCopied: 0,
+  virtualModelUpdateMode: 'none' as string,
+  fallbackReason: null as string | null,
+}
+/** R6 scroll profiler 计数器（只读 snapshot.scrollProfile；低开销） */
+const scrollProfile = {
+  scrollEvents: 0,
+  scrollHandlerTotalMs: 0,
+  scrollHandlerLastMs: 0,
+  renderedEvaluations: 0,
+  renderedTotalMs: 0,
+  renderedLastMs: 0,
+  stickyEvaluations: 0,
+  stickyTotalMs: 0,
+  stickyLastMs: 0,
+  visibleEvaluations: 0,
+  visibleTotalMs: 0,
+  visibleLastMs: 0,
+  roCallbacks: 0,
+  roEntries: 0,
+  heightFlushes: 0,
+  heightFlushTotalMs: 0,
+  anchorCompensations: 0,
+  renderUpdates: 0,
+  versionIncrements: 0,
 }
 
 /**
- * entries 变化：先检测与旧 entries 的公共前缀，append / same 时只增量维护 row maps + sticky group 下标；
- * 插入/排序/删除/reset（前半段不同）才全量重建。随后由 VirtualListModel 自己做 append/suffix/truncate 更新。
+ * R6：entries 变化分三条路径：
+ * 1) 显式 append contract（props.appendInfo.kind==='append'，revision 匹配、同一稳定 entries 数组、
+ *    appendFrom===旧长度）：**不 while 全量 prefix**、不 concat 行键、不重建旧 row maps；
+ *    只追加 rowEntryIndex/ordinal 索引 + rowKeys.push + stickyIndex.appendFrom + model.appendEntries（prefix=0）。
+ * 2) 显式 reset/fallback/expand/collapse：全量重建（非普通 append；prefix=0，真实记录扫描/keysCopied）。
+ * 3) 无 appendInfo（Round5 单测/旧 harness 兼容）：保留旧公共前缀检测路径。
  */
 function applyEntries(): void {
   const prev = entriesRef
   const next = props.entries
-  const oldLen = prev.length
+  const oldLen = appliedEntryCount
   const newLen = next.length
-  let p = 0
-  while (p < oldLen && p < newLen && prev[p].key === next[p].key) p += 1
-  const prefixComparisons = p + (p < oldLen && p < newLen ? 1 : 0)
-  let mode: 'append' | 'same' | 'full'
-  let appended = 0
-  let rebuilt = 0
+  const rev = props.entriesRevision ?? 0
+  const info = props.appendInfo || null
+  const sameArray = prev === next
+  const prevRowCount = rowKeys.length
+  let changed = false
 
-  if (p === oldLen && p === newLen) {
-    // key 序列完全一致：row 索引 / group 索引都不变（metadata 更新交给 model）
-    mode = 'same'
-  } else if (p === oldLen && newLen > oldLen) {
-    // append-only：只追加新 entries 的映射（旧前缀复用）
-    mode = 'append'
-    appended = newLen - oldLen
-    const addedKeys: string[] = []
+  const finishDiag = (): void => {
+    if (changed) {
+      version.value += 1
+      scrollProfile.versionIncrements += 1
+    }
+    entriesRef = next
+    appliedEntryCount = newLen
+    applyDiag.updates += 1
+    // 新查询 reset（resetToken 变化）才 prune measured；同查询加载更多/滚动绝不 prune
+    if (pendingResetPrune) {
+      model.resetMeasurementsForQuery(next)
+      pendingResetPrune = false
+    }
+  }
+
+  // ---- 1) 显式 append contract ----
+  const explicitAppendOK =
+    !!info && info.kind === 'append' && info.revision === rev && sameArray && info.appendFrom === oldLen && newLen >= oldLen
+  if (explicitAppendOK) {
+    const appended = newLen - oldLen
     for (let i = oldLen; i < newLen; i++) {
       const e = next[i]
       if (e.type === 'row') {
@@ -114,22 +177,38 @@ function applyEntries(): void {
         rowEntryIndex.set(e.key, i)
         rowOrdinalByEntry[i] = ord
         entryIndexByOrdinal.push(i)
-        addedKeys.push(e.key)
+        rowKeys.push(e.key)
       } else {
         rowOrdinalByEntry[i] = -1
       }
     }
-    rowKeys.value = rowKeys.value.concat(addedKeys)
-    stickyIndex.appendFrom(next, oldLen)
-  } else {
-    // 插入（展开）/排序/删除/reset：全量重建 row 索引 + sticky group 下标
-    mode = 'full'
-    rebuilt = newLen
+    if (appended > 0) stickyIndex.appendFrom(next, oldLen)
+    changed = model.appendEntries(next, oldLen, props.defaultEstimate)
+    applyDiag.mode = appended > 0 ? 'append' : 'same'
+    applyDiag.prefixComparisons = 0
+    applyDiag.appendedEntries = appended
+    applyDiag.rebuiltEntries = 0
+    applyDiag.explicitAppend = true
+    applyDiag.appendFrom = oldLen
+    applyDiag.existingEntriesScanned = 0
+    applyDiag.existingRowViewsRebuilt = 0
+    applyDiag.existingKeysCopied = 0
+    applyDiag.virtualModelUpdateMode = model.lastUpdate.mode
+    applyDiag.fallbackReason = model.lastExplicitAppendFallback
+    finishDiag()
+    return
+  }
+
+  // ---- 2) 显式 reset / fallback / expand / collapse / contract mismatch → 全量重建 ----
+  if (info && info.revision === rev) {
+    let fallbackReason: string | null = null
+    if (info.kind === 'fallback') fallbackReason = info.reason
+    else if (info.kind === 'append') fallbackReason = 'append-contract-mismatch'
     entriesRef = next
     rowEntryIndex.clear()
     rowOrdinalByEntry.length = 0
     entryIndexByOrdinal.length = 0
-    const keys: string[] = []
+    rowKeys.length = 0
     let ordinal = 0
     for (let i = 0; i < newLen; i++) {
       const e = next[i]
@@ -137,33 +216,153 @@ function applyEntries(): void {
         rowEntryIndex.set(e.key, i)
         rowOrdinalByEntry[i] = ordinal
         entryIndexByOrdinal[ordinal] = i
-        keys.push(e.key)
+        rowKeys.push(e.key)
         ordinal += 1
       } else {
         rowOrdinalByEntry[i] = -1
       }
     }
-    rowKeys.value = keys
+    stickyIndex.rebuild(next)
+    changed = model.replaceEntries(next, props.defaultEstimate)
+    applyDiag.mode = 'full'
+    applyDiag.prefixComparisons = 0
+    applyDiag.appendedEntries = 0
+    applyDiag.rebuiltEntries = newLen
+    applyDiag.explicitAppend = false
+    applyDiag.appendFrom = oldLen
+    applyDiag.existingEntriesScanned = newLen
+    applyDiag.existingRowViewsRebuilt = newLen
+    applyDiag.existingKeysCopied = prevRowCount
+    applyDiag.virtualModelUpdateMode = model.lastUpdate.mode
+    applyDiag.fallbackReason = fallbackReason
+    finishDiag()
+    return
+  }
+  if (info) {
+    // appendInfo 与 entriesRevision 不同步：不能误当 append；安全 full rebuild 并记契约原因
+    entriesRef = next
+    rowEntryIndex.clear()
+    rowOrdinalByEntry.length = 0
+    entryIndexByOrdinal.length = 0
+    rowKeys.length = 0
+    let ordinal = 0
+    for (let i = 0; i < newLen; i++) {
+      const e = next[i]
+      if (e.type === 'row') {
+        rowEntryIndex.set(e.key, i)
+        rowOrdinalByEntry[i] = ordinal
+        entryIndexByOrdinal[ordinal] = i
+        rowKeys.push(e.key)
+        ordinal += 1
+      } else {
+        rowOrdinalByEntry[i] = -1
+      }
+    }
+    stickyIndex.rebuild(next)
+    changed = model.replaceEntries(next, props.defaultEstimate)
+    applyDiag.mode = 'full'
+    applyDiag.prefixComparisons = 0
+    applyDiag.appendedEntries = 0
+    applyDiag.rebuiltEntries = newLen
+    applyDiag.explicitAppend = false
+    applyDiag.appendFrom = oldLen
+    applyDiag.existingEntriesScanned = newLen
+    applyDiag.existingRowViewsRebuilt = newLen
+    applyDiag.existingKeysCopied = prevRowCount
+    applyDiag.virtualModelUpdateMode = model.lastUpdate.mode
+    applyDiag.fallbackReason = 'append-contract-mismatch'
+    finishDiag()
+    return
+  }
+
+  // ---- 3) 兼容路径（Round5 单测/旧 harness 无 appendInfo）：旧公共前缀检测 ----
+  let p = 0
+  while (p < oldLen && p < newLen && prev[p].key === next[p].key) p += 1
+  const prefixComparisons = p + (p < oldLen && p < newLen ? 1 : 0)
+  let mode: 'append' | 'same' | 'full'
+  let appended = 0
+  let rebuilt = 0
+  let existingEntriesScanned = 0
+  let existingRowViewsRebuilt = 0
+  if (p === oldLen && p === newLen) {
+    mode = 'same'
+  } else if (p === oldLen && newLen > oldLen) {
+    mode = 'append'
+    appended = newLen - oldLen
+    existingEntriesScanned = prefixComparisons
+    for (let i = oldLen; i < newLen; i++) {
+      const e = next[i]
+      if (e.type === 'row') {
+        const ord = entryIndexByOrdinal.length
+        rowEntryIndex.set(e.key, i)
+        rowOrdinalByEntry[i] = ord
+        entryIndexByOrdinal.push(i)
+        rowKeys.push(e.key)
+      } else {
+        rowOrdinalByEntry[i] = -1
+      }
+    }
+    stickyIndex.appendFrom(next, oldLen)
+  } else {
+    mode = 'full'
+    rebuilt = newLen
+    existingEntriesScanned = newLen
+    existingRowViewsRebuilt = newLen
+    rowEntryIndex.clear()
+    rowOrdinalByEntry.length = 0
+    entryIndexByOrdinal.length = 0
+    rowKeys.length = 0
+    let ordinal = 0
+    for (let i = 0; i < newLen; i++) {
+      const e = next[i]
+      if (e.type === 'row') {
+        rowEntryIndex.set(e.key, i)
+        rowOrdinalByEntry[i] = ordinal
+        entryIndexByOrdinal[ordinal] = i
+        rowKeys.push(e.key)
+        ordinal += 1
+      } else {
+        rowOrdinalByEntry[i] = -1
+      }
+    }
     stickyIndex.rebuild(next)
   }
   entriesRef = next
+  changed = model.setEntries(next, props.defaultEstimate)
   applyDiag.mode = mode
   applyDiag.prefixComparisons = prefixComparisons
   applyDiag.appendedEntries = appended
   applyDiag.rebuiltEntries = rebuilt
-  applyDiag.updates += 1
+  applyDiag.explicitAppend = false
+  applyDiag.appendFrom = oldLen
+  applyDiag.existingEntriesScanned = existingEntriesScanned
+  applyDiag.existingRowViewsRebuilt = existingRowViewsRebuilt
+  applyDiag.existingKeysCopied = 0
+  applyDiag.virtualModelUpdateMode = model.lastUpdate.mode
+  applyDiag.fallbackReason = null
+  finishDiag()
+}
 
-  const changed = model.setEntries(next, props.defaultEstimate)
-  if (changed) version.value += 1
-
-  // 新查询 reset（resetToken 变化）才 prune measured；同查询加载更多/滚动绝不 prune
-  if (pendingResetPrune) {
-    model.resetMeasurementsForQuery(next)
-    pendingResetPrune = false
+/** 记录 computed 求值 profiling（放在普通函数内，避免在 computed 中直接产生副作用触发 lint；开销极低） */
+function recordComputed(kind: 'rendered' | 'sticky' | 'visible', t0: number): void {
+  const ms = Math.round((nowMs() - t0) * 100) / 100
+  if (kind === 'rendered') {
+    scrollProfile.renderedEvaluations += 1
+    scrollProfile.renderedLastMs = ms
+    scrollProfile.renderedTotalMs = Math.round((scrollProfile.renderedTotalMs + ms) * 100) / 100
+  } else if (kind === 'sticky') {
+    scrollProfile.stickyEvaluations += 1
+    scrollProfile.stickyLastMs = ms
+    scrollProfile.stickyTotalMs = Math.round((scrollProfile.stickyTotalMs + ms) * 100) / 100
+  } else {
+    scrollProfile.visibleEvaluations += 1
+    scrollProfile.visibleLastMs = ms
+    scrollProfile.visibleTotalMs = Math.round((scrollProfile.visibleTotalMs + ms) * 100) / 100
   }
 }
 
 const rendered = computed(() => {
+  const t0 = nowMs()
   void version.value
   void scrollTop.value
   void viewportHeight.value
@@ -174,6 +373,7 @@ const rendered = computed(() => {
     if (!entry) continue
     out.push({ key: entry.key, type: entry.type, entry, top: model.offsetAt(i), index: i })
   }
+  recordComputed('rendered', t0)
   return out
 })
 
@@ -183,15 +383,18 @@ const totalHeight = computed(() => {
 })
 
 const stickyGroup = computed<RunsHistoryVirtualEntry | null>(() => {
+  const t0 = nowMs()
   void version.value
   void scrollTop.value
   // O(log G) 二分；offset 每次实时读 model，不缓存（动态高度/展开/锚点补偿后仍一致）
   const hit = stickyIndex.lookup(model, scrollTop.value)
-  if (!hit) return null
-  return entriesRef[hit.entryIndex] ?? null
+  const out = hit ? entriesRef[hit.entryIndex] ?? null : null
+  recordComputed('sticky', t0)
+  return out
 })
 
 const visibleInfo = computed(() => {
+  const t0 = nowMs()
   void version.value
   void scrollTop.value
   void viewportHeight.value
@@ -212,6 +415,7 @@ const visibleInfo = computed(() => {
       if (ord >= 0) { firstRow = ord; lastRow = ord; break }
     }
   }
+  recordComputed('visible', t0)
   return { firstRow, lastRow }
 })
 
@@ -240,6 +444,8 @@ let lastHeightBatch: { entries: number; changed: boolean; flushIndex: number } =
 
 function onResize(roEntries: ResizeObserverEntry[]): void {
   if (!roEntries.length || disposed) return
+  scrollProfile.roCallbacks += 1
+  scrollProfile.roEntries += roEntries.length
   for (const re of roEntries) {
     const el = re.target as HTMLElement
     // 滚动容器自身尺寸变化：用 RO 的 contentRect 更新视口高，避免 entries 更新后读 clientHeight 强制同步布局
@@ -250,7 +456,12 @@ function onResize(roEntries: ResizeObserverEntry[]): void {
     }
     const key = el.getAttribute('data-vkey')
     if (!key) continue
-    const h = el.getBoundingClientRect().height
+    // Round6：优先用 RO 提供的观察尺寸（borderBoxSize/contentRect），避免滚动中额外同步 layout read；
+    // 测试/旧环境无尺寸字段时回退 getBoundingClientRect。
+    const bb = (re as ResizeObserverEntry & { borderBoxSize?: ReadonlyArray<{ blockSize?: number }> }).borderBoxSize
+    const boxH = bb && bb[0] && typeof bb[0].blockSize === 'number' && bb[0].blockSize > 0 ? bb[0].blockSize : 0
+    const contentH = (re as ResizeObserverEntry & { contentRect?: DOMRectReadOnly }).contentRect?.height || 0
+    const h = boxH || contentH || el.getBoundingClientRect().height
     if (h > 0) pendingHeights.set(key, h)
   }
   if (!pendingHeights.size || heightFlushScheduled) return
@@ -262,17 +473,22 @@ function onResize(roEntries: ResizeObserverEntry[]): void {
     const updates: Array<{ key: string; height: number }> = []
     for (const [key, height] of pendingHeights) updates.push({ key, height })
     pendingHeights.clear()
+    const flushT0 = nowMs()
     const anchorIndex = model.indexAtOffset(scrollTop.value)
     const beforeAnchor = model.offsetAt(anchorIndex)
     const changed = model.applyHeights(updates)
     heightFlushCount += 1
+    scrollProfile.heightFlushes += 1
+    scrollProfile.heightFlushTotalMs = Math.round((scrollProfile.heightFlushTotalMs + (nowMs() - flushT0)) * 100) / 100
     lastHeightBatch = { entries: updates.length, changed, flushIndex: heightFlushCount }
     if (!changed) return
     version.value += 1
+    scrollProfile.versionIncrements += 1
     const afterAnchor = model.offsetAt(anchorIndex)
     const delta = afterAnchor - beforeAnchor
     if (Math.abs(delta) > 0.5) {
       // 上方 entry 高度变化：保持视口锚点内容不跳
+      scrollProfile.anchorCompensations += 1
       void nextTick(() => {
         if (disposed) return
         const sc = scrollerRef.value
@@ -293,9 +509,13 @@ function setViewportHeight(): void {
 
 // ---------------------------- 滚动 / 诊断 ----------------------------
 function onScroll(): void {
+  const t0 = nowMs()
   const el = scrollerRef.value
   if (!el) return
   scrollTop.value = el.scrollTop
+  scrollProfile.scrollEvents += 1
+  scrollProfile.scrollHandlerLastMs = Math.round((nowMs() - t0) * 100) / 100
+  scrollProfile.scrollHandlerTotalMs += scrollProfile.scrollHandlerLastMs
 }
 
 function resetScroll(): void {
@@ -316,11 +536,14 @@ function getSnapshot(): Record<string, unknown> {
   for (const e of entriesRef) if (e.type === 'expanded') expandedKeys.push(e.row.key)
   return {
     virtualized: true,
-    version: 2,
+    version: 3,
     loadedCount: props.loadedCount,
     entriesCount: entriesRef.length,
     domNodes: typeof document !== 'undefined' ? document.getElementsByTagName('*').length : 0,
-    rowKeys: [...rowKeys.value],
+    rowKeys: rowKeys.slice(),
+    rowKeysLength: rowKeys.length,
+    rowTotal: props.rowTotal ?? rowKeys.length,
+    entriesRevision: props.entriesRevision ?? 0,
     renderedRows: renderedRows.length,
     renderedKeys: renderedList.map((r) => r.key),
     renderedStart: renderedList.length ? renderedList[0].index : 0,
@@ -355,25 +578,41 @@ function getSnapshot(): Record<string, unknown> {
     },
     lastUpdate: upd.last,
     updateStats: upd.cumulative,
-    applyEntriesDiag: { ...applyDiag },
+    applyEntriesDiag: {
+      ...applyDiag,
+      modelLastMode: model.lastUpdate.mode,
+      modelPrefixComparisons: model.lastUpdate.prefixComparisons,
+      modelOffsetsComputed: model.lastUpdate.offsetsComputed,
+      modelRebuiltEntries: model.lastUpdate.rebuiltEntries,
+      modelExplicitFallback: model.lastExplicitAppendFallback,
+    },
     heightFlushCount,
     lastHeightBatch: { ...lastHeightBatch },
+    // ---- Round6 诊断：session 增量管线 + scroll profiler（只读数字） ----
+    session: props.sessionDiagnostics ? { ...props.sessionDiagnostics } : null,
+    scrollProfile: { ...scrollProfile },
   }
 }
 
 function installDiag(): void {
   if (typeof window === 'undefined') return
-  diagObj = Object.freeze({ version: 1 as const, virtualized: true as const, snapshot: getSnapshot })
+  diagObj = Object.freeze({
+    version: 1 as const,
+    virtualized: true as const,
+    snapshot: getSnapshot,
+    // 低开销逐帧 profiler 读取（不像 snapshot 那样复制 rowKeys/expandedKeys）
+    scrollProfile: () => ({ ...scrollProfile }),
+  })
   ;(window as unknown as Record<string, unknown>).__D2X_RUNS_VIRTUAL__ = diagObj
   diagInstalled = true
 }
 
 // ---------------------------- 键盘导航 ----------------------------
 async function focusRowOrdinal(ord: number): Promise<void> {
-  const total = rowKeys.value.length
+  const total = rowKeys.length
   if (!total) return
   const target = Math.max(0, Math.min(total - 1, ord))
-  const key = rowKeys.value[target]
+  const key = rowKeys[target]
   const entryIdx = entryIndexByOrdinal[target]
   if (entryIdx === undefined) return
   const sc = scrollerRef.value
@@ -410,7 +649,7 @@ function onKeydown(e: KeyboardEvent): void {
   const targetEl = e.target as HTMLElement | null
   const inList = targetEl === scrollerRef.value || !!targetEl?.closest?.('.hrow, .h-expand')
   if (!inList) return
-  const total = rowKeys.value.length
+  const total = rowKeys.length
   if (!total) return
   const rowEl = targetEl?.closest?.('.hrow') as HTMLElement | null
   const curKey = rowEl?.getAttribute('data-history-key') || ''
@@ -450,7 +689,9 @@ function onKeydown(e: KeyboardEvent): void {
 
 async function focusRowByKey(key: string | null | undefined): Promise<boolean> {
   if (!key) return false
-  const ordinal = rowKeys.value.indexOf(key)
+  const entryIdx = rowEntryIndex.get(key)
+  if (entryIdx === undefined) return false
+  const ordinal = rowOrdinalByEntry[entryIdx] ?? -1
   if (ordinal < 0) return false
   await focusRowOrdinal(ordinal)
   return itemEls.has(key)
@@ -460,8 +701,8 @@ async function focusRowByKey(key: string | null | undefined): Promise<boolean> {
 // entries 与 resetToken 联合 watch：resetToken 变化 → 回顶 + 标记 prune（仅新查询清失效 measured）；
 // 加载更多只改 entries、不改 resetToken → append-only，保留全部 measured 与 scrollTop。
 watch(
-  [() => props.entries, () => props.resetToken] as const,
-  ([, token]) => {
+  [() => props.entriesRevision, () => props.entries, () => props.resetToken] as const,
+  ([, , token]) => {
     if (appliedResetToken === null) {
       appliedResetToken = token
     } else if (token !== appliedResetToken) {
@@ -500,6 +741,10 @@ onMounted(() => {
   installDiag()
 })
 
+onUpdated(() => {
+  scrollProfile.renderUpdates += 1
+})
+
 onBeforeUnmount(() => {
   disposed = true
   pendingHeights.clear()
@@ -511,10 +756,11 @@ onBeforeUnmount(() => {
   stickyIndex.clear()
   model.release()
   rowEntryIndex.clear()
-  rowKeys.value = []
+  rowKeys.length = 0
   rowOrdinalByEntry.length = 0
   entryIndexByOrdinal.length = 0
   entriesRef = []
+  appliedEntryCount = 0
   if (typeof window !== 'undefined' && diagInstalled) {
     const w = window as unknown as Record<string, unknown>
     if (w.__D2X_RUNS_VIRTUAL__ === diagObj) delete w.__D2X_RUNS_VIRTUAL__
@@ -526,7 +772,7 @@ defineExpose({
   getSnapshot,
   resetScroll,
   scrollToIndex: (index: number) => {
-    const idx = entryIndexByOrdinal[Math.max(0, Math.min(rowKeys.value.length - 1, index))]
+    const idx = entryIndexByOrdinal[Math.max(0, Math.min(rowKeys.length - 1, index))]
     if (idx === undefined) return
     const sc = scrollerRef.value
     if (!sc) return

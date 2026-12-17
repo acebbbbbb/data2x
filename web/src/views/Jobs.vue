@@ -17,8 +17,10 @@ import AppIcon from '../components/AppIcon.vue'
 import CompareSheet from '../components/CompareSheet.vue'
 import JobDialog from '../components/JobDialog.vue'
 import JobsModal from '../components/jobs/JobsModal.vue'
-import JobsRow from '../components/jobs/JobsRow.vue'
 import JobsVirtualList from '../components/jobs/JobsVirtualList.vue'
+import JobsVirtualRow from '../components/jobs/JobsVirtualRow.vue'
+import JobsSearchBox from '../components/jobs/JobsSearchBox.vue'
+import type { JobsRowContext } from '../components/jobs/jobsRowContext'
 import { api, type ChainOut, type Connection, type DdlItem, type Job } from '../api'
 import { copyText as copy } from '../clipboard'
 import { confirmDialog, toast, toastError } from '../lib/feedback'
@@ -89,6 +91,11 @@ function errText(e: unknown): string {
   if (typeof e === 'string') return e || '未知错误'
   const m = (e as { message?: unknown } | null)?.message
   return m ? String(m) : '未知错误'
+}
+
+/** Round 6 JOBS-INP：搜索输入仅在轻量子组件内更新；这里只把原始文本写进 qInput 供既有 240ms debounce。 */
+function onSearchInput(v: string): void {
+  qInput.value = v
 }
 
 function whyHint(detail: string): string {
@@ -518,6 +525,50 @@ async function onSaved(j: Job) {
   await load(true, { resetPage: true })
 }
 
+/**
+ * Round 6 JOBS-INP：传给 JobsVirtualRow 的稳定上下文对象（恒定引用）。
+ * - 用 getter 读取 ref，让响应式跟踪发生在行子组件自己的 render 中：busy*、lastState、upstream、runningGroup
+ *   变化只更新可见行（通常 13-16 个），不会让 Jobs.vue 整页重新渲染。
+ * - 函数引用复用 setup 中既有实现，行为与 Round5 完全一致。
+ */
+const rowCtx: JobsRowContext = {
+  get lastState() {
+    return lastState.value
+  },
+  get upstreamCount() {
+    return upstreamCount.value
+  },
+  get busyRun() {
+    return busyRun.value
+  },
+  get busyToggle() {
+    return busyToggle.value
+  },
+  get busyDdl() {
+    return busyDdl.value
+  },
+  get busyCmp() {
+    return busyCmp.value
+  },
+  get runningGroup() {
+    return runningGroup.value
+  },
+  kidsOf,
+  anyEnabled,
+  runGroup,
+  toggleGroup,
+  openGroup,
+  removeGroup,
+  runNow,
+  toggleEnabled,
+  openEdit,
+  openCopy,
+  removeJob,
+  showDdl,
+  compare,
+  groupState,
+}
+
 onBeforeUnmount(() => {
   if (chainTimer) clearTimeout(chainTimer)
   pickerSeq += 1
@@ -586,23 +637,7 @@ onBeforeUnmount(() => {
     <!-- 搜索 / 筛选 -->
     <section class="card jobs-filter" aria-label="搜索与筛选任务">
       <div class="search-row">
-        <label class="searchbox">
-          <AppIcon name="search" :size="15" />
-          <input
-            v-model="qInput"
-            type="search"
-            class="search-inp"
-            placeholder="搜索任务名、#ID、源表 / 目标表、目标库…"
-            aria-label="搜索任务"
-            autocomplete="off"
-            spellcheck="false"
-            @keydown.enter.prevent="commitSearch"
-            @keydown.esc.prevent="clearSearch"
-          />
-          <button v-if="qInput" type="button" class="search-clear" aria-label="清空搜索" @click="clearSearch">
-            <AppIcon name="close" :size="12" />
-          </button>
-        </label>
+        <JobsSearchBox :value="filters.q" @input="onSearchInput" @commit="commitSearch" @clear="clearSearch" />
         <button v-if="dirty" type="button" class="btn btn-sm btn-ghost reset-btn" @click="resetFilters">
           重置筛选
         </button>
@@ -712,6 +747,7 @@ onBeforeUnmount(() => {
         <!-- Round 5：组级/子任务级真正虚拟化。entries → 扁平行（group-header / group-child / loose-job），
              仅可视窗口 ± overscan（+ 聚焦 pin 行）进入 DOM；500 子任务的大组也只渲染可视子任务。 -->
         <JobsVirtualList
+          v-memo="[rowsRef, rowsVersion, appendFrom, loadedEntries, loadedRows, matchedTasks]"
           :rows="rowsRef"
           :version="rowsVersion"
           :append-from="appendFrom"
@@ -721,92 +757,8 @@ onBeforeUnmount(() => {
           aria-label="同步任务列表（虚拟滚动）"
         >
           <template #row="{ row }">
-            <!-- 总任务头（group-header）：不再包含 .gkids；子任务由独立 group-child 行虚拟渲染 -->
-            <article v-if="row.kind === 'group-header'" class="gcard gcard-head" :data-group-id="row.job.id">
-              <header class="ghead">
-                <span class="gicon"><AppIcon name="modeling" :size="16" /></span>
-                <div class="gname-wrap">
-                  <div class="gname">{{ row.job.name }}</div>
-                  <div class="gsub">
-                    <span>总任务</span>
-                    <span>·</span>
-                    <span>{{ kidsOf(row.job).length }} 个子任务</span>
-                    <span>·</span>
-                    <span>子任务仍各自按自己的调度运行</span>
-                  </div>
-                </div>
-                <span class="pill" :class="groupState(kidsOf(row.job), lastState).cls" :title="'按子任务最近一次运行汇总'">
-                  <span class="dot" />{{ groupState(kidsOf(row.job), lastState).text }}
-                </span>
-                <div class="ghead-acts">
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-primary"
-                    :disabled="runningGroup === row.job.id || busyRun != null"
-                    @click="runGroup(row.job)"
-                  >
-                    {{ runningGroup === row.job.id ? '启动中…' : '运行全部' }}
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-ghost"
-                    :disabled="busyToggle === row.job.id"
-                    @click="toggleGroup(row.job)"
-                  >
-                    {{ anyEnabled(row.job) ? '全部停用' : '全部启用' }}
-                  </button>
-                  <button type="button" class="btn btn-sm btn-ghost" @click="openGroup(row.job)">管理子任务</button>
-                  <button type="button" class="btn btn-sm btn-ghost gdanger" @click="removeGroup(row.job)">解散</button>
-                </div>
-              </header>
-            </article>
-
-            <!-- 组内子任务（group-child）：每行独立虚拟化；.gcard.gcard-child + .gkids 保留旧选择器语义 -->
-            <div
-              v-else-if="row.kind === 'group-child'"
-              class="gcard gcard-child"
-              :class="{ 'is-first-child': row.isFirstChild, 'is-last-child': row.isLastChild }"
-            >
-              <div class="gkids">
-                <JobsRow
-                  :job="row.job"
-                  variant="group"
-                  :last-state="lastState[row.job.id] || ''"
-                  :upstream="upstreamCount[row.job.id] || 0"
-                  :busy-run-id="busyRun"
-                  :busy-toggle-id="busyToggle"
-                  :busy-ddl-id="busyDdl"
-                  :busy-cmp-id="busyCmp"
-                  @run="runNow"
-                  @toggle="toggleEnabled"
-                  @edit="openEdit"
-                  @copy="openCopy"
-                  @remove="removeJob"
-                />
-              </div>
-            </div>
-
-            <!-- 单独任务（loose-job） -->
-            <div v-else class="jobcard">
-              <JobsRow
-                :job="row.job"
-                variant="loose"
-                :last-state="lastState[row.job.id] || ''"
-                :upstream="upstreamCount[row.job.id] || 0"
-                :busy-run-id="busyRun"
-                :busy-toggle-id="busyToggle"
-                :busy-ddl-id="busyDdl"
-                :busy-cmp-id="busyCmp"
-                @run="runNow"
-                @toggle="toggleEnabled"
-                @ddl="showDdl"
-                @compare="compare"
-                @group="(j) => openGroup(undefined, j.id)"
-                @copy="openCopy"
-                @edit="openEdit"
-                @remove="removeJob"
-              />
-            </div>
+            <!-- Round 6 JOBS-INP：行内容独立子组件（稳定 row/ctx → 无关状态变化跳过每行子树更新） -->
+            <JobsVirtualRow :row="row" :ctx="rowCtx" />
           </template>
         </JobsVirtualList>
 

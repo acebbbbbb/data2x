@@ -21,6 +21,7 @@
  */
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   loadPlaywright,
   collectEnvironment,
@@ -117,20 +118,326 @@ const go = async (page, url, waitSel) => {
   if (waitSel) await page.waitForSelector(waitSel, { timeout: 25000 });
 };
 
-async function findEditButton(page) {
-  const card = page.locator('.jobs-list .jobcard').first();
-  await card.waitFor({ timeout: 15000 });
-  const edit = card.getByRole('button', { name: '编辑', exact: true });
-  if ((await edit.count()) > 0) return edit;
-  // 兼容移动端行内操作收进“更多”菜单的布局（若存在）
-  const more = card.locator('button[aria-label*="更多"], .more-btn, button[has-text="更多"]').first();
-  if ((await more.count()) > 0) {
-    await more.click();
-    await page.waitForTimeout(200);
-    const menuEdit = page.getByRole('menuitem', { name: /编辑/ }).first();
-    if ((await menuEdit.count()) > 0) return menuEdit;
+/* ========================================================================== */
+/* Round 6 CAPTURE-SCRIPT-04：Jobs 虚拟列表的编辑入口查找（正式唯一实现）      */
+/* ========================================================================== */
+/*
+ * 旧实现只在 `.jobs-list .jobcard` 里找「编辑」。Jobs 改成真正的扁平虚拟列表后：
+ * - 首屏/任意滚动位置实际挂载的行是 `.vrow[data-vrow-key]`，kind 可能为 group-header /
+ *   group-child / loose-job；group-header 没有「编辑」入口，可编辑的是后两类；
+ * - 未进入虚拟窗口 ± overscan 的行根本不在 DOM 中，不能对它们调用 locator；
+ * - 因此先用只读诊断 `window.__D2X_JOBS_VIRTUAL__.snapshot()` 枚举已加载 rowKeys，
+ *   优先选择「当前已渲染」的可编辑行；如果当前窗口没有可编辑行，再驱动滚动容器把最近的
+ *   group-child / loose-job 滚入窗口，随后才用稳定 data-* / role 定位。
+ * 负向：空列表、只有 group-header、行内没有可用「编辑」入口时，抛带 code 的明确错误，
+ *       不点击任何其它按钮（不误点 运行/暂停/删除/管理子任务/新建任务）。
+ */
+const EDITABLE_VROW_KINDS = new Set(['group-child', 'loose-job']);
+const MIN_SCREENSHOT_BYTES = 3000;
+
+function jobVirtualRowKind(key) {
+  if (typeof key !== 'string') return null;
+  if (/^k:\d+:\d+$/.test(key)) return 'group-child';
+  if (/^j:\d+$/.test(key)) return 'loose-job';
+  if (/^g:\d+$/.test(key)) return 'group-header';
+  return null;
+}
+function isEditableJobRowKey(key) {
+  return EDITABLE_VROW_KINDS.has(jobVirtualRowKind(key));
+}
+function captureLocateError(code, message) {
+  const err = new Error(`${code}: ${message}`);
+  err.code = code;
+  return err;
+}
+function escapeCssAttrValue(v) {
+  return String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+function jobRowLocator(page, key) {
+  return page.locator(`.jobs-list .vrow[data-vrow-key="${escapeCssAttrValue(key)}"]`).first();
+}
+
+/** 只读取可安全诊断的状态：虚拟列表 snapshot + 当前已挂载行 + 空态/错误/loading 标记。 */
+async function readJobsCaptureState(page) {
+  return page.evaluate(() => {
+    const root = document.querySelector('.jobs-page');
+    let snap = null;
+    try {
+      const hook = window.__D2X_JOBS_VIRTUAL__;
+      snap = hook && typeof hook.snapshot === 'function' ? hook.snapshot() : null;
+    } catch {
+      snap = null;
+    }
+    const vrows = [...document.querySelectorAll('.jobs-list .vrow[data-vrow-key]')].map((el) => ({
+      key: el.getAttribute('data-vrow-key') || '',
+      kind: el.getAttribute('data-vrow-kind') || '',
+      jobId: Number(el.getAttribute('data-job-id') || 0),
+    }));
+    const emptyEl = document.querySelector('.jobs-list .empty-card, .empty-card');
+    const scrollEl = document.querySelector('.jobs-vlist[data-jobs-virtual-scroll]');
+    return {
+      hasRoot: !!root,
+      loading: root ? root.getAttribute('data-jobs-loading') === '1' : false,
+      loadingMore: root ? root.getAttribute('data-jobs-loading-more') === '1' : false,
+      error: root ? root.getAttribute('data-jobs-error') || '' : '',
+      loadedEntries: root ? Number(root.getAttribute('data-jobs-loaded') || 0) : null,
+      emptyKind: emptyEl ? emptyEl.getAttribute('data-jobs-empty') || 'empty' : '',
+      renderedVrows: vrows,
+      hasScroll: !!scrollEl,
+      scrollTop: scrollEl ? scrollEl.scrollTop : null,
+      clientHeight: scrollEl ? scrollEl.clientHeight : null,
+      scrollHeight: scrollEl ? scrollEl.scrollHeight : null,
+      snap: snap
+        ? {
+            virtualized: !!snap.virtualized,
+            loadedEntries: Number(snap.loadedEntries || 0),
+            loadedRows: Number(snap.loadedRows || 0),
+            renderedRows: Number(snap.renderedRows || 0),
+            rowKeys: Array.isArray(snap.rowKeys) ? snap.rowKeys.map(String) : [],
+            renderedKeys: Array.isArray(snap.renderedKeys) ? snap.renderedKeys.map(String) : [],
+            totalHeight: Number(snap.totalHeight || 0),
+            scrollTop: Number(snap.scrollTop || 0),
+            viewportHeight: Number(snap.viewportHeight || 0),
+          }
+        : null,
+    };
+  });
+}
+
+async function waitForJobsCaptureReady(page, timeout = 15000) {
+  const deadline = Date.now() + timeout;
+  let last = null;
+  while (Date.now() < deadline) {
+    try {
+      const st = await readJobsCaptureState(page);
+      last = st;
+      if (st.error === 'load') return st;
+      if (!st.loading) {
+        const snapRows = st.snap && st.snap.virtualized ? st.snap.renderedRows : 0;
+        if (snapRows > 0 || st.renderedVrows.length > 0 || st.emptyKind) return st;
+      }
+    } catch {
+      /* 页面可能正在导航/重建，继续轮询直到 timeout */
+    }
+    await new Promise((r) => setTimeout(r, 80));
   }
-  throw new Error('找不到任务编辑入口（.jobcard 内「编辑」按钮）');
+  return last;
+}
+
+/** 选择离当前渲染窗口最近的已加载可编辑行 key（优先让滚动距离最小）。 */
+function nearestEditableRowKey(snap) {
+  const editable = snap.rowKeys.filter(isEditableJobRowKey);
+  if (!editable.length) return null;
+  const indexByKey = new Map(snap.rowKeys.map((k, i) => [k, i]));
+  const renderedIndices = snap.renderedKeys.map((k) => indexByKey.get(k)).filter((i) => typeof i === 'number');
+  const center = renderedIndices.length
+    ? (Math.min(...renderedIndices) + Math.max(...renderedIndices)) / 2
+    : 0;
+  let best = editable[0];
+  let bestDist = Infinity;
+  for (const key of editable) {
+    const d = Math.abs((indexByKey.get(key) ?? 0) - center);
+    if (d < bestDist) {
+      best = key;
+      bestDist = d;
+    }
+  }
+  return best;
+}
+
+/**
+ * 驱动虚拟滚动容器，直到有一个可编辑行（group-child/loose-job）进入 renderedKeys。
+ * 使用诊断平均值估计目标 scrollTop，再按 rendered 范围小步校正；有界迭代（最多 16 次）。
+ */
+async function revealEditableVirtualRow(page, timeout = 8000) {
+  const scroller = page.locator('.jobs-vlist[data-jobs-virtual-scroll]').first();
+  if ((await scroller.count()) === 0) return false;
+  const deadline = Date.now() + timeout;
+  for (let attempt = 0; attempt < 16 && Date.now() < deadline; attempt += 1) {
+    const st = await readJobsCaptureState(page);
+    const snap = st.snap && st.snap.virtualized ? st.snap : null;
+    if (!snap) return false;
+    if (snap.renderedKeys.some(isEditableJobRowKey)) return true;
+    const targetKey = nearestEditableRowKey(snap);
+    if (!targetKey) return false;
+    const indexByKey = new Map(snap.rowKeys.map((k, i) => [k, i]));
+    const targetIdx = indexByKey.get(targetKey);
+    const renderedIdx = snap.renderedKeys.map((k) => indexByKey.get(k)).filter((i) => typeof i === 'number');
+    const minRendered = renderedIdx.length ? Math.min(...renderedIdx) : 0;
+    const maxRendered = renderedIdx.length ? Math.max(...renderedIdx) : 0;
+    const geom = await page.evaluate(() => {
+      const el = document.querySelector('.jobs-vlist[data-jobs-virtual-scroll]');
+      return el ? { top: el.scrollTop, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight } : null;
+    });
+    if (!geom) return false;
+    const maxScroll = Math.max(0, geom.scrollHeight - geom.clientHeight);
+    const full = Math.max(1, snap.totalHeight || geom.scrollHeight);
+    let nextTop;
+    if (attempt === 0) {
+      const ratio = snap.rowKeys.length > 1 ? targetIdx / (snap.rowKeys.length - 1) : 0;
+      nextTop = ratio * Math.max(0, full - geom.clientHeight);
+    } else if (targetIdx > maxRendered) {
+      nextTop = geom.top + Math.max(60, geom.clientHeight * 0.8);
+    } else if (targetIdx < minRendered) {
+      nextTop = geom.top - Math.max(60, geom.clientHeight * 0.8);
+    } else {
+      nextTop = geom.top + Math.max(60, geom.clientHeight * 0.4);
+    }
+    nextTop = Math.min(maxScroll, Math.max(0, Math.round(nextTop)));
+    if (nextTop === geom.top) nextTop = Math.min(maxScroll, geom.top + Math.max(40, Math.round(geom.clientHeight * 0.8)));
+    if (nextTop === geom.top) break; // 已在滚动边界且无进展
+    await page.evaluate((top) => {
+      const el = document.querySelector('.jobs-vlist[data-jobs-virtual-scroll]');
+      if (el) el.scrollTop = top;
+    }, nextTop);
+    await page.waitForTimeout(120);
+    const after = await readJobsCaptureState(page);
+    if (after.snap && after.snap.renderedKeys.some(isEditableJobRowKey)) return true;
+  }
+  return false;
+}
+
+/**
+ * 在虚拟 Jobs 列表中找到「真实可编辑行」的编辑入口（不依赖旧 `.jobcard` 全量假设）。
+ * 返回 { editLocator, rowKey, rowKind, jobId, via, source }；失败抛带 code 的 Error。
+ * 不会点击除「编辑」/明确的「更多(操作)」菜单外的任何按钮。
+ */
+export async function findEditableJobAction(page, options = {}) {
+  const timeout = options.timeout ?? 15000;
+  const st = await waitForJobsCaptureReady(page, timeout);
+  if (!st) {
+    throw captureLocateError('editable-job-row-not-found', `任务列表 ${timeout}ms 内未出现可分析状态（无 .jobs-page / 列表未就绪）`);
+  }
+  if (st.error === 'load') {
+    throw captureLocateError('job-list-load-error', '任务列表加载失败（data-jobs-error=load），没有可编辑任务行');
+  }
+  const snap = st.snap && st.snap.virtualized ? st.snap : null;
+  if (snap) {
+    const editableKeys = snap.rowKeys.filter(isEditableJobRowKey);
+    if (!editableKeys.length) {
+      if (snap.loadedEntries === 0 || st.emptyKind || st.loadedEntries === 0) {
+        throw captureLocateError(
+          'editable-job-row-not-found',
+          `任务列表为空（loadedEntries=${snap.loadedEntries}, empty=${st.emptyKind || 'none'}），没有可编辑的 group-child/loose-job 行`,
+        );
+      }
+      throw captureLocateError(
+        'editable-job-row-not-found',
+        `已加载 ${snap.rowKeys.length} 个虚拟行（loadedEntries=${snap.loadedEntries}），但全部是 group-header，无 group-child/loose-job 可编辑行`,
+      );
+    }
+    let renderedEditable = snap.renderedKeys.filter(isEditableJobRowKey);
+    if (!renderedEditable.length) {
+      const revealed = await revealEditableVirtualRow(page, Math.min(timeout, 8000));
+      if (!revealed) {
+        throw captureLocateError(
+          'editable-job-row-not-found',
+          `已加载 ${snap.loadedEntries} entries / ${snap.rowKeys.length} 虚拟行，但滚动后仍无可编辑行进入渲染窗口（renderedKeys=${snap.renderedKeys.join(',') || '空'}）`,
+        );
+      }
+      const after = await readJobsCaptureState(page);
+      renderedEditable = after.snap ? after.snap.renderedKeys.filter(isEditableJobRowKey) : [];
+    }
+    if (!renderedEditable.length) {
+      throw captureLocateError('editable-job-row-not-found', '滚动后仍无 group-child/loose-job 行进入虚拟窗口');
+    }
+    const actionErrors = [];
+    for (const key of renderedEditable) {
+      const kind = jobVirtualRowKind(key);
+      if (!kind || !EDITABLE_VROW_KINDS.has(kind)) continue;
+      const row = jobRowLocator(page, key);
+      try {
+        await row.waitFor({ state: 'attached', timeout: 2500 });
+      } catch {
+        actionErrors.push(`${key}: 虚拟行未挂载`);
+        continue;
+      }
+      const rowKindAttr = await row.getAttribute('data-vrow-kind');
+      const rowKind = rowKindAttr || kind;
+      if (!EDITABLE_VROW_KINDS.has(rowKind)) {
+        actionErrors.push(`${key}: data-vrow-kind=${rowKindAttr || 'missing'} 不是可编辑行`);
+        continue;
+      }
+      await row.scrollIntoViewIfNeeded().catch(() => {});
+      const jobIdAttr = await row.getAttribute('data-job-id');
+      const jobId = Number(jobIdAttr || (kind === 'loose-job' ? key.slice(2) : key.split(':')[2])) || null;
+      const direct = row.getByRole('button', { name: '编辑', exact: true }).first();
+      if ((await direct.count()) > 0) {
+        const visible = await direct.isVisible().catch(() => false);
+        const enabled = await direct.isEnabled().catch(() => false);
+        if (visible && enabled) {
+          return {
+            editLocator: direct,
+            rowKey: key,
+            rowKind,
+            jobId,
+            via: 'row-edit-button',
+            source: { row_key: key, row_kind: rowKind, job_id: jobId, via: 'row-edit-button' },
+          };
+        }
+        actionErrors.push(`${key}: 「编辑」按钮${visible ? '被禁用' : '不可见'}`);
+      }
+      // 兼容未来/移动端把行内操作收进「更多操作」菜单的布局：只认明确的菜单触发器，
+      // 且只点击菜单里的「编辑」项；绝不点击其它按钮。
+      const more = row.getByRole('button', { name: /^(更多|更多操作|操作)$/ }).first();
+      if ((await more.count()) > 0 && (await more.isVisible().catch(() => false))) {
+        await more.click().catch(() => {});
+        const menuEdit = page.getByRole('menuitem', { name: /^编辑$/ }).first();
+        try {
+          await menuEdit.waitFor({ state: 'visible', timeout: 2500 });
+        } catch {
+          /* 菜单中没有编辑项 → 继续尝试下一行，绝不点其它菜单项 */
+        }
+        if ((await menuEdit.count()) > 0 && (await menuEdit.isVisible().catch(() => false))) {
+          return {
+            editLocator: menuEdit,
+            rowKey: key,
+            rowKind,
+            jobId,
+            via: 'row-more-menu-edit',
+            source: { row_key: key, row_kind: rowKind, job_id: jobId, via: 'row-more-menu-edit' },
+          };
+        }
+        actionErrors.push(`${key}: 「更多」菜单中没有「编辑」项`);
+      } else if ((await direct.count()) === 0) {
+        actionErrors.push(`${key}: 未找到可访问名称为「编辑」的按钮（也未找到明确的「更多操作」菜单）`);
+      }
+    }
+    throw captureLocateError(
+      'editable-job-action-not-found',
+      `在 ${renderedEditable.length} 个可编辑虚拟行内未找到可用的「编辑」入口；未点击其它按钮（${actionErrors.slice(0, 4).join('；')}）`,
+    );
+  }
+
+  // 非虚拟/旧构建的退化路径：只在已挂载 DOM 的可编辑行里找，不假设未挂载节点存在。
+  const legacy = page.locator('.jobs-list .jobcard, .jobs-list .gcard-child').filter({ has: page.getByRole('button', { name: '编辑', exact: true }) }).first();
+  if ((await legacy.count()) > 0) {
+    await legacy.scrollIntoViewIfNeeded().catch(() => {});
+    const edit = legacy.getByRole('button', { name: '编辑', exact: true }).first();
+    return {
+      editLocator: edit,
+      rowKey: null,
+      rowKind: 'legacy',
+      jobId: null,
+      via: 'legacy-visible-row',
+      source: { row_key: null, row_kind: 'legacy', job_id: null, via: 'legacy-visible-row' },
+    };
+  }
+  if (st.emptyKind || st.loadedEntries === 0) {
+    throw captureLocateError(
+      'editable-job-row-not-found',
+      `任务列表为空（loadedEntries=${st.loadedEntries ?? 'n/a'}, empty=${st.emptyKind || 'none'}），没有可编辑的 group-child/loose-job 行`,
+    );
+  }
+  throw captureLocateError(
+    'editable-job-row-not-found',
+    `当前可视 DOM 中没有可编辑的 group-child/loose-job 行（renderedVrows=${st.renderedVrows.map((r) => `${r.key}:${r.kind}`).join(',') || '无'}）；未点击其它按钮`,
+  );
+}
+
+/** 旧调用名保留：返回编辑入口 locator（self-test / 外部脚本可直接调用 findEditableJobAction 取来源）。 */
+export async function findEditButton(page) {
+  return (await findEditableJobAction(page)).editLocator;
 }
 
 const OVERLAYS = [
@@ -139,7 +446,7 @@ const OVERLAYS = [
     label: '任务新建 modal',
     async run(page, shot) {
       await go(page, '/jobs', '.jobs-filter');
-      await page.waitForSelector('.jobs-list .jobcard, .jobs-list .gcard', { timeout: 15000 }).catch(() => {});
+      await page.waitForSelector('.jobs-list .vrow[data-vrow-key], .jobs-list .jobcard, .jobs-list .gcard', { timeout: 15000 }).catch(() => {});
       await page.getByRole('button', { name: '新建任务', exact: true }).first().click();
       await page.waitForSelector('.jm .jf', { timeout: 15000 });
       await page.waitForSelector('.jm .jf-card', { timeout: 15000 });
@@ -152,12 +459,12 @@ const OVERLAYS = [
     label: '任务编辑 modal',
     async run(page, shot) {
       await go(page, '/jobs', '.jobs-filter');
-      const edit = await findEditButton(page);
-      await edit.click();
+      const entry = await findEditableJobAction(page);
+      await entry.editLocator.click();
       await page.waitForSelector('.jm .jf', { timeout: 20000 });
       await page.waitForSelector('.jm .jf-card', { timeout: 20000 });
       await page.waitForTimeout(650);
-      await shot('job-modal-edit', { page: '/jobs' });
+      await shot('job-modal-edit', { page: '/jobs', opened_via: entry.source });
     },
   },
   {
@@ -165,8 +472,8 @@ const OVERLAYS = [
     label: '目标表 picker',
     async run(page, shot) {
       await go(page, '/jobs', '.jobs-filter');
-      const edit = await findEditButton(page);
-      await edit.click();
+      const entry = await findEditableJobAction(page);
+      await entry.editLocator.click();
       await page.waitForSelector('.jm .jf', { timeout: 20000 });
       await page.waitForSelector('.jm .jf-card', { timeout: 20000 });
       // job-core 稳定钩子：.tt[data-target-picker] / button.tt-toggle / .tt-list > li > button.tt-row
@@ -183,7 +490,7 @@ const OVERLAYS = [
         return st && st !== 'loading';
       }, null, { timeout: 12000 }).catch(() => {});
       await page.waitForTimeout(500);
-      await shot('target-table-picker', { page: '/jobs' });
+      await shot('target-table-picker', { page: '/jobs', opened_via: entry.source });
     },
   },
   {
@@ -300,21 +607,26 @@ async function captureOne(browser, vp, overlay, report) {
       const shot = async (id, extra = {}) => {
         const file = path.join(OUT, `${vp.name}-${id}.png`);
         await page.screenshot({ path: file });
+        let bytes = null;
+        try {
+          bytes = statSync(file).size;
+        } catch {
+          bytes = null;
+        }
+        if (!bytes || bytes < MIN_SCREENSHOT_BYTES) {
+          throw new Error(`screenshot-blank-suspect: ${repoRel(file)} 仅 ${bytes ?? 0} bytes（< ${MIN_SCREENSHOT_BYTES}），拒绝记作成功截图`);
+        }
         const entry = {
           viewport: vp.name,
           overlay: id,
+          overlay_identity: id,
           label: overlay.label,
           page: extra.page || '',
+          ...(extra.opened_via ? { opened_via: extra.opened_via } : {}),
           file: repoRel(file),
           width: vp.width,
           height: vp.height,
-          bytes: (() => {
-            try {
-              return statSync(file).size;
-            } catch {
-              return null;
-            }
-          })(),
+          bytes,
         };
         report.screenshots.push(entry);
         result.screenshots.push(entry);
@@ -434,7 +746,12 @@ async function main() {
   process.exitCode = report.exit_code;
 }
 
-main().catch((e) => {
-  console.error('frontend_capture fatal:', e);
-  process.exitCode = 2;
-});
+const invokedAsMain = process.argv[1]
+  ? pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
+  : false;
+if (invokedAsMain) {
+  main().catch((e) => {
+    console.error('frontend_capture fatal:', e);
+    process.exitCode = 2;
+  });
+}

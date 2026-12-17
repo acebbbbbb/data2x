@@ -263,18 +263,93 @@ export function deriveEvidenceSummary(json, kind) {
     case 'audit': {
       const sm = s || {};
       const failures = failuresArr ? failuresArr.length : null;
-      const total = json.total ?? sm.total;
-      const passed = json.passed ?? sm.passed;
-      const failed = json.failed ?? sm.failed;
-      check('top-vs-summary-total', 'top-level total vs summary.total', json.total, sm.total);
-      check('top-vs-summary-passed', 'top-level passed vs summary.passed', json.passed, sm.passed);
-      check('top-vs-summary-failed', 'top-level failed vs summary.failed', json.failed, sm.failed);
-      derive('total', total, 'declared（运行时断言计数器，无逐条断言明细；已核对代数关系）');
-      derive('passed', passed, 'declared；核对 === total - failed');
-      derive('failed', failed, 'declared；核对 === failures.length');
-      warn('total-not-derivable', `total=${fmtVal(total)}/passed=${fmtVal(passed)} 为运行时断言计数器，JSON 未保存逐条断言，无法独立重算；已核对 total=passed+failed、failed=failures.length`);
-      if (typeof total === 'number' && typeof passed === 'number' && typeof failed === 'number') {
-        if (passed + failed !== total) fail('total-algebra', `passed(${passed}) + failed(${failed}) ≠ total(${total})`);
+      const records = Array.isArray(json.assertion_records) ? json.assertion_records : null;
+      let total, passed, failed;
+      if (records) {
+        // Round6 EVIDENCE-QUALITY-06: independently recompute counters from per-assertion records (do NOT trust declared totals).
+        if (json.assertion_records_schema !== 'data2x.assertion-records/v1') fail('assertion-records-schema', `assertion_records_schema=${fmtVal(json.assertion_records_schema)} ≠ data2x.assertion-records/v1`);
+        let rp = 0, rf = 0, rUnknown = 0;
+        const idMap = new Map();
+        const byScenario = {}, byViewport = {};
+        const nonEmpty = (v) => typeof v === 'string' && v.trim().length > 0;
+        for (let i = 0; i < records.length; i++) {
+          const r = records[i];
+          const tag = r && nonEmpty(r.id) ? r.id : `#${i}`;
+          if (!r || typeof r !== 'object' || Array.isArray(r)) { fail('assertion-record-object', `assertion_records[${i}] 不是对象`); continue; }
+          for (const k of ['id', 'scenario', 'viewport', 'route', 'page', 'check', 'title']) {
+            if (!nonEmpty(r[k])) fail(`assertion-record-${k}`, `${tag}: 缺少非空字符串字段 ${k}`);
+          }
+          if (typeof r.ok !== 'boolean') { rUnknown += 1; fail('assertion-record-ok', `${tag}: ok 不是 boolean (${JSON.stringify(r.ok)})`); }
+          else if (r.ok === true) rp += 1; else rf += 1;
+          if (!Object.prototype.hasOwnProperty.call(r, 'observed') || r.observed === undefined) fail('assertion-record-observed', `${tag}: 缺少 observed`);
+          if (!Object.prototype.hasOwnProperty.call(r, 'expected') || r.expected === undefined) fail('assertion-record-expected', `${tag}: 缺少 expected`);
+          if (r.ok === false && !nonEmpty(r.message)) fail('assertion-record-message', `${tag}: fail record 缺少 message`);
+          if (nonEmpty(r.id)) idMap.set(r.id, (idMap.get(r.id) || 0) + 1);
+          // Stable id = scenario|viewport|route|check (+ ~N occurrence suffix only for duplicates in same scope)
+          if (nonEmpty(r.id) && nonEmpty(r.scenario) && nonEmpty(r.viewport) && nonEmpty(r.route) && nonEmpty(r.check)) {
+            const part = (v) => String(v == null ? '' : v).replace(/\|/g, '/').trim();
+            const base = [r.scenario, r.viewport, r.route, r.check].map(part).join('|');
+            const esc = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            if (!(r.id === base || new RegExp('^' + esc + '~\\d+$').test(r.id))) fail('assertion-record-id', `${tag}: id 不能由 scenario|viewport|route|check 稳定派生（期望 ${base} 或 ~N）`);
+          }
+          for (const [bucket, key] of [[byScenario, r.scenario], [byViewport, r.viewport]]) {
+            if (!nonEmpty(key)) continue;
+            if (!bucket[key]) bucket[key] = { total: 0, passed: 0, failed: 0 };
+            bucket[key].total += 1;
+            if (r.ok === true) bucket[key].passed += 1;
+            else if (r.ok === false) bucket[key].failed += 1;
+          }
+        }
+        const duplicateIds = [...idMap.entries()].filter(([, c]) => c > 1).map(([id]) => id).sort();
+        if (duplicateIds.length) fail('assertion-record-duplicates', `assertion id 重复: ${duplicateIds.slice(0, 8).join(', ')}${duplicateIds.length > 8 ? ' …' : ''}`);
+        if (rUnknown) fail('assertion-records-unknown-ok', `${rUnknown} 条 record 的 ok 非 boolean，计数不完整`);
+        total = records.length; passed = rp; failed = rf;
+        derive('total', total, 'assertion_records.length');
+        derive('passed', passed, 'assertion_records[].ok===true');
+        derive('failed', failed, 'assertion_records[].ok===false');
+        derive('unique_ids', idMap.size, 'new Set(assertion_records[].id).size');
+        derive('duplicate_ids', duplicateIds, 'duplicate assertion_records[].id');
+        check('top-total-vs-records', 'top-level total vs assertion_records 重算', json.total, total);
+        check('top-passed-vs-records', 'top-level passed vs assertion_records 重算', json.passed, passed);
+        check('top-failed-vs-records', 'top-level failed vs assertion_records 重算', json.failed, failed);
+        check('summary-total-vs-records', 'summary.total vs assertion_records 重算', sm.total, total);
+        check('summary-passed-vs-records', 'summary.passed vs assertion_records 重算', sm.passed, passed);
+        check('summary-failed-vs-records', 'summary.failed vs assertion_records 重算', sm.failed, failed);
+        check('summary-ok-vs-records', 'summary.ok vs assertion_records 重算', sm.ok, failed === 0);
+        const as = json.assertion_summary && typeof json.assertion_summary === 'object' ? json.assertion_summary : null;
+        if (!as) fail('assertion-summary-missing', '缺少 assertion_summary（records 重算摘要）');
+        else {
+          check('assertion-summary-total', 'assertion_summary.total', as.total, total);
+          check('assertion-summary-passed', 'assertion_summary.passed', as.passed, passed);
+          check('assertion-summary-failed', 'assertion_summary.failed', as.failed, failed);
+          check('assertion-summary-ok', 'assertion_summary.ok', as.ok, failed === 0);
+          check('assertion-summary-unique-ids', 'assertion_summary.unique_ids', as.unique_ids, idMap.size);
+          check('assertion-summary-duplicate-ids', 'assertion_summary.duplicate_ids', as.duplicate_ids, duplicateIds);
+          check('assertion-summary-by-scenario', 'assertion_summary.by_scenario', as.by_scenario, byScenario);
+          check('assertion-summary-by-viewport', 'assertion_summary.by_viewport', as.by_viewport, byViewport);
+        }
+        if (failuresArr) {
+          check('failed-vs-records', 'failed vs assertion_records failed', json.failed, failed);
+          const recFailMsgs = records.filter((r) => r && r.ok === false).map((r) => r.message);
+          if (failuresArr.length !== recFailMsgs.length) fail('failures-vs-records', `failures.length=${failuresArr.length} ≠ failed records=${recFailMsgs.length}`);
+          else if (JSON.stringify(failuresArr) !== JSON.stringify(recFailMsgs)) fail('failures-vs-records', 'failures 数组与 failed records 的 message 顺序/内容不一致');
+          else check('failures-vs-records', 'failures ↔ failed records.message', failuresArr, recFailMsgs);
+        }
+        notes.push(`assertion_records independently recomputed: total=${total}, passed=${passed}, failed=${failed}, unique_ids=${idMap.size}`);
+      } else {
+        total = json.total ?? sm.total;
+        passed = json.passed ?? sm.passed;
+        failed = json.failed ?? sm.failed;
+        check('top-vs-summary-total', 'top-level total vs summary.total', json.total, sm.total);
+        check('top-vs-summary-passed', 'top-level passed vs summary.passed', json.passed, sm.passed);
+        check('top-vs-summary-failed', 'top-level failed vs summary.failed', json.failed, sm.failed);
+        derive('total', total, 'declared（运行时断言计数器，无逐条断言明细；已核对代数关系）');
+        derive('passed', passed, 'declared；核对 === total - failed');
+        derive('failed', failed, 'declared；核对 === failures.length');
+        warn('total-not-derivable', `total=${fmtVal(total)}/passed=${fmtVal(passed)} 为运行时断言计数器，JSON 未保存逐条断言，无法独立重算；已核对 total=passed+failed、failed=failures.length`);
+        if (typeof total === 'number' && typeof passed === 'number' && typeof failed === 'number') {
+          if (passed + failed !== total) fail('total-algebra', `passed(${passed}) + failed(${failed}) ≠ total(${total})`);
+        }
       }
       if (failures !== null) {
         derive('failures', failures, 'failures.length');
@@ -791,6 +866,72 @@ export function deriveEvidenceSummary(json, kind) {
       else { derive('warnings', 0, 'warnings 数组缺失，按 0 记录'); }
       setWarnings([]);
       expectedExit = (failuresArr ? failuresArr.length : 0) > 0 || passedN < totalN ? 1 : 0;
+      break;
+    }
+
+    case 'jobs_inp': {
+      // Round6 scripts/frontend_jobs_inp_round6.mjs: schema=data2x.frontend-jobs-inp-round6/v1
+      // interactions[] each {id, verdict:'PASS'|'NOT_MET'|'NOT_MEASURED', summary{inp_proxy_ms{...},...}}；targets['JOBS-B-INP']。
+      const sm = s || {};
+      const ints = Array.isArray(json.interactions) ? json.interactions : [];
+      const passedN = ints.filter((x) => x && x.verdict === 'PASS').length;
+      const failedN = ints.length - passedN;
+      const errorsN = Array.isArray(json.errors) ? json.errors.length : 0;
+      derive('total', ints.length, 'interactions.length');
+      derive('passed', passedN, 'interactions[].verdict===PASS');
+      derive('failed', failedN, 'interactions.length - PASS');
+      if (json.verdict && typeof json.verdict === 'object') {
+        check('verdict-total', 'verdict.interactions_total', json.verdict.interactions_total, ints.length, { optional: true });
+        check('verdict-passed', 'verdict.interactions_passed', json.verdict.interactions_passed, passedN, { optional: true });
+        if (json.verdict.all_pass === true && failedN > 0) fail('verdict-all-pass', `verdict.all_pass=true 但 interactions 有 ${failedN} 个非 PASS`);
+        if (json.verdict.all_pass === false && failedN === 0) fail('verdict-all-pass', 'verdict.all_pass=false 但全部 interactions 为 PASS');
+      }
+      if (typeof json.n_interactions === 'number') check('n-interactions', 'n_interactions', json.n_interactions, ints.length);
+      if (typeof json.n_interactions_passed === 'number') check('n-interactions-passed', 'n_interactions_passed', json.n_interactions_passed, passedN);
+      const tgt = json.targets && typeof json.targets === 'object' ? json.targets['JOBS-B-INP'] : null;
+      if (tgt && typeof tgt === 'object') {
+        const st = typeof tgt === 'object' ? tgt.status : tgt;
+        if (st === 'PASS' && failedN > 0) fail('target-pass', `targets['JOBS-B-INP'].status=PASS 但 interactions 有 ${failedN} 个非 PASS`);
+        if (st !== 'PASS' && failedN === 0 && errorsN === 0) fail('target-not-pass', `全部 interactions PASS 但 targets['JOBS-B-INP'].status=${fmtVal(st)}`);
+      } else warn('targets-missing', '缺少 targets["JOBS-B-INP"]，无法核对总体 target');
+      if (errorsN) derive('errors', errorsN, 'errors.length');
+      if (warningsArr) derive('warnings', warningsArr.length, 'warnings.length');
+      else { derive('warnings', 0, 'warnings 数组缺失，按 0 记录'); }
+      setWarnings([]);
+      // Note: frontend_jobs_inp_round6 exits 0 for a completed measurement even when some interaction
+      // targets are NOT_MET (target verdict is reported separately; baseline is 0/5 NOT_MET with exit 0).
+      // Only fatal/run errors may set exit 1. Do not treat a target miss as a producer crash.
+      expectedExit = errorsN > 0 ? (json.exit_code === 0 ? 0 : 1) : 0;
+      break;
+    }
+
+    case 'runs_pipeline': {
+      // Round6 scripts/frontend_runs_pipeline_round6.mjs: schema=data2x.frontend-runs-pipeline-round6/v1
+      // scenarios[] each {checks:[{id,pass,detail}], ...}; summary{scenarios_total,scenarios_ok,scenarios_with_failed_checks,checks_total,checks_passed,checks_failed}。
+      const sm = s || {};
+      const sc = Array.isArray(json.scenarios) ? json.scenarios : [];
+      const allChecks = sc.flatMap((s) => (s && Array.isArray(s.checks) ? s.checks : []));
+      const cPassed = allChecks.filter((c) => c && c.pass === true).length;
+      const cFailed = allChecks.length - cPassed;
+      const badScenarios = sc.filter((s) => s && (s.error || (Array.isArray(s.checks) && s.checks.some((c) => c && c.pass === false)))).length;
+      const okScenarios = sc.filter((s) => s && !s.error).length;
+      derive('total', sc.length, 'scenarios.length');
+      derive('passed', sc.length - badScenarios, 'scenarios 无 error 且 checks 全 pass');
+      derive('failed', badScenarios, 'scenarios error 或存在 failed check');
+      derive('checks_total', allChecks.length, 'scenarios[].checks.length');
+      derive('checks_passed', cPassed, 'scenarios[].checks[].pass===true');
+      derive('checks_failed', cFailed, 'checks_total - checks_passed');
+      if (typeof sm.scenarios_total === 'number') check('summary-scenarios-total', 'summary.scenarios_total', sm.scenarios_total, sc.length);
+      if (typeof sm.scenarios_ok === 'number') check('summary-scenarios-ok', 'summary.scenarios_ok', sm.scenarios_ok, okScenarios);
+      if (typeof sm.scenarios_with_failed_checks === 'number') check('summary-scenarios-failed-checks', 'summary.scenarios_with_failed_checks', sm.scenarios_with_failed_checks, badScenarios);
+      if (typeof sm.checks_total === 'number') check('summary-checks-total', 'summary.checks_total', sm.checks_total, allChecks.length);
+      if (typeof sm.checks_passed === 'number') check('summary-checks-passed', 'summary.checks_passed', sm.checks_passed, cPassed);
+      if (typeof sm.checks_failed === 'number') check('summary-checks-failed', 'summary.checks_failed', sm.checks_failed, cFailed);
+      if (failuresArr) derive('failures', failuresArr.length, 'failures.length');
+      if (warningsArr) derive('warnings', warningsArr.length, 'warnings.length');
+      else { derive('warnings', 0, 'warnings 数组缺失，按 0 记录'); }
+      setWarnings([]);
+      expectedExit = badScenarios > 0 || cFailed > 0 || (failuresArr ? failuresArr.length : 0) > 0 ? 1 : 0;
       break;
     }
 

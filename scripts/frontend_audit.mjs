@@ -38,6 +38,12 @@
  *    改为单独检查文本 WCAG 对比度 / 可见性 / 边界（`inlineBadgeIssues` 非空即 fail；新增断言计入总数）。
  *    `.sheet` / `.overlay` 等按设计规范属 chrome glass 层，不作为内容卡；透明 `.pill` / toast / tooltip
  *    永不触发内容卡规则；嵌套 badge 不影响父 card 的独立判定。
+ * 6) 逐条 assertion records（Round 6 EVIDENCE-QUALITY-06，任务书 §7）：见 scripts/lib/audit-records.mjs。
+ *    每条断言保存稳定 id（scenario|viewport|route|check）、ok、实际 observed、期望 expected、
+ *    scenario/viewport/route/page/check/title；pass 与 fail 均入 `assertion_records[]`；失败时
+ *    `message` 与旧 `failures[]` 元素逐字一致。`total/passed/failed` 与 `assertion_summary` 全部由
+ *    records 独立重算（不再用 runtime counter）；`assertion_records_schema="data2x.assertion-records/v1"`。
+ *    旧断言集合/顺序/通过路径 805 条与失败语义保持不变（conditional failure 分支仅在触发时记 record）。
  */
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -56,6 +62,13 @@ import {
 import { createHttpAuditor, buildAllowlistRules } from './lib/http-audit.mjs';
 import { collectClippingAudit } from './lib/clip-audit.mjs';
 import { collectCardAudit } from './lib/audit-cards.mjs';
+import {
+  ASSERTION_RECORDS_SCHEMA,
+  createAssertionRecorder,
+  summarizeAssertionRecords,
+  validateAssertionRecords,
+  routePathOf,
+} from './lib/audit-records.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
@@ -158,14 +171,32 @@ const AUTH_FLOW_RULES = [
 
 const failures = [];
 const warnings = [];
-let checksTotal = 0;
-function assert(cond, msg) {
-  checksTotal += 1;
-  if (!cond) failures.push(msg);
+// Round 6 EVIDENCE-QUALITY-06（任务书 §7）：每条断言写入 assertion_records（稳定 id / ok /
+// observed / expected / scenario+viewport+route+page+check），pass+fail 都保存；total/passed/failed
+// 由 records 独立重算，不再依赖 runtime counter 自证。失败消息同时按原样进入 failures[]。
+const assertionRec = createAssertionRecorder({ onFail: (message) => failures.push(message) });
+const assertionRecords = assertionRec.records;
+let assertionScope = { scenario: 'init', viewport: null, route: null, page: null };
+function setAssertionScope(scope) {
+  assertionScope = { ...assertionScope, ...scope };
 }
-function fail(msg) {
-  checksTotal += 1;
-  failures.push(msg);
+/**
+ * 记录一条断言（旧 assert()/fail()/step() 的替代）。
+ * key 为当前 scope 内稳定 check slug；title 为可读标题；message 仅 fail 时使用，必须与旧失败文本一致。
+ */
+function check(key, title, ok, observed, expected, message) {
+  return assertionRec.record({
+    scenario: assertionScope.scenario,
+    viewport: assertionScope.viewport,
+    route: assertionScope.route,
+    page: assertionScope.page,
+    check: key,
+    title,
+    ok: Boolean(ok),
+    observed,
+    expected,
+    message,
+  });
 }
 function warn(cond, msg) {
   if (!cond) warnings.push(msg);
@@ -319,10 +350,39 @@ function httpAllowlistForBase() {
   return buildAllowlistRules({ authMode: AUTH_MODE, qaAllowUnreachableDoris: QA_ALLOW });
 }
 
-/** 生成本路由 HTTP 汇总里的失败/警告消息（用于脚本 assert 计数）。 */
-function collectHttpGate(prefix, http) {
+/**
+ * HTTP / console / requestfailed 门禁：每条未放行的失败写一条 assertion record（ok=false）；
+ * 通过时 0 条（与旧 checksTotal 语义一致：旧代码只在失败循环里调用 fail()）。
+ * 失败文本保持 `[vp] [kind] message` / `[auth] ...` 原样，既是 record.message 也是 failures[] 元素。
+ */
+function recordHttpGate(prefix, http, defaults = {}) {
   for (const f of http.failures || []) {
-    fail(`${prefix} [${f.kind}] ${f.message}`);
+    const page = f.page || defaults.page || '';
+    const route = routePathOf(page || f.route || defaults.route || 'http-gate');
+    const viewport = f.viewport || defaults.viewport || '';
+    const statusPart = f.status != null ? String(f.status) : f.failure ? String(f.failure).replace(/[^A-Za-z0-9_]+/g, '-') : 'na';
+    const checkKey = ['http', f.kind, f.method || 'na', f.path || page || 'unknown', statusPart]
+      .join('-')
+      .replace(/[^A-Za-z0-9_.:/?=&~@-]+/g, '_');
+    assertionRec.record({
+      scenario: 'http-gate',
+      viewport,
+      route: route || 'http-gate',
+      page: page || route || 'http-gate',
+      check: checkKey,
+      title: `HTTP/console 门禁：${f.kind}`,
+      ok: false,
+      observed: {
+        kind: f.kind || null,
+        method: f.method ?? null,
+        path: f.path ?? null,
+        status: f.status ?? null,
+        failure: f.failure ?? null,
+        body_excerpt: f.body_excerpt ? String(f.body_excerpt).slice(0, 160) : null,
+      },
+      expected: { unallowlistedFailures: 0 },
+      message: `${prefix} [${f.kind}] ${f.message}`,
+    });
   }
   for (const w of http.warnings || []) warnings.push(`${prefix} ${w}`);
 }
@@ -356,6 +416,7 @@ async function runViewportAudit(browser, vp, report) {
   try {
     for (const [name, url] of ROUTES) {
       currentContext = { route: name, page: url, viewport: vp.name };
+      setAssertionScope({ scenario: 'route', viewport: vp.name, route: url, page: url });
       auditor.markNavigation(BASE + url);
       await settleRoute(page, url);
       const idle = await auditor.waitForIdle({ quietMs: 200, timeoutMs: 3000 });
@@ -427,24 +488,82 @@ async function runViewportAudit(browser, vp, report) {
       result.screenshots.push(shot);
       report.screenshots.push(shot);
 
-      assert(m.h1.length > 0, `[${vp.name}] ${url}: 缺少 h1`);
-      assert(m.navLinks === 14, `[${vp.name}] ${url}: 导航入口=${m.navLinks}，应为 14`);
-      assert(m.docScrollWidth <= vp.width + 1, `[${vp.name}] ${url}: 页面横向溢出 docScrollWidth=${m.docScrollWidth} > ${vp.width}`);
-      assert(m.overflowEls.length === 0, `[${vp.name}] ${url}: 视口外元素 ${JSON.stringify(m.overflowEls.slice(0, 4))}`);
-      assert(!!m.mainView, `[${vp.name}] ${url}: 缺少 main.view`);
+      check('h1-present', '页面存在 h1', m.h1.length > 0, { h1: m.h1 }, { nonEmpty: true }, `[${vp.name}] ${url}: 缺少 h1`);
+      check('nav-links-count', '主导航含 14 个入口', m.navLinks === 14, { navLinks: m.navLinks }, { navLinks: 14 }, `[${vp.name}] ${url}: 导航入口=${m.navLinks}，应为 14`);
+      check(
+        'doc-no-horizontal-overflow',
+        '页面无横向溢出',
+        m.docScrollWidth <= vp.width + 1,
+        { docScrollWidth: m.docScrollWidth, viewportWidth: vp.width },
+        { maxDocScrollWidth: vp.width + 1 },
+        `[${vp.name}] ${url}: 页面横向溢出 docScrollWidth=${m.docScrollWidth} > ${vp.width}`,
+      );
+      check(
+        'viewport-overflow-elements',
+        '无视口外溢元素',
+        m.overflowEls.length === 0,
+        { count: m.overflowEls.length, sample: m.overflowEls.slice(0, 4) },
+        { count: 0 },
+        `[${vp.name}] ${url}: 视口外元素 ${JSON.stringify(m.overflowEls.slice(0, 4))}`,
+      );
+      check('main-view-present', '存在 main.view', !!m.mainView, { hasMainView: !!m.mainView }, { hasMainView: true }, `[${vp.name}] ${url}: 缺少 main.view`);
       if (m.mainView) {
-        assert(m.mainView.nestedViewCount === 0, `[${vp.name}] ${url}: main.view 内嵌套 .view ×${m.mainView.nestedViewCount}`);
-        assert(m.mainView.overflowY === 'auto' || m.mainView.overflowY === 'scroll', `[${vp.name}] ${url}: .view 非滚动容器 (${m.mainView.overflowY})`);
+        check(
+          'main-view-no-nested-view',
+          'main.view 内无嵌套 .view',
+          m.mainView.nestedViewCount === 0,
+          { nestedViewCount: m.mainView.nestedViewCount },
+          { nestedViewCount: 0 },
+          `[${vp.name}] ${url}: main.view 内嵌套 .view ×${m.mainView.nestedViewCount}`,
+        );
+        check(
+          'main-view-scroll-container',
+          'main.view 为纵向滚动容器',
+          m.mainView.overflowY === 'auto' || m.mainView.overflowY === 'scroll',
+          { overflowY: m.mainView.overflowY },
+          { overflowYOneOf: ['auto', 'scroll'] },
+          `[${vp.name}] ${url}: .view 非滚动容器 (${m.mainView.overflowY})`,
+        );
       }
       if (m.topbar && m.mainView) {
-        assert(Math.abs(m.topbar.height - m.mainView.paddingTop) <= 1, `[${vp.name}] ${url}: 顶栏高 ${m.topbar.height} ≠ .view padding-top ${m.mainView.paddingTop}`);
+        const topbarDelta = Math.abs(m.topbar.height - m.mainView.paddingTop);
+        check(
+          'topbar-height-matches-view-padding',
+          '顶栏高度与 .view padding-top 对齐',
+          topbarDelta <= 1,
+          { topbarHeight: m.topbar.height, viewPaddingTop: m.mainView.paddingTop, delta: topbarDelta },
+          { maxDelta: 1 },
+          `[${vp.name}] ${url}: 顶栏高 ${m.topbar.height} ≠ .view padding-top ${m.mainView.paddingTop}`,
+        );
       }
-      assert(m.glassyCards.length === 0, `[${vp.name}] ${url}: 内容卡使用了 backdrop-filter: ${m.glassyCards.join(',')}`);
-      assert(m.transparentCards.length === 0, `[${vp.name}] ${url}: 内容卡非不透明背景: ${JSON.stringify(m.transparentCards.slice(0, 2))}`);
+      check(
+        'content-surfaces-no-glass',
+        '内容面未使用 backdrop-filter',
+        m.glassyCards.length === 0,
+        { count: m.glassyCards.length, glassyCards: m.glassyCards },
+        { count: 0 },
+        `[${vp.name}] ${url}: 内容卡使用了 backdrop-filter: ${m.glassyCards.join(',')}`,
+      );
+      check(
+        'content-surfaces-opaque',
+        '内容面背景不透明',
+        m.transparentCards.length === 0,
+        { count: m.transparentCardCount ?? m.transparentCards.length, transparentCards: m.transparentCards },
+        { count: 0 },
+        `[${vp.name}] ${url}: 内容卡非不透明背景: ${JSON.stringify(m.transparentCards.slice(0, 2))}`,
+      );
       // Round 5 AUDIT-01：inline badge（含 Jobs .hero-stats .stat.err）不进“内容卡不透明”规则，
       // 但必须单独满足可见性 / WCAG 对比度 / 边界；issue 非空即失败（不设 allowlist）。
-      assert(
+      check(
+        'inline-badges-valid',
+        'inline badge 可见性/对比度/边界达标',
         m.inlineBadgeIssueCount === 0,
+        {
+          badgeCount: m.inlineBadgeCount,
+          issueCount: m.inlineBadgeIssueCount,
+          issues: (m.inlineBadgeIssues || []).slice(0, 3).map((x) => ({ el: x.el, text: x.text, issues: x.issues, contrast: x.contrast, need: x.need, opacity: x.opacity, in_viewport_x: x.in_viewport_x, in_parent: x.in_parent })),
+        },
+        { issueCount: 0 },
         `[${vp.name}] ${url}: inline badge 可见性/对比度/边界不达标 ${m.inlineBadgeIssueCount} 处: ${JSON.stringify(
           (m.inlineBadgeIssues || []).slice(0, 3).map((x) => ({ el: x.el, text: x.text, issues: x.issues, contrast: x.contrast, need: x.need, opacity: x.opacity, in_viewport_x: x.in_viewport_x, in_parent: x.in_parent })),
         )}`,
@@ -457,7 +576,8 @@ async function runViewportAudit(browser, vp, report) {
       );
       if (badScroll.length) {
         // 嵌套纵向滚动：P1-01 的核心检查；记录为失败并附滚动体尺寸
-        assert(false, `[${vp.name}] ${url}: 存在嵌套纵向滚动 ${JSON.stringify(badScroll.slice(0, 3))}`);
+        // （仅在触发失败时记 record，保持旧 checksTotal 通过路径 805 的计数语义）
+        check('nested-vertical-scroll-none', '无未允许的嵌套纵向滚动', false, { count: badScroll.length, offending: badScroll.slice(0, 3) }, { count: 0 }, `[${vp.name}] ${url}: 存在嵌套纵向滚动 ${JSON.stringify(badScroll.slice(0, 3))}`);
       }
       if (m.tinyFonts.length) {
         // 11px 仅允许元信息；这里只做报告级提醒，人工在 JSON 查看具体类名
@@ -466,21 +586,22 @@ async function runViewportAudit(browser, vp, report) {
 
       // ── 裁切门禁（§1.6）──────────────────────────────────────────────
       // 真实不可访问的硬裁切 → fail；无完整值的 ellipsis → fail；有 title/aria/详情入口的 ellipsis → warn/记录。
+      // 失败分支仅触发时记 record（旧 fail() 只在条件成立时 checksTotal += 1，保持通过路径 805）。
       if (clip.hardClipCount > 0) {
-        fail(`[${vp.name}] ${url}: 真实文字硬裁切 ${clip.hardClipCount} 处（无省略号/无完整值入口）: ${clipSampleText(clip.hardClip)}`);
+        check('clip-hard-none', '无真实文字硬裁切', false, { count: clip.hardClipCount, sample: clipSampleText(clip.hardClip) }, { count: 0 }, `[${vp.name}] ${url}: 真实文字硬裁切 ${clip.hardClipCount} 处（无省略号/无完整值入口）: ${clipSampleText(clip.hardClip)}`);
       }
       if (clip.ellipsisNoFullValueCount > 0) {
-        fail(`[${vp.name}] ${url}: 省略号截断且无 title/aria-label/完整值/详情入口 ${clip.ellipsisNoFullValueCount} 处: ${clipSampleText(clip.ellipsisNoFullValue)}`);
+        check('clip-ellipsis-full-value', '省略号截断均有可访问完整值', false, { count: clip.ellipsisNoFullValueCount, sample: clipSampleText(clip.ellipsisNoFullValue) }, { count: 0 }, `[${vp.name}] ${url}: 省略号截断且无 title/aria-label/完整值/详情入口 ${clip.ellipsisNoFullValueCount} 处: ${clipSampleText(clip.ellipsisNoFullValue)}`);
       }
       if (clip.ellipsisWithFullValueCount > 0) {
         warn(false, `[${vp.name}] ${url}: 省略号截断但有可访问完整值 ${clip.ellipsisWithFullValueCount} 处（pass，记录）: ${clipSampleText(clip.ellipsisWithFullValue)}`);
       }
       if (clip.boxOverflowCount > 0) {
-        fail(`[${vp.name}] ${url}: 非装饰内容盒溢出（overflow:hidden/clip 容器内容被裁）${clip.boxOverflowCount} 处: ${clip.boxOverflow.slice(0, 3).map((x) => `${x.el}→${(x.overflowing_children || []).join(',')}`).join(' | ')}`);
+        check('clip-box-overflow-none', '无非装饰内容盒溢出', false, { count: clip.boxOverflowCount, sample: clip.boxOverflow.slice(0, 3).map((x) => `${x.el}→${(x.overflowing_children || []).join(',')}`) }, { count: 0 }, `[${vp.name}] ${url}: 非装饰内容盒溢出（overflow:hidden/clip 容器内容被裁）${clip.boxOverflowCount} 处: ${clip.boxOverflow.slice(0, 3).map((x) => `${x.el}→${(x.overflowing_children || []).join(',')}`).join(' | ')}`);
       }
       const mainHScroll = clip.hScrollOther.filter((x) => x.is_main_view || x.classification === 'main_view_scrolls_horizontally');
       if (mainHScroll.length) {
-        fail(`[${vp.name}] ${url}: 主滚动容器 main.view 自身出现横向滚动（应仅表格容器局部横滚）: ${mainHScroll.map((x) => `${x.el} ${x.scrollWidth}>${x.clientWidth}`).join(' | ')}`);
+        check('main-view-hscroll-none', 'main.view 无自身横向滚动', false, { count: mainHScroll.length, offending: mainHScroll.map((x) => `${x.el} ${x.scrollWidth}>${x.clientWidth}`).slice(0, 5) }, { count: 0 }, `[${vp.name}] ${url}: 主滚动容器 main.view 自身出现横向滚动（应仅表格容器局部横滚）: ${mainHScroll.map((x) => `${x.el} ${x.scrollWidth}>${x.clientWidth}`).join(' | ')}`);
       }
       if (clip.hScrollOtherCount - mainHScroll.length > 0) {
         warn(false, `[${vp.name}] ${url}: 存在非表格的局部横向滚动容器 ${clip.hScrollOtherCount - mainHScroll.length} 个（人工确认）: ${clip.hScrollOther.filter((x) => !x.is_main_view).slice(0, 3).map((x) => x.el).join(', ')}`);
@@ -494,32 +615,36 @@ async function runViewportAudit(browser, vp, report) {
     currentContext = { route: 'nav-interactions', page: '', viewport: vp.name };
     auditor.markNavigation(BASE + '/');
     await settleRoute(page, '/');
+    setAssertionScope({ scenario: 'shell-navigation', viewport: vp.name, route: routePathOf(pagePath(page)), page: pagePath(page) });
     const desktop = vp.width > 1024;
     if (desktop) {
       await auditor.waitForIdle({ quietMs: 150, timeoutMs: 1500 });
       await page.locator('#app-nav a', { hasText: '运行监控' }).click();
       await page.waitForURL(/\/runs(\?|$)/);
       await waitIdle(page);
+      setAssertionScope({ scenario: 'shell-navigation', viewport: vp.name, route: routePathOf(pagePath(page)), page: pagePath(page) });
       const crumb = await page.locator('.topbar h1').innerText();
-      assert(crumb.includes('运行监控'), `[${vp.name}] 点击导航未到达运行监控: h1=${crumb}`);
+      check('nav-crumb-runs', '点击侧栏导航到运行监控', crumb.includes('运行监控'), { h1: crumb }, { h1Includes: '运行监控' }, `[${vp.name}] 点击导航未到达运行监控: h1=${crumb}`);
       // 侧栏折叠/展开
       const btn = page.locator('.rail-icon-btn[aria-label="折叠侧栏导航"]');
       if (await btn.count()) {
         await btn.click();
         await waitIdle(page);
         const cols = await page.evaluate(() => getComputedStyle(document.querySelector('.shell')).gridTemplateColumns);
-        assert(cols.includes('76px'), `[${vp.name}] 折叠侧栏后 grid=${cols}`);
+        check('sidebar-collapse-grid', '折叠侧栏后 grid 含 76px 轨道', cols.includes('76px'), { gridTemplateColumns: cols }, { gridTemplateColumnsIncludes: '76px' }, `[${vp.name}] 折叠侧栏后 grid=${cols}`);
         const back = page.locator('.rail-icon-btn[aria-label="展开侧栏导航"]');
-        assert((await back.count()) > 0, `[${vp.name}] 折叠后缺少展开按钮`);
+        const backCount = await back.count();
+        check('sidebar-expand-button', '折叠后存在展开侧栏按钮', backCount > 0, { expandButtonCount: backCount }, { min: 1 }, `[${vp.name}] 折叠后缺少展开按钮`);
         await back.click();
         await waitIdle(page);
       } else {
-        assert(false, `[${vp.name}] 找不到折叠侧栏按钮`);
+        check('sidebar-collapse-button', '存在折叠侧栏按钮', false, { collapseButtonCount: 0 }, { min: 1 }, `[${vp.name}] 找不到折叠侧栏按钮`);
       }
     } else {
       const open = page.locator('.menu-btn[aria-label="打开导航"]');
-      assert((await open.count()) > 0, `[${vp.name}] 窄屏缺少打开导航按钮`);
-      if (await open.count()) {
+      const openCount = await open.count();
+      check('drawer-open-button', '窄屏存在打开导航按钮', openCount > 0, { openButtonCount: openCount }, { min: 1 }, `[${vp.name}] 窄屏缺少打开导航按钮`);
+      if (openCount) {
         await open.click();
         await waitIdle(page);
         // 抽屉是 0.24s transform 过渡，waitIdle 只保证网络空闲；等待 rail 真正进入视口再断言，否则会撞上过渡中途的瞬时布局。
@@ -535,7 +660,14 @@ async function runViewportAudit(browser, vp, report) {
           const r = rail.getBoundingClientRect();
           return { cls: shell.className, left: Math.round(r.left), visible: r.left >= 0 && r.right > 100 };
         });
-        assert(openState.cls.includes('drawer-open') && openState.visible, `[${vp.name}] 抽屉未打开: ${JSON.stringify(openState)}`);
+        check(
+          'drawer-open-state',
+          '导航抽屉打开且 rail 已进入视口',
+          openState.cls.includes('drawer-open') && openState.visible,
+          { shellClass: openState.cls, railLeft: openState.left, visible: openState.visible },
+          { drawerOpen: true, visible: true },
+          `[${vp.name}] 抽屉未打开: ${JSON.stringify(openState)}`,
+        );
         const drawerShot = path.join(OUT, `${vp.name}-drawer-open.png`);
         await page.screenshot({ path: drawerShot });
         const ds = {
@@ -559,8 +691,9 @@ async function runViewportAudit(browser, vp, report) {
         await page.locator('#app-nav a', { hasText: '运行监控' }).click();
         await page.waitForURL(/\/runs(\?|$)/);
         await waitIdle(page);
+        setAssertionScope({ scenario: 'shell-navigation', viewport: vp.name, route: routePathOf(pagePath(page)), page: pagePath(page) });
         const closed = await page.evaluate(() => document.querySelector('.shell').className);
-        assert(!closed.includes('drawer-open'), `[${vp.name}] 点击导航后抽屉未关闭`);
+        check('drawer-closes-on-nav', '点击导航后抽屉关闭', !closed.includes('drawer-open'), { shellClass: closed }, { drawerOpen: false }, `[${vp.name}] 点击导航后抽屉未关闭`);
       }
       // Esc 关闭抽屉 + 焦点归还
       if (await open.count()) {
@@ -568,12 +701,13 @@ async function runViewportAudit(browser, vp, report) {
         await waitIdle(page);
         await page.keyboard.press('Escape');
         await waitIdle(page);
+        setAssertionScope({ scenario: 'shell-navigation', viewport: vp.name, route: routePathOf(pagePath(page)), page: pagePath(page) });
         const after = await page.evaluate(() => ({
           cls: document.querySelector('.shell').className,
           active: document.activeElement?.getAttribute('aria-label') || document.activeElement?.className || '',
         }));
-        assert(!after.cls.includes('drawer-open'), `[${vp.name}] Esc 未关闭抽屉`);
-        assert(String(after.active).includes('打开导航'), `[${vp.name}] Esc 关闭抽屉后焦点未归还: ${after.active}`);
+        check('drawer-esc-closes', 'Esc 关闭导航抽屉', !after.cls.includes('drawer-open'), { shellClass: after.cls }, { drawerOpen: false }, `[${vp.name}] Esc 未关闭抽屉`);
+        check('drawer-esc-focus-return', 'Esc 关闭抽屉后焦点归还打开导航按钮', String(after.active).includes('打开导航'), { activeElement: after.active }, { activeIncludes: '打开导航' }, `[${vp.name}] Esc 关闭抽屉后焦点未归还: ${after.active}`);
       }
     }
 
@@ -596,9 +730,10 @@ async function runViewportAudit(browser, vp, report) {
       correlated_requestfailed: http.totals.console_errors_correlated_requestfailed,
     };
     // HTTP 5xx / 4xx / requestfailed / 未豁免 console error → 失败（不再用字符串过滤）。
-    collectHttpGate(`[${vp.name}]`, http);
+    recordHttpGate(`[${vp.name}]`, http, { viewport: vp.name, page: pagePath(page) });
     // 页面 JS 异常：沿用原断言（http.page_errors 为同一事件的独立记录）
-    assert(pageErrors.length === 0, `[${vp.name}] 页面 JS 异常: ${pageErrors.slice(0, 2).join(' | ')}`);
+    setAssertionScope({ scenario: 'page-errors', viewport: vp.name, route: routePathOf(pagePath(page)), page: pagePath(page) });
+    check('page-errors-empty', '页面无 JS 异常', pageErrors.length === 0, { count: pageErrors.length, sample: pageErrors.slice(0, 2) }, { count: 0 }, `[${vp.name}] 页面 JS 异常: ${pageErrors.slice(0, 2).join(' | ')}`);
   } finally {
     auditor.markClosing();
     await context.close();
@@ -622,9 +757,25 @@ async function runAuthFlow(browser, report) {
   });
   await authAudit.attach(page);
   const auth = { base: AUTH_BASE, steps: [], ok: false };
-  const step = (name, ok, detail = '') => {
+  /**
+   * 认证流程步骤 → 一条 assertion record（scenario=auth-flow；route 用 pathname 保持稳定，page 保留完整 path/query）。
+   * 失败 message 保持旧格式 `[auth] ${name}${detail ? ': ' + detail : ''}`，与 failures[] 完全一致。
+   */
+  const step = (key, name, ok, observed, expected, detail = '') => {
     auth.steps.push({ name, ok, detail });
-    assert(ok, `[auth] ${name}${detail ? ': ' + detail : ''}`);
+    const p = pagePath(page);
+    assertionRec.record({
+      scenario: 'auth-flow',
+      viewport: vp.name,
+      route: routePathOf(p) || 'auth-flow',
+      page: p || '/login',
+      check: key,
+      title: name,
+      ok: Boolean(ok),
+      observed,
+      expected,
+      message: `[auth] ${name}${detail ? ': ' + detail : ''}`,
+    });
   };
   try {
     // 1) 未登录访问受保护页 → 登录页保留 next；提示中性且不含 admin/admin
@@ -633,8 +784,24 @@ async function runAuthFlow(browser, report) {
     await page.waitForSelector('.login-card', { timeout: 15000 });
     const hint = await page.locator('.login-hint').innerText();
     const bodyText = await page.locator('body').innerText();
-    step('未登录重定向到登录页', page.url().includes('/login?next=%2Fsettings') || page.url().includes('/login?next=/settings'), page.url());
-    step('登录提示不提供默认口令', !/admin\s*\/\s*admin|admin\/admin/i.test(bodyText) && /部署|管理员/.test(hint), hint.slice(0, 80));
+    step(
+      'redirect-to-login',
+      '未登录重定向到登录页',
+      page.url().includes('/login?next=%2Fsettings') || page.url().includes('/login?next=/settings'),
+      { url: page.url(), path: pagePath(page) },
+      { pathStartsWith: '/login', next: '/settings' },
+      page.url(),
+    );
+    const hasDefaultCredentialHint = /admin\s*\/\s*admin|admin\/admin/i.test(bodyText);
+    const hintMentionsDeployment = /部署|管理员/.test(hint);
+    step(
+      'login-hint-neutral',
+      '登录提示不提供默认口令',
+      !hasDefaultCredentialHint && hintMentionsDeployment,
+      { hint: hint.slice(0, 120), hasDefaultCredentialHint, hintMentionsDeployment },
+      { hasDefaultCredentialHint: false, hintMentionsDeployment: true },
+      hint.slice(0, 80),
+    );
     const loginShot = path.join(OUT, '1440x900-login.png');
     await page.screenshot({ path: loginShot });
     const ls = { viewport: '1440x900', route: 'login', page: '/login', file: repoRel(loginShot), width: 1440, height: 900 };
@@ -662,7 +829,14 @@ async function runAuthFlow(browser, report) {
     // 因此错误提示与正确登录都要给足超时；生产 release 通常 <1s。
     await page.waitForSelector('.login-err', { timeout: 45000 });
     const loginErr = await page.locator('.login-err').innerText();
-    step('错误口令有明确错误提示且留在登录页', loginErr.length > 0 && page.url().includes('/login'), loginErr);
+    step(
+      'wrong-password-error',
+      '错误口令有明确错误提示且留在登录页',
+      loginErr.length > 0 && page.url().includes('/login'),
+      { error: loginErr.slice(0, 160), path: pagePath(page) },
+      { errorNonEmpty: true, pathIncludes: '/login' },
+      loginErr,
+    );
     // 3) 正确口令 → 跳回 next，刷新后保持会话
     if (args.pass) {
       await page.locator('input[type=password]').fill(args.pass);
@@ -675,15 +849,24 @@ async function runAuthFlow(browser, report) {
       authPhase = 'authed';
       await page.waitForSelector('main.view', { timeout: 90000 });
       await waitIdle(page);
-      step('正确口令登录并回到 next', page.url().endsWith('/settings'), page.url());
+      step('login-success', '正确口令登录并回到 next', page.url().endsWith('/settings'), { url: page.url(), path: pagePath(page) }, { path: '/settings' }, page.url());
       authAudit.markNavigation(AUTH_BASE + '/settings');
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.waitForSelector('main.view', { timeout: 15000 });
-      step('刷新后会话保持', page.url().endsWith('/settings') && (await page.locator('main.view').count()) === 1, page.url());
+      const mainViewCount = await page.locator('main.view').count();
+      step(
+        'session-persists-reload',
+        '刷新后会话保持',
+        page.url().endsWith('/settings') && mainViewCount === 1,
+        { url: page.url(), path: pagePath(page), mainViewCount },
+        { path: '/settings', mainViewCount: 1 },
+        page.url(),
+      );
       // 4) 退出 → 登录页，再回受保护页仍拦截
     const out = page.locator('.logout-btn');
-    step('登录态可见退出按钮', (await out.count()) === 1);
-    if (await out.count()) {
+    const logoutButtonCount = await out.count();
+    step('logout-visible', '登录态可见退出按钮', logoutButtonCount === 1, { logoutButtonCount }, { logoutButtonCount: 1 });
+    if (logoutButtonCount) {
       // 点击退出即进入未登录过渡：退出请求会清 cookie，设置页 pagehide/visibilitychange
       // 触发的诊断 beacon（POST /api/diag/jank）可能在地址栏已变 /login 但 waitForURL 尚未
       // resolve 时返回 401。此后本流程不再有登录后请求，401 属未登录阶段预期；
@@ -691,11 +874,11 @@ async function runAuthFlow(browser, report) {
       authPhase = 'unauth';
       await out.click();
       await page.waitForURL((u) => u.pathname === '/login', { timeout: 15000 });
-      step('退出后到登录页', page.url().includes('/login'), page.url());
+      step('logout-to-login', '退出后到登录页', page.url().includes('/login'), { url: page.url(), path: pagePath(page) }, { pathIncludes: '/login' }, page.url());
         authAudit.markNavigation(AUTH_BASE + '/runs');
         await page.goto(AUTH_BASE + '/runs', { waitUntil: 'domcontentloaded' });
         await page.waitForSelector('.login-card', { timeout: 10000 });
-        step('退出后受保护页再次被拦截', page.url().includes('/login'), page.url());
+        step('protected-after-logout', '退出后受保护页再次被拦截', page.url().includes('/login'), { url: page.url(), path: pagePath(page) }, { pathIncludes: '/login' }, page.url());
       }
       auth.ok = auth.steps.every((s) => s.ok);
     } else {
@@ -709,10 +892,22 @@ async function runAuthFlow(browser, report) {
     auth.consoleErrorDetails = ah.console_errors;
     auth.pageErrorDetails = ah.page_errors;
     auth.allowlist_hits = ah.allowlist.hits;
-    collectHttpGate('[auth]', ah);
+    recordHttpGate('[auth]', ah, { viewport: vp.name, page: pagePath(page) });
     auth.http_ok = ah.failures.length === 0;
     auth.ok = auth.steps.every((s) => s.ok) && auth.http_ok;
-    assert(pageErrors.length === 0, `[auth] 页面 JS 异常: ${pageErrors.slice(0, 2).join(' | ')}`);
+    const authEndPage = pagePath(page) || '/login';
+    assertionRec.record({
+      scenario: 'auth-page-errors',
+      viewport: vp.name,
+      route: routePathOf(authEndPage) || 'auth-flow',
+      page: authEndPage,
+      check: 'page-errors-empty',
+      title: '认证流程页面无 JS 异常',
+      ok: pageErrors.length === 0,
+      observed: { count: pageErrors.length, sample: pageErrors.slice(0, 2) },
+      expected: { count: 0 },
+      message: `[auth] 页面 JS 异常: ${pageErrors.slice(0, 2).join(' | ')}`,
+    });
   } finally {
     authAudit.markClosing();
     await context.close();
@@ -894,11 +1089,33 @@ async function main() {
   report.failures = [...failures];
   const routeChecks = report.viewports.reduce((n, v) => n + v.routes.length, 0);
   const authSteps = report.auth ? report.auth.steps.length : 0;
-  const exitCode = failures.length ? 1 : 0;
+  // ── Round 6 EVIDENCE-QUALITY-06：total/passed/failed 由 assertion_records 独立重算 ─────────────
+  // 旧 checksTotal / failures.length 自证计数器已移除；failures[] 由 recorder 的 onFail 逐条累积，
+  // 与 fail records（message）一一对应、顺序一致。写入前自校验，不一致直接 fatal（exit 2）而非写坏证据。
+  const assertionSummary = summarizeAssertionRecords(assertionRecords);
+  const recTotal = assertionSummary.total;
+  const recPassed = assertionSummary.passed;
+  const recFailed = assertionSummary.failed;
+  const exitCode = recFailed ? 1 : 0;
+  if (recFailed !== failures.length) {
+    throw new Error(`assertion records 自校验失败: records.failed=${recFailed} 与 failures.length=${failures.length} 不一致`);
+  }
+  const selfCheck = validateAssertionRecords(assertionRecords, {
+    declared: assertionSummary,
+    failures,
+    exit_code: exitCode,
+    requirePassMessageNull: true,
+  });
+  if (!selfCheck.ok) {
+    throw new Error(`assertion records 自校验失败: ${selfCheck.errors.slice(0, 8).join('; ')}`);
+  }
+  report.assertion_records_schema = ASSERTION_RECORDS_SCHEMA;
+  report.assertion_records = assertionRecords;
+  report.assertion_summary = assertionSummary;
   report.summary = {
-    total: checksTotal,
-    passed: Math.max(0, checksTotal - failures.length),
-    failed: failures.length,
+    total: recTotal,
+    passed: recPassed,
+    failed: recFailed,
     route_checks: routeChecks,
     auth_steps: authSteps,
     viewports: report.viewports.length,
@@ -910,16 +1127,16 @@ async function main() {
     requestfailed_canceled: report.http.requestfailed.canceled.length,
     source_stable: sourceFields.source_stable,
     served_stable: servedStable,
-    ok: failures.length === 0,
+    ok: recFailed === 0,
   };
-  report.total = checksTotal;
-  report.passed = Math.max(0, checksTotal - failures.length);
-  report.failed = failures.length;
+  report.total = recTotal;
+  report.passed = recPassed;
+  report.failed = recFailed;
   report.exit_code = exitCode;
   writeFileSync(JSON_OUT, JSON.stringify(report, null, 2));
 
   console.log(
-    `frontend_audit: ${report.viewports.length} viewports, ${routeChecks} route checks, ${authSteps} auth steps, ${checksTotal} assertions, ${failures.length} failures, ${warnings.length} warnings`,
+    `frontend_audit: ${report.viewports.length} viewports, ${routeChecks} route checks, ${authSteps} auth steps, ${recTotal} assertions, ${recFailed} failures, ${warnings.length} warnings (assertion_records: ${assertionSummary.unique_ids} unique ids, recomputed from records)`,
   );
   console.log(
     `http: responses=${report.http.totals.responses || 0}, 4xx=${report.http.totals.responses_4xx || 0}, 5xx=${report.http.totals.responses_5xx || 0}, allowlisted=${report.http.totals.allowlisted || 0}, failed_responses=${report.http.totals.failed_responses || 0}, requestfailed_failed=${report.http.totals.requestfailed_failed || 0}, canceled=${report.http.totals.canceled || 0}, console_unexpected=${report.http.totals.console_errors_unexpected || 0}`,
@@ -967,6 +1184,7 @@ main().catch((e) => {
   console.error('frontend_audit fatal:', e);
   try {
     const source = collectSourceState({ exclude: [...EVIDENCE_OUTPUT_EXCLUDES, JSON_OUT, OUT, SELFTEST_JSON] });
+    const errSummary = summarizeAssertionRecords(assertionRecords);
     const errReport = {
       audit_schema: 'data2x.frontend-audit/v2',
       generatedAt: new Date().toISOString(),
@@ -976,6 +1194,12 @@ main().catch((e) => {
       exit_code: 2,
       failures: [...failures, `fatal: ${String(e && e.message ? e.message : e).slice(0, 500)}`],
       warnings: [...warnings],
+      assertion_records_schema: ASSERTION_RECORDS_SCHEMA,
+      assertion_records: assertionRecords,
+      assertion_summary: errSummary,
+      total: errSummary.total,
+      passed: errSummary.passed,
+      failed: errSummary.failed,
       ...sourceReportFields(source, null),
       command: commandInfo(process.argv),
     };
