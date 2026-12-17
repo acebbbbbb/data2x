@@ -5868,9 +5868,10 @@
     {
       "key": "audit_r6_log",
       "file": "docs/audit/frontend-audit-round6-final.log",
-      "sha256": "a98d70a01c2d1c1bcf0e579d93b221e52e8000eb788d52299acdcd7dc7a4f56e",
-      "bytes": 1118,
-      "note": null
+      "sha256": "5e68906a8fe7e9bc1f10f71e30f0db8dd3f0907057dab80fc5e44aa427f0be29",
+      "bytes": 1105,
+      "note": null,
+      "blob_note": "committed evidence_head blob is LF-normalized; hash/bytes match committed blob (working log may be CRLF)"
     },
     {
       "key": "audit_r6_notes",
@@ -5889,9 +5890,10 @@
     {
       "key": "audit_r6_selftest_log",
       "file": "docs/audit/frontend-audit-selftest-round6-final.log",
-      "sha256": "48661c5170cebbc182eb96399a3390d2601753da93f6c7fcb630ffa72402c0ed",
-      "bytes": 4665,
-      "note": null
+      "sha256": "055bfbb7c9f6f2e4bfaffbc82cf2818f734653619e311b882fc0bbca657b9753",
+      "bytes": 4635,
+      "note": null,
+      "blob_note": "committed evidence_head blob is LF-normalized; hash/bytes match committed blob (working log may be CRLF)"
     },
     {
       "key": "audit_r6_selftest_standalone",
@@ -6001,9 +6003,10 @@
     {
       "key": "round6_prep_selftests_log",
       "file": "docs/audit/round6-prep-selftests.log",
-      "sha256": "a6e0617c1492f1806aee76d3fb28d2b0de87f152824983e01e1501fb7e2c1e79",
-      "bytes": 7500,
-      "note": null
+      "sha256": "2b094fc5c8c8a1bef6e7482b905b0595a21d3467266541d1dc4267f133d8ed6e",
+      "bytes": 7420,
+      "note": null,
+      "blob_note": "committed evidence_head blob is LF-normalized; hash/bytes match committed blob (working log may be CRLF)"
     },
     {
       "key": "round6_test_results_json",
@@ -6015,37 +6018,42 @@
     {
       "key": "rust_r6_clippy",
       "file": "docs/audit/rust-round6-final-clippy.log",
-      "sha256": "a10fc8bb36d86ecd17faa98d9912e25da7c54e4c6e2e6e7ec03390a22c770b60",
-      "bytes": 74,
-      "note": null
+      "sha256": "39c7622a3f6709d441c47895079c2e99f1120c190badaadf63b6e8a0180c1565",
+      "bytes": 73,
+      "note": null,
+      "blob_note": "committed evidence_head blob is LF-normalized; hash/bytes match committed blob (working log may be CRLF)"
     },
     {
       "key": "rust_r6_isolated_dataapi_deadline",
       "file": "docs/audit/rust-round6-final-isolated-dataapi-deadline.log",
-      "sha256": "1ae5e0da6ff936d12eb007cc2aa1a3a035fb75b12b708f3f794fdaedc4e9e0c4",
-      "bytes": 938,
-      "note": null
+      "sha256": "e46a051a33d827aedbe418a36c5171067a0d24edf7353228a7d40960067ef543",
+      "bytes": 920,
+      "note": null,
+      "blob_note": "committed evidence_head blob is LF-normalized; hash/bytes match committed blob (working log may be CRLF)"
     },
     {
       "key": "rust_r6_isolated_mcp_qps",
       "file": "docs/audit/rust-round6-final-isolated-mcp-qps.log",
-      "sha256": "3ef60852bcbbc64be9a2d308ef3e620c5c3f9d8671b61295c2ceea3dbb22fd65",
-      "bytes": 386,
-      "note": null
+      "sha256": "e261b906e4b50936873ebb6bf7ba158c83d0c5cfae98e53d72f21dc0187acc99",
+      "bytes": 378,
+      "note": null,
+      "blob_note": "committed evidence_head blob is LF-normalized; hash/bytes match committed blob (working log may be CRLF)"
     },
     {
       "key": "rust_r6_lib_test1_flake",
       "file": "docs/audit/rust-round6-final-lib-test1-flake.log",
-      "sha256": "a33557ca763725af571f2adedef61495bff91a52f51f93030156b81d5eb41055",
-      "bytes": 33754,
-      "note": null
+      "sha256": "57ebd158791aab2c7a5b86d81e66ebb829f6967bd4cdcdfe9a876038df9101ce",
+      "bytes": 33303,
+      "note": null,
+      "blob_note": "committed evidence_head blob is LF-normalized; hash/bytes match committed blob (working log may be CRLF)"
     },
     {
       "key": "rust_r6_lib_test2",
       "file": "docs/audit/rust-round6-final-lib-test2.log",
-      "sha256": "9bc4a3608b473b836a88d387531f56610d4ae8f4d301a53fd3b71c7b233cd746",
-      "bytes": 32627,
-      "note": null
+      "sha256": "bd83edbd586e042695b40762ab367b0e380461bc53ef64d89e9b3888244e6820",
+      "bytes": 32198,
+      "note": null,
+      "blob_note": "committed evidence_head blob is LF-normalized; hash/bytes match committed blob (working log may be CRLF)"
     },
     {
       "key": "rust_r6_result",
@@ -6057,23 +6065,26 @@
     {
       "key": "web_build_r6_log",
       "file": "docs/audit/web-build-round6-final.log",
-      "sha256": "0f687c9e4fd3ef8a93decb89ca167c9a546392614259707a9dfdffdce9cfec9e",
-      "bytes": 4669,
-      "note": null
+      "sha256": "bbdd268b6b8236387aa74e928d06309d3f994fafdbf87065ca7738b17e7e8ebc",
+      "bytes": 4616,
+      "note": null,
+      "blob_note": "committed evidence_head blob is LF-normalized; hash/bytes match committed blob (working log may be CRLF)"
     },
     {
       "key": "web_check_r6_log",
       "file": "docs/audit/web-check-round6-final.log",
-      "sha256": "964f614345453408f16016f76c5687eb0bd61879cc9337af2bd08dbcb26e12bc",
-      "bytes": 21943,
-      "note": null
+      "sha256": "ddea8e3a2be40ef03624707b479c416d6dd615fa46b8971c86c6c8585e2329f1",
+      "bytes": 21670,
+      "note": null,
+      "blob_note": "committed evidence_head blob is LF-normalized; hash/bytes match committed blob (working log may be CRLF)"
     },
     {
       "key": "web_vitest_r6_log",
       "file": "docs/audit/web-vitest-round6-final.log",
-      "sha256": "736f7691e77ac437cf4c8d8bd5e78c57ba559aa9662db333a5f5261d1ce7b36e",
-      "bytes": 12627,
-      "note": null
+      "sha256": "ea7e69d45eac5cb4f7c1dae6b7b76808e2ac541b7246585c6ebe8fa86d65ae40",
+      "bytes": 12481,
+      "note": null,
+      "blob_note": "committed evidence_head blob is LF-normalized; hash/bytes match committed blob (working log may be CRLF)"
     }
   ],
   "baseline_exceptions": [],
