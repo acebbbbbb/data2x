@@ -680,7 +680,9 @@ async function browserJobsSection(browser, context, traceDir) {
 
   // ---- 故障注入 A：跨页重复真实 entry → 前端去重（组不重复/kid 不重复） ----
   {
-    const page = await context.newPage()
+    // 每个故障注入页用独立 browser context：避免共享 HTTP 缓存导致真实请求被缓存命中而绕过 route。
+    const fiCtxA = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', colorScheme: 'light', deviceScaleFactor: 1 })
+    const page = await fiCtxA.newPage()
     const reqs = trackJobsRequests(page)
     const inj = { injected: false, firstKey: null, injectKey: null, page2ItemsBefore: null, page2ItemsAfter: null, page2Status: null }
     let firstEntry = null
@@ -737,12 +739,13 @@ async function browserJobsSection(browser, context, traceDir) {
         assert(!after.entryKeys.includes('g:999999'), 'sanity')
         return `fault=injectDuplicateEntryFromPage1; injected key=${inj.injectKey}; transport page2 items 50→51 (status ${inj.page2Status}); UI unique entries=${after.loaded} rowKeys=${after.rowKeys.length}; entryKeys/rowKeys == real API; no duplicate rendered`
       })
-    } finally { await closePage(page) }
+    } finally { await closePage(page); await fiCtxA.close() }
   }
 
   // ---- 故障注入 B：首次加载更多网络失败 → 保留旧列表/游标 → 重试复用同 cursor 成功 ----
   {
-    const page = await context.newPage()
+    const fiCtxB = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', colorScheme: 'light', deviceScaleFactor: 1 })
+    const page = await fiCtxB.newPage()
     const reqs = trackJobsRequests(page)
     let failedOnce = false
     const failInfo = { abortedRequests: 0, failedCursor: null, retryCursor: null }
@@ -802,12 +805,13 @@ async function browserJobsSection(browser, context, traceDir) {
         assert(reqs.length === 3, `请求数应=3（首屏+失败+重试），实际 ${reqs.length}`)
         return `transport abort once (cursor=${String(failInfo.failedCursor).slice(0, 12)}…); failed: loaded=50/rows=${before.loadedRows} preserved, hasMore=true, retry button shown; retry same cursor → loaded=100, entryKeys/rowKeys == real API; reqs=${reqs.length}`
       })
-    } finally { await closePage(page) }
+    } finally { await closePage(page); await fiCtxB.close() }
   }
 
   // ---- 故障注入 C：延迟旧筛选的真实响应 → 新筛选先返回 → 旧响应不得覆盖（Abort/旧响应隔离） ----
   {
-    const page = await context.newPage()
+    const fiCtxC = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', colorScheme: 'light', deviceScaleFactor: 1 })
+    const page = await fiCtxC.newPage()
     const reqs = trackJobsRequests(page)
     let resolveOldEntered
     const oldEntered = new Promise((r) => { resolveOldEntered = r })
@@ -871,7 +875,7 @@ async function browserJobsSection(browser, context, traceDir) {
         assert(new URL(page.url()).searchParams.get('q') === 'BSEG', 'URL q 仍 BSEG')
         return `old ACDOCA real response fetched=${diag.oldFetched}, released after BSEG; old aborted=${aborted} (requestfailed=${diag.requestFailed.length}${diag.requestFailed[0] ? ': ' + diag.requestFailed[0].failure : ''}; oldFulfilled=${diag.oldFulfilled}${diag.oldFulfillError ? '; fulfillErr=' + diag.oldFulfillError.slice(0, 80) : ''}); final UI still BSEG loaded=3 entries; stale response isolated`
       })
-    } finally { try { releaseOld() } catch { /* ignore */ } await closePage(page) }
+    } finally { try { releaseOld() } catch { /* ignore */ } await closePage(page); await fiCtxC.close() }
   }
 }
 
@@ -944,9 +948,12 @@ async function browserRunsSection(browser, context) {
       await page.goto(BASE + url, { waitUntil: 'domcontentloaded', timeout: 30000 })
       await page.waitForSelector('[data-hist-mode]', { timeout: 20000 })
       let st = await waitRunsCursor(page, 100, 30000)
-      const firstReq = reqs[0]
+      // 注意：Runs 页面首屏另有一个「今日概览/视图」的 legacy 请求
+      // （/api/runs/all?from=today&to=today&kind=view&limit=1000，不带 pagination），
+      // 它不是同步历史 cursor 请求；必须按 pagination=cursor 过滤出历史列表请求。
+      const firstReq = reqs.find((r) => r.params.pagination === 'cursor')
       await check('REAL-RUNS-01', segmentReal, '真实 Runs chain 首屏：/api/runs/all?pagination=cursor&kind=chain&limit=100（无 cursor），cursor 模式（非 legacy）；100 条 historyKeys 与真实 API 前 100 完全一致、无重', async () => {
-        assert(!!firstReq, '未捕获 /api/runs/all 请求')
+        assert(!!firstReq, `未捕获 /api/runs/all cursor 请求（全部 /api/runs/all 请求：${JSON.stringify(reqs.map((r) => r.params))}）`)
         eq(firstReq.params.pagination, 'cursor', 'pagination'); eq(firstReq.params.kind, 'chain', 'kind'); eq(firstReq.params.limit, '100', 'limit')
         eq(firstReq.params.from, JOBS_RANGE.from, 'from'); eq(firstReq.params.to, JOBS_RANGE.to, 'to')
         assert(!('cursor' in firstReq.params), '首屏不应带 cursor')
@@ -960,7 +967,7 @@ async function browserRunsSection(browser, context) {
       })
       await check('REAL-RUNS-02', segmentReal, '真实 Runs chain 加载更多：100→200→300→324，带上一页 next_cursor、旧 prefix 保持、顺序与真实 API 全量一致、无重；末批 24 条后 has_more=false 到末页', async () => {
         const targets = [200, 300, 324]
-        const reqBefore = reqs.length
+        const reqBefore = reqs.filter((r) => r.params.pagination === 'cursor').length
         let beforeKeys = st.historyKeys
         for (let i = 0; i < targets.length; i += 1) {
           const want = targets[i]
@@ -975,12 +982,13 @@ async function browserRunsSection(browser, context) {
           beforeKeys = st.historyKeys
         }
         eq(st.hasMore, false, '末页 hasMore=false（无加载更多按钮）')
-        assert(reqs.length === reqBefore + 3, `应新增 3 个加载更多请求，实际 ${reqs.length - reqBefore}`)
-        const moreReqs = reqs.slice(reqBefore)
+        const cursorReqsNow = reqs.filter((r) => r.params.pagination === 'cursor')
+        assert(cursorReqsNow.length === reqBefore + 3, `应新增 3 个加载更多 cursor 请求，实际 ${cursorReqsNow.length - reqBefore}`)
+        const moreReqs = cursorReqsNow.slice(reqBefore)
         for (let i = 1; i < moreReqs.length; i += 1) assert(typeof moreReqs[i].params.cursor === 'string' && moreReqs[i].params.cursor.length > 0, `第 ${i + 2} 批必须带 cursor`)
         assert(!moreReqs.some((r) => 'cursor' in r.params && r.params.cursor === ''), 'cursor 不应为空')
         eq(st.historyKeys.join('|'), chainKeys.join('|'), '全部 324 条 historyKeys == 真实 API chain')
-        return `batches 100→200→300→324; appended prefix preserved; 324 historyKeys == 真实 API; no duplicates; hasMore=false; extra requests=${reqs.length - reqBefore}`
+        return `batches 100→200→300→324; appended prefix preserved; 324 historyKeys == 真实 API; no duplicates; hasMore=false; extra cursor requests=${cursorReqsNow.length - reqBefore}`
       })
       await check('REAL-RUNS-03', segmentReal, '真实 Runs 筛选/类型切换：点「表同步」→ 重置游标、无旧 cursor、kind=table 请求，首屏 100 条 historyKeys == 真实 API table 前 100；旧 chain key 被替换', async () => {
         const before = reqs.length
@@ -989,7 +997,7 @@ async function browserRunsSection(browser, context) {
         await waitFor(() => reqs.slice(before).some((r) => r.params.kind === 'table'), 8000)
         await waitFor(async () => { const s = await runsState(page); return s && s.mode === 'cursor' && !s.refreshing && s.rowCount === 100 && new URL(s.url).searchParams.get('kind') === 'table' }, 30000)
         st = await waitRunsCursor(page, 100, 20000)
-        const req = reqs.slice(before).filter((r) => r.params.kind === 'table').pop()
+        const req = reqs.slice(before).filter((r) => r.params.kind === 'table' && r.params.pagination === 'cursor').pop()
         assert(!!req, '未捕获 kind=table 请求')
         assert(!('cursor' in req.params), '切 kind 后请求不应带旧 cursor')
         eq(st.rowCount, 100, 'table first page rowCount')
@@ -1005,7 +1013,8 @@ async function browserRunsSection(browser, context) {
 
   // ---- Runs 故障注入：真实后端 chain 第 2 批响应跨页注入第 1 批首条真实 history item → 去重且不触发 fallback ----
   {
-    const page = await context.newPage()
+    const fiCtxR = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', colorScheme: 'light', deviceScaleFactor: 1 })
+    const page = await fiCtxR.newPage()
     const reqs = trackRunsRequests(page)
     const inj = { injected: false, firstKey: null, itemsBefore: null, itemsAfter: null }
     let firstItem = null
@@ -1053,7 +1062,7 @@ async function browserRunsSection(browser, context) {
         // rowCount=200、historyKeys 与真实 API 完全一致且无重复即正确。fallbackCount 如实记录不隐藏。
         return `fault=injectDuplicateHistoryItemFromBatch1; injected key=${inj.firstKey}; transport items 100→101; session.rowCount=200; historyKeys == 真实 API chain[0..199]; unique; mode=cursor; fallbackCount=${st.fallbackCount}; duplicatesSkipped=${st.lastAppend?.duplicatesSkipped ?? 'n/a'}`
       })
-    } finally { await closePage(page) }
+    } finally { await closePage(page); await fiCtxR.close() }
   }
 }
 
@@ -1082,7 +1091,7 @@ async function main() {
       const buf = Buffer.from(await fetch(BASE + asset).then((r) => r.arrayBuffer()))
       assetSha = createHash('sha256').update(buf).digest('hex')
     }
-    servedFrontend = { index_sha256: createHash('sha256').update(html).digest('hex'), script: asset, script_sha256: assetSha, index_last_modified_hint: 'QA serves r7-baseline-dist old dist' }
+    servedFrontend = { index_sha256: createHash('sha256').update(html).digest('hex'), script: asset, script_sha256: assetSha, note: 'captured from QA served index + referenced JS asset at run time; must be read together with git.head (old r7-baseline-dist was served on 18886)' }
   } catch (e) { servedFrontend = { error: String(e && e.message ? e.message : e) } }
 
   const segmentData = {}

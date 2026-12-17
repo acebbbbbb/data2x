@@ -33,6 +33,8 @@ const emit = defineEmits<{
 const composing = ref(false)
 /** 输入框是否聚焦编辑中：外部 prop 回填在编辑中不覆盖本地值。 */
 let focused = false
+/** 组合开始时输入框里的本地文本；用于某些引擎（如 CDP/部分 IME）取消组合仅发非组合 input('') 时恢复。 */
+let preCompositionText = ''
 /** compositionend 后浏览器可能紧跟一次最终 input（顺序因内核而异）；短窗口内匹配则只消费不再 emit。 */
 let pendingCompositionEnd: { value: string; at: number } | null = null
 /** 最近一次已经应用/已 emit 的文本（初始为已应用查询值）；用于避免 compositionend 与最终 input 重复。 */
@@ -61,8 +63,11 @@ function onFocusIn(): void {
 }
 function onFocusOut(): void {
   focused = false
+  // blur 时浏览器可能不发 compositionend（或先 blur 后 compositionend）；清组合态避免后续输入被误 guard。
+  if (composing.value) composing.value = false
 }
 function onCompositionStart(): void {
+  preCompositionText = text.value
   composing.value = true
   pendingCompositionEnd = null
 }
@@ -71,12 +76,46 @@ function onCompositionUpdate(ev: CompositionEvent): void {
   const v = (ev.target as HTMLInputElement | null)?.value
   if (typeof v === 'string') text.value = v
 }
+function onBeforeInput(ev: Event): void {
+  // 组合态中收到 isComposing=false 的 beforeinput：IME 已确认/取消组合（Chrome 某些路径/Enter 确认可能只发
+  // 非组合 beforeinput 而不发 compositionend）。立即退出组合态并按当前最终文本 emit 一次；随后最终 input 由
+  // pendingCompositionEnd 去重；若之后还有 compositionend，同值也不再重复 emit。
+  if (!composing.value) return
+  const ie = ev as InputEvent
+  // 只有明确 isComposing=false 的非组合 beforeinput 才算组合结束/确认；未提供该字段的合成事件保持组合态。
+  if (ie.isComposing !== false) return
+  composing.value = false
+  const v = (ev.target as HTMLInputElement | null)?.value ?? text.value
+  text.value = v
+  pendingCompositionEnd = { value: v, at: Date.now() }
+  if (v !== lastEmittedText) {
+    lastEmittedText = v
+    emit('input', v)
+  }
+}
 function onInput(ev: Event): void {
   const v = (ev.target as HTMLInputElement).value
   text.value = v
   const ie = ev as InputEvent
-  if (composing.value || ie.isComposing) {
+  if (ie.isComposing === true || (composing.value && ie.isComposing !== false)) {
     pendingCompositionEnd = null
+    return
+  }
+  if (composing.value) {
+    // 未收到 compositionend 的非组合 input：分两种真实情形——
+    // 1) 取消组合（如 Escape 被浏览器取消候选）可能把 input 清成 ''：恢复组合前本地值，不改变应用查询；
+    // 2) 组合确认的最终 input 先于 compositionend 到达（部分内核）：按最终文本 emit 一次，之后同值去重。
+    composing.value = false
+    if (v === '' && preCompositionText) {
+      text.value = preCompositionText
+      pendingCompositionEnd = null
+      return
+    }
+    pendingCompositionEnd = { value: v, at: Date.now() }
+    if (v !== lastEmittedText) {
+      lastEmittedText = v
+      emit('input', v)
+    }
     return
   }
   if (pendingCompositionEnd) {
@@ -113,6 +152,7 @@ function onKeydown(ev: KeyboardEvent): void {
   }
 }
 function onClear(): void {
+  composing.value = false
   text.value = ''
   pendingCompositionEnd = null
   lastEmittedText = ''
@@ -134,6 +174,7 @@ function onClear(): void {
       @compositionstart="onCompositionStart"
       @compositionupdate="onCompositionUpdate"
       @compositionend="onCompositionEnd"
+      @beforeinput="onBeforeInput"
       @focusin="onFocusIn"
       @focusout="onFocusOut"
       @input="onInput"
