@@ -1,13 +1,13 @@
 {
   "consistency_schema": "data2x.frontend-evidence-consistency/v3",
-  "generatedAt": "2026-12-17T10:07:18.977Z",
-  "startedAt": "2026-12-17T10:06:46.247Z",
+  "generatedAt": "2026-12-17T12:42:55.761Z",
+  "startedAt": "2026-12-17T12:42:06.375Z",
   "strict": true,
   "ok": true,
   "manifest": {
     "path": "docs/audit/frontend-remediation-round5-final.json",
-    "sha256": "202912144dbba5262fe1c86f3c5c2c1b2ca8d2445d2f598c39b294245e26f9c7",
-    "bytes": 288213,
+    "sha256": "ffd94bc7d45dc5858a25bfa335e880ff56a88f7173712a06f98c94f7573ee328",
+    "bytes": 293555,
     "schema": "data2x.frontend-evidence-manifest/v3",
     "round": "round5",
     "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
@@ -18,16 +18,16 @@
     "source_stable": true,
     "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
     "manifest_path": "docs/audit/frontend-remediation-round5-final.json",
-    "manifest_sha256": "202912144dbba5262fe1c86f3c5c2c1b2ca8d2445d2f598c39b294245e26f9c7"
+    "manifest_sha256": "ffd94bc7d45dc5858a25bfa335e880ff56a88f7173712a06f98c94f7573ee328"
   },
   "source_meta": {
-    "collected_at": "2026-12-17T10:07:18.355Z",
-    "git_head": "8568a4acc0502db92c69558c411e9508a02183d7",
+    "collected_at": "2026-12-17T12:42:54.235Z",
+    "git_head": "de92d8f164b9897d2e2791d6a9cfa56f23da7c52",
     "branch": "main",
     "worktree_clean": true,
-    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_binary_sha256": "8ecdfded3cd63b819e40f71bdc3e75ccd656c39d5cce4440f731c346b9134c41",
     "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "source_fingerprint_sha256": "f6f43e3fed7c6436d64e293f6d53e57b71731f7f9957ff1132f88f99fa9b39ac",
+    "source_fingerprint_sha256": "72dd17ee35f979e1699c562417279da4aaaf9eb37cd90ca52e3bc5fd24f67007",
     "excluded_from_source_hash": [
       "data/_testtmp",
       "data/_testtmp/round5-evidence-spec.json",
@@ -161,9 +161,9 @@
   },
   "round5": true,
   "producer_validator_separation": true,
-  "head_at_generation": "07361a741443ad1c4406ed8b58df78eb2e60d3c5",
+  "head_at_generation": "99f975d8ba1011b7bc483f60356588b0217c7753",
   "head_at_generation_role": "post_evidence_generation_head",
-  "report_commit": "227a742efcd6a320e4ab427dcab4ef658ef96263",
+  "report_commit": "99f975d8ba1011b7bc483f60356588b0217c7753",
   "require_remote": true,
   "stale": false,
   "stale_details": {
@@ -171,7 +171,7 @@
     "reasons": [],
     "non_evidence_changed": [],
     "worktree_non_evidence_changed": [],
-    "current_head": "8568a4acc0502db92c69558c411e9508a02183d7",
+    "current_head": "de92d8f164b9897d2e2791d6a9cfa56f23da7c52",
     "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
     "evidence_head": "e0b4d9f8a33734c86e53efb2abb38943557683e0"
   },
@@ -191,11 +191,11 @@
     "skipped": 0
   },
   "summary": {
-    "total_checks": 539,
-    "passed_checks": 532,
+    "total_checks": 545,
+    "passed_checks": 537,
     "failed": 0,
     "warnings": 4,
-    "info": 3,
+    "info": 4,
     "evidence_count": 17,
     "evidence_status": {
       "passed": 17,
@@ -217,7 +217,7 @@
       "id": "manifest:loaded",
       "group": "manifest",
       "status": "info",
-      "message": "manifest=docs/audit/frontend-remediation-round5-final.json sha256=202912144dbba5262fe1c86f3c5c2c1b2ca8d2445d2f598c39b294245e26f9c7"
+      "message": "manifest=docs/audit/frontend-remediation-round5-final.json sha256=ffd94bc7d45dc5858a25bfa335e880ff56a88f7173712a06f98c94f7573ee328"
     },
     {
       "id": "manifest:code-head",
@@ -2179,7 +2179,7 @@
       "id": "head-at-generation:exists",
       "group": "head-at-generation",
       "status": "pass",
-      "message": "head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5 存在且为 commit"
+      "message": "head_at_generation=99f975d8ba1011b7bc483f60356588b0217c7753 存在且为 commit"
     },
     {
       "id": "head-at-generation:code-head-ancestor",
@@ -2197,7 +2197,7 @@
       "id": "head-at-generation:ancestor-of-head",
       "group": "head-at-generation",
       "status": "pass",
-      "message": "head_at_generation 是当前 HEAD=8568a4acc0502db92c69558c411e9508a02183d7 的祖先/相等"
+      "message": "head_at_generation 是当前 HEAD=de92d8f164b9897d2e2791d6a9cfa56f23da7c52 的祖先/相等"
     },
     {
       "id": "head-at-generation:branch-current",
@@ -2209,13 +2209,13 @@
       "id": "head-at-generation:branch-contains",
       "group": "head-at-generation",
       "status": "pass",
-      "message": "refs/heads/main 包含 head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5"
+      "message": "refs/heads/main 包含 head_at_generation=99f975d8ba1011b7bc483f60356588b0217c7753"
     },
     {
       "id": "head-at-generation:remote-contains",
       "group": "head-at-generation",
       "status": "pass",
-      "message": "refs/remotes/origin/main 已包含 head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5（push 可复核）"
+      "message": "refs/remotes/origin/main 已包含 head_at_generation=99f975d8ba1011b7bc483f60356588b0217c7753（push 可复核）"
     },
     {
       "id": "head-at-generation:role-declared",
@@ -2227,7 +2227,7 @@
       "id": "report-commit:exists",
       "group": "report-commit",
       "status": "pass",
-      "message": "report_commit=227a742efcd6a320e4ab427dcab4ef658ef96263 存在且为 commit"
+      "message": "report_commit=99f975d8ba1011b7bc483f60356588b0217c7753 存在且为 commit"
     },
     {
       "id": "report-commit:evidence-ancestor",
@@ -2245,19 +2245,19 @@
       "id": "report-commit:report-in-commit",
       "group": "report-commit",
       "status": "pass",
-      "message": "report_commit=227a742efcd6a320e4ab427dcab4ef658ef96263 包含报告 docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md"
+      "message": "report_commit=99f975d8ba1011b7bc483f60356588b0217c7753 包含报告 docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md"
     },
     {
       "id": "report-commit:in-report-text",
       "group": "report-commit",
       "status": "pass",
-      "message": "报告正文包含完整 report_commit SHA 227a742efcd6a320e4ab427dcab4ef658ef96263"
+      "message": "报告正文包含完整 report_commit SHA 99f975d8ba1011b7bc483f60356588b0217c7753"
     },
     {
       "id": "report-commit:report-sha-info",
       "group": "report-commit",
       "status": "pass",
-      "message": "report_commit_info.report_sha256_at_commit 与 227a742efcd6a320e4ab427dcab4ef658ef96263 中报告 blob 一致（若后续 commit 更新报告，当前报告 hash 由 manifest.report 校验）"
+      "message": "report_commit_info.report_sha256_at_commit 与 99f975d8ba1011b7bc483f60356588b0217c7753 中报告 blob 一致（若后续 commit 更新报告，当前报告 hash 由 manifest.report 校验）"
     },
     {
       "id": "exit-summary:all-exit-zero",
@@ -2287,7 +2287,7 @@
       "id": "line-counts:docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md: total_lines=908, non_empty_lines=818, bytes=110270（live）"
+      "message": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md: total_lines=913, non_empty_lines=822, bytes=112182（live）"
     },
     {
       "id": "line-counts:scripts/__tests__/round5-evidence-selftest.mjs:match",
@@ -2299,7 +2299,7 @@
       "id": "line-counts:scripts/build_frontend_evidence_manifest.mjs:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "scripts/build_frontend_evidence_manifest.mjs: total_lines=655, non_empty_lines=617, bytes=32790（live）"
+      "message": "scripts/build_frontend_evidence_manifest.mjs: total_lines=663, non_empty_lines=625, bytes=33313（live）"
     },
     {
       "id": "line-counts:scripts/build_round5_report.mjs:match",
@@ -2311,19 +2311,19 @@
       "id": "line-counts:scripts/frontend_audit.mjs:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "scripts/frontend_audit.mjs: total_lines=988, non_empty_lines=962, bytes=52725（live）"
+      "message": "scripts/frontend_audit.mjs: total_lines=1212, non_empty_lines=1186, bytes=65508（live）"
     },
     {
       "id": "line-counts:scripts/frontend_audit_selftest.mjs:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "scripts/frontend_audit_selftest.mjs: total_lines=994, non_empty_lines=950, bytes=67831（live）"
+      "message": "scripts/frontend_audit_selftest.mjs: total_lines=1139, non_empty_lines=1091, bytes=82128（live）"
     },
     {
       "id": "line-counts:scripts/frontend_evidence_consistency.mjs:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "scripts/frontend_evidence_consistency.mjs: total_lines=1014, non_empty_lines=970, bytes=68114（live）"
+      "message": "scripts/frontend_evidence_consistency.mjs: total_lines=1025, non_empty_lines=981, bytes=68549（live）"
     },
     {
       "id": "line-counts:scripts/frontend_jobs_cursor_round4.mjs:match",
@@ -2383,7 +2383,7 @@
       "id": "line-counts:scripts/lib/evidence-common.mjs:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "scripts/lib/evidence-common.mjs: total_lines=1104, non_empty_lines=1052, bytes=66440（live）"
+      "message": "scripts/lib/evidence-common.mjs: total_lines=1245, non_empty_lines=1191, bytes=78375（live）"
     },
     {
       "id": "line-counts:scripts/lib/jobs-diag-state.mjs:match",
@@ -2401,7 +2401,7 @@
       "id": "line-counts:scripts/round5_check_impl.mjs:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "scripts/round5_check_impl.mjs: total_lines=1035, non_empty_lines=996, bytes=87935（live）"
+      "message": "scripts/round5_check_impl.mjs: total_lines=1044, non_empty_lines=1005, bytes=88994（live）"
     },
     {
       "id": "line-counts:scripts/round5_lib.mjs:match",
@@ -2413,7 +2413,7 @@
       "id": "line-counts:scripts/round5_manifest_impl.mjs:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "scripts/round5_manifest_impl.mjs: total_lines=833, non_empty_lines=808, bytes=51573（live）"
+      "message": "scripts/round5_manifest_impl.mjs: total_lines=836, non_empty_lines=811, bytes=51909（live）"
     },
     {
       "id": "line-counts:scripts/round5_mock_signals.mjs:match",
@@ -2437,7 +2437,7 @@
       "id": "line-counts:web/src/components/jobs/JobsVirtualList.vue:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "web/src/components/jobs/JobsVirtualList.vue: total_lines=768, non_empty_lines=728, bytes=26548（live）"
+      "message": "web/src/components/jobs/JobsVirtualList.vue: total_lines=769, non_empty_lines=729, bytes=26720（live）"
     },
     {
       "id": "line-counts:web/src/components/jobs/__tests__/JobsVirtualList.test.ts:match",
@@ -2449,7 +2449,7 @@
       "id": "line-counts:web/src/components/runs/RunsHistoryVirtualList.vue:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "web/src/components/runs/RunsHistoryVirtualList.vue: total_lines=609, non_empty_lines=579, bytes=22568（live）"
+      "message": "web/src/components/runs/RunsHistoryVirtualList.vue: total_lines=855, non_empty_lines=821, bytes=32344（live）"
     },
     {
       "id": "line-counts:web/src/components/runs/RunsSearchInput.vue:match",
@@ -2503,19 +2503,19 @@
       "id": "line-counts:web/src/lib/virtualList.ts:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "web/src/lib/virtualList.ts: total_lines=594, non_empty_lines=558, bytes=21514（live）"
+      "message": "web/src/lib/virtualList.ts: total_lines=711, non_empty_lines=673, bytes=26268（live）"
     },
     {
       "id": "line-counts:web/src/views/Jobs.vue:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "web/src/views/Jobs.vue: total_lines=1935, non_empty_lines=1881, bytes=60287（live）"
+      "message": "web/src/views/Jobs.vue: total_lines=1887, non_empty_lines=1833, bytes=57371（live）"
     },
     {
       "id": "line-counts:web/src/views/Runs.vue:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "web/src/views/Runs.vue: total_lines=1546, non_empty_lines=1475, bytes=79824（live）"
+      "message": "web/src/views/Runs.vue: total_lines=1550, non_empty_lines=1479, bytes=80419（live）"
     },
     {
       "id": "line-counts:web/src/views/__tests__/useJobsListModel.test.ts:match",
@@ -2527,7 +2527,7 @@
       "id": "line-counts:web/src/views/__tests__/useRunsHistory.test.ts:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "web/src/views/__tests__/useRunsHistory.test.ts: total_lines=855, non_empty_lines=799, bytes=33627（live）"
+      "message": "web/src/views/__tests__/useRunsHistory.test.ts: total_lines=1054, non_empty_lines=993, bytes=43984（live）"
     },
     {
       "id": "line-counts:web/src/views/useJobsListModel.ts:match",
@@ -2539,7 +2539,7 @@
       "id": "line-counts:web/src/views/useRunsHistory.ts:match",
       "group": "line-counts",
       "status": "pass",
-      "message": "web/src/views/useRunsHistory.ts: total_lines=762, non_empty_lines=706, bytes=28132（live）"
+      "message": "web/src/views/useRunsHistory.ts: total_lines=872, non_empty_lines=814, bytes=33312（live）"
     },
     {
       "id": "line-baseline:web/src/components/jobs/JobForm.vue:match",
@@ -2593,7 +2593,7 @@
       "id": "test-files:scripts/frontend_audit_selftest.mjs:match",
       "group": "test-files",
       "status": "pass",
-      "message": "scripts/frontend_audit_selftest.mjs sha256=94d8f95c66ca… bytes=67831"
+      "message": "scripts/frontend_audit_selftest.mjs sha256=bc10561a8973… bytes=82128"
     },
     {
       "id": "test-files:web/src/components/jobs/__tests__/JobsVirtualList.test.ts:match",
@@ -2641,13 +2641,13 @@
       "id": "test-files:web/src/views/__tests__/useRunsHistory.test.ts:match",
       "group": "test-files",
       "status": "pass",
-      "message": "web/src/views/__tests__/useRunsHistory.test.ts sha256=2fb9fefaa5ad… bytes=33627"
+      "message": "web/src/views/__tests__/useRunsHistory.test.ts sha256=becff72b0f95… bytes=43984"
     },
     {
       "id": "report:hash",
       "group": "report",
       "status": "pass",
-      "message": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md sha256/bytes 与 manifest 一致 (110270 bytes)"
+      "message": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md sha256/bytes 与 manifest 一致 (112182 bytes)"
     },
     {
       "id": "report:contains-code-head",
@@ -2683,13 +2683,13 @@
       "id": "report-claims:line-02:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-02: value=655 == total_lines"
+      "message": "claim line-02: value=663 == total_lines"
     },
     {
       "id": "report-claims:line-02:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-02: 报告包含文本 \"`scripts/build_frontend_evidence_manifest.mjs` | 655\""
+      "message": "claim line-02: 报告包含文本 \"`scripts/build_frontend_evidence_manifest.mjs` | 663\""
     },
     {
       "id": "report-claims:line-03:value",
@@ -2707,37 +2707,37 @@
       "id": "report-claims:line-04:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-04: value=988 == total_lines"
+      "message": "claim line-04: value=1212 == total_lines"
     },
     {
       "id": "report-claims:line-04:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-04: 报告包含文本 \"`scripts/frontend_audit.mjs` | 988\""
+      "message": "claim line-04: 报告包含文本 \"`scripts/frontend_audit.mjs` | 1212\""
     },
     {
       "id": "report-claims:line-05:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-05: value=994 == total_lines"
+      "message": "claim line-05: value=1139 == total_lines"
     },
     {
       "id": "report-claims:line-05:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-05: 报告包含文本 \"`scripts/frontend_audit_selftest.mjs` | 994\""
+      "message": "claim line-05: 报告包含文本 \"`scripts/frontend_audit_selftest.mjs` | 1139\""
     },
     {
       "id": "report-claims:line-06:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-06: value=1014 == total_lines"
+      "message": "claim line-06: value=1025 == total_lines"
     },
     {
       "id": "report-claims:line-06:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-06: 报告包含文本 \"`scripts/frontend_evidence_consistency.mjs` | 1014\""
+      "message": "claim line-06: 报告包含文本 \"`scripts/frontend_evidence_consistency.mjs` | 1025\""
     },
     {
       "id": "report-claims:line-07:value",
@@ -2851,13 +2851,13 @@
       "id": "report-claims:line-16:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-16: value=1104 == total_lines"
+      "message": "claim line-16: value=1245 == total_lines"
     },
     {
       "id": "report-claims:line-16:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-16: 报告包含文本 \"`scripts/lib/evidence-common.mjs` | 1104\""
+      "message": "claim line-16: 报告包含文本 \"`scripts/lib/evidence-common.mjs` | 1245\""
     },
     {
       "id": "report-claims:line-17:value",
@@ -2887,13 +2887,13 @@
       "id": "report-claims:line-19:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-19: value=1035 == total_lines"
+      "message": "claim line-19: value=1044 == total_lines"
     },
     {
       "id": "report-claims:line-19:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-19: 报告包含文本 \"`scripts/round5_check_impl.mjs` | 1035\""
+      "message": "claim line-19: 报告包含文本 \"`scripts/round5_check_impl.mjs` | 1044\""
     },
     {
       "id": "report-claims:line-20:value",
@@ -2911,13 +2911,13 @@
       "id": "report-claims:line-21:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-21: value=833 == total_lines"
+      "message": "claim line-21: value=836 == total_lines"
     },
     {
       "id": "report-claims:line-21:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-21: 报告包含文本 \"`scripts/round5_manifest_impl.mjs` | 833\""
+      "message": "claim line-21: 报告包含文本 \"`scripts/round5_manifest_impl.mjs` | 836\""
     },
     {
       "id": "report-claims:line-22:value",
@@ -2959,13 +2959,13 @@
       "id": "report-claims:line-25:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-25: value=768 == total_lines"
+      "message": "claim line-25: value=769 == total_lines"
     },
     {
       "id": "report-claims:line-25:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-25: 报告包含文本 \"`web/src/components/jobs/JobsVirtualList.vue` | 768\""
+      "message": "claim line-25: 报告包含文本 \"`web/src/components/jobs/JobsVirtualList.vue` | 769\""
     },
     {
       "id": "report-claims:line-26:value",
@@ -2983,13 +2983,13 @@
       "id": "report-claims:line-27:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-27: value=609 == total_lines"
+      "message": "claim line-27: value=855 == total_lines"
     },
     {
       "id": "report-claims:line-27:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-27: 报告包含文本 \"`web/src/components/runs/RunsHistoryVirtualList.vue` | 609\""
+      "message": "claim line-27: 报告包含文本 \"`web/src/components/runs/RunsHistoryVirtualList.vue` | 855\""
     },
     {
       "id": "report-claims:line-28:value",
@@ -3091,37 +3091,37 @@
       "id": "report-claims:line-36:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-36: value=594 == total_lines"
+      "message": "claim line-36: value=711 == total_lines"
     },
     {
       "id": "report-claims:line-36:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-36: 报告包含文本 \"`web/src/lib/virtualList.ts` | 594\""
+      "message": "claim line-36: 报告包含文本 \"`web/src/lib/virtualList.ts` | 711\""
     },
     {
       "id": "report-claims:line-37:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-37: value=1935 == total_lines"
+      "message": "claim line-37: value=1887 == total_lines"
     },
     {
       "id": "report-claims:line-37:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-37: 报告包含文本 \"`web/src/views/Jobs.vue` | 1935\""
+      "message": "claim line-37: 报告包含文本 \"`web/src/views/Jobs.vue` | 1887\""
     },
     {
       "id": "report-claims:line-38:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-38: value=1546 == total_lines"
+      "message": "claim line-38: value=1550 == total_lines"
     },
     {
       "id": "report-claims:line-38:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-38: 报告包含文本 \"`web/src/views/Runs.vue` | 1546\""
+      "message": "claim line-38: 报告包含文本 \"`web/src/views/Runs.vue` | 1550\""
     },
     {
       "id": "report-claims:line-39:value",
@@ -3139,13 +3139,13 @@
       "id": "report-claims:line-40:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-40: value=855 == total_lines"
+      "message": "claim line-40: value=1054 == total_lines"
     },
     {
       "id": "report-claims:line-40:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-40: 报告包含文本 \"`web/src/views/__tests__/useRunsHistory.test.ts` | 855\""
+      "message": "claim line-40: 报告包含文本 \"`web/src/views/__tests__/useRunsHistory.test.ts` | 1054\""
     },
     {
       "id": "report-claims:line-41:value",
@@ -3163,13 +3163,13 @@
       "id": "report-claims:line-42:value",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-42: value=762 == total_lines"
+      "message": "claim line-42: value=872 == total_lines"
     },
     {
       "id": "report-claims:line-42:text",
       "group": "report-claims",
       "status": "pass",
-      "message": "claim line-42: 报告包含文本 \"`web/src/views/useRunsHistory.ts` | 762\""
+      "message": "claim line-42: 报告包含文本 \"`web/src/views/useRunsHistory.ts` | 872\""
     },
     {
       "id": "artifact:audit_log:hash",
@@ -3412,6 +3412,42 @@
       "message": "evidence_head=e0b4d9f8a33734c86e53efb2abb38943557683e0 包含所列 evidence/runlog/artifacts（52 个文件 sha 一致）与 103 个截图路径"
     },
     {
+      "id": "revision-context:kind",
+      "group": "revision-context",
+      "status": "pass",
+      "message": "kind=round5-report-revision"
+    },
+    {
+      "id": "revision-context:manifest-code-head",
+      "group": "revision-context",
+      "status": "pass",
+      "message": "manifest.code_head 仍为 06d2cee78a2141832fa5028ef75a3fa773f8b1a6"
+    },
+    {
+      "id": "revision-context:manifest-evidence-head",
+      "group": "revision-context",
+      "status": "pass",
+      "message": "manifest.evidence_head 仍为 e0b4d9f8a33734c86e53efb2abb38943557683e0"
+    },
+    {
+      "id": "revision-context:delivered-head",
+      "group": "revision-context",
+      "status": "pass",
+      "message": "delivered_after_code_head=04e9ced8732a3021e335dc699f6bfc4dcf0b3769 为真实 commit 且在当前 HEAD 历史内"
+    },
+    {
+      "id": "revision-context:allowed-equals-diff",
+      "group": "revision-context",
+      "status": "pass",
+      "message": "allowed_non_evidence_paths == git diff 06d2cee78a2141832fa5028ef75a3fa773f8b1a6..de92d8f164b9897d2e2791d6a9cfa56f23da7c52 非 docs/audit 路径集合（44 项）"
+    },
+    {
+      "id": "revision-context:summary",
+      "group": "revision-context",
+      "status": "info",
+      "message": "Round5 report-only revision after Round6 code_head；allowed non-evidence paths=44（exact git diff allowlist）；evidence_head 仍 e0b4d9f8a33734c86e53efb2abb38943557683e0"
+    },
+    {
       "id": "stale:clean",
       "group": "stale",
       "status": "pass",
@@ -3433,13 +3469,13 @@
       "id": "stale:no-non-evidence-changes",
       "group": "stale",
       "status": "pass",
-      "message": "code_head..HEAD 的变更全部是证据/报告/交付输出（372 个文件）"
+      "message": "code_head..HEAD 的变更全部是证据/报告/交付输出（416 个文件）"
     },
     {
       "id": "source:head-at-generation",
       "group": "source",
       "status": "info",
-      "message": "head_at_generation=07361a741443ad1c4406ed8b58df78eb2e60d3c5，当前 HEAD=8568a4acc0502db92c69558c411e9508a02183d7（允许：manifest 在证据 execute 后生成/重建）"
+      "message": "head_at_generation=99f975d8ba1011b7bc483f60356588b0217c7753，当前 HEAD=de92d8f164b9897d2e2791d6a9cfa56f23da7c52（允许：manifest 在证据 execute 后生成/重建）"
     }
   ],
   "failures": [],
