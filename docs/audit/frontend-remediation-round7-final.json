@@ -13,14 +13,14 @@
   "evidence_head": "de53d232a0c9db47787a34a638bdf5b336220363",
   "evidence_head_status": "declared",
   "evidence_head_note": "evidence_head=de53d232a0c9db47787a34a638bdf5b336220363 由 spec/--evidence-head 声明；strict checker 会验证 commit 存在、为 code_head 后代、包含所列 evidence/runlog(producer_runs+validator_runs)/截图/extra，且其后无非证据源码变更。",
-  "head_at_generation": "70537901448d79cabd6a135922db5fcd4da7a66d",
+  "head_at_generation": "965013057be6009e98c35ea043ebcd25fb5f75f6",
   "head_at_generation_role": "post_evidence_generation_head",
   "head_at_generation_ref": "main",
   "head_at_generation_ancestry": {
     "code_head_ancestor": true,
     "evidence_head_ancestor": true,
     "is_current_head": true,
-    "current_head": "70537901448d79cabd6a135922db5fcd4da7a66d",
+    "current_head": "965013057be6009e98c35ea043ebcd25fb5f75f6",
     "branch": "main",
     "branch_contains": true,
     "remote_refs_containing": []
@@ -35,9 +35,9 @@
     "role": "report_commit（首次交付报告/manifest 的 commit；最终报告/manifest 可在其后提交中回填引用它）"
   },
   "generation": {
-    "head_at_generation": "70537901448d79cabd6a135922db5fcd4da7a66d",
+    "head_at_generation": "965013057be6009e98c35ea043ebcd25fb5f75f6",
     "live_head_matches_code_head": false,
-    "live_source_fingerprint_sha256": "3b22148c0f57c62de9cbb128e8622c12dccbbded287e727c9b6e6696e5ed2a07",
+    "live_source_fingerprint_sha256": "cd4df71a1fc22ac51f292c9df22adf670e07437007853054cad212f71e5c308b",
     "live_worktree_clean": true,
     "live_matches_runlog_source": null,
     "non_evidence_changed_since_code_head": []
@@ -5593,8 +5593,8 @@
     {
       "key": "audit_selftest_standalone_log",
       "file": "docs/audit/frontend-audit-selftest-round7-standalone-final.log",
-      "sha256": "bec9fa809312af6d31d20cbc6c82f0a402183af8f8f1ad82fea47ea3337b6567",
-      "bytes": 4543,
+      "sha256": "5d94df30c42fa28bfa29463f475e95746fc1f8dd874d9e2355143a9273a6e135",
+      "bytes": 4514,
       "note": null
     },
     {
@@ -5663,36 +5663,36 @@
     {
       "key": "log_frontend_audit_round7_final_log",
       "file": "docs/audit/frontend-audit-round7-final.log",
-      "sha256": "c12a50cffc49fc23a9843822e8f19d48a88b5118255bd371f85e24c713e49ee7",
-      "bytes": 1118,
+      "sha256": "9a0fb68e4e5a2af6c98927dec6952d3988383a638a069322c9855eb0a71f0b07",
+      "bytes": 1105,
       "note": null
     },
     {
       "key": "log_frontend_audit_selftest_round7_final_log",
       "file": "docs/audit/frontend-audit-selftest-round7-final.log",
-      "sha256": "6547da7f07c394a2a8b833536b5eeb5a8202d68e3028284e2c07e67c60bdf943",
-      "bytes": 4673,
+      "sha256": "2928ac58eaacf2f2e0fe92dc0a0c1d34f8b9d45131e981154f6e447707181e3d",
+      "bytes": 4643,
       "note": null
     },
     {
       "key": "log_round7_evidence_adapters_selftest_log",
       "file": "docs/audit/round7-evidence-adapters-selftest.log",
-      "sha256": "b901bf9b161890b4c7f5e4715d67528fb422bb698019a050a403186452f47eca",
-      "bytes": 900,
+      "sha256": "d6f920a0cb292f4a66e3848203f964a78c5c564d63eadbcfd573315d7e3fb862",
+      "bytes": 888,
       "note": null
     },
     {
       "key": "log_round7_jobs_inp_adapter_selftest_log",
       "file": "docs/audit/round7-jobs-inp-adapter-selftest.log",
-      "sha256": "9c159c646d2b762760d89b8bcf8fc3c64c44ed94df59dc58dcb7a0fdbd5bc784",
-      "bytes": 7121,
+      "sha256": "1fbcf438c44a2e9df4bb66059d0a975437c1ed1f0fc482a2e82379df4e1eab58",
+      "bytes": 7071,
       "note": null
     },
     {
       "key": "log_round7_report_claims_selftest_log",
       "file": "docs/audit/round7-report-claims-selftest.log",
-      "sha256": "ba86bd0fb1bdfb55de875f22ce06b0ccbc3a42424054ae0acd612092de7e5835",
-      "bytes": 881,
+      "sha256": "3eb6b4cd26567f37290f81f1e031b5fe4f22e2f8c6d71fd0d99ef30232399585",
+      "bytes": 870,
       "note": null
     },
     {
@@ -5824,15 +5824,15 @@
     {
       "key": "rust_clippy",
       "file": "docs/audit/rust-round7-final-clippy.log",
-      "sha256": "40ec15e0641eaaa8aa588f65acdaf5a30cbcd1d04b0fb91ba3504586f6633b0b",
-      "bytes": 74,
+      "sha256": "e0a9586d3d26f82cccc33b4eec11c62173e2a955d9470eebcfbcb4e0e76ea378",
+      "bytes": 73,
       "note": null
     },
     {
       "key": "rust_lib_test",
       "file": "docs/audit/rust-round7-final-lib-test.log",
-      "sha256": "126e92d2d6239907abd4c13fdee282fa2ba69e52a57e39779d5db29b3c422fb0",
-      "bytes": 32415,
+      "sha256": "8520f52efa0687769600f9e1971c8d9afa700568d4350821e616d8c7d68c3f1b",
+      "bytes": 31988,
       "note": null
     },
     {
@@ -5873,8 +5873,8 @@
     {
       "key": "web_build_log",
       "file": "docs/audit/web-build-round7-final.log",
-      "sha256": "2bff26fb78180837112d637cd01800399a4313f799fbb80156a2fe3a0d18ecd2",
-      "bytes": 4669,
+      "sha256": "5c757b435dfcb0f82c34e6fd49f045ddca6e52ba1d9cc1d3c4d872211f75d984",
+      "bytes": 4616,
       "note": null
     },
     {
@@ -5887,15 +5887,15 @@
     {
       "key": "web_check_log",
       "file": "docs/audit/web-check-round7-final.log",
-      "sha256": "a897ec95e56e10d86267c34f6f7e0ae38168cc23341b33b5e3e93ce03889ef43",
-      "bytes": 21691,
+      "sha256": "e519078b5b1f9c631fcc556750404a14ea7711dfc196f0706181130a022d4b7a",
+      "bytes": 21422,
       "note": null
     },
     {
       "key": "web_vitest_log",
       "file": "docs/audit/web-vitest-round7-final.log",
-      "sha256": "7ad08a39d1068ba614f1d28f651e63fa8fe43122c84416fffecf32008d611318",
-      "bytes": 17506,
+      "sha256": "ff532f886d7577ca4ac73229fc4d5bcb7187df316825b2cd677f58e4842700dd",
+      "bytes": 17312,
       "note": null
     }
   ],
