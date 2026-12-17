@@ -2,8 +2,8 @@
   "claims_schema": "data2x.round7-report-claims/v1",
   "report": {
     "path": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND7_FINAL_REPORT.md",
-    "sha256": "8fa4dca19be742ef7cf3fbe7d6d69644d92b3a114f77ebb47aaec0e1863d178d",
-    "bytes": 126551
+    "sha256": "3ad54e67d8b337c63650a2c735ec06b62962994cdc6f5767d753b56f4154eb5e",
+    "bytes": 127526
   },
   "code_head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
   "evidence_head": "de53d232a0c9db47787a34a638bdf5b336220363",

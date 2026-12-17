@@ -13,17 +13,20 @@
   "evidence_head": "de53d232a0c9db47787a34a638bdf5b336220363",
   "evidence_head_status": "declared",
   "evidence_head_note": "evidence_head=de53d232a0c9db47787a34a638bdf5b336220363 由 spec/--evidence-head 声明；strict checker 会验证 commit 存在、为 code_head 后代、包含所列 evidence/runlog(producer_runs+validator_runs)/截图/extra，且其后无非证据源码变更。",
-  "head_at_generation": "965013057be6009e98c35ea043ebcd25fb5f75f6",
+  "head_at_generation": "0db0de49f4d70b752605ae74b0fab02a03b96e5f",
   "head_at_generation_role": "post_evidence_generation_head",
   "head_at_generation_ref": "main",
   "head_at_generation_ancestry": {
     "code_head_ancestor": true,
     "evidence_head_ancestor": true,
     "is_current_head": true,
-    "current_head": "965013057be6009e98c35ea043ebcd25fb5f75f6",
+    "current_head": "0db0de49f4d70b752605ae74b0fab02a03b96e5f",
     "branch": "main",
     "branch_contains": true,
-    "remote_refs_containing": []
+    "remote_refs_containing": [
+      "refs/remotes/origin/HEAD",
+      "refs/remotes/origin/main"
+    ]
   },
   "report_commit": "d41d9fd557cb2b028119c79df036fffe9947b99a",
   "report_commit_info": {
@@ -35,9 +38,9 @@
     "role": "report_commit（首次交付报告/manifest 的 commit；最终报告/manifest 可在其后提交中回填引用它）"
   },
   "generation": {
-    "head_at_generation": "965013057be6009e98c35ea043ebcd25fb5f75f6",
+    "head_at_generation": "0db0de49f4d70b752605ae74b0fab02a03b96e5f",
     "live_head_matches_code_head": false,
-    "live_source_fingerprint_sha256": "cd4df71a1fc22ac51f292c9df22adf670e07437007853054cad212f71e5c308b",
+    "live_source_fingerprint_sha256": "761dffef79781bfa19b5fe7ecc25e23c5b491d9c56de222c1c9c83e04c46603b",
     "live_worktree_clean": true,
     "live_matches_runlog_source": null,
     "non_evidence_changed_since_code_head": []
@@ -4806,10 +4809,10 @@
     {
       "file": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND7_FINAL_REPORT.md",
       "exists": true,
-      "total_lines": 783,
-      "non_empty_lines": 677,
-      "bytes": 126551,
-      "sha256": "85090cdaaa6243a78965357d49c047e5a82106068d6d1f0f3a287a4420a6b73f"
+      "total_lines": 786,
+      "non_empty_lines": 680,
+      "bytes": 127526,
+      "sha256": "3ad54e67d8b337c63650a2c735ec06b62962994cdc6f5767d753b56f4154eb5e"
     },
     {
       "file": "scripts/__tests__/round7-evidence-adapters-selftest.mjs",
@@ -5271,8 +5274,8 @@
   },
   "report": {
     "path": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND7_FINAL_REPORT.md",
-    "sha256": "85090cdaaa6243a78965357d49c047e5a82106068d6d1f0f3a287a4420a6b73f",
-    "bytes": 126551
+    "sha256": "3ad54e67d8b337c63650a2c735ec06b62962994cdc6f5767d753b56f4154eb5e",
+    "bytes": 127526
   },
   "report_claims": [
     {
@@ -5581,7 +5584,7 @@
     }
   ],
   "report_claims_file": "docs/audit/frontend-round7-report-claims.json",
-  "report_claims_sidecar_sha256": "d8f0b98515c0ae80e3ba08a6a555979f52f4c0c377397a58f2c79e41b1a3e794",
+  "report_claims_sidecar_sha256": "0316e5d32852d83802f3ef0e1a13166e026d89fc57cc1ddf108d82ceee3dd1a1",
   "extra_artifacts": [
     {
       "key": "audit_selftest_standalone",
@@ -6500,7 +6503,10 @@
     "note": null
   },
   "open_items": [
-    "见报告 §13/§15 未完成/门槛未达项"
+    "CI（GitHub Actions）未运行/blocked：workflow scope 缺失（真实 push 被拒 `refusing to allow an OAuth App to create or update workflow`），无 run id；见 round7-ci-run.json；不得写成 CI 通过。",
+    "G1 Jobs B INP NOT_MET（2/5 PASS；LT 382–486ms）；G2 Runs INP NOT_MET（4/5；search LT244/P95 512）；G3 NOT_MET（heap 改善但 desktop 1k/5k load/LT 回退、mobile 5k gap/load 回退）；G4 NOT_MET（after 8/8 但 exit1 120/128 harness 口径 bug；baseline 7/8 缺 25k@50）；G5 MET；G6 NOT_MET/blocked；G7 NOT_MET。",
+    "未验证真实环境：真实生产 HANA/Doris、真实硬件 GPU、真实用户 RUM/P75、真实 Android/iOS 触屏设备、屏幕阅读器、真实中文输入法、Safari/Firefox；详见 §14；mock/QA/headless 证据不描述为生产通过。",
+    "baseline 缺口：pipeline baseline 7/8（25k@50 缺失）；perf baseline 仅 6 loaded 复用 R6 after，flow/25k baseline 未采；Runs INP after 为 ba95662 owner evidence（Runs 源码与 d93c3e9 无 diff）。"
   ],
   "exit_zero_policy": "computed_by_checker_only",
   "build_warnings": [],
