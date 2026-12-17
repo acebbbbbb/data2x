@@ -2,12 +2,12 @@
   "claims_schema": "data2x.round5-report-claims/v1",
   "report": {
     "path": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
-    "sha256": "d0b5026962eabb2dc94dd57dc270b4d6e89f7961a25120ad2f70dac1fe905e71",
-    "bytes": 111712
+    "sha256": "c8f52788d61cae4508e4393e9fc8e590061fb924c32f295648b4a4f92ac8d626",
+    "bytes": 112182
   },
   "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
   "evidence_head": "e0b4d9f8a33734c86e53efb2abb38943557683e0",
-  "report_commit": "227a742efcd6a320e4ab427dcab4ef658ef96263",
+  "report_commit": "99f975d8ba1011b7bc483f60356588b0217c7753",
   "claims": [
     {
       "id": "line-01",
@@ -20,8 +20,8 @@
     {
       "id": "line-02",
       "file": "scripts/build_frontend_evidence_manifest.mjs",
-      "text": "`scripts/build_frontend_evidence_manifest.mjs` | 655",
-      "value": 655,
+      "text": "`scripts/build_frontend_evidence_manifest.mjs` | 663",
+      "value": 663,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     },
@@ -36,24 +36,24 @@
     {
       "id": "line-04",
       "file": "scripts/frontend_audit.mjs",
-      "text": "`scripts/frontend_audit.mjs` | 988",
-      "value": 988,
+      "text": "`scripts/frontend_audit.mjs` | 1212",
+      "value": 1212,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     },
     {
       "id": "line-05",
       "file": "scripts/frontend_audit_selftest.mjs",
-      "text": "`scripts/frontend_audit_selftest.mjs` | 994",
-      "value": 994,
+      "text": "`scripts/frontend_audit_selftest.mjs` | 1139",
+      "value": 1139,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     },
     {
       "id": "line-06",
       "file": "scripts/frontend_evidence_consistency.mjs",
-      "text": "`scripts/frontend_evidence_consistency.mjs` | 1014",
-      "value": 1014,
+      "text": "`scripts/frontend_evidence_consistency.mjs` | 1025",
+      "value": 1025,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     },
@@ -132,8 +132,8 @@
     {
       "id": "line-16",
       "file": "scripts/lib/evidence-common.mjs",
-      "text": "`scripts/lib/evidence-common.mjs` | 1104",
-      "value": 1104,
+      "text": "`scripts/lib/evidence-common.mjs` | 1245",
+      "value": 1245,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     },
@@ -156,8 +156,8 @@
     {
       "id": "line-19",
       "file": "scripts/round5_check_impl.mjs",
-      "text": "`scripts/round5_check_impl.mjs` | 1035",
-      "value": 1035,
+      "text": "`scripts/round5_check_impl.mjs` | 1044",
+      "value": 1044,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     },
@@ -172,8 +172,8 @@
     {
       "id": "line-21",
       "file": "scripts/round5_manifest_impl.mjs",
-      "text": "`scripts/round5_manifest_impl.mjs` | 833",
-      "value": 833,
+      "text": "`scripts/round5_manifest_impl.mjs` | 836",
+      "value": 836,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     },
@@ -204,8 +204,8 @@
     {
       "id": "line-25",
       "file": "web/src/components/jobs/JobsVirtualList.vue",
-      "text": "`web/src/components/jobs/JobsVirtualList.vue` | 768",
-      "value": 768,
+      "text": "`web/src/components/jobs/JobsVirtualList.vue` | 769",
+      "value": 769,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     },
@@ -220,8 +220,8 @@
     {
       "id": "line-27",
       "file": "web/src/components/runs/RunsHistoryVirtualList.vue",
-      "text": "`web/src/components/runs/RunsHistoryVirtualList.vue` | 609",
-      "value": 609,
+      "text": "`web/src/components/runs/RunsHistoryVirtualList.vue` | 855",
+      "value": 855,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     },
@@ -292,24 +292,24 @@
     {
       "id": "line-36",
       "file": "web/src/lib/virtualList.ts",
-      "text": "`web/src/lib/virtualList.ts` | 594",
-      "value": 594,
+      "text": "`web/src/lib/virtualList.ts` | 711",
+      "value": 711,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     },
     {
       "id": "line-37",
       "file": "web/src/views/Jobs.vue",
-      "text": "`web/src/views/Jobs.vue` | 1935",
-      "value": 1935,
+      "text": "`web/src/views/Jobs.vue` | 1887",
+      "value": 1887,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     },
     {
       "id": "line-38",
       "file": "web/src/views/Runs.vue",
-      "text": "`web/src/views/Runs.vue` | 1546",
-      "value": 1546,
+      "text": "`web/src/views/Runs.vue` | 1550",
+      "value": 1550,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     },
@@ -324,8 +324,8 @@
     {
       "id": "line-40",
       "file": "web/src/views/__tests__/useRunsHistory.test.ts",
-      "text": "`web/src/views/__tests__/useRunsHistory.test.ts` | 855",
-      "value": 855,
+      "text": "`web/src/views/__tests__/useRunsHistory.test.ts` | 1054",
+      "value": 1054,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     },
@@ -340,8 +340,8 @@
     {
       "id": "line-42",
       "file": "web/src/views/useRunsHistory.ts",
-      "text": "`web/src/views/useRunsHistory.ts` | 762",
-      "value": 762,
+      "text": "`web/src/views/useRunsHistory.ts` | 872",
+      "value": 872,
       "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
     }

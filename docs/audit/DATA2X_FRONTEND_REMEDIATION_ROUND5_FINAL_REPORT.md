@@ -5,7 +5,7 @@
 > 叙述性章节来自 spec.report_sections；本轮结构化数据来自 spec.round5_report。修改报告后必须重新运行生成器与 manifest（report hash 绑定）。
 
 - manifest：`docs/audit/frontend-remediation-round5-final.json`（schema `data2x.frontend-evidence-manifest/v3`，mode `round5-strict`）
-- code_head `06d2cee78a2141832fa5028ef75a3fa773f8b1a6`；evidence_head `e0b4d9f8a33734c86e53efb2abb38943557683e0`；report_commit `227a742efcd6a320e4ab427dcab4ef658ef96263`；branch `main`
+- code_head `06d2cee78a2141832fa5028ef75a3fa773f8b1a6`；evidence_head `e0b4d9f8a33734c86e53efb2abb38943557683e0`；report_commit `99f975d8ba1011b7bc483f60356588b0217c7753`；branch `main`
 - runlog：`docs/audit/frontend-evidence-runlog-round5.json`（sha256 `eee8d4ac95be0a3d37a383987c4e6d33f2033ecee56fe4b7944388d52527aeff`；producer_runs=17，validator_runs=17）
 
 ## 1. 本轮 code_head / evidence_head / report_commit / branch / source fingerprint（自动）
@@ -14,8 +14,8 @@
 |---|---|
 | code_head（被测源码 commit） | `06d2cee78a2141832fa5028ef75a3fa773f8b1a6` |
 | evidence_head（证据 commit；含 evidence/runlog/截图/extra） | `e0b4d9f8a33734c86e53efb2abb38943557683e0` |
-| report_commit（首次交付报告/manifest 的 commit） | `227a742efcd6a320e4ab427dcab4ef658ef96263` |
-| head_at_generation（manifest 生成时 HEAD） | `07361a741443ad1c4406ed8b58df78eb2e60d3c5`（role=post_evidence_generation_head） |
+| report_commit（首次交付报告/manifest 的 commit） | `99f975d8ba1011b7bc483f60356588b0217c7753` |
+| head_at_generation（manifest 生成时 HEAD） | `99f975d8ba1011b7bc483f60356588b0217c7753`（role=post_evidence_generation_head） |
 | branch | `main` |
 | source_fingerprint_sha256 | `5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec` |
 | worktree_clean / source_stable | true / true |
@@ -748,7 +748,7 @@ Audit / audit-selftest 严格证据（自动，producer/validator 分离）：
 | 测试文件 | total_lines | bytes | sha256 |
 |---|---|---|---|
 | `scripts/__tests__/round5-evidence-selftest.mjs` | 483 | 39176 | `07c4918833ecb0e36532dcac89643ac1f2d67547bdae1b202bc595d397963b88` |
-| `scripts/frontend_audit_selftest.mjs` | 994 | 67831 | `94d8f95c66ca4725fa727649e5cd768698d3ebfbb2948c06e2f3c67bc78f0e9b` |
+| `scripts/frontend_audit_selftest.mjs` | 1139 | 82128 | `bc10561a8973aa890cacd1a10ec0a8536e7218e642f5a7a042da6df7548d71aa` |
 | `web/src/components/jobs/__tests__/JobsVirtualList.test.ts` | 446 | 20022 | `01ae0dbab94d1d0ae40c4c231adcd86c45111143e9b7ac7315222a12515da22e` |
 | `web/src/components/runs/__tests__/RunsHistoryVirtualList.test.ts` | 637 | 28251 | `3f39876e6a12172e2cd4c17205100a1f200c2d59e0132db1485f8aa37c8d77e7` |
 | `web/src/components/runs/__tests__/RunsSearchInput.test.ts` | 190 | 8729 | `e92337424e825e1a12ca36f5d9c84ff3a01c4447d553302c5c8c15a1dfd0c22b` |
@@ -756,7 +756,7 @@ Audit / audit-selftest 严格证据（自动，producer/validator 分离）：
 | `web/src/lib/__tests__/runsStickyIndex.test.ts` | 232 | 11559 | `bad477b8be087406fb7979538e8d36f401b68059258939abfd01412244d13b82` |
 | `web/src/lib/__tests__/virtualList.test.ts` | 412 | 19996 | `7f8eab8088bd61977fb1e85e05f9082fbac5006f769dff08ae648ac17bb47194` |
 | `web/src/views/__tests__/useJobsListModel.test.ts` | 1281 | 48320 | `a7643fb4d99da4ced6bc9fa04056ce7a7a0e0dc48643b16730f57065eb752522` |
-| `web/src/views/__tests__/useRunsHistory.test.ts` | 855 | 33627 | `2fb9fefaa5adee83b9bfa5721b18c74b00361ef7ac82cc06dee3baf8e752af2b` |
+| `web/src/views/__tests__/useRunsHistory.test.ts` | 1054 | 43984 | `becff72b0f95563ba01a54887a82de4dbcc5449984464f71d84dd114e6d60aa3` |
 
 ## 13. 未完成项、blocked 项、warning、外部环境限制
 
@@ -795,6 +795,9 @@ Evidence 派生 warning（逐项保留，不隐藏；warning≠failure）：
 - draft_concurrency: mock:mock-signals-spec-only — data_source=mixed 的 mock 分类来自 spec/声明配置（raw 自动扫描未命中）；已按 producer 配置记录
 - runs_virtual_after: mock:mock-signals-spec-only — data_source=mixed 的 mock 分类来自 spec/声明配置（raw 自动扫描未命中）；已按 producer 配置记录
 - visual_metrics_selftest: mock:mock-signals-spec-only — data_source=mock 的 mock 分类来自 spec/声明配置（raw 自动扫描未命中）；已按 producer 配置记录
+
+Manifest build_warnings：
+- code_head 之后存在非证据源码变更: scripts/__tests__/round6-audit-records-selftest.mjs, scripts/__tests__/round6-mock-composition-selftest.mjs, scripts/__tests__/round6-report-claims-selftest.mjs, scripts/__tests__/round6-revision-context-selftest.mjs, scripts/build_frontend_evidence_manifest.mjs, scripts/build_round6_report.mjs, scripts/frontend_audit.mjs, scripts/frontend_audit_selftest.mjs（checker 会判 stale）
 
 **未达标/回退如实保留**：Runs INP final after median 64ms / P95 176ms / max 240ms、LongTask max 0ms（baseline median 92ms / P95 608ms / LongTask max 256ms）；targets.verdict=met，未达标项如实列出。Jobs B 交互 INP 见 targets；perf comparison 自动列出 12 条 regressions（软件渲染/负载/夹具差异），不能以平均/单项 median 宣称全胜。
 **A/B/夹具限制**：A 的 loaded-state oversized 首响应是 non-contract 夹具；Jobs/Runs mock 为确定性合成数据；B-real QA 数据规模小且可能随 QA 状态变化；Runs real QA 503 error_state 不作性能对比。
@@ -843,11 +846,11 @@ Jobs B 交互 INP/Event Timing 目标 NOT_MET：下一轮继续拆分交互阶�
 | 文件 | total_lines | non_empty_lines（参考） | bytes | sha256 |
 |---|---|---|---|---|
 | `scripts/__tests__/round5-evidence-selftest.mjs` | 483 | 464 | 39176 | `07c4918833ecb0e36532dcac89643ac1f2d67547bdae1b202bc595d397963b88` |
-| `scripts/build_frontend_evidence_manifest.mjs` | 655 | 617 | 32790 | `6d32b533e2eb44d660d9a665fdb86894e2dd5674027c1a651b02d2064c67a895` |
+| `scripts/build_frontend_evidence_manifest.mjs` | 663 | 625 | 33313 | `200018956ed3333960aec30912a6128a1f7c03f6737bfde9f2a8975025187577` |
 | `scripts/build_round5_report.mjs` | 566 | 528 | 37981 | `87fd508df78b08646be6918a80c940df5093536aa70447465a022e7d4d76492c` |
-| `scripts/frontend_audit.mjs` | 988 | 962 | 52725 | `a66da0f6ce43e94054310725e3d71453ed443ba7efc09ef51269ed7d214afd3b` |
-| `scripts/frontend_audit_selftest.mjs` | 994 | 950 | 67831 | `94d8f95c66ca4725fa727649e5cd768698d3ebfbb2948c06e2f3c67bc78f0e9b` |
-| `scripts/frontend_evidence_consistency.mjs` | 1014 | 970 | 68114 | `96bc203ff18ac4180defa25ebd0f0c7f82cf20aa1a30e405fdb8a04213264a3b` |
+| `scripts/frontend_audit.mjs` | 1212 | 1186 | 65508 | `96f3f686b5d6de5714c57737dc5d6eb1b039d0a870338ed376aec65ad3e7f2c7` |
+| `scripts/frontend_audit_selftest.mjs` | 1139 | 1091 | 82128 | `bc10561a8973aa890cacd1a10ec0a8536e7218e642f5a7a042da6df7548d71aa` |
+| `scripts/frontend_evidence_consistency.mjs` | 1025 | 981 | 68549 | `9e05e6b6ec1a55b57ea3d28abb69a2080d5d698872eab6124b9806065f100073` |
 | `scripts/frontend_jobs_cursor_round4.mjs` | 1467 | 1426 | 88643 | `a3a7aaae2dd4e169bce37eb3522f47427092c8b6b4c0cb1157597330b7e867f1` |
 | `scripts/frontend_jobs_virtual_round5.mjs` | 1935 | 1886 | 108080 | `6276216da11c0d7e92c4dc795930352e8903a58accc7509f8ea0eba46730a034` |
 | `scripts/frontend_perf_round5_compare.mjs` | 437 | 417 | 53044 | `1f461f56e4d80f62e31301535e228e2fe7ded024e9901d9a5e1c61f1591777cf` |
@@ -857,18 +860,18 @@ Jobs B 交互 INP/Event Timing 目标 NOT_MET：下一轮继续拆分交互阶�
 | `scripts/frontend_runs_inp_round5.mjs` | 729 | 708 | 47597 | `b1c4d9bf7744b7ec1d02ff5ce9fe8fe7c1d067cfd2af36e8aa63fc0174c87420` |
 | `scripts/frontend_runs_virtual_round5.mjs` | 343 | 332 | 27778 | `20d7e7004fa561cd3d60060bbe74d2c5caeb3e394c6cfbe4ded51e95f90e3120` |
 | `scripts/lib/audit-cards.mjs` | 303 | 293 | 14701 | `8145fed8888c6114c015d9a3f6224a9a41ee41e3c657f642f83bafb6c9b2aa00` |
-| `scripts/lib/evidence-common.mjs` | 1104 | 1052 | 66440 | `9652c6ab110d663a9e3f6a611676b17d4fc21bedecb8f407a9e8dd45b0eaa09e` |
+| `scripts/lib/evidence-common.mjs` | 1245 | 1191 | 78375 | `73bc422173b3d64ba66cea41edee521b6b55f50501b36d04368fadcfa5c40c52` |
 | `scripts/lib/jobs-diag-state.mjs` | 213 | 203 | 9939 | `6c90915afe8755a9273aca8658c75727730c394ccf9097bb58054c06d01301c7` |
 | `scripts/lib/perf-round5-lib.mjs` | 726 | 701 | 43035 | `e27ee159be8be1a1ed95e6746356195e032d7e54ddb913781722209ed9244c7e` |
-| `scripts/round5_check_impl.mjs` | 1035 | 996 | 87935 | `14298f1ea32c23a747b6fced5fe2fd7babcb3ce976972c9fc480f834d05df75c` |
+| `scripts/round5_check_impl.mjs` | 1044 | 1005 | 88994 | `f07c8086f914ba60602f8ed60be6548ae327f38c640a8dec5a8ac560bf59b996` |
 | `scripts/round5_lib.mjs` | 219 | 205 | 13597 | `3b61696b19455face0d289b6e2bc15b0f449dec2114afde249c7ac5396abc1e7` |
-| `scripts/round5_manifest_impl.mjs` | 833 | 808 | 51573 | `de58b7eab4c7afc75c8f01aafd6bcd5135215ba0afe34a4022e71e314b100720` |
+| `scripts/round5_manifest_impl.mjs` | 836 | 811 | 51909 | `9ae71b8ad1a03eca3f74ac18a8e40ee62c6f639e99c9060e9734c7e942f149a8` |
 | `scripts/round5_mock_signals.mjs` | 225 | 218 | 12348 | `51218abef8b13199ed1a98cd92181b96a422bc310e4e524f5982414db365af38` |
 | `scripts/round5_run_evidence.mjs` | 648 | 633 | 36107 | `6012a89e2900285f29ff3ea151f40d5d16681bf88385619067c94973db1c99e3` |
 | `scripts/round5_validate_evidence.mjs` | 136 | 126 | 10927 | `9708fe05abefcb63a1625b6ce9c66f246c308a837ffadb7d5f08dd7364578121` |
-| `web/src/components/jobs/JobsVirtualList.vue` | 768 | 728 | 26548 | `93a0e1bae27a257b74a509dc284c8fdff11ccd0f292dd9f307d8b43e5ffe9e42` |
+| `web/src/components/jobs/JobsVirtualList.vue` | 769 | 729 | 26720 | `011631c8664fd31bee69e12fae04bd5089c78a47c8e7f0d3fb53dfab3fbc9078` |
 | `web/src/components/jobs/__tests__/JobsVirtualList.test.ts` | 446 | 418 | 20022 | `01ae0dbab94d1d0ae40c4c231adcd86c45111143e9b7ac7315222a12515da22e` |
-| `web/src/components/runs/RunsHistoryVirtualList.vue` | 609 | 579 | 22568 | `c9c9418df49568f310866eb47bef932d27acb6cd8f50b32dba0066d30caecf97` |
+| `web/src/components/runs/RunsHistoryVirtualList.vue` | 855 | 821 | 32344 | `87b07b8861a89facf9eeca5995faea6d6ea6842752275beae0cd30e5e7601404` |
 | `web/src/components/runs/RunsSearchInput.vue` | 196 | 184 | 6932 | `b95d1e6bc9a283c24783c4ad358acc4418f09b676e7ddc9d01d5fecedb80f1e1` |
 | `web/src/components/runs/__tests__/RunsHistoryVirtualList.test.ts` | 637 | 615 | 28251 | `3f39876e6a12172e2cd4c17205100a1f200c2d59e0132db1485f8aa37c8d77e7` |
 | `web/src/components/runs/__tests__/RunsSearchInput.test.ts` | 190 | 179 | 8729 | `e92337424e825e1a12ca36f5d9c84ff3a01c4447d553302c5c8c15a1dfd0c22b` |
@@ -877,13 +880,13 @@ Jobs B 交互 INP/Event Timing 目标 NOT_MET：下一轮继续拆分交互阶�
 | `web/src/lib/__tests__/virtualList.test.ts` | 412 | 392 | 19996 | `7f8eab8088bd61977fb1e85e05f9082fbac5006f769dff08ae648ac17bb47194` |
 | `web/src/lib/jobsVirtualList.ts` | 943 | 889 | 33846 | `67a061032abfa83bdc93e1019b185927b0a0e780c424e696431afe4ae6873b5e` |
 | `web/src/lib/runsStickyIndex.ts` | 168 | 157 | 6576 | `275b05d7bb2e38ec573776e2c485f92d1608a94180d60973cd0834510e4f0ff4` |
-| `web/src/lib/virtualList.ts` | 594 | 558 | 21514 | `c35fbbc32fdec86ee95511e521c95454ccfe719b8e8cb03217a170d00cb6312f` |
-| `web/src/views/Jobs.vue` | 1935 | 1881 | 60287 | `1ffedca334476bd619020ae02891af4005a971189122ace43dfffcbed907616e` |
-| `web/src/views/Runs.vue` | 1546 | 1475 | 79824 | `da79b872667fc8f50e8a0c288fb39f8aae011d1d1877d06786db646d67e2a453` |
+| `web/src/lib/virtualList.ts` | 711 | 673 | 26268 | `0846a201b2f2714f79bd1ec6cea44878c7f754ba1a11d4c1ed8ac95017e0f7e7` |
+| `web/src/views/Jobs.vue` | 1887 | 1833 | 57371 | `76768d27b3c83abfa31f147c9d2242caea79d1ff46b34cba7dbcbc327c59f9bd` |
+| `web/src/views/Runs.vue` | 1550 | 1479 | 80419 | `83386f51ec1f031a6f1b1d167312beeb6803820b8db798967f5a2b67f677079d` |
 | `web/src/views/__tests__/useJobsListModel.test.ts` | 1281 | 1218 | 48320 | `a7643fb4d99da4ced6bc9fa04056ce7a7a0e0dc48643b16730f57065eb752522` |
-| `web/src/views/__tests__/useRunsHistory.test.ts` | 855 | 799 | 33627 | `2fb9fefaa5adee83b9bfa5721b18c74b00361ef7ac82cc06dee3baf8e752af2b` |
+| `web/src/views/__tests__/useRunsHistory.test.ts` | 1054 | 993 | 43984 | `becff72b0f95563ba01a54887a82de4dbcc5449984464f71d84dd114e6d60aa3` |
 | `web/src/views/useJobsListModel.ts` | 622 | 574 | 23820 | `e0b0bc9fffcdb5a355aeef68a74c497094b8365fe05634fb8c5ada7ce1ffe12a` |
-| `web/src/views/useRunsHistory.ts` | 762 | 706 | 28132 | `983d025929a2b90d758db1bc2fc30098a33b10f54e2ab938d2bfa9e1c78efa6e` |
+| `web/src/views/useRunsHistory.ts` | 872 | 814 | 33312 | `5e94b488cf817de9ee92e0f7c7c1190b9bb15f510387724e86ecc62acfe2293c` |
 | `docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md`（本报告自身） | 见 manifest.source_line_counts | — | — | 由 checker 校验 live 值（不进入正文表，避免自指） |
 
 ## 附录 B：截图（自动遍历目录）
