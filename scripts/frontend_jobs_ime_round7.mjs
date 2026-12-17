@@ -248,7 +248,9 @@ try {
       c.detail.after_escape_events = after.events.map((e) => `${e.type}${e.isComposing ? '(comp)' : ''}:${e.value ?? ''}:${e.key || ''}`)
       c.detail.after_escape_fetches = after.fetches
       const escIdx = after.events.findIndex((e) => e.type === 'keydown' && e.key === 'Escape')
-      const cancelInputAfterEsc = escIdx >= 0 && after.events.slice(escIdx + 1).some((e) => e.type === 'input' && e.isComposing === false)
+      // Chrome/CDP 的 Escape 取消候选会发一个**普通 Event（无 isComposing 字段）** input('')，也不发 compositionend；
+      // 因此以“Escape keydown 之后出现 input”为浏览器取消证据（不要求 isComposing===false）。
+      const cancelInputAfterEsc = escIdx >= 0 && after.events.slice(escIdx + 1).some((e) => e.type === 'input')
       // Chrome/CDP 的 Escape 取消候选可能只发非组合 input 而不发 compositionend；两者任一都表示浏览器已取消组合。
       c.checks.escape_cancelled_composition = after.events.some((e) => e.type === 'compositionend') || cancelInputAfterEsc
       c.detail.escape_cancel_event = after.events.some((e) => e.type === 'compositionend') ? 'compositionend' : (cancelInputAfterEsc ? 'non_composing_input_after_escape' : null)
