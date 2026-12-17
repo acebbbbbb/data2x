@@ -13,34 +13,75 @@
   "evidence_head": "e0b4d9f8a33734c86e53efb2abb38943557683e0",
   "evidence_head_status": "declared",
   "evidence_head_note": "evidence_head=e0b4d9f8a33734c86e53efb2abb38943557683e0 由 spec/--evidence-head 声明；strict checker 会验证 commit 存在、为 code_head 后代、包含所列 evidence/runlog(producer_runs+validator_runs)/截图/extra，且其后无非证据源码变更。",
-  "head_at_generation": "07361a741443ad1c4406ed8b58df78eb2e60d3c5",
+  "head_at_generation": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
   "head_at_generation_role": "post_evidence_generation_head",
   "head_at_generation_ref": "main",
   "head_at_generation_ancestry": {
     "code_head_ancestor": true,
     "evidence_head_ancestor": true,
     "is_current_head": true,
-    "current_head": "07361a741443ad1c4406ed8b58df78eb2e60d3c5",
+    "current_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
     "branch": "main",
     "branch_contains": true,
-    "remote_refs_containing": []
+    "remote_refs_containing": [
+      "refs/remotes/origin/HEAD",
+      "refs/remotes/origin/main"
+    ]
   },
-  "report_commit": "227a742efcd6a320e4ab427dcab4ef658ef96263",
-  "report_commit_info": {
-    "commit": "227a742efcd6a320e4ab427dcab4ef658ef96263",
-    "report_present_at_commit": true,
-    "report_sha256_at_commit": "8e044144ffcaf6c1512362ac0845084cf489e94ec8adf11f5b6e60ab4ef71009",
-    "evidence_head_ancestor": true,
-    "ancestor_of_head_at_generation": true,
-    "role": "report_commit（首次交付报告/manifest 的 commit；最终报告/manifest 可在其后提交中回填引用它）"
-  },
+  "report_commit": null,
+  "report_commit_info": null,
   "generation": {
-    "head_at_generation": "07361a741443ad1c4406ed8b58df78eb2e60d3c5",
+    "head_at_generation": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
     "live_head_matches_code_head": false,
-    "live_source_fingerprint_sha256": "bf7d32fc0d82d75f0ef20921edd581f91217e067bfdb850a23506d5c3a7b17dc",
+    "live_source_fingerprint_sha256": "0be4a324c4491cc8af3b4dd98e4d3dfc6b8172c2e3574993fe78452f80e3f796",
     "live_worktree_clean": true,
     "live_matches_runlog_source": null,
-    "non_evidence_changed_since_code_head": []
+    "non_evidence_changed_since_code_head": [
+      "scripts/__tests__/round6-audit-records-selftest.mjs",
+      "scripts/__tests__/round6-mock-composition-selftest.mjs",
+      "scripts/__tests__/round6-report-claims-selftest.mjs",
+      "scripts/__tests__/round6-revision-context-selftest.mjs",
+      "scripts/build_frontend_evidence_manifest.mjs",
+      "scripts/build_round6_report.mjs",
+      "scripts/frontend_audit.mjs",
+      "scripts/frontend_audit_selftest.mjs",
+      "scripts/frontend_capture.mjs",
+      "scripts/frontend_capture_selftest.mjs",
+      "scripts/frontend_evidence_consistency.mjs",
+      "scripts/frontend_jobs_inp_round6.mjs",
+      "scripts/frontend_perf_round6_compare.mjs",
+      "scripts/frontend_perf_round6_jobs.mjs",
+      "scripts/frontend_perf_round6_runs.mjs",
+      "scripts/frontend_runs_pipeline_round6.mjs",
+      "scripts/lib/audit-records.mjs",
+      "scripts/lib/evidence-common.mjs",
+      "scripts/lib/perf-round6-lib.mjs",
+      "scripts/round5_check_impl.mjs",
+      "scripts/round5_manifest_impl.mjs",
+      "scripts/round6_check_impl.mjs",
+      "scripts/round6_lib.mjs",
+      "scripts/round6_manifest_impl.mjs",
+      "scripts/round6_mock_signals.mjs",
+      "scripts/round6_report_claims.mjs",
+      "scripts/round6_revision_context.mjs",
+      "scripts/round6_run_evidence.mjs",
+      "scripts/round6_validate_evidence.mjs",
+      "web/src/components/jobs/JobsSearchBox.vue",
+      "web/src/components/jobs/JobsVirtualList.vue",
+      "web/src/components/jobs/JobsVirtualRow.vue",
+      "web/src/components/jobs/__tests__/JobsSearchBox.test.ts",
+      "web/src/components/jobs/jobsRowContext.ts",
+      "web/src/components/runs/RunsHistoryVirtualList.vue",
+      "web/src/components/runs/__tests__/RunsHistoryVirtualListR6.test.ts",
+      "web/src/lib/__tests__/runsPipeline.test.ts",
+      "web/src/lib/__tests__/virtualListR6.test.ts",
+      "web/src/lib/runsPipeline.ts",
+      "web/src/lib/virtualList.ts",
+      "web/src/views/Jobs.vue",
+      "web/src/views/Runs.vue",
+      "web/src/views/__tests__/useRunsHistory.test.ts",
+      "web/src/views/useRunsHistory.ts"
+    ]
   },
   "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
   "worktree_clean": true,
@@ -5758,10 +5799,10 @@
     {
       "file": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
       "exists": true,
-      "total_lines": 908,
-      "non_empty_lines": 818,
-      "bytes": 110270,
-      "sha256": "0bb5a443a4bfd2106cef53a9c9deaa7ae45b80af61e97c8145e8c0f89373c512"
+      "total_lines": 910,
+      "non_empty_lines": 820,
+      "bytes": 111712,
+      "sha256": "d0b5026962eabb2dc94dd57dc270b4d6e89f7961a25120ad2f70dac1fe905e71"
     },
     {
       "file": "scripts/__tests__/round5-evidence-selftest.mjs",
@@ -5774,10 +5815,10 @@
     {
       "file": "scripts/build_frontend_evidence_manifest.mjs",
       "exists": true,
-      "total_lines": 655,
-      "non_empty_lines": 617,
-      "bytes": 32790,
-      "sha256": "6d32b533e2eb44d660d9a665fdb86894e2dd5674027c1a651b02d2064c67a895"
+      "total_lines": 663,
+      "non_empty_lines": 625,
+      "bytes": 33313,
+      "sha256": "200018956ed3333960aec30912a6128a1f7c03f6737bfde9f2a8975025187577"
     },
     {
       "file": "scripts/build_round5_report.mjs",
@@ -5790,26 +5831,26 @@
     {
       "file": "scripts/frontend_audit.mjs",
       "exists": true,
-      "total_lines": 988,
-      "non_empty_lines": 962,
-      "bytes": 52725,
-      "sha256": "a66da0f6ce43e94054310725e3d71453ed443ba7efc09ef51269ed7d214afd3b"
+      "total_lines": 1212,
+      "non_empty_lines": 1186,
+      "bytes": 65508,
+      "sha256": "96f3f686b5d6de5714c57737dc5d6eb1b039d0a870338ed376aec65ad3e7f2c7"
     },
     {
       "file": "scripts/frontend_audit_selftest.mjs",
       "exists": true,
-      "total_lines": 994,
-      "non_empty_lines": 950,
-      "bytes": 67831,
-      "sha256": "94d8f95c66ca4725fa727649e5cd768698d3ebfbb2948c06e2f3c67bc78f0e9b"
+      "total_lines": 1139,
+      "non_empty_lines": 1091,
+      "bytes": 82128,
+      "sha256": "bc10561a8973aa890cacd1a10ec0a8536e7218e642f5a7a042da6df7548d71aa"
     },
     {
       "file": "scripts/frontend_evidence_consistency.mjs",
       "exists": true,
-      "total_lines": 1014,
-      "non_empty_lines": 970,
-      "bytes": 68114,
-      "sha256": "96bc203ff18ac4180defa25ebd0f0c7f82cf20aa1a30e405fdb8a04213264a3b"
+      "total_lines": 1025,
+      "non_empty_lines": 981,
+      "bytes": 68549,
+      "sha256": "9e05e6b6ec1a55b57ea3d28abb69a2080d5d698872eab6124b9806065f100073"
     },
     {
       "file": "scripts/frontend_jobs_cursor_round4.mjs",
@@ -5886,10 +5927,10 @@
     {
       "file": "scripts/lib/evidence-common.mjs",
       "exists": true,
-      "total_lines": 1104,
-      "non_empty_lines": 1052,
-      "bytes": 66440,
-      "sha256": "9652c6ab110d663a9e3f6a611676b17d4fc21bedecb8f407a9e8dd45b0eaa09e"
+      "total_lines": 1245,
+      "non_empty_lines": 1191,
+      "bytes": 78375,
+      "sha256": "73bc422173b3d64ba66cea41edee521b6b55f50501b36d04368fadcfa5c40c52"
     },
     {
       "file": "scripts/lib/jobs-diag-state.mjs",
@@ -5910,10 +5951,10 @@
     {
       "file": "scripts/round5_check_impl.mjs",
       "exists": true,
-      "total_lines": 1035,
-      "non_empty_lines": 996,
-      "bytes": 87935,
-      "sha256": "14298f1ea32c23a747b6fced5fe2fd7babcb3ce976972c9fc480f834d05df75c"
+      "total_lines": 1044,
+      "non_empty_lines": 1005,
+      "bytes": 88994,
+      "sha256": "f07c8086f914ba60602f8ed60be6548ae327f38c640a8dec5a8ac560bf59b996"
     },
     {
       "file": "scripts/round5_lib.mjs",
@@ -5926,10 +5967,10 @@
     {
       "file": "scripts/round5_manifest_impl.mjs",
       "exists": true,
-      "total_lines": 833,
-      "non_empty_lines": 808,
-      "bytes": 51573,
-      "sha256": "de58b7eab4c7afc75c8f01aafd6bcd5135215ba0afe34a4022e71e314b100720"
+      "total_lines": 836,
+      "non_empty_lines": 811,
+      "bytes": 51909,
+      "sha256": "9ae71b8ad1a03eca3f74ac18a8e40ee62c6f639e99c9060e9734c7e942f149a8"
     },
     {
       "file": "scripts/round5_mock_signals.mjs",
@@ -5958,10 +5999,10 @@
     {
       "file": "web/src/components/jobs/JobsVirtualList.vue",
       "exists": true,
-      "total_lines": 768,
-      "non_empty_lines": 728,
-      "bytes": 26548,
-      "sha256": "93a0e1bae27a257b74a509dc284c8fdff11ccd0f292dd9f307d8b43e5ffe9e42"
+      "total_lines": 769,
+      "non_empty_lines": 729,
+      "bytes": 26720,
+      "sha256": "011631c8664fd31bee69e12fae04bd5089c78a47c8e7f0d3fb53dfab3fbc9078"
     },
     {
       "file": "web/src/components/jobs/__tests__/JobsVirtualList.test.ts",
@@ -5974,10 +6015,10 @@
     {
       "file": "web/src/components/runs/RunsHistoryVirtualList.vue",
       "exists": true,
-      "total_lines": 609,
-      "non_empty_lines": 579,
-      "bytes": 22568,
-      "sha256": "c9c9418df49568f310866eb47bef932d27acb6cd8f50b32dba0066d30caecf97"
+      "total_lines": 855,
+      "non_empty_lines": 821,
+      "bytes": 32344,
+      "sha256": "87b07b8861a89facf9eeca5995faea6d6ea6842752275beae0cd30e5e7601404"
     },
     {
       "file": "web/src/components/runs/RunsSearchInput.vue",
@@ -6046,26 +6087,26 @@
     {
       "file": "web/src/lib/virtualList.ts",
       "exists": true,
-      "total_lines": 594,
-      "non_empty_lines": 558,
-      "bytes": 21514,
-      "sha256": "c35fbbc32fdec86ee95511e521c95454ccfe719b8e8cb03217a170d00cb6312f"
+      "total_lines": 711,
+      "non_empty_lines": 673,
+      "bytes": 26268,
+      "sha256": "0846a201b2f2714f79bd1ec6cea44878c7f754ba1a11d4c1ed8ac95017e0f7e7"
     },
     {
       "file": "web/src/views/Jobs.vue",
       "exists": true,
-      "total_lines": 1935,
-      "non_empty_lines": 1881,
-      "bytes": 60287,
-      "sha256": "1ffedca334476bd619020ae02891af4005a971189122ace43dfffcbed907616e"
+      "total_lines": 1887,
+      "non_empty_lines": 1833,
+      "bytes": 57371,
+      "sha256": "76768d27b3c83abfa31f147c9d2242caea79d1ff46b34cba7dbcbc327c59f9bd"
     },
     {
       "file": "web/src/views/Runs.vue",
       "exists": true,
-      "total_lines": 1546,
-      "non_empty_lines": 1475,
-      "bytes": 79824,
-      "sha256": "da79b872667fc8f50e8a0c288fb39f8aae011d1d1877d06786db646d67e2a453"
+      "total_lines": 1550,
+      "non_empty_lines": 1479,
+      "bytes": 80419,
+      "sha256": "83386f51ec1f031a6f1b1d167312beeb6803820b8db798967f5a2b67f677079d"
     },
     {
       "file": "web/src/views/__tests__/useJobsListModel.test.ts",
@@ -6078,10 +6119,10 @@
     {
       "file": "web/src/views/__tests__/useRunsHistory.test.ts",
       "exists": true,
-      "total_lines": 855,
-      "non_empty_lines": 799,
-      "bytes": 33627,
-      "sha256": "2fb9fefaa5adee83b9bfa5721b18c74b00361ef7ac82cc06dee3baf8e752af2b"
+      "total_lines": 1054,
+      "non_empty_lines": 993,
+      "bytes": 43984,
+      "sha256": "becff72b0f95563ba01a54887a82de4dbcc5449984464f71d84dd114e6d60aa3"
     },
     {
       "file": "web/src/views/useJobsListModel.ts",
@@ -6094,10 +6135,10 @@
     {
       "file": "web/src/views/useRunsHistory.ts",
       "exists": true,
-      "total_lines": 762,
-      "non_empty_lines": 706,
-      "bytes": 28132,
-      "sha256": "983d025929a2b90d758db1bc2fc30098a33b10f54e2ab938d2bfa9e1c78efa6e"
+      "total_lines": 872,
+      "non_empty_lines": 814,
+      "bytes": 33312,
+      "sha256": "5e94b488cf817de9ee92e0f7c7c1190b9bb15f510387724e86ecc62acfe2293c"
     }
   ],
   "line_count_definition": "total_lines = LF(0x0A) 字节数（CRLF 计 1 行；非空且末尾无换行时补计最后一行，等价于 wc -l 常用语义），包含空行；non_empty_lines 仅作附加说明，报告必须引用 total_lines。",
@@ -6172,9 +6213,9 @@
     {
       "file": "scripts/frontend_audit_selftest.mjs",
       "exists": true,
-      "sha256": "94d8f95c66ca4725fa727649e5cd768698d3ebfbb2948c06e2f3c67bc78f0e9b",
-      "bytes": 67831,
-      "total_lines": 994
+      "sha256": "bc10561a8973aa890cacd1a10ec0a8536e7218e642f5a7a042da6df7548d71aa",
+      "bytes": 82128,
+      "total_lines": 1139
     },
     {
       "file": "web/src/components/jobs/__tests__/JobsVirtualList.test.ts",
@@ -6228,9 +6269,9 @@
     {
       "file": "web/src/views/__tests__/useRunsHistory.test.ts",
       "exists": true,
-      "sha256": "2fb9fefaa5adee83b9bfa5721b18c74b00361ef7ac82cc06dee3baf8e752af2b",
-      "bytes": 33627,
-      "total_lines": 855
+      "sha256": "becff72b0f95563ba01a54887a82de4dbcc5449984464f71d84dd114e6d60aa3",
+      "bytes": 43984,
+      "total_lines": 1054
     }
   ],
   "test_files_from_git_diff": {
@@ -6240,8 +6281,8 @@
   },
   "report": {
     "path": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
-    "sha256": "0bb5a443a4bfd2106cef53a9c9deaa7ae45b80af61e97c8145e8c0f89373c512",
-    "bytes": 110270
+    "sha256": "d0b5026962eabb2dc94dd57dc270b4d6e89f7961a25120ad2f70dac1fe905e71",
+    "bytes": 111712
   },
   "report_claims": [
     {
@@ -6582,7 +6623,7 @@
     }
   ],
   "report_claims_file": "docs/audit/frontend-round5-report-claims.json",
-  "report_claims_sidecar_sha256": "f9fec978bb01293481db1c446a01b596b885594b0936f46a7f4e92b91c1c2fa3",
+  "report_claims_sidecar_sha256": "54851263c2aad310dc141255083bb3d48862f53efa2345bbe7dea826f7d0912f",
   "extra_artifacts": [
     {
       "key": "audit_log",
@@ -7188,7 +7229,10 @@
     "真实环境未验证（GPU/RUM/生产 DB/屏幕阅读器/IME/触屏/Safari/Firefox）"
   ],
   "exit_zero_policy": "computed_by_checker_only",
-  "build_warnings": [],
+  "build_warnings": [
+    "report_commit 未回填：最终 round5 strict checker 要求 report_commit 为包含报告的真实 commit（先提交 delivery commit C=report commit，再用 --report-commit=C 重建 report/manifest → 后续 commit D 提交并运行 checker）",
+    "code_head 之后存在非证据源码变更: scripts/__tests__/round6-audit-records-selftest.mjs, scripts/__tests__/round6-mock-composition-selftest.mjs, scripts/__tests__/round6-report-claims-selftest.mjs, scripts/__tests__/round6-revision-context-selftest.mjs, scripts/build_frontend_evidence_manifest.mjs, scripts/build_round6_report.mjs, scripts/frontend_audit.mjs, scripts/frontend_audit_selftest.mjs（checker 会判 stale）"
+  ],
   "source": {
     "collected_at": "2026-12-17T09:53:56.482Z",
     "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
@@ -7291,5 +7335,58 @@
       "docs/audit/frontend-visual-review.md"
     ],
     "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec"
+  },
+  "revision_context": {
+    "kind": "round5-report-revision",
+    "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+    "evidence_head": "e0b4d9f8a33734c86e53efb2abb38943557683e0",
+    "delivered_after_code_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+    "allowed_non_evidence_paths": [
+      "scripts/__tests__/round6-audit-records-selftest.mjs",
+      "scripts/__tests__/round6-mock-composition-selftest.mjs",
+      "scripts/__tests__/round6-report-claims-selftest.mjs",
+      "scripts/__tests__/round6-revision-context-selftest.mjs",
+      "scripts/build_frontend_evidence_manifest.mjs",
+      "scripts/build_round6_report.mjs",
+      "scripts/frontend_audit.mjs",
+      "scripts/frontend_audit_selftest.mjs",
+      "scripts/frontend_capture.mjs",
+      "scripts/frontend_capture_selftest.mjs",
+      "scripts/frontend_evidence_consistency.mjs",
+      "scripts/frontend_jobs_inp_round6.mjs",
+      "scripts/frontend_perf_round6_compare.mjs",
+      "scripts/frontend_perf_round6_jobs.mjs",
+      "scripts/frontend_perf_round6_runs.mjs",
+      "scripts/frontend_runs_pipeline_round6.mjs",
+      "scripts/lib/audit-records.mjs",
+      "scripts/lib/evidence-common.mjs",
+      "scripts/lib/perf-round6-lib.mjs",
+      "scripts/round5_check_impl.mjs",
+      "scripts/round5_manifest_impl.mjs",
+      "scripts/round6_check_impl.mjs",
+      "scripts/round6_lib.mjs",
+      "scripts/round6_manifest_impl.mjs",
+      "scripts/round6_mock_signals.mjs",
+      "scripts/round6_report_claims.mjs",
+      "scripts/round6_revision_context.mjs",
+      "scripts/round6_run_evidence.mjs",
+      "scripts/round6_validate_evidence.mjs",
+      "web/src/components/jobs/JobsSearchBox.vue",
+      "web/src/components/jobs/JobsVirtualList.vue",
+      "web/src/components/jobs/JobsVirtualRow.vue",
+      "web/src/components/jobs/__tests__/JobsSearchBox.test.ts",
+      "web/src/components/jobs/jobsRowContext.ts",
+      "web/src/components/runs/RunsHistoryVirtualList.vue",
+      "web/src/components/runs/__tests__/RunsHistoryVirtualListR6.test.ts",
+      "web/src/lib/__tests__/runsPipeline.test.ts",
+      "web/src/lib/__tests__/virtualListR6.test.ts",
+      "web/src/lib/runsPipeline.ts",
+      "web/src/lib/virtualList.ts",
+      "web/src/views/Jobs.vue",
+      "web/src/views/Runs.vue",
+      "web/src/views/__tests__/useRunsHistory.test.ts",
+      "web/src/views/useRunsHistory.ts"
+    ],
+    "note": "Round5 report-only revision delivered after Round6 code commit: only docs/audit files are updated in this revision. Round5 evidence remains bound to code_head=06d2cee and evidence_head=e0b4d9f (unchanged); Round6 source/tool changes are exactly allowed_non_evidence_paths (validated equal to git diff 06d2cee..HEAD non-docs paths by round5 checker). Round6 evidence/report are separate artifacts."
   }
 }
