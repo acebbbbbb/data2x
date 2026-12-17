@@ -247,7 +247,11 @@ try {
       c.detail.after_escape_url = page.url().replace(BASE, '')
       c.detail.after_escape_events = after.events.map((e) => `${e.type}${e.isComposing ? '(comp)' : ''}:${e.value ?? ''}:${e.key || ''}`)
       c.detail.after_escape_fetches = after.fetches
-      c.checks.escape_cancelled_composition = after.events.some((e) => e.type === 'compositionend')
+      const escIdx = after.events.findIndex((e) => e.type === 'keydown' && e.key === 'Escape')
+      const cancelInputAfterEsc = escIdx >= 0 && after.events.slice(escIdx + 1).some((e) => e.type === 'input' && e.isComposing === false)
+      // Chrome/CDP 的 Escape 取消候选可能只发非组合 input 而不发 compositionend；两者任一都表示浏览器已取消组合。
+      c.checks.escape_cancelled_composition = after.events.some((e) => e.type === 'compositionend') || cancelInputAfterEsc
+      c.detail.escape_cancel_event = after.events.some((e) => e.type === 'compositionend') ? 'compositionend' : (cancelInputAfterEsc ? 'non_composing_input_after_escape' : null)
       c.checks.input_preserved = afterVal === KEYWORD_CJK
       c.checks.url_q_preserved = new URL(page.url()).searchParams.get('q') === KEYWORD_CJK
       c.checks.no_clear_request_without_keyword = !after.fetches.some((f) => !f.keyword)
@@ -273,7 +277,11 @@ try {
       await page.keyboard.press('Enter') // 浏览器 IME 确认候选（非应用提交）
       await page.waitForTimeout(850)
       const log = await readLog(page)
-      const compEnd = log.events.find((e) => e.type === 'compositionend')
+      const enterIdx = log.events.findIndex((e) => e.type === 'keydown' && e.key === 'Enter')
+      const nonCompBeforeInputAfterEnter = log.events.find((e, i) => i > enterIdx && e.type === 'beforeinput' && e.isComposing === false)
+      // 部分 Chromium/CDP 路径 Enter 确认组合时只发 isComposing=false 的 beforeinput、不发 compositionend；
+      // 两者任一都是“IME 已确认/最终化”的事件；请求必须在其后（debounce 240ms），不得早于最终化。
+      const compEnd = log.events.find((e) => e.type === 'compositionend') || nonCompBeforeInputAfterEnter
       // clearLog 在 compositionstart 之前已清空：log.fetches 全是本次组合/确认/提交期间请求。
       // 旧实现在中间态 input 后 240ms debounce 就会发 tongbu 请求（甚至在 Enter 之前）；新实现
       // 必须等 compositionend 之后（再 240ms debounce）才可发请求。
@@ -281,6 +289,7 @@ try {
       const stale = log.fetches.filter((f) => (f.keyword === CJK_PINYIN || f.keyword === 'tong') && (!compEnd || f.t < compEnd.t - 2))
       c.detail.t_before_enter = Math.round(tBeforeEnter)
       c.detail.composition_end_t = compEnd ? Math.round(compEnd.t) : null
+      c.detail.finalize_event_type = compEnd ? compEnd.type : null
       c.detail.events = log.events.map((e) => `${e.type}${e.isComposing ? '(comp)' : ''}:${e.value ?? ''}:${e.key || ''}`)
       c.detail.fetches = log.fetches
       c.detail.final_input = await inp.inputValue()

@@ -150,4 +150,39 @@ describe('JobsSearchBox（Round 7 R7-01 IME composition）', () => {
     await nextTick()
     expect((inp.element as HTMLInputElement).value).toBe('')
   })
+
+  it('浏览器顺序差异：isComposing=false 的 beforeinput/input 作为最终确认只 emit 一次；Escape 仅清空 composition 时恢复原值且不 clear', async () => {
+    const dispatchInputLike = (el: HTMLInputElement, type: 'beforeinput' | 'input', value: string, isComposing: boolean) => {
+      el.value = value
+      const ev = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(ev, 'isComposing', { value: isComposing })
+      Object.defineProperty(ev, 'inputType', { value: isComposing ? 'insertCompositionText' : 'insertFromComposition' })
+      el.dispatchEvent(ev)
+      return ev
+    }
+    // (a) 部分 Chromium/CDP 路径：Enter 确认组合只发非组合 beforeinput + input（无 compositionend）
+    const w1 = mount(JobsSearchBox, { props: { value: '' } })
+    const i1 = w1.find('.search-inp').element as HTMLInputElement
+    await w1.find('.search-inp').trigger('compositionstart')
+    dispatchInputLike(i1, 'input', '同步', true) // 组合中间态：不 emit
+    expect(w1.emitted('input')).toBeUndefined()
+    dispatchInputLike(i1, 'beforeinput', '同步', false) // 最终确认：按最终文本 emit 一次
+    expect(w1.emitted('input')).toEqual([['同步']])
+    dispatchInputLike(i1, 'input', '同步', false) // 随后最终 input 同值：去重
+    await w1.find('.search-inp').trigger('compositionend', { data: '同步' }) // 若还有 compositionend 同值：不再重复
+    expect(w1.emitted('input')).toEqual([['同步']])
+    // (b) Escape 取消组合后浏览器仅发非组合 input('')（无 compositionend）：恢复组合前文本，不 clear，且后续普通输入恢复可用
+    const w2 = mount(JobsSearchBox, { props: { value: '已应用' } })
+    const i2 = w2.find('.search-inp').element as HTMLInputElement
+    await w2.find('.search-inp').trigger('focusin')
+    await w2.find('.search-inp').trigger('compositionstart')
+    dispatchInputLike(i2, 'input', '已应用tongbu', true)
+    expect(w2.emitted('input')).toBeUndefined()
+    dispatchInputLike(i2, 'input', '', false) // Escape 取消：浏览器清空组合内容但不发 compositionend
+    await nextTick()
+    expect(w2.emitted('clear')).toBeUndefined()
+    expect(i2.value).toBe('已应用')
+    await w2.find('.search-inp').setValue('继续输入') // composing 已复位，后续普通输入照常 emit
+    expect(w2.emitted('input')).toEqual([['继续输入']])
+  })
 })
