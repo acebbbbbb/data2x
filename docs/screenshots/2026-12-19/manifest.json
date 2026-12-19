@@ -1,0 +1,389 @@
+{
+  "schema": 1,
+  "captured_at": "2026-12-19 23:21:47 +0800",
+  "base": "http://192.168.140.59:8787",
+  "version": "0.12.9",
+  "viewport": [
+    1440,
+    900
+  ],
+  "device_scale_factor": 1,
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+  "checks": {
+    "pages": 16,
+    "all_loaded": true,
+    "loading_pages": [],
+    "alert_pages": [],
+    "overflow_x_pages": [],
+    "console_errors": 0,
+    "exceptions": 0,
+    "failed_requests": 0
+  },
+  "pages": [
+    {
+      "name": "00-login",
+      "label": "登录",
+      "route": "/login",
+      "image": "00-login.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 864022,
+      "sha256": "f36e17c3a73efdabd8f22eb5f8854db54655255b5858ef40d4abdedf61413a38",
+      "h1": "",
+      "active_nav": [],
+      "tabs": [],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "01-dashboard",
+      "label": "概览",
+      "route": "/",
+      "image": "01-dashboard.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 440070,
+      "sha256": "e6ac5c0198c578ca4c154c1b319128d3cfcc71c58640631c28e80e50ac056bce",
+      "h1": "概览",
+      "active_nav": [
+        "概览"
+      ],
+      "tabs": [],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "02-connections",
+      "label": "连接管理",
+      "route": "/connections",
+      "image": "02-connections.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 592663,
+      "sha256": "9e27b4c2b7c219dc50841cdceb145daf9f1665aa3436ede0fc437dd0474a6b61",
+      "h1": "连接管理",
+      "active_nav": [
+        "连接管理"
+      ],
+      "tabs": [],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "03-catalog",
+      "label": "资产目录",
+      "route": "/catalog",
+      "image": "03-catalog.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 520462,
+      "sha256": "20a4828680bd4d143effb561a5a014369d4b5648ec6c58216df5e50dc1da0fcb",
+      "h1": "资产目录",
+      "active_nav": [
+        "资产目录"
+      ],
+      "tabs": [],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "04-data-health",
+      "label": "数据健康",
+      "route": "/health",
+      "image": "04-data-health.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 470782,
+      "sha256": "c200da1c80b87c5364cf3887c0fdd299e5df577f02e8261f029497c209b3fd2a",
+      "h1": "数据健康",
+      "active_nav": [
+        "数据健康"
+      ],
+      "tabs": [
+        "对象健康 85",
+        "异常检测",
+        "数据契约",
+        "变更影响"
+      ],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "05-jobs",
+      "label": "同步任务",
+      "route": "/jobs",
+      "image": "05-jobs.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 421077,
+      "sha256": "06b56af5b7058b66937b63bd4ab63ff8dd0c59932391d93d1c7324c2d21b0b9c",
+      "h1": "同步任务",
+      "active_nav": [
+        "同步任务"
+      ],
+      "tabs": [],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "06-runs",
+      "label": "运行监控",
+      "route": "/runs",
+      "image": "06-runs.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 371668,
+      "sha256": "b699d2458b63b6cca95a7940af57c53b0436fc2c325a7431279d8174780ef315",
+      "h1": "运行监控",
+      "active_nav": [
+        "运行监控"
+      ],
+      "tabs": [
+        "全部 100",
+        "表同步 83",
+        "视图同步 17",
+        "变更队列 0"
+      ],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "07-mv",
+      "label": "物化视图",
+      "route": "/mv",
+      "image": "07-mv.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 475574,
+      "sha256": "c04644f71e75bd2e446bf48f6f2b11837cd61c94091a0414a1fa1eb500b58ac7",
+      "h1": "物化视图",
+      "active_nav": [
+        "物化视图"
+      ],
+      "tabs": [],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "08-lineage",
+      "label": "血缘",
+      "route": "/lineage",
+      "image": "08-lineage.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 608561,
+      "sha256": "74c10dfbb46ee57cf4f64d06a993ebe6ec3ff8f5c9da10ef5d0c61fd625471b9",
+      "h1": "血缘",
+      "active_nav": [
+        "血缘"
+      ],
+      "tabs": [],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "09-modeling",
+      "label": "建模台",
+      "route": "/modeling",
+      "image": "09-modeling.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 393187,
+      "sha256": "6772ec63f4e3f7f30c9e4cb9a5b28957f6149ce579d64819a690d6fda7cb2710",
+      "h1": "建模台",
+      "active_nav": [
+        "建模台"
+      ],
+      "tabs": [],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "10-data-api",
+      "label": "数据接口",
+      "route": "/dataapi",
+      "image": "10-data-api.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 690540,
+      "sha256": "0c0fdd74ad9e4e87f9ada8f1da7fd7eb999950060e21fe6398900da13dfd6739",
+      "h1": "数据接口",
+      "active_nav": [
+        "数据接口"
+      ],
+      "tabs": [
+        "接口列表 1",
+        "接口编排",
+        "调用密钥",
+        "最近调用"
+      ],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "11-metrics",
+      "label": "指标",
+      "route": "/metric-definitions",
+      "image": "11-metrics.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 624902,
+      "sha256": "7fc6e43b3bc969e6c055b9037cdf386dc0b987f2aaab2bcb092489e55a357868",
+      "h1": "指标（语义层）",
+      "active_nav": [
+        "指标"
+      ],
+      "tabs": [],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "12-quality",
+      "label": "数据质量",
+      "route": "/quality",
+      "image": "12-quality.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 314378,
+      "sha256": "17d4d78c4702aa9e82da3908a0478108fe41c9715dce35fac88213a2f7767042",
+      "h1": "数据质量",
+      "active_nav": [
+        "数据质量"
+      ],
+      "tabs": [],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "13-notify",
+      "label": "推送设置",
+      "route": "/notify",
+      "image": "13-notify.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 341133,
+      "sha256": "2a2eb093763a6af578dcc451ee2107298a35b5ada41e4ceed0e0e9e3288979da",
+      "h1": "推送设置",
+      "active_nav": [
+        "推送设置"
+      ],
+      "tabs": [
+        "失败通知",
+        "成功通知",
+        "变更通知"
+      ],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "14-settings",
+      "label": "设置",
+      "route": "/settings",
+      "image": "14-settings.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 684929,
+      "sha256": "73db6060ea953288b37c4138debc54d9e76ce05c90745ac83b2ca4acb1c22bd3",
+      "h1": "设置",
+      "active_nav": [
+        "设置"
+      ],
+      "tabs": [
+        "告警规则",
+        "备份",
+        "权限"
+      ],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    },
+    {
+      "name": "15-job-designer",
+      "label": "新建任务",
+      "route": "/jobs/new",
+      "image": "15-job-designer.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 519355,
+      "sha256": "3397b39d21971c50d9b17cc7a414c394985bf4d2f0d47707f275efdffa7e02c3",
+      "h1": "新建任务",
+      "active_nav": [
+        "同步任务"
+      ],
+      "tabs": [
+        "表",
+        "视图",
+        "存储过程",
+        "每 15 分钟",
+        "每小时整点",
+        "每天 03:10",
+        "仅手动"
+      ],
+      "loading": [],
+      "alerts": [],
+      "overflow_x": 0,
+      "console_errors": 0,
+      "exceptions": 0,
+      "failed_requests": 0
+    }
+  ]
+}
