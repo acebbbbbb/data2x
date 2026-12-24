@@ -194,14 +194,21 @@ pub async fn init(role: &str, spawn_scheduler: bool) -> anyhow::Result<AppState>
         settings.notify_url.as_deref().unwrap_or("(本地投递)"),
     );
 
+    #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
     let st = crate::engine::seatunnel::StClient::new(settings.st_url.clone());
     let state = AppState {
         db: pool,
+        #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
         st,
+        #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
         native: Arc::new(crate::engine::native::Hub::new()),
+        #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
         running: Default::default(),
+        #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
         sem: Arc::new(tokio::sync::Semaphore::new(settings.max_runs.max(1))),
+        #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
         gate: Arc::new(crate::engine::resource::Gate::new()),
+        #[cfg(any(feature = "svc_control", feature = "svc_dataapi"))]
         limiter: Arc::new(crate::engine::ratelimit::Limiter::default()),
         cfg: settings,
     };

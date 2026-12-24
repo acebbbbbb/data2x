@@ -1,9 +1,12 @@
+#[cfg(any(feature = "svc_control", feature = "svc_executor"))]
 use crate::engine::seatunnel::StClient;
 use axum::http::HeaderMap;
 use sqlx::SqlitePool;
+#[cfg(any(feature = "svc_control", feature = "svc_executor"))]
 use std::collections::HashSet;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
+#[cfg(any(feature = "svc_control", feature = "svc_executor"))]
 use tokio::sync::{Mutex, Semaphore};
 
 #[derive(Debug, Clone)]
@@ -386,17 +389,23 @@ pub fn resolve_client_ip_with(
 #[derive(Clone)]
 pub struct AppState {
     pub db: SqlitePool,
+    #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
     pub st: StClient,
     /// 原生直连引擎的在跑任务
+    #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
     pub native: Arc<crate::engine::native::Hub>,
+    #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
     pub running: Arc<Mutex<HashSet<i64>>>,
     /// 全局并发闸门：同时最多 max_runs 个运行
+    #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
     pub sem: Arc<Semaphore>,
     /// 资源互斥闸门：同一个 (源库, 目标库) 同一时刻只跑一个同步。
     /// 为什么不是纯队列：同步没有「正在执行」这一列可查（它是内存里的一次长任务），
     /// 重启、崩溃都会留下幽灵锁，所以这里只做互斥，排队由 job_status 的 WAITING 表达。
+    #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
     pub gate: Arc<crate::engine::resource::Gate>,
     /// 对外接口限流（每 Key 一个令牌桶）+ 每日配额
+    #[cfg(any(feature = "svc_control", feature = "svc_dataapi"))]
     pub limiter: Arc<crate::engine::ratelimit::Limiter>,
     pub cfg: Arc<Settings>,
 }

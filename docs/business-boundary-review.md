@@ -216,4 +216,27 @@ reqwest 调用 executor/notify/dataapi/modeling），结论是：
   `cargo test --lib` **424 passed / 0 failed / 1 ignored**。`api::policy` 的 source scan
   对账通过（137 个 `.route` 调用 / 182 条 method+path / 18 条 Public）。
 
-仍未做（下一轮）：`boot` AppState 裁剪、独立 crate/独立镜像发布流水线。
+## 2026-12-24 第三轮落地（AppState 与 engine 类型裁剪）
+
+- `AppState` 按 feature 条件编译字段：`st / native / running / sem / gate` 只给
+  control + executor（真正需要执行状态的两个角色）；`limiter` 只给 control + dataapi
+  （API Key 限流）；notify/dataapi/modeling 只剩 `db + cfg`。
+- `boot::init` 只为对应 feature 构造这些字段；未启用的角色不再携带同步执行器 memory/gate 状态。
+- 清除上一轮通知边界遗留的门：notify 不再编译 `engine::{conf,health,params,precheck,quality,remote,runner}`
+  和 `ddl`；`engine::{native,seatunnel}` 只给 control/executor，`ratelimit` 只给
+  control/dataapi；`notify_client` 只在 control/executor/notify 编译。
+- 按 cargo depfile 实测的编译源文件数（去测试模块的近似，仅比较前后）：
+
+| feature | 第三轮前 | 第三轮后 |
+| --- | ---: | ---: |
+| control | 79 | 79 |
+| executor | 40 | 39 |
+| notify | 41 | 30 |
+| dataapi | 33 | 30 |
+| modeling | 32 | 28 |
+
+- 验证：五套 feature `cargo check --no-default-features --features svc_<role> --bin data2x-<role>`
+  全通过；`cargo check --all-features --all-targets` 通过；`cargo test --lib`
+  **424 passed / 0 failed / 1 ignored**。
+
+仍未做（下一轮）：独立 crate / 独立镜像发布流水线。

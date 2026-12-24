@@ -16,11 +16,7 @@ pub mod boot;
 pub mod compare;
 pub mod crypto;
 pub mod db;
-#[cfg(any(
-    feature = "svc_control",
-    feature = "svc_executor",
-    feature = "svc_notify"
-))]
+#[cfg(any(feature = "svc_control", feature = "svc_executor"))]
 pub mod ddl;
 pub mod engine;
 pub mod error;
@@ -30,6 +26,11 @@ pub mod meta;
 pub mod modeling;
 #[cfg(feature = "svc_notify")]
 pub mod notify;
+#[cfg(any(
+    feature = "svc_control",
+    feature = "svc_executor",
+    feature = "svc_notify"
+))]
 pub mod notify_client;
 pub mod paths;
 pub mod sql_literal;
