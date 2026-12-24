@@ -1,14 +1,17 @@
 # DATA2X 业务边界评审
 
 日期：2026-12-24  
-基线：`main@a530566`（五服务 quadlet 已上线，feature gate 已加入）
+基线：`main@a530566`（五服务 quadlet 已上线，feature gate 已加入）  
+决策修订：2026-12-24 用户确认，平台首页（概览 Dashboard）归「身份与平台管理」，
+**不归数据集成核心域**。
 
 ## 结论摘要
 
 **现有五个进程是有依据的「运行/故障域」拆分，但不能称为业务上抽象出来的最优服务边界。**
 
 - `control` 实际是：集成控制面 + 数据治理 + 身份/权限 + 系统管理 + MCP 的模块化单体。
-- `executor` 和 `control` 是同一个「数据集成」业务域的两个运行角色，不是一个独立的业务域。
+- `control` 归「身份与平台管理」的平台控制面，包含用户能直接看到的概览首页 Dashboard；
+  数据集成核心域只指同步执行的数据面（`executor`），不能把控制面算进去。
 - `dataapi`（数据服务）和 `modeling`（数据开发）的边界清楚，`notify` 是独立的支撑域。
 - 五个服务共享同一个 SQLite schema、同一个 `.d2xkey`、同一个数据卷，没有数据所有权隔离；代码依赖也有跨域复用。
 - **建议：保留当前 5 个部署单元，不继续拆成更多在线服务；先把业务域和数据所有权定清楚。**
@@ -45,15 +48,21 @@
 | `modeling` | dbt 项目/模型、构建、Python 子进程 | 数据开发工作台 | 边界清楚，适合独立部署 |
 | `notify` | 渠道、模板、发送记录、投递 | 通知支撑域 | 独立故障域合理，但不拥有核心业务数据 |
 
-五个进程里实际有 **4 个业务域 + 1 个支撑域**：
+按「控制面 / 数据面」口径，五个进程里实际有 **平台控制面 + 3 个业务域 + 1 个支撑域**：
 
-1. **数据集成（核心域）**：连接/元数据、同步任务、调度、运行、队列、回填、对账。`control` 是其控制侧，`executor` 是其执行侧；二者共享 `job` / `job_table` / `run` / `run_table` 等核心模型。
-2. **数据开发**：`modeling`，拥有 dbt 工程文件与构建过程。
-3. **数据服务**：`dataapi`，拥有对外接口、API Key、配额和调用审计。
-4. **数据治理（当前被放在 control 内）**：质量、指标、异常、数据健康、物化视图、血缘、目录、统计。
+1. **身份与平台管理（平台控制面）**：`control`。登录/会话、权限、设置、系统管理、
+   数据治理，以及平台首页 Dashboard（SPA 壳 + `/api/overview` + `/api/stats/overview`
+   + `/api/stats/series`）。**数据集成执行域挂掉时，这个服务必须还活着，首页要能打开查看。**
+2. **数据集成（核心域的数据面）**：`executor`。同步执行、并发限流、lease、spool；
+   连接/任务/调度/运行的定义与可见性留在平台控制面，执行不放在平台进程里。
+3. **数据开发**：`modeling`，拥有 dbt 工程文件与构建过程。
+4. **数据服务**：`dataapi`，拥有对外接口、API Key、配额和调用审计。
 5. **通知（支撑域）**：`notify`，拥有渠道、模板、发送日志。
 
-另有一块横切的**身份与平台管理**（app_user/app_session/perm/column_mask、setting、backup_log、system），当前也在 control 内。
+数据治理（质量、指标、异常、数据健康、物化视图、血缘、目录、统计）和
+`app_user/app_session/perm/column_mask`、`setting`、`backup_log`、`system` 同属
+身份与平台管理的 `control` 服务。这是控制面/数据面口径，不再声称 `control` 属于
+数据集成核心域。
 
 ## 主要发现
 
@@ -106,7 +115,7 @@
 | --- | --- |
 | 独立故障域、独立重启 | 五服务已做到；executor/dataapi/modeling/notify 优势明显 |
 | 独立扩缩容 | 有，但共用 SQLite 写入串行，扩缩容收益受库限制 |
-| 独立业务 ownership | control 承担多个域；executor 与 control 是同一域两角色；不通过 |
+| 独立业务 ownership | control 是身份与平台管理的平台控制面（含首页/治理）；executor 是数据集成执行域；仍没有纯 DDD 的一服务一域 |
 | 独立数据所有权 | 不通过，五服务共库共卷 |
 | 独立编译/部署 | feature gate 已实现部分编译裁剪，但还不等于独立 crate/镜像；control 闭包仍是全量 |
 | 独立变更频率/团队 | 未做组织/访谈确认，不能认证 |
@@ -118,14 +127,25 @@
 
 | 目标业务域 | 归属 | 包含能力 | 现在是否独立部署 |
 | --- | --- | --- | --- |
-| 数据集成（核心域） | 控制侧 + 执行 worker | conn/meta、job、chain、backfill、run，scheduler、executor | control + executor 两个部署单元 |
+| 身份与平台管理 | `control` | 登录/会话/权限/设置/系统管理、治理模块、**平台首页 Dashboard** | 是 |
+| 数据集成（核心域数据面） | `executor` | 同步执行、并发限流、lease、spool、Stream Load | 是 |
+| 数据集成（管理面） | `control` 的平台管理能力 | conn/meta、job、chain、backfill、run 定义与调度 API | 在 control 内，不另拆服务 |
 | 数据开发 | modeling | dbt 模型、构建、日志、dbt 卷 | 是 |
 | 数据服务 | dataapi | `/open`、api_key、配额、API 审计 | 是 |
 | 数据治理 | control 的内部模块 | quality、metrics、lineage、catalog、mv、health、anomaly | 否，先模块化 |
 | 通知（支撑域） | notify | channel、template、log、投递 | 是 |
-| 身份与平台 | control 的内部模块 | 用户/权限/会话、setting、备份、系统 | 否 |
 
-核心判断：**不要为了得到「5 个同等级微服务」再拆控制面。控制面应被承认为「数据集成控制 + 治理模块化单体」，等治理域出现独立团队、独立容量曲线或清晰的读模型契约，再评估第 6 个服务。**
+核心判断：**按用户的可用性要求，control 是平台控制面，不是数据集成核心域。**
+平台首页必须由 control 自己提供；不要把它做成「先调 executor/integration 服务再渲染」的页面。
+现有首页三个 API 都直接读共享 SQLite（`api/overview.rs`、`api/stats.rs` 没有
+reqwest 调用 executor/notify/dataapi/modeling），结论是：
+
+- 首页 SPA 静态资源、`/api/overview`、`/api/stats/overview`、`/api/stats/series`
+  及登录/会话 API 必须留在 `control` 路由表；
+- `executor` 是数据集成核心域的数据面；它停了只会让新同步停住，平台登录、首页、
+  历史统计仍可打开；
+- 不因为把 data integration 叫「核心域」就把 control/首页划进去，也不为了纯 DDD
+  把 control 进一步拆成在线服务。
 
 ## 进入 crate / 镜像拆分前的前置条件
 
@@ -137,12 +157,16 @@
 
 ## 决策建议
 
-- **本轮不改服务数量，不做 control 的进一步拆域。**
-- 把当前五服务文档中的定位改为「数据集成 control/executor + 数据开发 + 数据服务 + 通知 + 平台治理模块」，不要继续用「五个相互独立微服务」表述。
+- **本轮不改服务数量，不做 control 的进一步拆域；control 整体归身份与平台管理。**
+- 把当前五服务文档中的定位改为「身份与平台管理 control（含首页/治理）+ 数据集成执行
+  executor + 数据开发 modeling + 数据服务 dataapi + 通知 notify」。
+  **平台首页 Dashboard 的归属必须写死在 control，不能归数据集成核心域。**
 - 下一阶段的工程工作按两条线分开：
   - **发布工程线**：每服务独立镜像/独立发布（低风险，和业务域无关）。
   - **业务架构线**：先做 ownership 契约与 control 内部模块治理，再决定是否拆「数据治理」。
-- 这份评审的「最优解」结论是：**当前保留 5 个部署单元是务实最优；领域模型上 control 仍需继续模块化，不应再增加服务。**
+- 这份评审的「最优解」结论是：**当前保留 5 个部署单元；按控制面/数据面分离，
+  control 属于身份与平台管理且保留首页，executor 属于数据集成执行核心域。**
+  领域模型上 control 仍需继续模块化，但不能再把它拆成第 6 个在线服务来解决 DDD 纯度问题。
 
 ## 附：验证口径
 
