@@ -128,14 +128,14 @@ defineProps<{
   align-items: center;
   gap: 8px 10px;
   flex-wrap: wrap;
-  padding: 12px 16px;
+  padding: 10px 16px;
   background: var(--surface-2);
-  border-bottom: 1px solid var(--hair);
+  border-bottom: 1px solid var(--line-soft, var(--hair));
 }
 .gicon {
   width: 30px;
   height: 30px;
-  border-radius: 10px;
+  border-radius: 9px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -143,15 +143,18 @@ defineProps<{
   color: var(--accent);
   background: var(--surface-1);
   border: 1px solid var(--hair);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 .gname-wrap {
   min-width: 0;
   flex: 1 1 180px;
 }
 .gname {
-  font-weight: 640;
-  font-size: var(--fs-md);
-  letter-spacing: -0.01em;
+  color: var(--ink);
+  font-weight: 630;
+  font-size: 13.5px;
+  letter-spacing: -0.008em;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 .gsub {
@@ -159,10 +162,22 @@ defineProps<{
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
-  margin-top: 1px;
-  font-size: var(--fs-xs);
+  margin-top: 2px;
+  font-size: 11.5px;
   color: var(--muted);
-  line-height: 1.5;
+  line-height: 1.45;
+}
+.ghead > .pill {
+  flex: none;
+  height: 23px;
+  padding: 0 8px;
+  gap: 4px;
+  font-size: 10.5px;
+  line-height: 1;
+}
+.ghead > .pill .dot {
+  width: 5px;
+  height: 5px;
 }
 .ghead-acts {
   display: flex;
@@ -178,9 +193,9 @@ defineProps<{
 .ghead-acts .btn {
   height: 32px;
   padding: 0 11px;
-  font-size: var(--fs-sm);
+  font-size: 11.5px;
 }
-.gdanger {
+.ghead-acts .btn.gdanger {
   color: var(--err-ink);
 }
 @media (min-width: 1100px) {
@@ -213,11 +228,11 @@ defineProps<{
   box-shadow: var(--shadow-1, 0 1px 2px rgba(15, 23, 42, 0.04));
 }
 .gcard-child:not(.is-first-child) :deep(.jr) {
-  border-top: 1px solid var(--hair);
+  border-top: 1px solid var(--line-soft, rgba(38, 51, 42, 0.065));
 }
 @media (max-width: 640px) {
   .ghead {
-    padding: 11px 12px;
+    padding: 10px 12px;
   }
   .ghead-acts .btn {
     flex: 1 1 auto;

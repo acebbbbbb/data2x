@@ -97,8 +97,8 @@ function iconOf(kind: string): 'check' | 'warning' | 'info' | 'close' {
   display: grid; place-items: center;
   border-radius: var(--r-md);
   color: var(--accent);
-  background: rgba(47, 107, 255, 0.1);
-  border: 1px solid rgba(47, 107, 255, 0.2);
+  background: rgba(82, 111, 93, 0.1);
+  border: 1px solid rgba(82, 111, 93, 0.2);
 }
 .sf-confirm-mark.danger { color: var(--err-ink); background: rgba(208, 59, 87, 0.1); border-color: rgba(208, 59, 87, 0.24); }
 .sf-confirm-detail {
@@ -143,6 +143,11 @@ function iconOf(kind: string): 'check' | 'warning' | 'info' | 'close' {
   background: transparent; color: var(--muted); cursor: pointer;
 }
 .sf-toast-x:hover { background: var(--sunken); color: var(--ink); }
+.sf-toast-x:active {
+  background: var(--sunken-strong, rgba(15, 23, 42, 0.065));
+  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.14);
+  transform: scale(0.94);
+}
 .sf-toast-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sf-toast-enter-active, .sf-toast-leave-active { transition: opacity 0.18s var(--ease), transform 0.18s var(--ease); }
 .sf-toast-enter-from, .sf-toast-leave-to { opacity: 0; transform: translateY(-6px) scale(0.98); }
@@ -150,6 +155,8 @@ function iconOf(kind: string): 'check' | 'warning' | 'info' | 'close' {
 @media (max-width: 640px) {
   .sf-toasts { top: 12px; right: 12px; width: min(360px, calc(100vw - 24px)); }
   .sf-confirm { padding: 18px; }
+  /* 触控目标至少 44×44：关闭按钮的视觉圆点仍居中，但可点区域放大。 */
+  .sf-toast-x { width: 44px; height: 44px; margin: -10px -8px -10px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sf-toast-enter-active, .sf-toast-leave-active { transition-duration: 0.001ms; }

@@ -226,6 +226,78 @@ fn quote_str(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "\\\""))
 }
 
+/// 为「源表新增字段 → 已有目标表自动补列」生成 ALTER 计划。
+///
+/// 只做**加法**：对 `desired` 里目标表还没有的列生成 `ADD COLUMN`，统一建成可空列
+/// （`NULL`，无默认值），不改已有列的类型、不删列、不动 key。新增列若属于源表主键则
+/// 拒绝——Doris 不支持把普通列在线加为 KEY 列，硬写会得到一个语义错误的目标表。
+///
+/// `desired` 是 (目标列名, 源列元数据)；`existing` 是刚从目标表 information_schema
+/// 读到的列名；`key_columns` 是源表主键（已映射到目标列名）。
+pub(crate) fn plan_add_columns(
+    src_kind: &str,
+    target_db: &str,
+    target_table: &str,
+    desired: &[(String, ColumnInfo)],
+    existing: &[String],
+    key_columns: &[String],
+) -> Result<Vec<(String, String)>, String> {
+    use std::collections::HashSet;
+    let have: HashSet<String> = existing
+        .iter()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .collect();
+    let keys: HashSet<String> = key_columns
+        .iter()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .collect();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out = Vec::new();
+    for (name, col) in desired {
+        let name = name.trim();
+        if name.is_empty() {
+            continue;
+        }
+        let lower = name.to_ascii_lowercase();
+        if have.contains(&lower) {
+            continue;
+        }
+        if !seen.insert(lower.clone()) {
+            return Err(format!(
+                "字段映射里有重复的目标列名 `{name}`，无法自动加列；请先修正映射"
+            ));
+        }
+        if keys.contains(&lower) || col.key == Some(true) {
+            return Err(format!(
+                "源表新增字段 `{name}` 是主键列：Doris 不支持用 ADD COLUMN 把普通列加为 KEY 列；\
+                 请先手工重建目标表（或恢复旧主键）后再运行。为保护数据，本次不会自动改表"
+            ));
+        }
+        let ty = doris_type_for(col, src_kind);
+        if ty.trim().is_empty() {
+            return Err(format!("源表新增字段 `{name}` 无法推导 Doris 类型"));
+        }
+        let mut sql = format!(
+            "ALTER TABLE {}.{} ADD COLUMN {} {} NULL",
+            quote_ident(target_db),
+            quote_ident(target_table),
+            quote_ident(name),
+            ty
+        );
+        if let Some(cm) = col
+            .comment
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            sql.push_str(&format!(" COMMENT {}", quote_str(cm)));
+        }
+        sql.push(';');
+        out.push((name.to_string(), sql));
+    }
+    Ok(out)
+}
+
 pub struct DdlInput<'a> {
     /// 源库方言（hana / mysql）：决定走哪张类型映射表
     pub src_kind: &'a str,
@@ -251,6 +323,12 @@ pub fn build(inp: &DdlInput) -> (String, Vec<String>) {
         .filter(|k| inp.columns.iter().any(|c| &c.name == *k))
         .cloned()
         .collect();
+    if !inp.key_columns.is_empty() && keys.len() != inp.key_columns.len() {
+        return (
+            String::new(),
+            vec!["已选字段未包含源表完整主键，拒绝生成可能合并明细的目标表".into()],
+        );
+    }
     if keys.is_empty() {
         // 源表没有主键 —— 千万**不能**拿第一列当 Unique Key。
         //
@@ -471,6 +549,21 @@ mod tests {
         let a = ddl.find("`MANDT`").unwrap();
         let b = ddl.find("`NOTE`").unwrap();
         assert!(a < b, "非 key 列应保持源表顺序");
+    }
+
+    #[test]
+    fn partial_composite_key_never_generates_unique_table_ddl() {
+        let cols = vec![col("ORDER_ID", false, 8), col("AMOUNT", true, 12)];
+        let (ddl, notes) = build(&DdlInput {
+            src_kind: "hana",
+            target_db: "db",
+            target_table: "orders",
+            columns: &cols,
+            key_columns: &["ORDER_ID".to_string(), "LINE_ID".to_string()],
+            buckets: 2,
+        });
+        assert!(ddl.is_empty());
+        assert!(notes.iter().any(|n| n.contains("完整主键")));
     }
 
     /// 没有主键 → 明细模型（DUPLICATE KEY），并且给出提示
@@ -715,6 +808,79 @@ mod tests {
         assert!(
             !ddl.contains("json NULL DEFAULT"),
             "JSON 列不能带 DEFAULT:\n{ddl}"
+        );
+    }
+
+    /// 源表新增字段：只对目标表缺少的列生成 ADD COLUMN；已存在（大小写不敏感）的不动。
+    /// 新加列统一可空、无 NOT NULL，旧行读 NULL；不改类型、不删列。
+    #[test]
+    fn auto_add_columns_plan_is_additive_and_nullable() {
+        let mut note = col("NEW_NOTE", false, 12);
+        note.comment = Some("备注 \"x\"".into());
+        let desired = vec![
+            ("MANDT".to_string(), col("MANDT", false, 3)),
+            ("NEW_NOTE".to_string(), note),
+        ];
+        let existing = vec!["mandt".to_string(), "OLD_COL".to_string()];
+        let plan = plan_add_columns(
+            "hana",
+            "sapdata",
+            "t",
+            &desired,
+            &existing,
+            &["MANDT".to_string()],
+        )
+        .unwrap();
+        assert_eq!(plan.len(), 1, "只应补 NEW_NOTE：{plan:?}");
+        assert_eq!(plan[0].0, "NEW_NOTE");
+        let sql = &plan[0].1;
+        assert!(
+            sql.starts_with("ALTER TABLE `sapdata`.`t` ADD COLUMN `NEW_NOTE` varchar(48) NULL"),
+            "{sql}"
+        );
+        assert!(sql.contains("COMMENT \"备注 \\\"x\\\"\""), "{sql}");
+        assert!(sql.ends_with(';'), "{sql}");
+        assert!(!sql.contains("NOT NULL"), "自动补列必须是可空列：{sql}");
+        assert!(!sql.contains("DROP") && !sql.contains("MODIFY"), "{sql}");
+    }
+
+    #[test]
+    fn auto_add_columns_tracks_existing_case_insensitively() {
+        let desired = vec![("A".to_string(), col("A", true, 4))];
+        let plan = plan_add_columns("hana", "db", "t", &desired, &["a".to_string()], &[]).unwrap();
+        assert!(plan.is_empty(), "大小写不同也算已存在，不重复 ALTER");
+    }
+
+    /// 新字段如果是源表主键：不能在线加为 KEY 列 → 明确拒绝，且不产生任何 SQL。
+    #[test]
+    fn auto_add_columns_refuses_primary_key() {
+        let desired = vec![("NEW_KEY".to_string(), col("NEW_KEY", false, 6))];
+        let err = plan_add_columns("hana", "db", "t", &desired, &[], &["NEW_KEY".to_string()])
+            .unwrap_err();
+        assert!(err.contains("主键列"), "{err}");
+        assert!(err.contains("ADD COLUMN"), "{err}");
+    }
+
+    /// 新字段沿用建表时的同一套 HANA/MySQL 类型映射；MySQL 无符号 INT 升 bigint。
+    #[test]
+    fn auto_add_columns_uses_same_type_mapping_as_create() {
+        let desired = vec![
+            (
+                "qty".to_string(),
+                mcol("qty", "INT UNSIGNED", false, None, None),
+            ),
+            (
+                "amt".to_string(),
+                mcol("amt", "DECIMAL(12,2)", true, Some(12), Some(2)),
+            ),
+        ];
+        let plan = plan_add_columns("mysql", "db", "t", &desired, &[], &[]).unwrap();
+        assert_eq!(plan.len(), 2);
+        assert!(plan[0].1.contains("`qty` bigint NULL"), "{:?}", plan[0]);
+        assert!(
+            plan[1].1.contains("`amt` decimal(12,2) NULL"),
+            "{:?}",
+            plan[1]
         );
     }
 }

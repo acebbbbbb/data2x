@@ -607,20 +607,6 @@ onBeforeUnmount(() => {
           <span v-if="chains.length" class="stat">变更队列 {{ chains.length }}</span>
         </div>
       </div>
-      <div class="hero-acts">
-        <button type="button" class="btn btn-ghost" :disabled="refreshing || loading" aria-label="刷新任务列表" @click="refresh">
-          <span class="spin" :class="{ on: refreshing }" aria-hidden="true" />
-          {{ refreshing ? '刷新中…' : '刷新' }}
-        </button>
-        <button type="button" class="btn" @click="openGroup()">
-          <AppIcon name="plus" :size="14" />
-          新建总任务
-        </button>
-        <button type="button" class="btn btn-primary" @click="openNew()">
-          <AppIcon name="plus" :size="14" />
-          新建任务
-        </button>
-      </div>
     </section>
 
     <!-- 操作失败：完整原因保留在页面内，可回看；toast 只是补充播报 -->
@@ -636,6 +622,28 @@ onBeforeUnmount(() => {
 
     <!-- 搜索 / 筛选 -->
     <section class="card jobs-filter" aria-label="搜索与筛选任务">
+      <!-- Liquid Glass v2.1：唯一主 CTA 与刷新/总任务入口放进列表工具条（与 Demo 一致）；
+           真实的刷新 / 建组 / 新建逻辑与 aria 名称保持不变。 -->
+      <div class="jobs-toolbar">
+        <div class="jobs-toolbar-lead">
+          <span class="jobs-toolbar-title">同步任务</span>
+          <span class="jobs-toolbar-count">{{ dirty ? `命中 ${matchedTasks} 个任务` : `共 ${stats.tasks} 个任务` }}</span>
+        </div>
+        <div class="jobs-toolbar-actions">
+          <button type="button" class="btn btn-ghost jobs-refresh-btn" :disabled="refreshing || loading" aria-label="刷新任务列表" @click="refresh">
+            <span class="spin" :class="{ on: refreshing }" aria-hidden="true" />
+            {{ refreshing ? '刷新中…' : '刷新' }}
+          </button>
+          <button type="button" class="btn" @click="openGroup()">
+            <AppIcon name="plus" :size="14" />
+            新建总任务
+          </button>
+          <button type="button" class="btn btn-primary jobs-new-primary" @click="openNew()">
+            <AppIcon name="plus" :size="14" />
+            新建任务
+          </button>
+        </div>
+      </div>
       <div class="search-row">
         <JobsSearchBox :value="filters.q" @input="onSearchInput" @commit="commitSearch" @clear="clearSearch" />
         <button v-if="dirty" type="button" class="btn btn-sm btn-ghost reset-btn" @click="resetFilters">
@@ -1362,7 +1370,7 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-1, 0 1px 2px rgba(15, 23, 42, 0.04));
 }
 :deep(.gcard-child:not(.is-first-child) .jr) {
-  border-top: 1px solid var(--hair);
+  border-top: 1px solid var(--line-soft, rgba(38, 51, 42, 0.065));
 }
 
 /* ---------- 分页 ---------- */
@@ -1444,8 +1452,43 @@ onBeforeUnmount(() => {
 .jobs-cursor-pager .pager-info b {
   font-variant-numeric: tabular-nums;
 }
-.jobs-cursor-pager .pager-ctrl {
+.jobs-cursor-pager {
+  /* 2026-12-18：原来 flex 换行把左侧统计文本垂直居中到右列 3 行控件（按钮/右对齐提示/下拉）的中间，
+     左文与右侧提示同一行、按钮与下拉各占一行，视觉错位。现在用 3 列网格：
+     第一行 = 统计 | 加载更多 | 每页条数；第二行 = 说明文字（左对齐通栏）。 */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 10px;
   row-gap: 8px;
+  padding: 12px 16px;
+}
+.jobs-cursor-pager .pager-info {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+.jobs-cursor-pager .pager-ctrl {
+  display: contents; /* 按钮 / 提示 / 条数下拉直接成为网格项，统一对齐 */
+}
+.jobs-cursor-pager .jobs-load-more {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+}
+.jobs-cursor-pager .jobs-end {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+}
+.jobs-cursor-pager .size-sel {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+  margin-left: 0;
 }
 .jobs-load-more {
   gap: 4px;
@@ -1458,11 +1501,13 @@ onBeforeUnmount(() => {
   font-size: var(--fs-sm);
 }
 .jobs-cursor-pager .hmore-hint {
-  flex-basis: 100%;
-  text-align: right;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  flex-basis: auto;
+  text-align: left;
 }
 .jobs-cursor-pager .jobs-more-err {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   margin: 0;
 }
 .jobs-loading-note {
@@ -1883,5 +1928,48 @@ onBeforeUnmount(() => {
   max-height: 240px;
   font-size: var(--fs-sm);
 }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .ghead-acts .btn { height: 44px; }
+  .page-num { min-width: 44px; height: 44px; }
+}
+/* 分页窄屏：统计占满一行 → 按钮/下拉一行两端对齐 → 提示再下一行；不再让左文悬在右侧多行的中间。 */
+@media (max-width: 760px) {
+  .jobs-cursor-pager {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    row-gap: 8px;
+    padding: 10px 12px;
+  }
+  .jobs-cursor-pager .pager-info {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .jobs-cursor-pager .jobs-load-more {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .jobs-cursor-pager .size-sel {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+  }
+  .jobs-cursor-pager .hmore-hint {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    text-align: left;
+  }
+  /* 已加载全部时没有「加载更多」，结束语占整行，条数下拉另起一行靠右，避免与长结束语相撞。 */
+  .jobs-cursor-pager:has(.jobs-end) .jobs-end {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .jobs-cursor-pager:has(.jobs-end) .size-sel {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: end;
+  }
 }
 </style>

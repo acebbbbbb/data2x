@@ -8,7 +8,8 @@
 //! - 连接配置显式选择 `https`（默认）或 `http`；生产默认 HTTPS 且校验证书；
 //! - 只有显式配置了“关闭校验”（仅开发）才跳过证书校验，且每次上传都会 WARN；
 //! - 307/308 的 Location 必须先通过严格校验（仅配置许可的 scheme、禁止降级、
-//!   禁止携带非空的 userinfo、只允许配置的 FE 主机或显式允许的 BE 主机/IP），
+//!   userinfo 仅在 URL 解码后与当前连接配置完全一致时接受、只允许配置的 FE
+//!   主机或显式允许的 BE 主机/IP；userinfo 绝不复用于请求），
 //!   校验通过后只用它的 scheme/host/port 重新构造我们自己的 PUT 请求；
 //! - 错误信息与日志里不出现 Authorization、密码或带 userinfo 的 Location。
 
@@ -631,8 +632,10 @@ pub struct LoadError {
 /// 规则（fail-closed）：
 /// - 仅 http/https，且必须与连接配置的 scheme 一致（https 禁止降级到 http）；
 /// - 拒绝控制字符、空白、反斜杠、超长串、非法 URL、端口 0；
-/// - userinfo：只有“用户名等于配置的 Doris 用户且密码为空”的兼容形式（真实 Doris 会生成
-///   `http://root:@be:8040/...`）才允许剥离忽略；其余 userinfo 一律拒绝；
+/// - userinfo：真实 Doris FE 会把本次请求的凭据写进 Location（percent-encoded）。
+///   先将 username/password 做 URL 解码，再要求二者与当前连接配置完全一致；不一致
+///   直接拒绝。无论是否一致，Location 的 userinfo 都只用于校验，绝不用于请求——
+///   随后重发 PUT 的 Authorization 始终由本地连接配置生成；
 /// - 主机必须是配置的 FE 主机（同端口），或显式允许的 BE 主机/IP；
 /// - 返回值只用 scheme/host/port 重建 PUT 请求，Location 的 path/query/userinfo 一律丢弃。
 fn check_redirect_location(t: &DorisTarget, loc: &str) -> anyhow::Result<(String, u16)> {
@@ -660,9 +663,11 @@ fn check_redirect_location(t: &DorisTarget, loc: &str) -> anyhow::Result<(String
     }
     let has_userinfo = !url.username().is_empty() || url.password().is_some();
     if has_userinfo {
-        let user_ok = url.username() == t.user;
-        let pw_empty = url.password().map(|p| p.is_empty()).unwrap_or(true);
-        if !(user_ok && pw_empty) {
+        let user = urlencoding::decode(url.username())
+            .map_err(|_| anyhow!("Location 的 userinfo 编码无效"))?;
+        let password = urlencoding::decode(url.password().unwrap_or(""))
+            .map_err(|_| anyhow!("Location 的 userinfo 编码无效"))?;
+        if user.as_ref() != t.user || password.as_ref() != t.password {
             bail!("Location 含凭据信息（userinfo），与连接配置不匹配");
         }
     }
@@ -1296,10 +1301,14 @@ mod tests {
     }
 
     #[test]
-    fn redirect_userinfo_compat_only_for_same_user_and_empty_password() {
-        // 1) 同用户名 + 空密码（真实 Doris 的 root:@host 形式）→ 允许，但请求不带 userinfo。
+    fn redirect_userinfo_must_match_configured_credentials() {
+        // 1) 真实 Doris 会把本次账号密码写进 Location；URL 解码后与配置一致 → 允许，
+        //    但只用 Location 的 scheme/host/port 重建请求，Authorization 仍用配置凭据。
         let be = spawn_mock(None, vec![]);
-        let loc = format!("http://root:@127.0.0.1:{}/api/db/ignored?x=1#frag", be.port);
+        let loc = format!(
+            "http://root:s3%63ret@127.0.0.1:{}/api/db/ignored?x=1#frag",
+            be.port
+        );
         let fe = spawn_mock(
             None,
             vec![response(
@@ -1313,13 +1322,14 @@ mod tests {
         let t = target("127.0.0.1", fe.port, tls);
         let mut hint = None;
         stream_load(&t, "tbl", "lbl-u1", &[], b"x\n", &mut hint)
-            .expect("同用户名空密码的兼容 userinfo 应允许");
+            .expect("与连接配置一致的 percent-encoded userinfo 应允许");
         let be_reqs = be.requests.lock().unwrap();
         assert_eq!(be_reqs.len(), 1);
         let r = &be_reqs[0];
         // 只用 Location 的 scheme/host/port 重建路径，path/query/fragment/userinfo 全部丢弃。
         assert_eq!(r.request_line(), "PUT /api/db/tbl/_stream_load HTTP/1.1");
-        assert!(!r.head.contains("root:@"));
+        assert!(!r.head.contains("s3cret"));
+        assert!(!r.head.contains("s3%63ret"));
         assert!(!r.head.contains("ignored"));
         assert_eq!(
             r.header("authorization").as_deref(),
@@ -1353,10 +1363,10 @@ mod tests {
         drop(be_reqs);
         // 用非阻塞方式确认 be2 端口没被连过（mock 仍监听；用独立连接会干扰，故仅依赖请求记录为空）。
 
-        // 3) 非空密码 → 拒绝，BE 零连接。
+        // 3) 同用户名但密码不匹配 → 拒绝，BE 零连接。
         let be3 = spawn_mock(None, vec![]);
         let loc = format!(
-            "http://root:pw@127.0.0.1:{}/api/db/tbl/_stream_load",
+            "http://root:wrong@127.0.0.1:{}/api/db/tbl/_stream_load",
             be3.port
         );
         let fe = spawn_mock(
@@ -1372,9 +1382,32 @@ mod tests {
         let t = target("127.0.0.1", fe.port, tls);
         let mut hint = None;
         let err = stream_load(&t, "tbl", "lbl-u3", &[], b"x\n", &mut hint)
-            .expect_err("带非空密码的 userinfo 必须拒绝");
+            .expect_err("密码不匹配的 userinfo 必须拒绝");
         assert!(err.message.contains("userinfo"), "{}", err.message);
         assert!(be3.requests.lock().unwrap().is_empty());
+
+        // 4) 配置了密码时，Location 里空密码的 userinfo 也不匹配 → 拒绝。
+        let be4 = spawn_mock(None, vec![]);
+        let loc = format!(
+            "http://root:@127.0.0.1:{}/api/db/tbl/_stream_load",
+            be4.port
+        );
+        let fe = spawn_mock(
+            None,
+            vec![response(
+                "307 Temporary Redirect",
+                &format!("Location: {loc}\r\n"),
+                "",
+            )],
+        );
+        let mut tls = http();
+        tls.allowed_be_hosts = parse_allowed_hosts(&format!("127.0.0.1:{}", be4.port));
+        let t = target("127.0.0.1", fe.port, tls);
+        let mut hint = None;
+        let err = stream_load(&t, "tbl", "lbl-u4", &[], b"x\n", &mut hint)
+            .expect_err("空密码 userinfo 与已配置密码不匹配时必须拒绝");
+        assert!(err.message.contains("userinfo"), "{}", err.message);
+        assert!(be4.requests.lock().unwrap().is_empty());
     }
 
     // ---------------- Location 校验单元测试（fail-closed 全分支） ----------------
@@ -1439,14 +1472,21 @@ mod tests {
             "FE 主机本身只允许配置端口"
         );
         assert!(check_redirect_location(&t, "https://169.254.169.254:8040/x").is_err());
-        // userinfo：空密码同用户名（兼容）vs 不同用户/非空密码/空用户名带密码
-        assert!(check_redirect_location(&t, "https://root:@be1.internal:8040/x").is_ok());
+        // userinfo：URL 解码后必须与配置账号完全一致；空密码配置保留 root:@ 兼容。
+        assert!(check_redirect_location(&t, "https://root:s3cret@be1.internal:8040/x").is_ok());
+        assert!(check_redirect_location(&t, "https://ro%6Ft:s3%63ret@be1.internal:8040/x").is_ok());
         assert!(check_redirect_location(&t, "https://root:pw@be1.internal:8040/x").is_err());
+        assert!(check_redirect_location(&t, "https://root:@be1.internal:8040/x").is_err());
         assert!(check_redirect_location(&t, "https://admin:@be1.internal:8040/x").is_err());
         assert!(check_redirect_location(&t, "https://:pw@be1.internal:8040/x").is_err());
+        assert!(check_redirect_location(&t, "https://root@be1.internal:8040/x").is_err());
+        let mut empty_pw_target = t.clone();
+        empty_pw_target.password.clear();
         assert!(
-            check_redirect_location(&t, "https://root@be1.internal:8040/x").is_ok(),
-            "无密码的 userinfo 等价空密码"
+            check_redirect_location(&empty_pw_target, "https://root:@be1.internal:8040/x").is_ok()
+        );
+        assert!(
+            check_redirect_location(&empty_pw_target, "https://root@be1.internal:8040/x").is_ok()
         );
         // 缺省端口按 URL 默认：https→443（不在允许列表）→ 拒绝
         assert!(check_redirect_location(&t, "https://be1.internal/x").is_err());

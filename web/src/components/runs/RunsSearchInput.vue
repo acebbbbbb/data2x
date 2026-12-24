@@ -183,11 +183,11 @@ defineExpose({ flush, clear, focus, getDraft: () => readInput() })
   flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent;
   font: inherit; font-size: var(--fs-md); color: var(--ink-1); appearance: none; -webkit-appearance: none;
 }
-.hsearch-in::placeholder { color: var(--ink-3); opacity: .8; }
+.hsearch-in::placeholder { color: var(--ink-3); opacity: 1; }
 /* 轻量反馈：静态小环替换左侧 16px 图标；无 CSS 动画（软件合成下不驱动逐帧工作）；sr-only 文本给读屏/测试，无布局位移 */
 .hsearch-spin {
   display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex: 0 0 14px;
-  border: 2px solid rgba(15, 23, 42, .12); border-top-color: var(--accent, #0a84ff);
+  border: 2px solid rgba(15, 23, 42, .12); border-top-color: var(--accent, #526f5d);
 }
 .hsearch-pending {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;

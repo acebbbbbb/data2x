@@ -369,6 +369,7 @@ function freshForm(): ApiFormState {
 }
 
 const cur = ref<DataApiDef | null>(null)
+let editGeneration = 0
 const form = ref(freshForm())
 const paramRows = ref<ParamRow[]>([])
 const filterCol = ref('')
@@ -508,6 +509,7 @@ function snapshotDraft() {
 }
 
 function resetBuilder() {
+  editGeneration++
   cur.value = null
   form.value = freshForm()
   paramRows.value = []
@@ -527,6 +529,7 @@ function resetBuilder() {
 }
 
 function loadIntoForm(d: DataApiDef) {
+  editGeneration++
   cur.value = d
   runRes.value = null
   missingTry.value = ''
@@ -564,7 +567,6 @@ function loadIntoForm(d: DataApiDef) {
   outCols.value = (d.columns || []).length ? [...d.columns] : guessColumns(d.sql)
   for (const r of rest) {
     if (builtin.includes(r.name)) extraRows.value.push(r)
-    else if (!names.length) filterCol.value = r.name
     else extraRows.value.push(r)
   }
   initColMeta(outCols.value, readColMeta(d.id))
@@ -659,22 +661,31 @@ async function save() {
     return
   }
   busy.value = 'save'
+  const generation = editGeneration
+  const targetId = cur.value?.id
+  const body = payload()
+  const submittedSnapshot = JSON.stringify(body)
+  const submittedColMeta = { ...colMeta.value }
   try {
-    const body = payload()
-    const d = cur.value ? await api.dataapi.update(cur.value.id, body) : await api.dataapi.create(body)
+    const d = targetId ? await api.dataapi.update(targetId, body) : await api.dataapi.create(body)
+    if (generation !== editGeneration) {
+      void loadApis()
+      return
+    }
     cur.value = d
-    writeColMeta(d.id, { ...colMeta.value })
+    writeColMeta(d.id, submittedColMeta)
     toast(`接口「${d.name}」已保存`)
     await nextTick()
-    snapshotDraft()
+    savedSnapshot.value = submittedSnapshot
     saveAttempted.value = false
     touched.name = false
     void loadApis()
   } catch (e: any) {
+    if (generation !== editGeneration) return
     builderErr.value = `保存失败：${msgOf(e, '请稍后重试')}`
     toastError(e, '保存接口失败')
   } finally {
-    busy.value = ''
+    if (generation === editGeneration) busy.value = ''
   }
 }
 
@@ -2051,7 +2062,7 @@ onMounted(async () => {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 2px solid rgba(47, 107, 255, 0.2);
+  border: 2px solid rgba(82, 111, 93, 0.2);
   border-top-color: var(--accent);
   animation: dapi-spin 0.8s linear infinite;
   flex: none;
@@ -2100,10 +2111,10 @@ onMounted(async () => {
   transition: background-color 0.15s ease;
 }
 .apitbl tbody tr:hover {
-  background: rgba(47, 107, 255, 0.045);
+  background: rgba(82, 111, 93, 0.045);
 }
 .apitbl tbody tr.on {
-  background: rgba(47, 107, 255, 0.07);
+  background: rgba(82, 111, 93, 0.07);
 }
 .row-open {
   display: inline-flex;
@@ -2156,12 +2167,12 @@ onMounted(async () => {
   letter-spacing: 0.03em;
 }
 .verb.get {
-  background: rgba(47, 107, 255, 0.1);
-  color: #1a4bc4;
+  background: rgba(82, 111, 93, 0.1);
+  color: #365f6d;
 }
 .verb.post {
-  background: rgba(126, 34, 206, 0.09);
-  color: #6b21a8;
+  background: rgba(138, 123, 92, 0.09);
+  color: #80643f;
 }
 .key-name {
   font-weight: 600;
@@ -2313,9 +2324,9 @@ onMounted(async () => {
   border-radius: var(--capsule);
   font-size: var(--fs-sm);
   line-height: 1.5;
-  color: #1a4bc4;
-  background: rgba(47, 107, 255, 0.08);
-  border: 1px solid rgba(47, 107, 255, 0.2);
+  color: #365f6d;
+  background: rgba(82, 111, 93, 0.08);
+  border: 1px solid rgba(82, 111, 93, 0.2);
   overflow-wrap: anywhere;
 }
 .chipinfo.quiet {
@@ -2483,8 +2494,8 @@ onMounted(async () => {
   border: 1px solid var(--line);
 }
 .colchip.guess {
-  background: rgba(47, 107, 255, 0.06);
-  border-color: rgba(47, 107, 255, 0.22);
+  background: rgba(82, 111, 93, 0.06);
+  border-color: rgba(82, 111, 93, 0.22);
 }
 .coltype {
   flex: none;
@@ -2495,8 +2506,8 @@ onMounted(async () => {
   background: rgba(15, 23, 42, 0.055);
 }
 .colchip.guess .coltype {
-  color: #1a4bc4;
-  background: rgba(47, 107, 255, 0.1);
+  color: #365f6d;
+  background: rgba(82, 111, 93, 0.1);
 }
 .colname-btn {
   max-width: 220px;
@@ -3058,6 +3069,25 @@ onMounted(async () => {
   .keybox {
     padding: 12px;
   }
+}
+/* 四项胶囊 Tab 在 390/360 单行放不下（需要约 353px）；改成明确的 2×2 网格，
+   外层胶囊圆角同步降到 18px，避免把最后一个“最近调用”孤立到第二行。 */
+@media (max-width: 420px) {
+  .dapi-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+    border-radius: var(--r-grid, 18px);
+  }
+  .dapi-tabs .seg {
+    justify-content: center;
+    padding: 0 8px;
+  }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .dapi-tabs .seg { height: 44px; }
+  .input-sm { height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .spinner {

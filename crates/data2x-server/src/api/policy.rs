@@ -202,6 +202,7 @@ pub const ROUTES: &[(&str, &str, Access)] = &[
     ("POST", "/api/mv/{name}/refresh", Access::Admin),
     ("POST", "/api/mv/{name}/resume", Access::Admin),
     ("PUT", "/api/mv/{name}/schedule", Access::Admin),
+    ("PUT", "/api/mv/{name}/settings", Access::Admin),
     ("GET", "/api/mv/{name}/tasks", Access::Admin),
     ("GET", "/api/notify/channels", Access::Admin),
     ("POST", "/api/notify/channels", Access::Admin),
@@ -506,6 +507,7 @@ mod tests {
             ("POST", "/api/mv/{name}/pause"),
             ("POST", "/api/mv/{name}/resume"),
             ("PUT", "/api/mv/{name}/schedule"),
+            ("PUT", "/api/mv/{name}/settings"),
             // 指标写 / 试算（任意 SQL 试算，不能给 viewer）
             ("POST", "/api/metrics"),
             ("PUT", "/api/metrics/{id}"),

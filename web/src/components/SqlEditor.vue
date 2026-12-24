@@ -158,7 +158,7 @@ defineExpose({ focus })
 }
 .sql-editor:focus-within .sql-body {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft, rgba(0, 113, 227, 0.18));
+  box-shadow: 0 0 0 2px var(--accent-soft, rgba(82, 111, 93, 0.18));
 }
 .sql-editor.has-error .sql-body {
   border-color: var(--err-ink);

@@ -750,39 +750,40 @@ async fn jobs_cursor_sorting_filters_ties_errors_and_legacy() {
         &base64::engine::general_purpose::URL_SAFE_NO_PAD,
         b"{not json",
     );
-    let mut variants: Vec<CursorToken> = Vec::new();
-    variants.push(CursorToken {
-        v: 2,
-        endpoint: "jobs".into(),
-        sort: "updated_at".into(),
-        order: "desc".into(),
-        fp: default_fp.clone(),
-        key: vec![Scalar::Str("x".into()), Scalar::Int(1)],
-    });
-    variants.push(CursorToken {
-        v: 1,
-        endpoint: "unknown".into(),
-        sort: "updated_at".into(),
-        order: "desc".into(),
-        fp: default_fp.clone(),
-        key: vec![Scalar::Str("x".into()), Scalar::Int(1)],
-    });
-    variants.push(CursorToken {
-        v: 1,
-        endpoint: "jobs".into(),
-        sort: "updated_at".into(),
-        order: "desc".into(),
-        fp: default_fp.clone(),
-        key: vec![Scalar::Str("x".into()), Scalar::Str("not-int".into())],
-    });
-    variants.push(CursorToken {
-        v: 1,
-        endpoint: "jobs".into(),
-        sort: "updated_at".into(),
-        order: "desc".into(),
-        fp: default_fp.clone(),
-        key: vec![Scalar::Int(5), Scalar::Int(1)],
-    });
+    let variants: Vec<CursorToken> = vec![
+        CursorToken {
+            v: 2,
+            endpoint: "jobs".into(),
+            sort: "updated_at".into(),
+            order: "desc".into(),
+            fp: default_fp.clone(),
+            key: vec![Scalar::Str("x".into()), Scalar::Int(1)],
+        },
+        CursorToken {
+            v: 1,
+            endpoint: "unknown".into(),
+            sort: "updated_at".into(),
+            order: "desc".into(),
+            fp: default_fp.clone(),
+            key: vec![Scalar::Str("x".into()), Scalar::Int(1)],
+        },
+        CursorToken {
+            v: 1,
+            endpoint: "jobs".into(),
+            sort: "updated_at".into(),
+            order: "desc".into(),
+            fp: default_fp.clone(),
+            key: vec![Scalar::Str("x".into()), Scalar::Str("not-int".into())],
+        },
+        CursorToken {
+            v: 1,
+            endpoint: "jobs".into(),
+            sort: "updated_at".into(),
+            order: "desc".into(),
+            fp: default_fp.clone(),
+            key: vec![Scalar::Int(5), Scalar::Int(1)],
+        },
+    ];
     let mut bad_cursors: Vec<String> = vec![
         bad_b64.to_string(),
         bad_json,
@@ -2764,7 +2765,7 @@ fn group_kid_ids(item: &Value) -> Vec<i64> {
         .collect()
 }
 
-fn group_item<'a>(items: &'a [Value], id: i64) -> &'a Value {
+fn group_item(items: &[Value], id: i64) -> &Value {
     items
         .iter()
         .find(|it| it["kind"] == "group" && it["job"]["id"] == id)

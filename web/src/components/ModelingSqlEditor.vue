@@ -377,7 +377,7 @@ defineExpose({ focus, openFind })
         :disabled="!matches.length"
         @click="step(-1)"
       >
-        <span aria-hidden="true">↑</span>
+        <AppIcon name="chevron-down" :size="14" class="mse-rot180" />
       </button>
       <button
         type="button"
@@ -387,7 +387,7 @@ defineExpose({ focus, openFind })
         :disabled="!matches.length"
         @click="step(1)"
       >
-        <span aria-hidden="true">↓</span>
+        <AppIcon name="chevron-down" :size="14" />
       </button>
       <button
         type="button"
@@ -471,13 +471,13 @@ defineExpose({ focus, openFind })
   box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.14);
 }
 .mse-btn:focus-visible {
-  outline: 2px solid var(--accent, #2f6bff);
+  outline: 2px solid var(--accent, #526f5d);
   outline-offset: 2px;
 }
 .mse-btn[aria-pressed='true'] {
-  background: var(--accent-soft, rgba(47, 107, 255, 0.12));
-  color: var(--run-ink, #1a4bc4);
-  border-color: rgba(47, 107, 255, 0.28);
+  background: var(--accent-soft, rgba(82, 111, 93, 0.12));
+  color: var(--run-ink, #365f6d);
+  border-color: rgba(82, 111, 93, 0.28);
 }
 .mse-btn:disabled {
   opacity: 0.45;
@@ -528,9 +528,9 @@ defineExpose({ focus, openFind })
   outline: none;
 }
 .mse-find-input:focus-visible {
-  outline: 2px solid var(--accent, #2f6bff);
+  outline: 2px solid var(--accent, #526f5d);
   outline-offset: 1px;
-  border-color: var(--accent, #2f6bff);
+  border-color: var(--accent, #526f5d);
 }
 .mse-count {
   min-width: 76px;
@@ -546,6 +546,7 @@ defineExpose({ focus, openFind })
   padding: 4px 7px;
   font-size: 14px;
 }
+.mse-rot180 { transform: rotate(180deg); }
 .mse-meta {
   display: flex;
   flex-wrap: wrap;

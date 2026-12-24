@@ -2,11 +2,13 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
 import './styles/glass.css'
+import './styles/liquid-glass.css'
 import { installJankWatch } from './lib/jankwatch'
 import { installPerfRouter } from './lib/perf-runtime'
 import { vSheet } from './lib/sheetDirective'
 import { ensureLive } from './lib/live'
 import { applyRenderTier } from './lib/rendererTier'
+import { installSelectMenu } from './lib/selectMenu'
 
 // Round 7 R7-04：渲染分层/降级（必须在挂载前，否则首帧仍会算一次玻璃模糊）。
 // - 真实 GPU：保持 Apple glass；原有 `?flat=1` / `?lite=1` / localStorage d2x.flat / 高像素自动 lite 语义不变；
@@ -23,6 +25,8 @@ installJankWatch()
 installPerfRouter(router)
 
 ensureLive()
+// 统一自绘下拉面板：保留原生 select 值/事件，只替换系统直角的 option 弹层（见 lib/selectMenu.ts）
+installSelectMenu()
 
 const app = createApp(App).use(router).directive('sheet', vSheet)
 

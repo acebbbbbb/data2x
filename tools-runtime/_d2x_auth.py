@@ -7,7 +7,9 @@ cron 里的 verify_sync.py / refresh_table.py 以前直接裸调 /api/*，2026-1
 账号来源（先环境变量，后凭据文件）：
   DATA2X_USER / DATA2X_PASSWORD
   DATA2X_CREDS=/data/.verify_creds.json   # {"username": ..., "password": ...}
-容器里由 cron 跑，凭据文件 600、由部署时创建（账号 cron_verify / role=editor，探针要 editor）。
+容器里由 cron 跑，凭据文件 600、由部署时创建（账号 cron_verify / role=admin）。
+2026-12-24 修正：/api/probe/rows 在 12-18 安全加固后收紧为 Admin-only，对账 --sync 的
+refresh_table 还要创建/运行/删除探针任务（同为 Admin）；cron_verify 若仍是 editor 会 403。
 """
 import http.cookiejar
 import json

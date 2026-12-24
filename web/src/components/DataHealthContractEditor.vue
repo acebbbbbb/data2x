@@ -1386,8 +1386,8 @@ onBeforeUnmount(() => {
 }
 .dhc-combo-btn.open {
   box-shadow:
-    0 0 0 1px rgba(47, 107, 255, 0.5),
-    0 0 0 4px rgba(47, 107, 255, 0.14);
+    0 0 0 1px rgba(82, 111, 93, 0.5),
+    0 0 0 4px rgba(82, 111, 93, 0.14);
 }
 .dhc-combo-btn.bad {
   box-shadow:
@@ -1602,7 +1602,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   padding: 7px 10px;
   border-radius: 10px;
-  background: rgba(47, 107, 255, 0.08);
+  background: rgba(82, 111, 93, 0.08);
   color: var(--run-ink);
   font-size: var(--fs-sm);
   line-height: 1.5;
@@ -1671,8 +1671,8 @@ onBeforeUnmount(() => {
 }
 .dhc-table-search:focus-within {
   box-shadow:
-    0 0 0 1px rgba(47, 107, 255, 0.5),
-    0 0 0 4px rgba(47, 107, 255, 0.14);
+    0 0 0 1px rgba(82, 111, 93, 0.5),
+    0 0 0 4px rgba(82, 111, 93, 0.14);
 }
 .dhc-table-search.disabled {
   background: var(--surface-2);
@@ -1780,6 +1780,14 @@ onBeforeUnmount(() => {
   .dhc-combo-opt {
     min-height: 44px;
   }
+}
+
+@media (prefers-color-scheme: dark) {
+  .dhc-combo-btn { background: #0e172b; border-color: rgba(255, 255, 255, 0.14); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 1px 2px rgba(0, 0, 0, 0.30), inset 0 -1px 0 rgba(255, 255, 255, 0.05); }
+  .dhc-combo-btn:hover { background: #111b32; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 1px 2px rgba(0, 0, 0, 0.25); }
+  .dhc-combo-panel { background: linear-gradient(180deg, #1b2742 0%, #141e35 100%); border-color: var(--line); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 28px 56px -26px rgba(0, 0, 0, 0.75), 0 8px 18px -10px rgba(0, 0, 0, 0.45); }
+  .dhc-table-search { background: #0e172b; border-color: rgba(255, 255, 255, 0.14); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 1px 2px rgba(0, 0, 0, 0.30), inset 0 -1px 0 rgba(255, 255, 255, 0.05); }
+  .dhc-check:hover { background: rgba(255, 255, 255, 0.08); }
 }
 
 @media (prefers-reduced-motion: reduce) {

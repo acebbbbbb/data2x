@@ -24,7 +24,7 @@ const blank = () => ({
 const form = reactive(blank())
 
 const kindMeta: Record<string, { label: string; port: number; color: string }> = {
-  hana: { label: 'SAP HANA', port: 30015, color: '#2f6bff' },
+  hana: { label: 'SAP HANA', port: 30015, color: '#526f5d' },
   mysql: { label: 'MySQL', port: 3306, color: '#b87500' },
   doris: { label: 'Doris', port: 9030, color: '#0f9d68' },
 }
@@ -263,7 +263,7 @@ const dorisRisk = computed(() => {
             </label>
           </div>
           <div v-if="dorisRisk" class="pill err" role="alert" style="height:auto; white-space:normal; border-radius:14px; padding:10px 12px; align-items:flex-start; line-height:1.5">{{ dorisRisk }}</div>
-          <div v-else class="small muted">FE 返回的 307/308 Location 只允许跳到 FE 主机或上面显式列出的 BE 主机/IP；HTTPS 不会降级为 HTTP，带 userinfo 的 Location 一律拒绝。连接密码只在该跳转目标通过校验后才随 PUT 发送。</div>
+          <div v-else class="small muted">FE 返回的 307/308 Location 只允许跳到 FE 主机或上面显式列出的 BE 主机/IP；HTTPS 不会降级为 HTTP。Location 的 userinfo 仅在 URL 解码后与当前连接配置完全一致时才接受；跳转只取 Location 的主机和端口，实际 PUT 仍使用连接配置里的凭据。</div>
         </div>
         <div v-if="formErr" class="field-err" role="alert" style="margin-top:12px">{{ formErr }}</div>
         </div>

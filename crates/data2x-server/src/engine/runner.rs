@@ -446,7 +446,7 @@ pub async fn start_group(state: AppState, parent_id: i64, trigger: &str) -> anyh
 /// 重试一百次也是同一个结果，只会把日志弄乱、把失败时间翻倍。
 fn retryable(msg: &str) -> bool {
     let m = msg.to_lowercase();
-    const FATAL: [&str; 8] = [
+    const FATAL: [&str; 10] = [
         "invalid column name",
         "unknown column",
         "已拒绝写入",
@@ -455,6 +455,8 @@ fn retryable(msg: &str) -> bool {
         "table not found",
         "doesn't exist",
         "sql state: 42",
+        "清空目标表失败",
+        "无法确认目标表",
     ];
     !FATAL.iter().any(|k| m.contains(k))
 }
@@ -633,7 +635,11 @@ pub async fn execute(
     // 值里同时记住这张表的源 schema 与**目标表名**：删除语句是在 Doris 上执行的，
     // 关联子查询必须引用目标侧的主表，否则会报 Database [SAPHANADB] does not exist。
     let mut rendered_where: RenderedWhere = std::collections::HashMap::new();
-    for r in &rows {
+    let context_rows = sqlx::query("SELECT * FROM job_table WHERE job_id = ? ORDER BY id")
+        .bind(job_id)
+        .fetch_all(&state.db)
+        .await?;
+    for r in &context_rows {
         let (_, sch, tbl, tgt, _c, _a, _ct, wh, _m, _sc, _sd, _d, lt, lc, ls, _ec) = table_of(r);
         // 配了关联的表：它自己的 WHERE 通常只有 `"MANDT" = '800'`，`:docs` 是用在
         // 主表那半句上的，所以这一层要宽松渲染，否则会报「没有用到任何参数」。
@@ -755,7 +761,9 @@ pub async fn execute(
         // 平台一直主张「不自动建表」，所以这里直接拒绝，让人先建表。
         let exists = crate::meta::table_exists(&dst, &target_db, &target)
             .await
-            .unwrap_or(true);
+            .map_err(|e| {
+                anyhow!("检查目标表 {target_db}.{target} 是否存在失败，已停止清空和写入：{e:#}")
+            })?;
         // 没勾「自动建表」才拦：勾了的话交给 native_spec 按源字段建表（字段类型走 ddl 映射）
         if !exists && !create_table {
             let msg = format!(
@@ -856,13 +864,20 @@ pub async fn execute(
         }
 
         let native_mode = state.cfg.engine == "native";
+        // Complete source-key validation, target-schema preparation, and MV
+        // dependency checks before any destructive full-load operation.
+        let prepared_spec = if native_mode {
+            Some(native_spec(&state, &ri, run_id, rt_id, src_id, dst_id).await?)
+        } else {
+            None
+        };
         // 全量覆盖：先清空目标表。放在 launch 之前 —— 清空前不能有任何写入，
         // 清空失败就直接把这表标 FAILED，别让它带着旧数据「成功」。
         //
         // 例外：落盘目录里有上次没做完的分片（断点续灌）时**不能清**。断点续灌的语义是
         // 「接着上一轮往下写」，上一轮已 ack 的分片早已进 Doris、但盘上不再保留；这时候
         // TRUNCATE 会把那部分抹掉，重跑只重放没 ack 的 part，最终行数少一截。
-        let spool_state = if truncate_before && mode != "slice" {
+        let spool_state = if native_mode && truncate_before && mode != "slice" {
             crate::engine::native::spool_dir_for(
                 Some(src_id),
                 Some(dst_id),
@@ -871,7 +886,14 @@ pub async fn execute(
                 &ri.dst_db,
                 &ri.dst_table,
             )
-            .map(|d| crate::engine::native::spool_has_state(&d))
+            .map(|d| {
+                prepared_spec.as_ref().is_some_and(|spec| {
+                    crate::engine::native::spool_has_compatible_state(
+                        &d,
+                        &crate::engine::native::spool_sig(spec),
+                    )
+                })
+            })
             .unwrap_or(false)
         } else {
             false
@@ -889,7 +911,7 @@ pub async fn execute(
             )
             .await;
         }
-        if truncate_before && mode != "slice" && !spool_state {
+        if truncate_before && mode != "slice" && exists && !spool_state {
             let stmt = format!(
                 "TRUNCATE TABLE {}.{}",
                 crate::ddl::quote_ident(&target_db),
@@ -1132,6 +1154,7 @@ pub async fn execute(
             src_id,
             dst_id,
             &format!("{job_name}_{label}_{target}"),
+            prepared_spec,
         )
         .await
         {
@@ -1215,6 +1238,9 @@ pub async fn execute(
             }
         }
         loop {
+            if lost.load(Ordering::SeqCst) {
+                bail!("执行器租约已失效（owner={owner}），停止轮询并禁止重试");
+            }
             // 用户点了“停止”：把还在跑的 SeaTunnel 作业一起停掉
             let run_status: Option<String> =
                 sqlx::query_scalar("SELECT status FROM run WHERE id = ?")
@@ -1255,6 +1281,9 @@ pub async fn execute(
 
             let mut pending = 0;
             for it in items.iter_mut() {
+                if lost.load(Ordering::SeqCst) {
+                    bail!("执行器租约已失效（owner={owner}），停止更新表状态");
+                }
                 if it.status != "RUNNING" {
                     continue;
                 }
@@ -1318,12 +1347,17 @@ pub async fn execute(
                         None => {
                             let secs = loaded as f64;
                             it.status = "SUCCEEDED".into();
-                            sqlx::query("UPDATE run_table SET status='SUCCEEDED', rows_written=?, finished_at=? WHERE id=?")
+                            let changed = sqlx::query("UPDATE run_table SET status='SUCCEEDED', rows_written=?, finished_at=? WHERE id=? AND EXISTS (SELECT 1 FROM run r WHERE r.id=run_table.run_id AND r.owner=? AND r.status='RUNNING' AND r.lease_until>?)")
                                 .bind(loaded as i64)
                                 .bind(now())
                                 .bind(it.run_table_id)
+                                .bind(&owner)
+                                .bind(crate::engine::lease::now_ms())
                                 .execute(&state.db)
-                                .await?;
+                                .await?.rows_affected();
+                            if changed != 1 {
+                                bail!("租约失效，拒绝写入运行表成功状态");
+                            }
                             let _ = secs;
                             let mb = bytes as f64 / 1e6;
                             event(
@@ -1349,11 +1383,13 @@ pub async fn execute(
                         JobState::Succeeded => {
                             it.status = "SUCCEEDED".into();
                             sqlx::query(
-                                "UPDATE run_table SET status='SUCCEEDED', rows_written=?, finished_at=? WHERE id=?",
+                                "UPDATE run_table SET status='SUCCEEDED', rows_written=?, finished_at=? WHERE id=? AND EXISTS (SELECT 1 FROM run r WHERE r.id=run_table.run_id AND r.owner=? AND r.status='RUNNING' AND r.lease_until>?)",
                             )
                             .bind(info.rows)
                             .bind(now())
                             .bind(it.run_table_id)
+                            .bind(&owner)
+                            .bind(crate::engine::lease::now_ms())
                             .execute(&state.db)
                             .await?;
                             event(
@@ -1470,6 +1506,7 @@ pub async fn execute(
                 src_id,
                 dst_id,
                 &format!("{job_name}_{label}_{target}_{attempt}"),
+                None,
             )
             .await
             {
@@ -1734,6 +1771,191 @@ async fn render_input(
     Ok(ri)
 }
 
+/// 目标表已存在时的自动补列：源表新增字段 → `ALTER TABLE ... ADD COLUMN`。
+///
+/// 安全边界：
+/// - 只做加法（新列一律 `NULL`，无默认值），不改已有列类型、不删列、不动 key；
+/// - 新增的是源主键列时 `ddl::plan_add_columns` 直接拒绝（Doris 不能在线加 KEY 列）；
+/// - 目标表若被「分区物化视图」引用的基表，拒绝自动 ALTER（加列会让 MV 进入
+///   `SCHEMA_CHANGE` 且不自愈，2026-12-05 有前车之鉴），并把 MV 名字写进运行事件；
+///   普通 MV 只记 warn 提醒刷新；
+/// - 每个 ALTER 后如果报错，会重读目标列判断是否并发运行已补上（幂等），否则带
+///   表名/列名/Doris 原文报错并中止本次同步，不会带着缺列继续 stream load。
+#[allow(clippy::too_many_arguments)]
+async fn ensure_target_columns(
+    state: &AppState,
+    dst: &crate::meta::ConnCfg,
+    src_kind: &str,
+    target_db: &str,
+    target_table: &str,
+    desired: &[(String, crate::meta::ColumnInfo)],
+    key_columns: &[String],
+    run_id: i64,
+) -> anyhow::Result<()> {
+    let target = format!("{target_db}.{target_table}");
+    let target_cols = crate::meta::columns(dst, target_db, target_table)
+        .await
+        .map_err(|e| anyhow!("读取目标表 {target} 字段失败，无法检查源表新增字段：{e:#}"))?;
+    let existing: Vec<String> = target_cols.into_iter().map(|c| c.name).collect();
+    let plan = crate::ddl::plan_add_columns(
+        src_kind,
+        target_db,
+        target_table,
+        desired,
+        &existing,
+        key_columns,
+    )
+    .map_err(|e| anyhow!(e))?;
+    if plan.is_empty() {
+        return Ok(());
+    }
+
+    // 分区 MV 保护：依赖元数据不可读时停止自动 ALTER，避免静默绕过保护。
+    let esc_db = target_db.replace('\'', "''");
+    let esc_tbl = target_table.replace('\'', "''");
+    let mv_sql = format!(
+        r#"SELECT Name, MvPartitionInfo, QuerySql FROM mv_infos("database"="{esc_db}") WHERE QuerySql LIKE '%{esc_tbl}%'"#
+    );
+    let rows = crate::meta::mysql::query_rows(dst, &mv_sql)
+        .await
+        .map_err(|e| {
+            anyhow!("无法确认目标表 {target} 的物化视图依赖，已停止自动加列以保护数据：{e:#}")
+        })?;
+    {
+        let mut blocking: Vec<String> = Vec::new();
+        let mut others: Vec<String> = Vec::new();
+        for r in &rows {
+            let Some(name) = r.first().cloned().filter(|s| !s.trim().is_empty()) else {
+                continue;
+            };
+            let Some(query_sql) = r.get(2) else {
+                anyhow::bail!("物化视图 {name} 缺少 QuerySql，无法确认其是否引用目标表 {target}");
+            };
+            let normalized_query = query_sql.to_ascii_lowercase();
+            let normalized_table = target_table.to_ascii_lowercase();
+            let exact_table =
+                normalized_query
+                    .match_indices(&normalized_table)
+                    .any(|(start, found)| {
+                        let before = normalized_query[..start].chars().next_back();
+                        let after = normalized_query[start + found.len()..].chars().next();
+                        let identifier = |c: Option<char>| {
+                            c.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '$')
+                        };
+                        !identifier(before) && !identifier(after)
+                    });
+            if !exact_table {
+                continue;
+            }
+            if r.get(1)
+                .map(|p| p.contains("FOLLOW_BASE_TABLE"))
+                .unwrap_or(false)
+            {
+                blocking.push(name);
+            } else {
+                others.push(name);
+            }
+        }
+        if !blocking.is_empty() {
+            let msg = format!(
+                "目标表 {target} 是分区物化视图 {} 的基表：自动加列会让这些 MV 进入 SCHEMA_CHANGE 且不会自愈；\
+                 本次已停止自动加列。请先处理这些 MV（停用/重建），或手工执行 ALTER 后再运行。",
+                blocking.join("、")
+            );
+            event(&state.db, run_id, "error", Some(&target), &msg).await;
+            anyhow::bail!(msg);
+        }
+        if !others.is_empty() {
+            let msg = format!(
+                "目标表 {target} 检测到物化视图 {}；自动加列完成后请刷新并确认 State=NORMAL。",
+                others.join("、")
+            );
+            tracing::warn!("{msg}");
+        }
+    }
+
+    let mut added: Vec<String> = Vec::new();
+    for (name, sql) in &plan {
+        match crate::meta::mysql::exec(dst, sql).await {
+            Ok(_) => {
+                // Doris 的 ADD COLUMN 是 schema change，DDL 返回成功不等于列已对 stream load 可见
+                // （轻量 schema change 通常 1–2 秒完成，也可能排队）。等新列在 information_schema
+                // 出现后再继续，否则紧接的 stream load 可能报 unknown column。
+                let deadline = std::time::Instant::now() + Duration::from_secs(60);
+                loop {
+                    let now = crate::meta::columns(dst, target_db, target_table)
+                        .await
+                        .map_err(|e| {
+                            anyhow!("读取目标表 {target} 的 Schema Change 状态失败：{e:#}")
+                        })?;
+                    if now.iter().any(|c| c.name.eq_ignore_ascii_case(name)) {
+                        break;
+                    }
+                    if std::time::Instant::now() >= deadline {
+                        let msg = format!(
+                            "目标表 {target} 已执行 ADD COLUMN `{name}`，但 60 秒内目标表仍未出现该列\
+                             （可能仍在后台 Schema Change）；请稍后重试，重试会幂等跳过已存在的列。"
+                        );
+                        event(&state.db, run_id, "error", Some(&target), &msg).await;
+                        anyhow::bail!(msg);
+                    }
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+                tracing::info!(run_id, "目标表 {target} 自动加列 `{name}` 已生效");
+                added.push(name.clone());
+            }
+            Err(e) => {
+                // 两个运行并发补同一列时，后到者会收到 duplicate column；重读确认已存在即视为成功。
+                let now = crate::meta::columns(dst, target_db, target_table)
+                    .await
+                    .map_err(|check| anyhow!("自动加列报错后无法确认目标表 {target} 的列状态（原始错误：{e:#}，核验错误：{check:#}）"))?;
+                if now.iter().any(|c| c.name.eq_ignore_ascii_case(name)) {
+                    tracing::info!(
+                        run_id,
+                        "目标表 {target} 的 `{name}` 已由并发运行补上，按成功处理"
+                    );
+                    added.push(name.clone());
+                    continue;
+                }
+                let msg = format!("目标表 {target} 自动加列 `{name}` 失败：{e:#}");
+                event(&state.db, run_id, "error", Some(&target), &msg).await;
+                anyhow::bail!(msg);
+            }
+        }
+    }
+    let names = added
+        .iter()
+        .map(|n| format!("`{n}`"))
+        .collect::<Vec<_>>()
+        .join("、");
+    let msg = format!(
+        "源表新增字段 → 目标表 {target} 已自动加列 {names}（仅新增可空列，不改已有列类型、不删列）"
+    );
+    tracing::info!(run_id, "{msg}");
+    event(&state.db, run_id, "info", Some(&target), &msg).await;
+    if let Ok(rows) = crate::meta::mysql::query_rows(dst, &mv_sql).await {
+        let others: Vec<String> = rows
+            .iter()
+            .filter_map(|r| r.first().cloned())
+            .filter(|n| !n.trim().is_empty())
+            .collect();
+        if !others.is_empty() {
+            event(
+                &state.db,
+                run_id,
+                "warn",
+                Some(&target),
+                &format!(
+                    "目标表 {target} 检测到物化视图 {}；请刷新并确认 State=NORMAL。",
+                    others.join("、")
+                ),
+            )
+            .await;
+        }
+    }
+    Ok(())
+}
+
 /// 原生引擎的一次表级任务：按勾选字段建目标表（IF NOT EXISTS）+ 组装 Spec
 async fn native_spec(
     state: &AppState,
@@ -1763,8 +1985,13 @@ async fn native_spec(
         let mut picked = Vec::new();
         for c in &ri.columns {
             if let Some(ci) = all.iter().find(|x| x.name == c.src) {
-                picked.push(ci.clone());
+                let mut target = ci.clone();
+                target.name = c.dst.clone();
+                picked.push(target);
             }
+        }
+        if picked.len() != ri.columns.len() {
+            anyhow::bail!("字段映射引用了源表中不存在的列，已停止建表和写入，请刷新字段映射");
         }
         (
             ri.columns.iter().map(|c| c.src.clone()).collect(),
@@ -1806,15 +2033,71 @@ async fn native_spec(
 
     let pk = crate::meta::primary_key(&src, &ri.src_schema, &ri.src_table)
         .await
-        .unwrap_or_default();
+        .map_err(|e| anyhow!("读取源表主键失败，已停止建表和写入：{e:#}"))?;
+    let selected: std::collections::HashSet<String> =
+        src_cols.iter().map(|s| s.to_ascii_lowercase()).collect();
+    let missing: Vec<&String> = pk
+        .iter()
+        .filter(|k| !selected.contains(&k.to_ascii_lowercase()))
+        .collect();
+    if !missing.is_empty() {
+        anyhow::bail!(
+            "字段映射未包含源表完整主键：{}；已停止写入",
+            missing
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .join("、")
+        );
+    }
+    // 自动补列：把「这次实际会同步的目标列」和源列元数据一一对齐。
+    // - all_columns（常见默认）→ 源表所有列 + 派生列；源表新增的字段会自动出现在这里。
+    // - 手工选列 → 只补映射里选中的目标列；不会擅自把没勾的源表新字段加进目标表。
+    let mut desired: Vec<(String, crate::meta::ColumnInfo)> = Vec::new();
+    if ri.all_columns || ri.columns.is_empty() {
+        for c in &all {
+            desired.push((c.name.clone(), c.clone()));
+        }
+    } else {
+        for c in &ri.columns {
+            if let Some(ci) = all.iter().find(|x| x.name == c.src) {
+                let mut target = ci.clone();
+                target.name = c.dst.clone();
+                desired.push((c.dst.clone(), target));
+            }
+        }
+    }
+    let derived_start = ddl_cols.len().saturating_sub(extra_exprs.len());
+    for (j, (name, _)) in extra_exprs.iter().enumerate() {
+        if let Some(ci) = ddl_cols.get(derived_start + j) {
+            desired.push((name.clone(), ci.clone()));
+        }
+    }
+    let key_dst: Vec<String> = desired
+        .iter()
+        .filter(|(_, c)| c.key == Some(true) || pk.iter().any(|k| k.eq_ignore_ascii_case(&c.name)))
+        .map(|(name, _)| name.clone())
+        .collect();
     let (ddl, _notes) = crate::ddl::build(&crate::ddl::DdlInput {
         src_kind: &src.kind,
         target_db: &ri.dst_db,
         target_table: &ri.dst_table,
         columns: &ddl_cols,
-        key_columns: &pk,
+        key_columns: &pk
+            .iter()
+            .map(|k| {
+                ri.columns
+                    .iter()
+                    .find(|m| m.src.eq_ignore_ascii_case(k))
+                    .map(|m| m.dst.clone())
+                    .unwrap_or_else(|| k.clone())
+            })
+            .collect::<Vec<_>>(),
         buckets: 8,
     });
+    if ddl.trim().is_empty() {
+        anyhow::bail!("字段映射无法生成安全的目标表结构，已停止创建和写入");
+    }
     // 目标表不存在就建：等价 SeaTunnel 的 CREATE_SCHEMA_WHEN_NOT_EXIST。
     //
     // 为什么必须先查存在性、而不是直接甩 `CREATE TABLE IF NOT EXISTS`：
@@ -1824,7 +2107,13 @@ async fn native_spec(
     // 于是每一次同步都死在「建表」这一步——表明明是好的，数据一行都进不去。
     let exists = crate::meta::table_exists(&dst, &ri.dst_db, &ri.dst_table)
         .await
-        .unwrap_or(false);
+        .map_err(|e| {
+            anyhow!(
+                "检查目标表 {}.{} 是否存在失败，已停止建表和写入：{e:#}",
+                ri.dst_db,
+                ri.dst_table
+            )
+        })?;
     if !exists && !ri.create_table {
         anyhow::bail!(
             "目标表 {}.{} 不存在，且本表未勾选「自动建表」；
@@ -1834,6 +2123,28 @@ async fn native_spec(
         );
     }
     if exists {
+        // 自动建表模式下，目标表以后由任务管理：源表新增字段 → 目标表自动补可空列。
+        // 「写入已有表」不自动 ALTER（那是外部管理的表）；手工选列时只补选中但目标表缺的列。
+        if ri.create_table {
+            if desired.len() != dst_cols.len() {
+                anyhow::bail!(
+                    "字段映射与源表当前字段不一致：有 {} 个映射列在源表已不存在，\
+                     无法核对目标列；请先在任务里刷新字段映射后再运行（不会自动删列）",
+                    dst_cols.len().saturating_sub(desired.len())
+                );
+            }
+            ensure_target_columns(
+                state,
+                &dst,
+                &src.kind,
+                &ri.dst_db,
+                &ri.dst_table,
+                &desired,
+                &key_dst,
+                run_id,
+            )
+            .await?;
+        }
         tracing::debug!("目标表 {}.{} 已存在，跳过建表", ri.dst_db, ri.dst_table);
     } else {
         for stmt in ddl.split(';').map(|s| s.trim()).filter(|s| !s.is_empty()) {
@@ -1927,6 +2238,7 @@ async fn native_spec(
 }
 
 /// 按当前引擎提交一张表：原生返回 run_table.id 作为 key，SeaTunnel 返回 jobId
+#[allow(clippy::too_many_arguments)]
 async fn launch(
     state: &AppState,
     ri: &RenderInput,
@@ -1935,9 +2247,13 @@ async fn launch(
     src_conn_id: i64,
     dst_conn_id: i64,
     st_name: &str,
+    prepared: Option<crate::engine::native::Spec>,
 ) -> anyhow::Result<(Option<String>, Option<i64>)> {
     if state.cfg.engine == "native" {
-        let spec = native_spec(state, ri, run_id, run_table_id, src_conn_id, dst_conn_id).await?;
+        let spec = match prepared {
+            Some(spec) => spec,
+            None => native_spec(state, ri, run_id, run_table_id, src_conn_id, dst_conn_id).await?,
+        };
         let h = state.native.start(spec).await;
         Ok((None, Some(h.key)))
     } else {
@@ -1958,8 +2274,26 @@ async fn finalize(state: &AppState, run_id: i64, err: Option<&str>, owner: &str)
         sqlx::query("SELECT status, COUNT(*) AS c FROM run_table WHERE run_id = ? GROUP BY status")
             .bind(run_id)
             .fetch_all(&state.db)
-            .await
-            .unwrap_or_default();
+            .await;
+    let rows = match rows {
+        Ok(rows) => rows,
+        Err(e) => {
+            tracing::error!("run {run_id} finalize 状态汇总失败：{e:#}");
+            return false;
+        }
+    };
+    let expected: i64 = match sqlx::query_scalar("SELECT total_tables FROM run WHERE id = ?")
+        .bind(run_id)
+        .fetch_optional(&state.db)
+        .await
+    {
+        Ok(Some(n)) => n,
+        Ok(None) => return false,
+        Err(e) => {
+            tracing::error!("run {run_id} finalize 读取预期表数失败：{e:#}");
+            return false;
+        }
+    };
     let mut ok = 0i64;
     let mut failed = 0i64;
     let mut stopped = 0i64;
@@ -1970,8 +2304,16 @@ async fn finalize(state: &AppState, run_id: i64, err: Option<&str>, owner: &str)
             "SUCCEEDED" => ok = c,
             "FAILED" => failed = c,
             "STOPPED" => stopped = c,
+            "PENDING" | "RUNNING" => failed += c,
             _ => {}
         }
+    }
+    if ok + failed + stopped != expected || expected <= 0 {
+        tracing::error!(
+            "run {run_id} finalize 表数不完整：预期 {expected}，终态统计 {}",
+            ok + failed + stopped
+        );
+        return false;
     }
     let status = if err.is_some() || failed > 0 {
         "FAILED"

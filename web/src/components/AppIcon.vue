@@ -88,10 +88,8 @@ defineProps<{
 
       <!-- 血缘：左上游一个节点，下游两个节点，两根粗连杆（填充胶囊，不用细描边） -->
       <template v-else-if="name === 'lineage'">
-        <rect x="4.4" y="7.5" width="15.2" height="3" rx="1.5" opacity=".34"
-              transform="rotate(-23.2 12 9)" />
-        <rect x="4.4" y="13.5" width="15.2" height="3" rx="1.5" opacity=".34"
-              transform="rotate(23.2 12 15)" />
+        <path d="M5 9.7 17.5 7.2M5 14.3 17.5 16.8" fill="none" stroke="currentColor"
+              stroke-width="3" stroke-linecap="round" opacity=".34" />
         <circle cx="5" cy="12" r="3.9" />
         <circle cx="19" cy="6" r="2.9" opacity=".6" />
         <circle cx="19" cy="18" r="2.9" opacity=".78" />
@@ -154,17 +152,19 @@ defineProps<{
       </template>
 
       <template v-else-if="name === 'chevron-down'">
-        <rect x="5.2" y="9.2" width="13.6" height="2.6" rx="1.3"
-              transform="rotate(42 12 11.5)" />
-        <rect x="5.2" y="9.2" width="13.6" height="2.6" rx="1.3"
-              transform="rotate(-42 12 11.5)" opacity=".8" />
+        <!-- 两臂在底部端点汇合（不是绕同一点交叉！）；之前两条都绕 (12,11.5) ±42° 旋转，
+             轮廓成了“×”，侧栏分组/展开/走势看起来都像关闭按钮。 -->
+        <rect x="2.6" y="10.6" width="11" height="2.8" rx="1.4"
+              transform="rotate(44 8.1 12)" />
+        <rect x="10.4" y="10.6" width="11" height="2.8" rx="1.4"
+              transform="rotate(-44 15.9 12)" opacity=".82" />
       </template>
 
       <template v-else-if="name === 'chevron-right'">
-        <rect x="9.2" y="5.2" width="2.6" height="13.6" rx="1.3"
-              transform="rotate(-42 11.5 12)" />
-        <rect x="5.2" y="9.2" width="13.6" height="2.6" rx="1.3"
-              transform="rotate(42 11.5 12)" opacity=".8" />
+        <rect x="6.95" y="7.8" width="9.2" height="2.8" rx="1.4"
+              transform="rotate(44 11.55 9.2)" />
+        <rect x="6.95" y="13.4" width="9.2" height="2.8" rx="1.4"
+              transform="rotate(-44 11.55 14.8)" opacity=".82" />
       </template>
 
       <template v-else-if="name === 'arrow-left'">

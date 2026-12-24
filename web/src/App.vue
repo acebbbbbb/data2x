@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppIcon from './components/AppIcon.vue'
 import FeedbackHost from './components/FeedbackHost.vue'
 import { attachLens } from './lib/lens'
+import { GlassRenderer, type LgdGlassStatus } from './glass/renderer'
 import { logout, me, session } from './lib/auth'
 import { appVersion, loadVersion } from './lib/version'
 
@@ -97,7 +98,20 @@ const barEl = ref<HTMLElement | null>(null)
 const menuBtn = ref<HTMLButtonElement | null>(null)
 const drawerCloseBtn = ref<HTMLButtonElement | null>(null)
 const viewEl = ref<HTMLElement | null>(null)
+const glassCanvas = ref<HTMLCanvasElement | null>(null)
 const railCollapsed = computed(() => collapsed.value && !isNarrow.value)
+/**
+ * Liquid Glass（v2.1 视觉接入）现在作用于全部业务路由（登录页 bare 除外）。
+ * 通过 <html data-ui="lgd"> 同时覆盖 Teleport 到 body 的弹层；旧 glass.css 保留作历史/降级，
+ * LGD token + 外壳规则在 liquid-glass.css 内按作用域覆盖。
+ */
+const liquidUi = computed(() => !bare.value)
+watch(liquidUi, (on) => {
+  if (typeof document === 'undefined') return
+  if (on) document.documentElement.dataset.ui = 'lgd'
+  else delete document.documentElement.dataset.ui
+}, { immediate: true })
+onBeforeUnmount(() => { delete document.documentElement.dataset.ui })
 /** 点击抽屉里的导航后，等路由真正落定再关抽屉并把焦点交给新页面。 */
 const drawerNavPending = ref(false)
 
@@ -237,6 +251,11 @@ watch(
 
 // 玻璃的“折射”：canvas 位移图 + feDisplacementMap。不支持（Safari/Firefox）就退回 CSS 的磨砂。
 let detach: Array<() => void> = []
+// Liquid Glass WebGL rail（Demo GlassRenderer 适配版）：仅在真实 GPU / 非 flat 档位启用；
+// 软件渲染、4K 自动 lite/flat、用户 ?flat=1 时继续走正式仓原有 CSS + SVG lens 兜底。
+let glassRenderer: GlassRenderer | null = null
+let glassRendererActive = false
+const LGD_ENV_URL = '/assets/lgd-environment.png'
 let mq: MediaQueryList | null = null
 function syncNarrow(e?: MediaQueryListEvent) {
   const next = e ? e.matches : Boolean(mq?.matches)
@@ -267,6 +286,8 @@ function syncNarrow(e?: MediaQueryListEvent) {
 function applyLens() {
   detach.forEach((fn) => fn())
   detach = []
+  glassRenderer?.refreshFor(360)
+  if (glassRendererActive) return
   // 顶栏故意不给折射：它背后每一帧都在变（滚动），位移图必须整块重算。
   // 折叠/窄屏侧栏尺寸会变，也不挂 canvas，直接走 CSS 磨砂。
   if (railEl.value && !railCollapsed.value && !isNarrow.value) {
@@ -275,13 +296,93 @@ function applyLens() {
 }
 
 watch(railCollapsed, () => nextTick(applyLens))
+watch(mobileOpen, () => nextTick(() => { glassRenderer?.refreshFor(360) }))
+
+function setGlassRendererActive(active: boolean) {
+  if (glassRendererActive === active) return
+  glassRendererActive = active
+  if (active) {
+    document.documentElement.dataset.lgdWebgl = 'on'
+    detach.forEach((fn) => fn())
+    detach = []
+  } else {
+    delete document.documentElement.dataset.lgdWebgl
+    nextTick(applyLens)
+  }
+}
+
+function onLgdGlassStatus(s: LgdGlassStatus) {
+  setGlassRendererActive(s.effective === 'full' || s.effective === 'lite')
+}
+
+function syncGlassPanels() {
+  if (!glassRenderer || !railEl.value) return
+  const radius = parseFloat(getComputedStyle(railEl.value).borderTopLeftRadius) || 28
+  glassRenderer.registerPanels([{ key: 'rail', kind: 'rail', el: railEl.value, radius }])
+  glassRenderer.refreshFor(320)
+}
+
+async function initLgdWebgl() {
+  if (glassRenderer || !glassCanvas.value || !railEl.value) return
+  const root = document.documentElement
+  // 软件渲染 / 4K 自动降级 / 用户 ?flat=1 或 ?lite=1：flat 档不启用 WebGL，保留 CSS+lens 兜底。
+  if (root.classList.contains('flat')) return
+  if (typeof WebGLRenderingContext === 'undefined') return
+  if (window.matchMedia('(prefers-reduced-transparency: reduce)').matches || window.matchMedia('(prefers-contrast: more)').matches) return
+  const selected: 'full' | 'lite' = root.classList.contains('lite') ? 'lite' : 'full'
+  const renderer = new GlassRenderer({
+    canvas: glassCanvas.value,
+    envUrl: LGD_ENV_URL,
+    selected,
+    onStatus: onLgdGlassStatus,
+  })
+  glassRenderer = renderer
+  try {
+    await renderer.init()
+  } catch {
+    glassRenderer = null
+    setGlassRendererActive(false)
+    return
+  }
+  if (glassRenderer !== renderer) return
+  const st = renderer.getState() as { effective?: string }
+  if (st.effective !== 'full' && st.effective !== 'lite') {
+    renderer.destroy()
+    glassRenderer = null
+    setGlassRendererActive(false)
+    return
+  }
+  syncGlassPanels()
+}
+
+function teardownLgdWebgl() {
+  glassRenderer?.destroy()
+  glassRenderer = null
+  glassRendererActive = false
+  delete document.documentElement.dataset.lgdWebgl
+}
+
+// 登出进入 bare 登录页时销毁 WebGL renderer；重新登录/回到业务壳时再初始化。
+watch(liquidUi, (on) => {
+  if (!on) {
+    teardownLgdWebgl()
+    return
+  }
+  nextTick(() => {
+    applyLens()
+    void initLgdWebgl()
+  })
+})
 
 onMounted(() => {
   loadVersion()
   mq = window.matchMedia('(max-width: 1024px)')
   isNarrow.value = mq.matches
   mq.addEventListener('change', syncNarrow)
-  nextTick(applyLens)
+  nextTick(() => {
+    applyLens()
+    void initLgdWebgl()
+  })
   // 兜底：守卫已经问过一次；这里再确认一次，避免「直接打开 #/ 之外地址」时顶栏拿不到用户名
   if (!bare.value && !session.value.checked) me().catch(() => {})
 })
@@ -290,6 +391,7 @@ onBeforeUnmount(() => {
   if (mq) mq.removeEventListener('change', syncNarrow)
   detach.forEach((fn) => fn())
   detach = []
+  teardownLgdWebgl()
 })
 </script>
 
@@ -302,6 +404,7 @@ onBeforeUnmount(() => {
     :class="{ 'rail-collapsed': railCollapsed, narrow: isNarrow, 'drawer-open': mobileOpen }"
     @keydown="onShellKeydown"
   >
+    <canvas ref="glassCanvas" class="lgd-glass-canvas" aria-hidden="true" />
     <a
       class="skip-link"
       href="#main-view"
@@ -431,11 +534,13 @@ onBeforeUnmount(() => {
         <span class="pill idle version-pill" :title="`服务版本 ${appVersion || '读取中…'}`" aria-live="polite">{{ appVersion || '…' }}</span>
       </header>
 
-      <main id="main-view" ref="viewEl" class="view" tabindex="-1">
-        <RouterView v-slot="{ Component }">
-          <component :is="Component" class="fade-up" />
-        </RouterView>
-      </main>
+      <div class="lgd-scroll-frame">
+        <main id="main-view" ref="viewEl" class="view" :class="{ 'lgd-content--jobs': route.name === 'jobs' }" tabindex="-1">
+          <RouterView v-slot="{ Component }">
+            <component :is="Component" class="fade-up" />
+          </RouterView>
+        </main>
+      </div>
     </div>
   </div>
 </template>
@@ -444,7 +549,7 @@ onBeforeUnmount(() => {
 .skip-link {
   position: fixed; top: 10px; left: 12px; z-index: var(--z-skip);
   padding: 8px 14px; border-radius: var(--capsule);
-  background: #fff; color: var(--ink); font-size: var(--fs-md); font-weight: 600;
+  background: var(--surface); color: var(--ink); font-size: var(--fs-md); font-weight: 600;
   box-shadow: var(--shadow-float);
   transform: translateY(-160%); transition: transform 0.16s var(--ease);
 }
@@ -480,7 +585,9 @@ onBeforeUnmount(() => {
 
 .rail-scroll {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
-  margin: 0 -6px 0 0; padding: 0 6px 8px 0;
+  /* 左右各留 6px：负 margin 把滚动容器外扩，padding 把内容拉回原对齐位，
+     这样 nav 链接 2px outline + 2px offset 的焦点环左侧不会被 overflow-x:hidden 裁掉。 */
+  margin: 0 -6px; padding: 0 6px 8px;
   scrollbar-width: thin; scrollbar-color: rgba(96, 112, 148, 0.32) transparent;
   overscroll-behavior: contain;
 }
@@ -497,12 +604,23 @@ onBeforeUnmount(() => {
   transition: color 0.16s, background 0.16s;
 }
 .nav-group-head:hover { color: var(--ink-2); background: rgba(255, 255, 255, 0.34); }
+.nav-group-head:active {
+  color: var(--ink);
+  background: rgba(15, 23, 42, 0.07);
+  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.14);
+  transform: scale(0.985);
+}
 .nav-group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .nav-chev { color: var(--muted); transition: transform 0.18s var(--ease); }
 .nav-chev.closed { transform: rotate(-90deg); }
 .nav-group-items { display: flex; flex-direction: column; gap: 3px; }
 
 .nav a { min-height: 38px; }
+.nav a:active {
+  transform: scale(0.985);
+  background: rgba(15, 23, 42, 0.07);
+  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.14);
+}
 .nav a[aria-current="page"] {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.7));
   border-color: rgba(255, 255, 255, 0.92);
@@ -514,6 +632,12 @@ onBeforeUnmount(() => {
     0 1px 2px rgba(16, 32, 64, 0.06);
 }
 .nav a[aria-current="page"] .ico { color: var(--accent); opacity: 1; }
+.nav a[aria-current="page"]:active {
+  box-shadow:
+    inset 0 2px 5px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 1px 2px rgba(16, 32, 64, 0.08);
+}
 .nav-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .rail-collapsed .nav-group + .nav-group {
@@ -556,7 +680,7 @@ onBeforeUnmount(() => {
   .shell.drawer-open .drawer-scrim { display: block; }
   .rail-collapsed .rail-head { flex-direction: row; align-items: flex-start; }
   .rail-collapsed .brand { padding: 4px 4px 16px 8px; justify-content: flex-start; }
-  .rail-scroll { margin-right: -4px; padding-right: 4px; }
+  .rail-scroll { margin-left: -4px; margin-right: -4px; padding-left: 4px; padding-right: 4px; }
   .nav a { min-height: 44px; }
   .rail-icon-btn { width: 38px; height: 38px; }
 }
@@ -569,6 +693,33 @@ onBeforeUnmount(() => {
   .user-pill { display: none; }
   .logout-btn { padding: 0 10px; }
   .version-pill { padding: 0 8px; }
+}
+/* 触控目标 ≥44px：折叠按钮、分组头、移动端菜单按钮。 */
+@media (pointer: coarse), (max-width: 640px) {
+  .rail-icon-btn { width: 44px; height: 44px; }
+  .menu-btn { width: 44px; height: 44px; }
+  .nav-group-head { min-height: 44px; align-items: center; padding-top: 8px; padding-bottom: 8px; }
+}
+@media (prefers-color-scheme: dark) {
+  /* 这里的 [aria-current] 选择器比 glass.css 的暗色 .router-link-active 更具体，必须同层覆盖。 */
+  .nav a[aria-current="page"] {
+    background: linear-gradient(180deg, rgba(46, 62, 94, 0.92), rgba(28, 41, 67, 0.82));
+    border-color: rgba(255, 255, 255, 0.16); color: var(--ink);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      0 10px 24px -18px rgba(0, 0, 0, 0.80),
+      0 1px 2px rgba(0, 0, 0, 0.30);
+  }
+  .nav a[aria-current="page"]:active {
+    box-shadow:
+      inset 0 2px 5px rgba(0, 0, 0, 0.40),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 1px 2px rgba(0, 0, 0, 0.30);
+  }
+  .nav a:hover { background: rgba(255, 255, 255, 0.08); }
+  .nav-group-head:hover { background: rgba(255, 255, 255, 0.07); }
+  .nav a:active { background: rgba(255, 255, 255, 0.10); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.35); }
+  .nav-group-head:active { background: rgba(255, 255, 255, 0.10); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.35); }
 }
 @media (prefers-reduced-motion: reduce) {
   .rail, .nav-chev, .rail-icon-btn, .skip-link { transition-duration: 0.001ms; }

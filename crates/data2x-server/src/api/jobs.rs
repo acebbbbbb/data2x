@@ -1468,13 +1468,18 @@ pub(crate) async fn ddl_preview(
         let picked: Vec<crate::meta::ColumnInfo> = if t.all_columns || t.columns.is_empty() {
             cols
         } else {
-            let names: Vec<&str> = t.columns.iter().map(|c| c.dst.as_str()).collect();
-            let srcnames: Vec<&str> = t.columns.iter().map(|c| c.src.as_str()).collect();
-            cols.into_iter()
-                .filter(|c| {
-                    names.iter().any(|n| *n == c.name) || srcnames.iter().any(|n| *n == c.name)
-                })
-                .collect()
+            let mut picked = Vec::new();
+            for mapping in &t.columns {
+                let source = cols
+                    .iter()
+                    .find(|c| c.name.eq_ignore_ascii_case(&mapping.src));
+                if let Some(source) = source {
+                    let mut target = source.clone();
+                    target.name = mapping.dst.clone();
+                    picked.push(target);
+                }
+            }
+            picked
         };
         // 派生列也要出现在预览的建表语句里，否则人按预览手工建表会缺列
         let mut picked = picked;
@@ -1496,12 +1501,22 @@ pub(crate) async fn ddl_preview(
             });
             pos += 1;
         }
+        let mapped_keys: Vec<String> = pk
+            .iter()
+            .map(|key| {
+                t.columns
+                    .iter()
+                    .find(|mapping| mapping.src.eq_ignore_ascii_case(key))
+                    .map(|mapping| mapping.dst.clone())
+                    .unwrap_or_else(|| key.clone())
+            })
+            .collect();
         let (ddl, notes) = crate::ddl::build(&crate::ddl::DdlInput {
             src_kind: &src.kind,
             target_db: &inp.target_db,
             target_table: &t.target_table,
             columns: &picked,
-            key_columns: &pk,
+            key_columns: &mapped_keys,
             buckets: 8,
         });
         out.push(DdlOut {

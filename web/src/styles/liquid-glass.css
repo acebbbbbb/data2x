@@ -1,0 +1,599 @@
+/* ============================================================================
+   DATA2X · Liquid Glass 接入层（v2.1 视觉系统 → 正式仓）
+
+   作用域：仅 <html data-ui="lgd">（由 App.vue 在 /jobs、/jobs/new、/jobs/:id
+   三个路由上设置）。旧 glass.css 的 :root 变量、其余 12+ 个页面、暗色主题和
+   既有降级规则全部保持原样，不在这里重定义。
+
+   范围（Phase 1）：
+   - Demo 的暖中性 / 鼠尾草绿表面色、圆角、阴影、字体层级与可读性数值（12-23）
+   - 与 Demo 一致的桌面外壳几何：252 rail + 16 inset、62px 流式顶栏、
+     x=304 起的内容带、底部 24px 圆角滚动视口
+   - 保留正式仓库既有 SVG lens 折射；Demo 的 WebGL rail renderer 作为后续受控
+     开关接入（不与现有 lens 并行叠加）
+   - Jobs / Job Designer 的卡面、按钮、标题层级向 Demo 靠拢；真实业务逻辑、
+     cursor 分页、虚拟列表、归组行、表单草稿/保存编排完全不动
+   ========================================================================== */
+
+/* 非 LGD 路由：wrapper 不参与布局（保持 App.vue 旧 DOM 结构语义） */
+.lgd-scroll-frame { display: contents; }
+
+/* Liquid Glass WebGL rail canvas（仅当 App.vue 成功启用 full/lite、且非 flat 档位时可见） */
+.lgd-glass-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+  opacity: 0;
+}
+html[data-ui="lgd"][data-lgd-webgl="on"] .rail {
+  border-color: transparent !important;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: var(--shadow-chrome) !important;
+}
+html[data-ui="lgd"][data-lgd-webgl="on"] .rail::after { display: none; }
+
+html[data-ui="lgd"] {
+  /* ── Demo tokens（tokens.css 12-23 可读性版本）映射到正式仓旧变量 ── */
+  /* Jobs / Designer 是 Demo 的 light-only 视觉；在 LGD 作用域内显式锁回浅色，
+     避免系统暗色时旧 @media dark 规则的硬编码深色（select/btn/input）漏进来。 */
+  color-scheme: light;
+  --bg: #eef1f0;
+  --bg-grad:
+    radial-gradient(70% 60% at 52% 44%, rgba(255, 255, 255, 0.42), transparent 70%),
+    linear-gradient(158deg, #f0f3ef 0%, #e9eeea 48%, #eef1ec 100%);
+  --ink: #232a25;
+  --ink-2: #3b473f;
+  --muted: #4c584f;
+
+  --hairline: rgba(255, 255, 255, 0.80);
+  --line: rgba(38, 51, 42, 0.105);
+  --line-strong: rgba(38, 51, 42, 0.18);
+  --line-soft: rgba(38, 51, 42, 0.065);
+
+  --chrome-hi: rgba(255, 255, 255, 0.62);
+  --chrome-lo: rgba(250, 251, 247, 0.42);
+  --surface: #fffefb;
+  --surface-2: #f5f6f2;
+  --surface-tint: linear-gradient(180deg, #fffefb 0%, #f8f9f5 100%);
+  --surface-1: var(--surface);
+  --surface-3: #eef1ec;
+
+  --hover: rgba(38, 51, 42, 0.055);
+  --sunken: rgba(38, 51, 42, 0.05);
+  --sunken-strong: rgba(38, 51, 42, 0.08);
+
+  --accent: #526f5d;
+  --accent-2: #6d8a76;
+  --accent-soft: rgba(78, 108, 89, 0.105);
+  --accent-line: rgba(78, 108, 89, 0.22);
+  --selected: rgba(78, 108, 89, 0.10);
+  --focus: #3f6a52;
+  --disabled-ink: #6e7b72;
+  --ok: #2f684d;
+  --warn: #80531f;
+  --err: #9a3f40;
+  --warn-bg: rgba(172, 118, 52, 0.11);
+  --err-bg: rgba(174, 77, 77, 0.10);
+  --ok-ink: #2f684d;
+  --err-ink: #9a3f40;
+  --warn-ink: #80531f;
+  --run-ink: #365f6d;
+  --run-bg: rgba(76, 126, 142, 0.12);
+
+  --glass-solid: #fbfcf8;
+  --code-bg: #f2f4ef;
+  --code-ink: #2b352e;
+  --overlay-bg: rgba(20, 29, 31, 0.32);
+  /* LGD 桌面壳的 rail 是 z=60 的高浮层；正式仓旧 --z-overlay=50 会让弹层左侧压在 rail 下（DDL/CompareSheet 等）。
+     在 LGD 作用域把弹层提到 rail 之上、仍低于 z-menu/z-confirm(70)/z-toast(90)。 */
+  --z-overlay: 65;
+
+  --blur: 24px;
+  --sat: 138%;
+  /* 等宽文本（过程日志 / SQL / ID）：对齐 Demo 的 --lgd-font-mono（Cascadia Mono 优先）。
+     正式仓旧 --mono 以 ui-monospace 开头，Windows 上中文没有等宽字形会 fallback 到
+     NSimSun（新宋体），与页面 Noto Sans SC 明显混搭（Runs 过程日志实测）。
+     在 monospace 之前补 Noto Sans SC / 微软雅黑，英文数字用等宽体、中文保持全站同一字族。 */
+  --mono: "Cascadia Mono", "Cascadia Code", "SF Mono", ui-monospace, Consolas,
+    "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", monospace;
+  --r-xl: 28px;
+  --r-lg: 24px;
+  --r-md: 14px;
+  --r-sm: 11px;
+  --r-xs: 8px;
+  --r-grid: 18px;
+  --r-sheet-compact: 24px;
+  --r-card: 18px;
+  --r-panel: 12px;
+  --r-input: 11px;
+  --r-field: 11px;
+  --gap-page: 12px;
+
+  --shadow-chrome:
+    0 32px 72px -34px rgba(35, 48, 51, 0.36),
+    0 10px 26px -20px rgba(35, 48, 51, 0.18);
+  --shadow-content:
+    0 26px 52px -42px rgba(28, 40, 39, 0.34),
+    0 2px 5px rgba(28, 40, 39, 0.035),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --shadow-float:
+    0 34px 80px -38px rgba(35, 50, 39, 0.50),
+    0 12px 28px -18px rgba(35, 50, 39, 0.20);
+  --shadow-1: var(--shadow-chrome);
+  --shadow-2: var(--shadow-content);
+  --edge: 0 0 0 1px rgba(38, 51, 42, 0.06);
+  --inner-hi: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --inner-lo: inset 0 -1px 0 rgba(255, 255, 255, 0.5);
+  --glass-hi: var(--chrome-hi);
+  --glass-lo: var(--chrome-lo);
+  --hair: var(--hairline);
+  --acc: var(--accent);
+  --ink-1: var(--ink);
+  --ink-3: var(--muted);
+}
+
+/* Demo 的环境背景图（1.4MB 静态图；与 WebGL 阶段共用同一资产） */
+html[data-ui="lgd"] body {
+  background-color: #eef1f0;
+  background-image: url("/assets/lgd-environment.png");
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+html[data-ui="lgd"] body::before,
+html[data-ui="lgd"] body::after { display: none; }
+html[data-ui="lgd"] ::selection { background: rgba(82, 111, 93, 0.22); }
+
+/* ============================================================================
+   1. 外壳（仅桌面 ≥1025px；≤1024 沿用正式仓既有抽屉壳，只换 token）
+   ========================================================================== */
+
+@media (min-width: 1025px) {
+  html[data-ui="lgd"] .shell {
+    display: block;
+    height: 100dvh;
+    padding: 0;
+    overflow: hidden;
+  }
+  html[data-ui="lgd"] .rail {
+    position: fixed;
+    z-index: 60;
+    top: 16px;
+    left: 16px;
+    bottom: 16px;
+    width: 252px;
+    height: auto;
+    padding: 14px 12px 12px;
+    border-radius: 28px;
+    overflow: hidden;
+    transition: width 240ms var(--ease);
+  }
+  html[data-ui="lgd"] .shell.rail-collapsed .rail {
+    width: 76px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  html[data-ui="lgd"] .main {
+    height: 100dvh;
+    min-width: 0;
+    min-height: 0;
+    margin-left: 286px;
+    display: flex;
+    flex-direction: column;
+    transition: margin-left 240ms var(--ease);
+  }
+  html[data-ui="lgd"] .shell.rail-collapsed .main { margin-left: 110px; }
+
+  html[data-ui="lgd"] .topbar {
+    position: relative;
+    z-index: 20;
+    top: auto;
+    left: auto;
+    right: auto;
+    flex: none;
+    height: auto;
+    min-height: 62px;
+    margin: 0;
+    padding: 12px 28px 6px 18px;
+    gap: 8px 14px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  /* !important：正式仓在软件渲染/4K 自动 flat/lite 时用 !important 把 .glass 改为实色；
+     LGD 顶栏在文档流里，不是浮层玻璃，必须在任何渲染档位下保持透明。 */
+  html[data-ui="lgd"] .topbar.glass {
+    border-color: transparent !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  html[data-ui="lgd"] .topbar::after { display: none; }
+  html[data-ui="lgd"] .topbar h1 {
+    font-size: 20px;
+    font-weight: 640;
+    letter-spacing: -0.02em;
+    line-height: 1.35;
+  }
+  html[data-ui="lgd"] .topbar .crumb { font-size: 12px; color: var(--muted); opacity: 0.9; }
+
+  html[data-ui="lgd"] .lgd-scroll-frame {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    padding: 0 28px 0 18px;
+  }
+  html[data-ui="lgd"] .lgd-scroll-frame > .view {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    height: auto;
+    padding: 2px 0 26px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    border-radius: 0 0 24px 24px;
+    scrollbar-gutter: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(78, 96, 83, 0.28) transparent;
+    overscroll-behavior: contain;
+  }
+  html[data-ui="lgd"] .lgd-scroll-frame > .view::-webkit-scrollbar { width: 10px; height: 10px; }
+  html[data-ui="lgd"] .lgd-scroll-frame > .view::-webkit-scrollbar-track { background: transparent; }
+  html[data-ui="lgd"] .lgd-scroll-frame > .view::-webkit-scrollbar-thumb {
+    background: rgba(78, 96, 83, 0.25);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+  }
+  html[data-ui="lgd"] .lgd-scroll-frame > .view::-webkit-scrollbar-thumb:hover {
+    background: rgba(78, 96, 83, 0.4);
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+/* ============================================================================
+   2. Rail + 导航（所有宽度；≤1024 的固定/抽屉定位仍由 App.vue scoped 规则负责）
+   ========================================================================== */
+
+html[data-ui="lgd"] .rail-head { padding: 0; }
+html[data-ui="lgd"] .brand {
+  gap: 10px;
+  padding: 4px 4px 12px 8px;
+}
+html[data-ui="lgd"] .brand .logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 720;
+  letter-spacing: -0.055em;
+  background:
+    radial-gradient(110% 90% at 18% 0%, rgba(255, 255, 255, 0.42), transparent 46%),
+    linear-gradient(150deg, #5f7d68 0%, #4a6653 56%, #3d5544 100%);
+  box-shadow:
+    0 10px 20px -12px rgba(45, 76, 54, 0.65),
+    0 2px 4px rgba(45, 76, 54, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(38, 62, 45, 0.24);
+}
+html[data-ui="lgd"] .brand .name { font-size: 15px; font-weight: 660; letter-spacing: -0.015em; line-height: 1.35; }
+html[data-ui="lgd"] .brand .sub { font-size: 11px; line-height: 1.35; color: var(--muted); white-space: nowrap; letter-spacing: -0.005em; }
+html[data-ui="lgd"] .rail-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--muted);
+}
+html[data-ui="lgd"] .rail-icon-btn:hover { background: rgba(255, 255, 255, 0.46); color: var(--ink); }
+html[data-ui="lgd"] .rail-icon-btn:active { box-shadow: inset 0 1px 3px rgba(34, 51, 39, 0.14); }
+html[data-ui="lgd"] .rail-scroll { margin: 0; padding: 0 0 8px; scrollbar-color: rgba(78, 96, 83, 0.28) transparent; }
+html[data-ui="lgd"] .rail-scroll::-webkit-scrollbar { width: 6px; }
+html[data-ui="lgd"] .rail-scroll::-webkit-scrollbar-thumb { background: rgba(78, 96, 83, 0.25); border-radius: 999px; }
+html[data-ui="lgd"] .nav { gap: 1px; }
+html[data-ui="lgd"] .nav-group + .nav-group { margin-top: 2px; }
+html[data-ui="lgd"] .nav-group-head {
+  min-height: 28px;
+  padding: 6px 10px 4px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 620;
+  letter-spacing: 0.10em;
+}
+html[data-ui="lgd"] .nav-group-head:hover { color: var(--ink-2); background: rgba(255, 255, 255, 0.34); }
+html[data-ui="lgd"] .nav-group-head:active { color: var(--ink); background: rgba(43, 60, 47, 0.07); box-shadow: inset 0 1px 3px rgba(34, 51, 39, 0.14); }
+html[data-ui="lgd"] .nav-group-items { gap: 2px; }
+html[data-ui="lgd"] .nav a {
+  position: relative;
+  min-height: 36px;
+  padding: 0 10px;
+  gap: 10px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+html[data-ui="lgd"] .nav .ico { width: 18px; height: 18px; opacity: 0.62; color: currentColor; }
+html[data-ui="lgd"] .nav a:hover { color: var(--ink); background: rgba(255, 255, 255, 0.46); border-color: rgba(255, 255, 255, 0.56); }
+html[data-ui="lgd"] .nav a:hover .ico { opacity: 0.88; }
+html[data-ui="lgd"] .nav a:active { color: var(--ink); background: rgba(43, 60, 47, 0.075); box-shadow: inset 0 2px 4px rgba(34, 51, 39, 0.14); }
+html[data-ui="lgd"] .nav a.router-link-active,
+html[data-ui="lgd"] .nav a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 620;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.62));
+  border-color: rgba(255, 255, 255, 0.90);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 10px 22px -18px rgba(43, 66, 49, 0.62),
+    0 1px 2px rgba(39, 58, 43, 0.05);
+}
+html[data-ui="lgd"] .nav a.router-link-active .ico,
+html[data-ui="lgd"] .nav a[aria-current="page"] .ico { opacity: 1; color: var(--accent); }
+html[data-ui="lgd"] .nav a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: 999px;
+  transform: translateY(-50%);
+  background: var(--accent);
+  box-shadow: 0 0 0 2px rgba(82, 111, 93, 0.11);
+}
+html[data-ui="lgd"] .rail-collapsed .nav a { padding: 0; gap: 0; justify-content: center; }
+html[data-ui="lgd"] .rail-collapsed .nav-group + .nav-group { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line-soft); }
+html[data-ui="lgd"] .rail-collapsed .nav-group-items { gap: 4px; }
+html[data-ui="lgd"] .rail-collapsed .brand { padding: 2px 0 9px; justify-content: center; }
+html[data-ui="lgd"] .rail-foot {
+  margin-top: 6px;
+  padding: 10px 4px 0;
+  gap: 8px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12px;
+  color: var(--muted);
+}
+html[data-ui="lgd"] .rail-foot .pill.ok,
+html[data-ui="lgd"] .rail-status {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  color: var(--accent-strong, #3e5948);
+  font-size: 11px;
+  font-weight: 600;
+  gap: 5px;
+}
+html[data-ui="lgd"] .rail-foot .pill.ok .dot,
+html[data-ui="lgd"] .rail-status .dot { width: 6px; height: 6px; background: var(--accent); }
+html[data-ui="lgd"] .rail-foot-note { font-size: 11px; color: var(--muted); letter-spacing: 0.04em; }
+html[data-ui="lgd"] .rail-collapsed .rail-foot-note { display: none; }
+
+/* ============================================================================
+   3. 共用原子（按钮 / 卡面 / 输入）— 只在 LGD 作用域内收敛为 Demo 形状
+   ========================================================================== */
+
+html[data-ui="lgd"] .btn:not(.btn-sm):not(.btn-icon) { border-radius: 11px; }
+html[data-ui="lgd"] .card {
+  border-radius: var(--r-lg);
+  background: var(--surface-tint);
+  border-color: var(--hairline);
+  box-shadow: var(--shadow-content);
+}
+html[data-ui="lgd"] .btn { font-weight: 600; }
+html[data-ui="lgd"] .btn-primary {
+  background: linear-gradient(180deg, #5f7d68 0%, #55725e 52%, #486250 100%);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #fffefb;
+  box-shadow:
+    0 12px 24px -16px rgba(41, 68, 48, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(30, 52, 37, 0.28);
+}
+html[data-ui="lgd"] .btn-primary:hover { filter: brightness(1.03); }
+html[data-ui="lgd"] .pill.ok { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-strong, #3e5948); }
+html[data-ui="lgd"] .pill.run { background: var(--run-bg); color: var(--run-ink); }
+html[data-ui="lgd"] .pill.err { background: var(--err-bg); color: var(--err-ink); }
+html[data-ui="lgd"] .select,
+html[data-ui="lgd"] .input { border-radius: 11px; }
+
+/* 系统暗色模式下，正式仓旧 @media dark 对 .btn/.input 等有硬编码深色。
+   LGD 作用域统一回浅色材质（否则会出现“浅色页面 + 深色下拉/按钮”的混搭）。
+   高优先级 = html[data-ui] 前缀，且本文件在 glass.css 之后加载。 */
+html[data-ui="lgd"] .btn:not(.btn-primary):not(.btn-ghost):not(.btn-danger) {
+  border-color: rgba(255, 255, 255, 0.9);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.62));
+  color: var(--ink);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(17, 24, 39, 0.05),
+    0 1px 1.5px rgba(17, 24, 39, 0.06),
+    0 8px 20px -16px rgba(28, 40, 39, 0.5);
+}
+html[data-ui="lgd"] .btn:not(.btn-primary):not(.btn-ghost):not(.btn-danger):hover {
+  background: linear-gradient(180deg, #fff, rgba(255, 255, 255, 0.8));
+}
+html[data-ui="lgd"] .btn:disabled,
+html[data-ui="lgd"] .btn:disabled:hover,
+html[data-ui="lgd"] .btn:disabled:active {
+  opacity: 1;
+  color: var(--disabled-ink);
+  background: #eef1ec;
+  border-color: var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+html[data-ui="lgd"] .btn-ghost { background: transparent; border-color: transparent; color: var(--ink-2); box-shadow: none; }
+html[data-ui="lgd"] .btn-ghost:hover { background: rgba(38, 51, 42, 0.055); color: var(--ink); box-shadow: none; }
+html[data-ui="lgd"] .btn-ghost:active { box-shadow: inset 0 1px 3px rgba(34, 51, 39, 0.1); }
+html[data-ui="lgd"] .btn-danger {
+  color: var(--err-ink);
+  border-color: rgba(255, 255, 255, 0.82);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(154, 63, 64, 0.12));
+}
+html[data-ui="lgd"] .btn-danger:hover { background: linear-gradient(180deg, #fff, rgba(154, 63, 64, 0.2)); }
+html[data-ui="lgd"] .btn-primary:active {
+  box-shadow:
+    inset 0 2px 6px rgba(24, 45, 31, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 1px 1px rgba(30, 50, 38, 0.15);
+}
+html[data-ui="lgd"] .input,
+html[data-ui="lgd"] .select,
+html[data-ui="lgd"] .textarea {
+  color: var(--ink);
+  background: #fff;
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 0 0 1px rgba(38, 51, 42, 0.06),
+    inset 0 1px 2px rgba(30, 50, 42, 0.05),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.7);
+}
+html[data-ui="lgd"] .input:focus,
+html[data-ui="lgd"] .select:focus,
+html[data-ui="lgd"] .textarea:focus {
+  background: #fff;
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 0 0 1px rgba(82, 111, 93, 0.5),
+    0 0 0 4px rgba(82, 111, 93, 0.14),
+    inset 0 1px 2px rgba(30, 50, 42, 0.04);
+}
+html[data-ui="lgd"] .input.bad,
+html[data-ui="lgd"] .select.bad,
+html[data-ui="lgd"] .textarea.bad { background: #fff; }
+html[data-ui="lgd"] .pill.idle { background: var(--surface-2); color: var(--muted); }
+
+/* 顶栏中的身份 / 版本 / 退出控件：贴近 Demo 的低噪声 chrome */
+@media (min-width: 1025px) {
+  html[data-ui="lgd"] .topbar .btn-sm { min-height: 32px; height: 32px; border-radius: 999px; }
+  html[data-ui="lgd"] .topbar .pill { min-height: 30px; height: 30px; }
+  html[data-ui="lgd"] .topbar .menu-btn { border-radius: 11px; }
+}
+
+/* ============================================================================
+   4. Jobs —— 在保留真实模板/逻辑的前提下，向 Demo 的 hero + solid surface 靠拢
+   ========================================================================== */
+
+html[data-ui="lgd"] .jobs-page { gap: 12px; }
+html[data-ui="lgd"] .jobs-hero.card {
+  padding: 2px 2px 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  align-items: flex-start;
+}
+html[data-ui="lgd"] .jobs-hero .hero-eyebrow { display: none; }
+html[data-ui="lgd"] .jobs-hero .hero-title {
+  font-size: 28px;
+  font-weight: 660;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+html[data-ui="lgd"] .jobs-hero .hero-sub { font-size: 12.5px; line-height: 1.6; max-width: 68ch; margin-top: 6px; }
+html[data-ui="lgd"] .jobs-hero .hero-stats { margin-top: 10px; gap: 6px; }
+html[data-ui="lgd"] .jobs-hero .hero-stats .stat {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.52);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 11px;
+}
+html[data-ui="lgd"] .jobs-hero .hero-stats .stat b { color: var(--ink); }
+html[data-ui="lgd"] .jobs-filter.card { padding: 12px 14px; border-radius: 24px; }
+html[data-ui="lgd"] .jobs-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin: 0 2px 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+html[data-ui="lgd"] .jobs-toolbar-lead { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
+html[data-ui="lgd"] .jobs-toolbar-title { font-size: 15px; font-weight: 660; letter-spacing: -0.01em; color: var(--ink); line-height: 1.35; }
+html[data-ui="lgd"] .jobs-toolbar-count { font-size: 11.5px; color: var(--muted); line-height: 1.4; white-space: nowrap; }
+html[data-ui="lgd"] .jobs-toolbar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+html[data-ui="lgd"] .jobs-toolbar-actions .btn { height: 34px; padding: 0 11px; font-size: 12px; gap: 5px; border-radius: 11px; }
+html[data-ui="lgd"] .jobs-toolbar-actions .btn-primary { padding: 0 13px; }
+html[data-ui="lgd"] .jobs-toolbar-actions .btn-ghost {
+  background: rgba(255, 255, 255, 0.62);
+  border-color: var(--line-soft);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+html[data-ui="lgd"] .jobs-toolbar-actions .btn-ghost:hover { background: rgba(255, 255, 255, 0.9); }
+html[data-ui="lgd"] .jobs-refresh-btn .spin { width: 12px; height: 12px; }
+html[data-ui="lgd"] .jobs-filter .searchbox { height: 38px; border-radius: 11px; }
+html[data-ui="lgd"] .jobs-filter .ff-label { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+html[data-ui="lgd"] .jobs-filter .select { height: 34px; }
+html[data-ui="lgd"] .jobs-list { gap: 10px; }
+html[data-ui="lgd"] .jobs-list .jobcard,
+html[data-ui="lgd"] .jobs-list .gcard {
+  border-radius: 18px;
+  border-color: var(--hairline);
+  box-shadow: var(--shadow-content);
+}
+html[data-ui="lgd"] .jobs-list .ghead { background: var(--surface-2); border-bottom-color: var(--line-soft); }
+html[data-ui="lgd"] .jobs-cursor-pager.card { border-radius: 20px; }
+html[data-ui="lgd"] .jobs-loading-note,
+html[data-ui="lgd"] .jobs-list .inline-warn { border-radius: 14px; }
+html[data-ui="lgd"] .jobs-hero .hero-acts { gap: 6px; }
+html[data-ui="lgd"] .jobs-page .state-card.card { border-radius: 24px; }
+
+/* ============================================================================
+   5. Job Designer / JobForm —— 标题、表面、吸底操作条（真实 JobForm 不动）
+   ========================================================================== */
+
+html[data-ui="lgd"] .jd-page { gap: 12px; }
+html[data-ui="lgd"] .jf--page { padding-bottom: 14px; }
+html[data-ui="lgd"] .jf-pagehead { padding: 4px 2px 6px; }
+html[data-ui="lgd"] .jf-title { font-size: 28px; font-weight: 660; letter-spacing: -0.025em; line-height: 1.25; }
+html[data-ui="lgd"] .jf-sub { font-size: 12.5px; line-height: 1.6; margin-top: 6px; }
+html[data-ui="lgd"] .jf .card { border-radius: 24px; }
+html[data-ui="lgd"] .jf-actionbar {
+  border-radius: 20px;
+  border-color: var(--line);
+  background: var(--surface-tint);
+  box-shadow: 0 -14px 28px -24px rgba(28, 40, 39, 0.30), var(--shadow-content);
+}
+html[data-ui="lgd"] .jf-pagehead-side .tag { border-radius: 999px; }
+html[data-ui="lgd"] .jf-banner { border-radius: 16px; }
+html[data-ui="lgd"] .jf-persist { border-radius: 16px; }
+
+/* 小屏沿用正式仓旧壳与断点；LGD 只负责 token / 颜色（不强行套桌面流式顶栏） */
+@media (max-width: 1024px) {
+  html[data-ui="lgd"] .jobs-hero .hero-title { font-size: 26px; }
+  html[data-ui="lgd"] .jf-title { font-size: 26px; }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html[data-ui="lgd"] .rail {
+    background: var(--surface) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  html[data-ui="lgd"] .nav a[aria-current="page"] { border: 2px solid Highlight; }
+  html[data-ui="lgd"] .nav a[aria-current="page"]::before { display: none; }
+}

@@ -4,6 +4,7 @@
    ============================================================ */
 
 :root {
+  color-scheme: light;
   --bg: #e7ecf7;
   /* 背景必须“有东西可玻璃化”。之前的底色几乎是单色浅蓝，
      玻璃在后面找不到对比，模糊和不模糊看起来一样——这就是“没有玻璃感”的根因。
@@ -17,7 +18,9 @@
     linear-gradient(158deg, #e4ecfb 0%, #dde7f7 46%, #e2f1ec 100%);
   --ink: #0f172a;
   --ink-2: #33405a;
-  --muted: #5a6480;
+  /* 原 #5a6480 在白底 5.88:1，但玻璃 chrome 透出彩色雾面后实测只有 3.44–4.49:1；
+     压深到 #424d68 后，对最坏采样背景仍有 4.79:1（2026-12-18 对比度回归）。 */
+  --muted: #424d68;
 
   /* 描边：白高光边（hairline）负责“玻璃边”，发丝线（edge）负责和背景分开 */
   --hairline: rgba(255, 255, 255, 0.92);
@@ -49,7 +52,8 @@
   --warn-bg: rgba(184, 117, 0, 0.10);
 
   /* 浅底上的文字色（比状态色更深一档才看得清） */
-  --ok-ink: #07714c;
+  /* 原 #07714c 在玻璃绿胶囊透色底上最低 3.44:1；压深到 #045638 后最坏 4.99:1。 */
+  --ok-ink: #045638;
   --err-ink: #a3243a;
   --warn-ink: #7d5100;
   --run-ink: #1a4bc4;
@@ -65,6 +69,9 @@
   --r-md: 14px;
   --r-sm: 11px;
   --r-xs: 8px;
+  /* 多行分段网格（2×2）与紧凑弹层用的中间档，避免 18/24 散落在各 scoped CSS 里。 */
+  --r-grid: 18px;
+  --r-sheet-compact: 24px;
   --capsule: 999px;
 
   /* ---- 兼容别名：这些名字在视图里被引用了 60 多次但从未定义（靠 var() fallback 生效） ---- */
@@ -131,7 +138,7 @@
   --shadow-2: var(--shadow-content);
   --glass-hi: var(--chrome-hi);
   --glass-lo: var(--chrome-lo);
-  --glass-solid: rgba(255, 255, 255, 0.86);
+  --glass-solid: #fbfcff;
 
   --code-bg: #f4f7fc;
   --code-ink: #26314a;
@@ -259,7 +266,7 @@ body::after {
   position: relative;
   background: var(--surface-tint);
   border: 1px solid var(--hairline);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-panel);
   box-shadow: var(--edge), var(--shadow-content), var(--inner-hi);
 }
 
@@ -294,8 +301,11 @@ body::after {
   /* 顶栏是浮在内容之上的：内容从它下面滚过去，玻璃才有东西可折射。
      左右留白必须是同一个数（--pad-page）：之前是 `76px 4px 8px 0`，
      左 0 右 4，卡片贴着右边框、标题又比卡片多缩进 19px —— 页面看上去"歪"的根源。
-     现在标题栏和内容区共用 --pad-page，标题左边缘 = 卡片左边缘。 */
-  padding: 76px var(--pad-page) var(--pad-page);
+     现在标题栏和内容区共用 --pad-page，标题左边缘 = 卡片左边缘。
+     2026-12-18：原来 padding-top 刚好等于顶栏高度（76px），首屏第一张卡片与顶栏
+     零间隙贴在一起（用户反馈"内容与上面的栏贴得太近"）。顶栏高度保持 76px，
+     内容起始位置再让出 14px 呼吸位（与 --gap-page 同值，三级断点同步）。 */
+  padding: 90px var(--pad-page) var(--pad-page);
 }
 
 .view::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -371,9 +381,9 @@ body::after {
   position: absolute;
   top: 0; left: 0; right: 0;
   z-index: var(--z-topbar);
-  /* 高度必须 ≥ .view 的 padding-top（76px）：两者不一致时，滚动中会有一条
-     14px 的缝让内容露出并被切成半行（2026-12-02 真机截图发现的）。
-     多出来的 14px 用 padding-top 吃掉，标题的垂直位置不变。 */
+   /* 顶栏自身仍为 76px；.view 的 padding-top 为 90px（76 + 14px 呼吸位），
+   所以首屏内容在顶栏下方留 14px。顶栏仍绝对定位覆盖在滚动内容之上，
+   内容从它下面滚过时由玻璃磨砂承接；高度/内边距保持不变。 */
   height: 76px;
   padding-top: 14px;
   box-sizing: border-box;
@@ -484,6 +494,11 @@ body::after {
     inset 0 1px 2px rgba(30, 50, 90, 0.06),
     inset 0 -1px 0 rgba(255, 255, 255, 0.7);
 }
+/* 原生 select 的文本绘制盒会按自身行盒居中：在 height:34 + 上下各 8px padding 时内容高只剩 16px，
+   14px 字体的行盒约 19px，导致文字整体下移、最底部约 1px（B 的下半圈、中文底横）被裁掉。
+   上下 padding 归零，让 UA 在完整内容盒内垂直居中；input / textarea 维持原 padding。
+   实测 DPR2：字形高度 19px→21px（与自然文本一致）、字形中心 40→35（与控件中心 35 一致）。 */
+.select { padding-top: 0; padding-bottom: 0; text-overflow: ellipsis; }
 .textarea { height: auto; min-height: 76px; resize: vertical; line-height: 1.5; font-family: inherit; font-size: var(--fs-md); }
 .input:focus, .select:focus, .textarea:focus {
   border-color: rgba(255, 255, 255, 0.95);
@@ -493,7 +508,8 @@ body::after {
     inset 0 1px 2px rgba(30, 50, 90, 0.04);
   background: #fff;
 }
-.input::placeholder { color: #9aa3b8; }
+/* 原 #9aa3b8 在白底仅 2.53:1；统一用经过验证的 --muted（白底 > 8:1）。 */
+.input::placeholder, .textarea::placeholder { color: var(--muted); opacity: 1; }
 label.field { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
 label.field > span { letter-spacing: 0.02em; }
 /* 校验未通过：标红 + 一圈淡红晕。只弹 alert 的话，用户根本不知道去哪补 */
@@ -754,13 +770,188 @@ pre.code {
    计算（computed 为 matrix(1,0,0,1,0,0)），这一层就成了 position:fixed 的包含块，
    弹层的 inset:0 会退化成「页面内容框」，高度不足时居中溢出、顶到顶栏上。 */
 
+/* ============================================================
+   深色模式：同一套语义 token 的第二套值 + chrome/surface 的暗色材质。
+   亮色由 `color-scheme: light`（默认）和上面的 :root 提供；暗色只改 token 与
+   组件里写死的浅色字形，不用 data-theme 开关，跟系统设置自动跟随。
+   ============================================================ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #070c18;
+    --bg-grad:
+      radial-gradient(58% 46% at 4% 0%, rgba(64, 112, 255, 0.40), transparent 62%),
+      radial-gradient(50% 44% at 96% 2%, rgba(40, 186, 255, 0.28), transparent 60%),
+      radial-gradient(60% 52% at 82% 96%, rgba(20, 205, 160, 0.20), transparent 62%),
+      radial-gradient(48% 44% at 18% 90%, rgba(142, 112, 255, 0.26), transparent 61%),
+      linear-gradient(158deg, #080e1d 0%, #0c1428 46%, #08191b 100%);
+    --ink: #eef3ff;
+    --ink-2: #c6d1e7;
+    --muted: #a3b1cf;
+    --hairline: rgba(255, 255, 255, 0.16);
+    --line: rgba(255, 255, 255, 0.11);
+    --line-strong: rgba(255, 255, 255, 0.22);
+    --line-soft: rgba(255, 255, 255, 0.06);
+    --chrome-hi: rgba(37, 49, 81, 0.76);
+    --chrome-lo: rgba(15, 23, 46, 0.60);
+    --surface: #131c31;
+    --surface-2: #1b2742;
+    --surface-tint: linear-gradient(180deg, #17223b 0%, #111a2f 100%);
+    --hover: rgba(255, 255, 255, 0.06);
+    --sunken: rgba(255, 255, 255, 0.05);
+    --sunken-strong: rgba(255, 255, 255, 0.10);
+    --accent: #8cafff;
+    --accent-2: #38d3af;
+    --accent-soft: rgba(104, 148, 255, 0.20);
+    --selected: rgba(104, 148, 255, 0.22);
+    --focus: #a9c3ff;
+    --disabled-ink: #8793ad;
+    --ok: #30c791;
+    --warn: #e4a73c;
+    --err: #ff7088;
+    --warn-bg: rgba(228, 167, 60, 0.14);
+    --ok-ink: #7ce3bd;
+    --err-ink: #ff9aac;
+    --warn-ink: #ffd180;
+    --run-ink: #a6c2ff;
+    --shadow-chrome: 0 30px 70px -38px rgba(0, 0, 0, 0.75), 0 3px 10px rgba(0, 0, 0, 0.35);
+    --shadow-content: 0 18px 40px -32px rgba(0, 0, 0, 0.8), 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-float: 0 50px 110px -50px rgba(0, 0, 0, 0.85), 0 12px 32px -22px rgba(0, 0, 0, 0.5);
+    --edge: 0 0 0 1px rgba(255, 255, 255, 0.07);
+    --inner-hi: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    --inner-lo: inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+    --glass-solid: #182139;
+    --code-bg: #0b1222;
+    --code-ink: #d7e1f5;
+    --overlay-bg: rgba(2, 6, 16, 0.68);
+  }
+  body::before {
+    background:
+      radial-gradient(36% 38% at 12% 14%, rgba(90, 140, 255, 0.26), transparent 64%),
+      radial-gradient(32% 34% at 86% 10%, rgba(120, 200, 235, 0.18), transparent 64%),
+      radial-gradient(46% 44% at 74% 90%, rgba(60, 214, 176, 0.14), transparent 64%),
+      radial-gradient(30% 30% at 30% 82%, rgba(170, 150, 255, 0.16), transparent 64%);
+  }
+  body::after {
+    background-image:
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.055) 0 1px, transparent 1px 32px),
+      repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 32px),
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.075) 0 1px, transparent 1px 160px),
+      repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 160px);
+  }
+  .glass {
+    background:
+      radial-gradient(120% 80% at 6% -10%, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0) 58%),
+      linear-gradient(180deg, var(--chrome-hi), var(--chrome-lo));
+    border-color: var(--hairline);
+    box-shadow:
+      var(--shadow-chrome),
+      inset 0 1px 0 rgba(255, 255, 255, 0.20),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+      0 0 0 1px rgba(0, 0, 0, 0.35);
+  }
+  .glass::after { background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 42%); opacity: 0.7; }
+  .sheet {
+    background: linear-gradient(180deg, rgba(24, 35, 58, 0.94), rgba(15, 24, 43, 0.92));
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow:
+      var(--shadow-float),
+      inset 0 1px 0 rgba(255, 255, 255, 0.20),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+  .sheet::after { background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 40%); opacity: 0.7; }
+  .card {
+    background: var(--surface-tint);
+    box-shadow:
+      var(--shadow-content),
+      inset 0 1px 0 rgba(255, 255, 255, 0.10),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.03),
+      0 0 0 1px rgba(0, 0, 0, 0.35);
+  }
+  .stat { background: linear-gradient(180deg, #17223b 0%, #101b31 100%); }
+  .btn {
+    border-color: rgba(255, 255, 255, 0.16);
+    background: linear-gradient(180deg, rgba(44, 58, 90, 0.94), rgba(26, 38, 63, 0.90));
+    color: var(--ink);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+      0 1px 1.5px rgba(0, 0, 0, 0.30),
+      0 8px 20px -16px rgba(0, 0, 0, 0.70);
+  }
+  .btn:hover {
+    background: linear-gradient(180deg, rgba(57, 73, 110, 0.98), rgba(35, 50, 82, 0.94));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.20),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+      0 2px 3px rgba(0, 0, 0, 0.30),
+      0 12px 24px -18px rgba(0, 0, 0, 0.75);
+  }
+  .btn:active {
+    box-shadow:
+      inset 0 2px 5px rgba(0, 0, 0, 0.40),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 1px 1px rgba(0, 0, 0, 0.35);
+  }
+  .btn:disabled, .btn:disabled:hover, .btn:disabled:active {
+    background: #1b2438; color: var(--disabled-ink); border-color: var(--line);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  .btn-primary { border-color: rgba(255, 255, 255, 0.24); background: linear-gradient(180deg, #3b70ff, #2453df); color: #fff; }
+  .btn-primary:hover { background: linear-gradient(180deg, #4a7eFF, #2c5ce8); }
+  .btn-danger { color: var(--err-ink); border-color: rgba(255, 255, 255, 0.14); background: linear-gradient(180deg, rgba(52, 63, 95, 0.94), rgba(118, 44, 64, 0.52)); }
+  .btn-danger:hover { background: linear-gradient(180deg, rgba(63, 76, 112, 0.96), rgba(138, 50, 74, 0.60)); }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--ink-2); box-shadow: none; }
+  .btn-ghost:hover { background: rgba(255, 255, 255, 0.08); color: var(--ink); }
+  .input, .select, .textarea {
+    background: #0e172b; color: var(--ink); border-color: rgba(255, 255, 255, 0.14);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 1px 2px rgba(0, 0, 0, 0.30), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  }
+  .input:focus, .select:focus, .textarea:focus {
+    background: #111b32; border-color: rgba(125, 162, 255, 0.80);
+    box-shadow: 0 0 0 1px rgba(125, 162, 255, 0.50), 0 0 0 4px rgba(125, 162, 255, 0.18), inset 0 1px 2px rgba(0, 0, 0, 0.25);
+  }
+  .input.bad, .select.bad, .textarea.bad { background: #241521; }
+  .input::placeholder, .textarea::placeholder { color: var(--muted); }
+  .pill { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14); }
+  .pill.idle { background: rgba(255, 255, 255, 0.08); }
+  .segmented {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  }
+  .seg.on {
+    background: linear-gradient(180deg, #334361, #26344f); color: var(--ink);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), inset 0 -1px 0 rgba(0, 0, 0, 0.20), 0 2px 6px -3px rgba(0, 0, 0, 0.60);
+  }
+  .seg.on .seg-n { color: var(--accent); }
+  .tag { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.14); }
+  .nav a:hover { background: rgba(255, 255, 255, 0.08); }
+  .nav a.router-link-active {
+    background: linear-gradient(180deg, rgba(46, 62, 94, 0.92), rgba(28, 41, 67, 0.82));
+    border-color: rgba(255, 255, 255, 0.16); color: var(--ink);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 24px -18px rgba(0, 0, 0, 0.80), 0 1px 2px rgba(0, 0, 0, 0.30);
+  }
+  .nav-group-head:hover { background: rgba(255, 255, 255, 0.07); }
+  .skip-link { background: var(--surface); color: var(--ink); }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); background-clip: content-box; }
+  .view { scrollbar-color: rgba(190, 205, 240, 0.32) transparent; }
+  .view::-webkit-scrollbar-thumb { background: rgba(190, 205, 240, 0.28); border: 3px solid transparent; background-clip: content-box; }
+}
+
 /* 键盘焦点：全站统一。玻璃控件没有焦点环在浅色底上几乎看不出来，
    HIG 要求所有可交互元素都有可见焦点。 */
+/* 只负责焦点环，不再顺手改 border-radius：
+   之前 [tabindex] 命中了 <main class="view" tabindex="-1">，skip link 聚焦后把整个
+   主内容滚动区变成 999px 圆角，overflow:auto 直接把首屏内容裁成 436px 半径的巨型胶囊。
+   控件自己的圆角由组件定义；裸链接/容器保持原轮廓。 */
 :where(a, button, [tabindex], summary, [role="button"]):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-  border-radius: var(--capsule);
 }
+main.view:focus-visible { border-radius: 0; }
 input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
@@ -772,7 +963,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .glass, .sheet {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background: #fdfdff !important;
+    background: var(--glass-solid) !important;
   }
   /* 降级时两层玻璃图层必须一起关掉，否则 ::before 还在糊背景 */
   .glass::before, .glass::after, .sheet::before, .sheet::after {
@@ -780,10 +971,25 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     -webkit-backdrop-filter: none !important;
     display: none !important;
   }
-  .nav a.router-link-active { background: #f2f5fc; }
+  .nav a.router-link-active { background: var(--selected); }
   .nav a:hover { background: rgba(15, 23, 42, 0.06); }
   .brand .logo::after { display: none; }
-  .card, .stat { background: #fdfdff; }
+  .card, .stat { background: var(--surface); }
+}
+/* 高对比：背景已变实色、去掉了玻璃高光；再把残留的 inset 白高光与柔影清掉，
+   换成 1px 实线边（HIG 的“去高光”不是只去掉 ::after）。 */
+@media (prefers-contrast: more) {
+  .glass, .sheet {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--line-strong) !important;
+  }
+  .card, .stat, .panel { box-shadow: 0 0 0 1px var(--line-strong) !important; }
+  .btn, .btn-primary, .btn-danger, .btn-ghost { box-shadow: none !important; border-color: var(--line-strong) !important; }
+  .btn-primary { border-color: var(--accent) !important; }
+  .segmented { background: var(--surface-2) !important; box-shadow: none !important; }
+  .seg.on { box-shadow: 0 0 0 1px var(--line-strong) !important; }
+  .input, .select, .textarea { box-shadow: 0 0 0 1px var(--line-strong) !important; }
+  .pill { box-shadow: none !important; border-color: currentColor !important; }
+  .nav a.router-link-active { box-shadow: 0 0 0 1px var(--line-strong) !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -803,7 +1009,7 @@ html.flat .sheet::before, html.flat .sheet::after {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-html.flat .glass, html.flat .sheet { background: #fdfdff !important; }
+html.flat .glass, html.flat .sheet { background: var(--glass-solid) !important; }
 html.flat .glass::before, html.flat .glass::after,
 html.flat .sheet::before, html.flat .sheet::after { display: none !important; }
 
@@ -823,12 +1029,55 @@ html.lite .sheet::before, html.lite .sheet::after {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-html.lite .glass, html.lite .sheet { background: #fdfdff !important; }
+html.lite .glass, html.lite .sheet { background: var(--glass-solid) !important; }
 html.lite .glass::before, html.lite .glass::after,
 html.lite .sheet::before, html.lite .sheet::after { display: none !important; }
 /* 无限动画在 4K 上等于每帧都重绘，运行中的小圆点最典型 */
 html.lite .pill.run .dot { animation: none !important; }
 html.lite .card, html.lite .stat { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important; }
+
+/* 没有 backdrop-filter 的浏览器：用实色玻璃底而不是只剩 30–52% 的白渐变，
+   否则背后的内容透上来、对比度无法保证。 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass, .sheet { background: var(--glass-solid) !important; }
+  .glass::after, .sheet::after { display: none !important; }
+}
+
+/* Windows 高对比 / forced-colors：系统会把背景、边框、阴影强制成系统色，
+   但不会替我们关掉 backdrop-filter 或玻璃的 ::after 高光层；这里显式收回。 */
+@media (forced-colors: active) {
+  .glass, .sheet {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: Canvas !important;
+    border: 1px solid ButtonText !important;
+    box-shadow: none !important;
+    color: CanvasText;
+  }
+  .glass::after, .sheet::after { display: none !important; }
+  .card, .stat, .panel {
+    background: Canvas !important;
+    border: 1px solid CanvasText !important;
+    box-shadow: none !important;
+  }
+  .btn, .btn-primary, .btn-danger, .btn-ghost {
+    forced-color-adjust: none;
+    background: ButtonFace !important;
+    color: ButtonText !important;
+    border: 1px solid ButtonText !important;
+    box-shadow: none !important;
+  }
+  .btn-primary { background: Highlight !important; color: HighlightText !important; }
+  .seg { color: ButtonText !important; }
+  .seg.on { background: Highlight !important; color: HighlightText !important; box-shadow: none !important; }
+  .segmented { background: Canvas !important; border-color: ButtonText !important; box-shadow: none !important; }
+  .pill { background: Canvas !important; color: CanvasText !important; border: 1px solid ButtonText !important; box-shadow: none !important; }
+  .nav a.router-link-active { background: Highlight !important; color: HighlightText !important; box-shadow: none !important; border-color: ButtonText !important; }
+  .nav a:hover, .nav-group-head:hover { background: ButtonFace !important; }
+  .input, .select, .textarea { background: Field !important; color: FieldText !important; border: 1px solid ButtonText !important; box-shadow: none !important; }
+  .input::placeholder, .textarea::placeholder { color: GrayText !important; }
+  .tbl th, .tbl td { background: Canvas !important; color: CanvasText !important; border-color: ButtonText !important; }
+}
 
 @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
@@ -840,7 +1089,7 @@ html.lite .card, html.lite .stat { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) 
    ============================================================ */
 @media (max-width: 1024px) {
   :root { --pad-page: 12px; }
-  .view { padding: 62px var(--pad-page) 16px; }
+  .view { padding: 74px var(--pad-page) 16px; }
   .topbar { height: 62px; padding: 0 calc(var(--pad-page) - 1px); }
   /* 弹层从顶栏底边（shell 10 + 顶栏 62 = 72）再留 8px 呼吸位 */
   .overlay { padding: 80px 14px 16px; }
@@ -854,9 +1103,17 @@ html.lite .card, html.lite .stat { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) 
   .input, .select { height: 40px; }
   .seg { height: 34px; }
 }
+/* 触控目标：HIG 建议至少 44×44。≤640 始终按触控尺寸；粗指针设备（平板/触屏）也生效。 */
+@media (pointer: coarse), (max-width: 640px) {
+  .btn, .btn-sm, .btn-icon { height: 44px; }
+  .btn-sm { padding: 0 13px; }
+  .btn-icon { width: 44px; padding: 0; }
+  .seg { height: 44px; }
+  .input, .select { height: 44px; }
+}
 @media (max-width: 640px) {
   :root { --pad-page: 10px; }
-  .view { padding: 54px var(--pad-page) 12px; }
+  .view { padding: 64px var(--pad-page) 12px; }
   .topbar { height: 54px; border-radius: var(--r-md); }
   /* 顶栏底边（shell 8 + 顶栏 54 = 62）再留 8px */
   .overlay { padding: 70px 10px 12px; align-items: start; }
@@ -866,4 +1123,155 @@ html.lite .card, html.lite .stat { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) 
   .card { padding: 14px; }
   .card-head { flex-wrap: wrap; }
   .row { flex-wrap: wrap; }
+}
+
+/* ============================================================
+   统一自绘下拉面板（lib/selectMenu.ts）
+   原生 select 的 option 弹层由 OS 绘制（直角 + 系统蓝），CSS 无法覆盖；
+   这里接管展开后的视觉：14px 外圆角 = 6px padding + 8px 选项圆角（同心），
+   与全站 surface / 胶囊 / 弱高亮一致。原生 select 本体和值语义不变。
+   ============================================================ */
+.app-select-menu {
+  position: fixed;
+  z-index: 80;
+  box-sizing: border-box;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-md); /* 14px；6px padding + 8px 选项 = 同心 */
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow:
+    0 24px 56px -26px rgba(12, 24, 52, 0.46),
+    0 6px 18px -10px rgba(12, 24, 52, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62);
+  /* 滚动放在内层 .app-select-scroll；外层 overflow:hidden 负责把滚动条四角裁成圆角。
+     若滚动条画在本层（自身 overflow-y:auto），Windows 经典滚动条的方块会盖住圆角，
+     出现“有滚动条时右下角变直角”。 */
+  overflow: hidden;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  text-align: left;
+  animation: appSelectIn 0.14s var(--ease, ease) both;
+  transform-origin: top center;
+}
+.app-select-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: inherit;
+}
+/* 自定义细滚动条：去掉 Windows 经典滚动条的上下箭头和方块，避免它们盖住圆角；
+   不写 scrollbar-width，否则 Chromium 会忽略下面的 ::-webkit-scrollbar 规则。 */
+.app-select-scroll::-webkit-scrollbar { width: 10px; }
+.app-select-scroll::-webkit-scrollbar-track { background: transparent; margin: 8px 0; }
+.app-select-scroll::-webkit-scrollbar-thumb {
+  min-height: 40px;
+  background: var(--line-strong);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+}
+.app-select-scroll::-webkit-scrollbar-thumb:hover { background: var(--muted); background-clip: padding-box; }
+@supports (-moz-appearance: none) {
+  /* Firefox 没有 ::-webkit-scrollbar：降到细滚动条；外层 overflow:hidden 仍负责圆角裁切。 */
+  .app-select-scroll { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+}
+.app-select-menu[data-placement='above'] { transform-origin: bottom center; }
+@keyframes appSelectIn {
+  from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+.app-select-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: var(--r-xs); /* 8px */
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+.app-select-opt + .app-select-opt { margin-top: 2px; }
+.app-select-opt-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-select-check {
+  flex: 0 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  visibility: hidden;
+}
+.app-select-check svg { display: block; width: 16px; height: 16px; fill: currentColor; }
+.app-select-opt.is-selected .app-select-check { visibility: visible; }
+.app-select-opt.is-selected { background: var(--accent-soft); font-weight: 600; }
+.app-select-opt.is-active:not(.is-disabled),
+.app-select-opt:hover:not(.is-disabled) { background: var(--hover); }
+.app-select-opt.is-selected.is-active,
+.app-select-opt.is-selected:hover {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.app-select-opt.is-disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 0.66;
+}
+select[data-select-open] {
+  border-color: rgba(47, 107, 255, 0.45);
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    inset 0 1px 2px rgba(30, 50, 90, 0.06);
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .app-select-opt { min-height: 44px; padding: 10px 12px; }
+}
+@media (prefers-color-scheme: dark) {
+  .app-select-menu {
+    box-shadow:
+      0 28px 60px -24px rgba(0, 0, 0, 0.72),
+      0 8px 20px -10px rgba(0, 0, 0, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  }
+}
+@media (prefers-contrast: more) {
+  .app-select-menu { border: 1px solid var(--ink); box-shadow: none; }
+  .app-select-opt.is-selected,
+  .app-select-opt.is-active { box-shadow: inset 0 0 0 1px var(--ink); }
+}
+@media (forced-colors: active) {
+  .app-select-menu {
+    background: Canvas;
+    color: CanvasText;
+    border: 2px solid CanvasText;
+    box-shadow: none;
+  }
+  .app-select-opt { color: CanvasText; }
+  .app-select-opt.is-selected,
+  .app-select-opt.is-selected.is-active,
+  .app-select-opt.is-selected:hover,
+  .app-select-opt.is-active { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .app-select-opt.is-selected .app-select-check { color: HighlightText; }
+  .app-select-opt.is-disabled { color: GrayText; opacity: 1; }
+  .app-select-opt.is-selected.is-active { box-shadow: none; }
+  select[data-select-open] { outline: 2px solid Highlight; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-select-menu { animation-duration: 0.001ms !important; }
+  .app-select-opt { transition-duration: 0.001ms !important; }
 }

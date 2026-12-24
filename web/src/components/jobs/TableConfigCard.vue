@@ -204,6 +204,15 @@ const deleteDanger = computed(
         />
       </div>
 
+      <p v-if="table.create_table" class="tc-hint tc-schema-hint">
+        <template v-if="table.all_columns">
+          源表新增字段会在下次运行时自动加到目标表（仅新增可空列，不改已有类型、不删列）。
+        </template>
+        <template v-else>
+          已选字段若目标表缺列，下次运行会自动补列；源表新增字段需先在上方「同步字段」勾选。
+        </template>
+      </p>
+
       <!-- 已有表：对齐结果 -->
       <div v-if="!table.create_table" class="tc-exist">
         <template v-if="props.exist">

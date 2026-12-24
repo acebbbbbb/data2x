@@ -299,8 +299,8 @@ onMounted(load)
 .lg { display: inline-flex; align-items: center; gap: 7px; }
 .swatch { width: 11px; height: 11px; border-radius: 4px; display: inline-block; }
 .swatch.k-source { background: #12b48a; }
-.swatch.k-model { background: #2f6bff; }
-.swatch.k-mv { background: #7a63ff; }
+.swatch.k-model { background: #526f5d; }
+.swatch.k-mv { background: #6f7f68; }
 .swatch.k-metric { background: #f0a020; }
 .swatch.k-other { background: #8a93a8; }
 
@@ -327,8 +327,8 @@ onMounted(load)
 .node .label { fill: #fff; font-size: 12px; font-weight: 600; letter-spacing: 0.2px; pointer-events: none; }
 
 .node.k-source .box { fill: #12b48a; }
-.node.k-model .box { fill: #2f6bff; }
-.node.k-mv .box { fill: #7a63ff; }
+.node.k-model .box { fill: #526f5d; }
+.node.k-mv .box { fill: #6f7f68; }
 .node.k-metric .box { fill: #f0a020; }
 .node.k-other .box { fill: #8a93a8; }
 

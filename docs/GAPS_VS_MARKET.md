@@ -34,7 +34,7 @@ DATA2X 目前横跨「同步 + 轻调度 + 轻建模」三格的一小片。所�
 | 2 | 增量策略 | 自动选 CDC / 时间戳 / 整表 | 手工选：时间戳窗口、单据队列、年扫、`:since` 参数 | 中 | 能（补「无时间戳表游标分页」） | 3–5 天 |
 | 3 | CDC（日志级） | Flink CDC、Fivetran HVR、SLT | **无**（且 HANA 生产只读，无 trigger/SLT） | 大 | **不建议** | — |
 | 4 | 全量/增量合并语义 | 自动判断 | `truncate_before` / UPSERT / `delete_before` 手选 | 中 | 能（按模型类型给默认值 + 校验） | 2 天 |
-| 5 | Schema 演进 | 自动加列/改类型 | 自动加列（`ddl.rs`），类型变更不检测 | 小 | 能 | 2 天 |
+| 5 | Schema 演进 | 自动加列/改类型 | 自动加列已实现（2026-12-18：自动建表模式下源表新增字段自动 `ADD COLUMN`；写入已有表不自动改；新增主键列/分区 MV 基表会拒绝），类型变更不检测 | 小 | 能（改类型） | 2 天 |
 | 6 | 数据质量 | dbt tests、BW 校验例程、Great Expectations | 有对账（`compare.rs`，68 表逐年比对） | 中 | 能（行数/唯一/非空/枚举断言 + 阻断） | 1 周 |
 | 7 | 血缘 | dbt docs、Fivetran lineage、BW 影响分析 | **无** | 中 | 能（**读 dbt `manifest.json`，数据已现成**） | 3–5 天 |
 | 8 | 语义层（指标/维度/口径） | BW InfoObject/InfoCube；dbt metrics；AtScale | **无**（只有 ODS 表和 SQL 视图） | 大 | 能（轻量 YAML → SQL → API） | 2–3 周 |

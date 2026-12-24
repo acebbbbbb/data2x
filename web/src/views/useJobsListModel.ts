@@ -523,6 +523,8 @@ export function useJobsListModel(opts: JobsListModelOptions): JobsListModel {
         if (syncingFromRoute) return
         if (ov && nv.every((v, i) => v === ov[i])) return
         clearSearchTimer()
+        const pendingSearch = qInput.value.trim()
+        filters.q = pendingSearch
         if (filters.page !== 1) filters.page = 1
         syncUrl()
         void reload({ keepEntries: false, targetPage: 1 })

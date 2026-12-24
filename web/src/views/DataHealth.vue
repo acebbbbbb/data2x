@@ -1461,10 +1461,10 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .dh-pickrow:hover > td {
-  background: rgba(47, 107, 255, 0.045);
+  background: rgba(82, 111, 93, 0.045);
 }
 .dh-pickrow.expanded > td {
-  background: rgba(47, 107, 255, 0.04);
+  background: rgba(82, 111, 93, 0.04);
 }
 .dh-histbtn {
   gap: 3px;
@@ -1478,7 +1478,7 @@ onBeforeUnmount(() => {
 .dh-histrow > td {
   height: auto;
   padding: 12px 16px 14px;
-  background: rgba(47, 107, 255, 0.04);
+  background: rgba(82, 111, 93, 0.04);
   white-space: normal;
 }
 .dh-hist {
@@ -1750,6 +1750,25 @@ onBeforeUnmount(() => {
     width: 100%;
     justify-content: center;
   }
+}
+/* 360px 下“对象健康 / 异常检测 / 数据契约 / 变更影响”单行放不下；明确改为 2×2 网格。 */
+@media (max-width: 380px) {
+  .dh-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+    border-radius: var(--r-grid, 18px);
+  }
+  .dh-tabs .seg {
+    flex: none;
+    justify-content: center;
+    padding: 0 6px;
+  }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  /* 全局 .seg 的 44px 被 .dh-tabs .seg 的 scoped 36px 覆盖；这里补回。 */
+  .dh-tabs .seg { height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

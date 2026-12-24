@@ -142,6 +142,8 @@ HANA / MySQL ──读取线程──► CSV（0x01 分隔，8MB 一块）──
 | POST | `/api/runs/{id}/stop` | 停止运行（同时停 SeaTunnel 作业） |
 | GET | `/api/runs/all?from=&to=&kind=all\|table\|view&limit=` | 统一同步历史（表同步 + 视图同步，可按类型与日期筛） |
 | GET | `/api/mv/base` | 每张物化视图的底表清单 + 底表是否有表同步任务 |
+| GET | `/api/mv?db=` | 物化视图列表：状态/调度/RefreshInfo/MvProperties/分区策略/作业设置（`refresh_partition_num`、`grace_period`、`use_for_rewrite` 等） |
+| PUT | `/api/mv/{name}/settings?db=` | 保存 MV 作业设置（admin-only）：`{refresh_method?, every_minutes?, refresh_partition_num?, grace_period?, use_for_rewrite?}`；仅对真实变化的项发 Doris 在线 `ALTER`，分区策略/Query SQL/列定义等重建级参数不在此接口 |
 | POST | `/api/runs/{id}/retry` | 重跑这次运行里失败/停止的表 |
 | POST | `/api/runs/tables/{rt}/retry` | 单表重跑 |
 | POST | `/api/compare/job/{id}` | 整任务对账（`{run_id?, only?, max_keys?, sample?, buckets?}`） |

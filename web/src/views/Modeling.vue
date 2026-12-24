@@ -692,8 +692,11 @@ async function genSources(opts: { silent?: boolean } = {}) {
     if (!opts.silent) toast(`sources.yml 已${r.exists ? '更新' : '生成'}`, 'success')
   } catch (e: any) {
     const msg = `生成 sources.yml 失败：${e?.message || e}`
-    err.value = msg
-    if (!opts.silent) toastError(e, '生成 sources.yml 失败')
+    // 自动尝试（silent）失败不能变成整页红色错误条：只有用户主动点「生成 sources」才展示原因。
+    if (!opts.silent) {
+      err.value = msg
+      toastError(e, '生成 sources.yml 失败')
+    }
   } finally {
     busy.value = ''
   }
@@ -1088,7 +1091,6 @@ onMounted(async () => {
   if (unmounted) return
   void loadJobs()
   void loadMv()
-  if (st.value?.ready && !models.value.length) void genSources({ silent: true })
 })
 
 onBeforeUnmount(() => {
@@ -1234,25 +1236,28 @@ onBeforeRouteLeave(async () => {
           </div>
         </div>
         <div class="spacer" />
-        <input
-          ref="mainNewInput"
-          v-model="newName"
-          class="input new-name-input"
-          aria-label="新模型名"
-          placeholder="新模型名，如 dwd_order"
-          autocomplete="off"
-          spellcheck="false"
-          @keyup.enter="createModel"
-        />
-        <button type="button" class="btn btn-sm btn-ghost" :disabled="creating || !newName.trim()" @click="createModel">
-          {{ creating ? '创建中…' : '新建' }}
-        </button>
-        <button type="button" class="btn btn-sm btn-primary" :disabled="running || buildStarting" @click="runBuild('run')">
-          {{ running && build?.cmd === 'run' ? '构建中…' : '构建全部' }}
-        </button>
-        <button type="button" class="btn btn-sm" :disabled="running || buildStarting" @click="runBuild('test')">
-          {{ running && build?.cmd === 'test' ? '测试中…' : 'dbt test' }}
-        </button>
+        <div class="model-tools">
+          <input
+            ref="mainNewInput"
+            v-model="newName"
+            class="input new-name-input"
+            aria-label="新模型名"
+            placeholder="例如 dwd_order"
+            title="新模型名，如 dwd_order"
+            autocomplete="off"
+            spellcheck="false"
+            @keyup.enter="createModel"
+          />
+          <button type="button" class="btn btn-ghost" :disabled="creating || !newName.trim()" @click="createModel">
+            {{ creating ? '创建中…' : '新建' }}
+          </button>
+          <button type="button" class="btn btn-primary" :disabled="running || buildStarting" @click="runBuild('run')">
+            {{ running && build?.cmd === 'run' ? '构建中…' : '构建全部' }}
+          </button>
+          <button type="button" class="btn" :disabled="running || buildStarting" @click="runBuild('test')">
+            {{ running && build?.cmd === 'test' ? '测试中…' : 'dbt test' }}
+          </button>
+        </div>
       </div>
 
       <div v-if="modelsErr" class="inline-err" role="alert">
@@ -1540,6 +1545,10 @@ onBeforeRouteLeave(async () => {
 .modeling-page { min-width: 0; }
 .modeling-page .card { min-width: 0; }
 .modeling-page .card-head { flex-wrap: wrap; row-gap: 8px; }
+.modeling-page .card-head > .spacer { display: none; }
+/* 去掉 spacer 的一半占位后，标题/说明拿到剩余全部宽度；基准 240px 让窄一点的行优先换到下一行，
+   而不是把“模型”卡说明压成 119px（768px 视口时仍会 6 行）。 */
+.modeling-page .card-head > .grow { flex: 1 1 240px; min-width: 0; }
 
 /* 顶部状态 */
 .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -1571,7 +1580,7 @@ onBeforeRouteLeave(async () => {
 .field-label { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; padding-left: 4px; }
 .src-row .field.grow { flex: 2 1 240px; }
 .src-row .btn { flex: none; }
-.src-row .select, .src-row .input { min-height: 38px; }
+/* 输入与按钮共用 --ctl-h（桌面 34 / ≤1024 40）：不再单独把输入抬到 38px 造成中心线差 2px。 */
 
 .srclist { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .srcpill {
@@ -1583,16 +1592,17 @@ onBeforeRouteLeave(async () => {
 .srcpill:hover { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08); }
 .srcpill:active { transform: scale(0.985); box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.14); }
 .srcpill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.srcpill.on { background: var(--accent-soft); color: var(--run-ink); border-color: rgba(47, 107, 255, 0.28); }
+.srcpill.on { background: var(--accent-soft); color: var(--run-ink); border-color: rgba(82, 111, 93, 0.28); }
 .src-path { margin: 10px 0 0; overflow-wrap: anywhere; }
 
 /* 模型列表 */
-.new-name-input { width: 168px; max-width: 100%; min-height: 36px; border-radius: var(--capsule); padding-left: 14px; padding-right: 14px; }
+.model-tools { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
+.new-name-input { width: 168px; max-width: 100%; border-radius: var(--capsule); padding-left: 14px; padding-right: 14px; }
 .mlist { display: flex; flex-direction: column; gap: 4px; max-height: 380px; overflow: auto; margin-top: 10px; min-width: 0; }
 .loading-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
 .spinner {
   width: 13px; height: 13px; flex: none; border-radius: 50%;
-  border: 2px solid rgba(47, 107, 255, 0.22); border-top-color: var(--accent);
+  border: 2px solid rgba(82, 111, 93, 0.22); border-top-color: var(--accent);
   animation: spin 0.8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -1613,7 +1623,7 @@ onBeforeRouteLeave(async () => {
 .mitem:active { transform: scale(0.985); box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.12); }
 .mitem:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mrow.on .mitem { background: var(--accent-soft); color: var(--run-ink); }
-.mrow.on .mitem:hover { background: rgba(47, 107, 255, 0.16); }
+.mrow.on .mitem:hover { background: rgba(82, 111, 93, 0.16); }
 .mname { font-weight: 600; overflow-wrap: anywhere; }
 .msize { margin-left: auto; flex: none; font-size: var(--fs-xs); color: var(--muted); padding-left: 4px; }
 .mrow .tag { flex: none; }
@@ -1630,7 +1640,7 @@ onBeforeRouteLeave(async () => {
 .more-btn:hover { background: var(--surface); color: var(--ink); border-color: var(--line-strong, rgba(15, 23, 42, 0.14)); box-shadow: 0 1px 5px rgba(15, 23, 42, 0.08); }
 .more-btn:active { transform: scale(0.985); box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.16); }
 .more-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.more-btn[aria-expanded="true"] { background: var(--accent-soft); color: var(--run-ink); border-color: rgba(47, 107, 255, 0.28); }
+.more-btn[aria-expanded="true"] { background: var(--accent-soft); color: var(--run-ink); border-color: rgba(82, 111, 93, 0.28); }
 .more-btn:disabled { opacity: 0.55; cursor: progress; }
 .more-txt { line-height: 1; }
 
@@ -1766,9 +1776,26 @@ onBeforeRouteLeave(async () => {
 .model-foot-note { flex: 1 1 220px; min-width: 0; line-height: 1.45; }
 .model-foot .btn { min-height: 38px; }
 
+/* 800 以下：标题/说明独占一行，操作区另起一行；768 与 390 一视同仁，避免模型卡标题被压成 6 行。 */
+@media (max-width: 800px) {
+  .modeling-page .card-head { flex-direction: column; align-items: stretch; }
+  .modeling-page .card-head > .grow { flex: none; width: 100%; }
+  .modeling-page .card-head > .btn { align-self: flex-start; }
+  .model-tools { width: 100%; flex-wrap: wrap; }
+  .model-tools .new-name-input { flex: 1 1 100%; width: 100%; }
+  .model-tools .btn { flex: 1 1 auto; }
+}
+
 /* 窄屏：五视口可用，不横向溢出；按钮保持可点 */
 @media (max-width: 720px) {
-  .new-name-input { width: 100%; flex: 1 1 150px; }
+  /* 标题/说明独占一行，操作区另起一行：之前 .grow 被压到 30px，说明成一字一行。 */
+  .modeling-page .card-head { flex-direction: column; align-items: stretch; }
+  .modeling-page .card-head > .spacer { display: none; }
+  .modeling-page .card-head > .grow { flex: none; width: 100%; }
+  .modeling-page .card-head > .btn { align-self: flex-start; }
+  .model-tools { width: 100%; flex-wrap: wrap; }
+  .model-tools .new-name-input { flex: 1 1 100%; width: 100%; }
+  .model-tools .btn { flex: 1 1 auto; }
   .mlist { max-height: 320px; }
   .more-btn { padding: 6px 11px; min-height: 44px; }
   .mitem { min-height: 44px; }

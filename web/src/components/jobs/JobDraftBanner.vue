@@ -237,7 +237,7 @@ const timeText = computed(() => {
   gap: 10px;
   padding: 12px 14px;
   border-radius: var(--r-md);
-  border: 1px solid rgba(36, 88, 230, 0.22);
+  border: 1px solid rgba(82, 111, 93, 0.22);
   background: linear-gradient(180deg, #f7faff, #eef4ff);
   color: var(--ink);
   font-size: var(--fs-sm);
@@ -266,7 +266,7 @@ const timeText = computed(() => {
   color: var(--ok-ink);
 }
 .jdb--lock-takeover {
-  border-color: rgba(36, 88, 230, 0.22);
+  border-color: rgba(82, 111, 93, 0.22);
   background: linear-gradient(180deg, #f7faff, #eef4ff);
 }
 .jdb--lock-takeover > :deep(svg) {
@@ -370,6 +370,39 @@ const timeText = computed(() => {
   .jdb-warn-dismiss {
     margin-left: auto;
   }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .jdb-actions .btn,
+  .jdb-warn-dismiss {
+    min-height: 44px;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  /* 这里原先是浅色渐变：浅色字放在浅奶油底上，在 JobDialog 深色模式下几乎不可读
+     （2026-12-18 用户截图暴露）。按同一语义分别给 info / warn / ok 的暗色实底。 */
+  .jdb {
+    border-color: rgba(82, 111, 93, 0.30);
+    background: linear-gradient(180deg, rgba(28, 45, 82, 0.94), rgba(22, 36, 66, 0.90));
+    color: var(--ink);
+  }
+  .jdb--conflict,
+  .jdb--warning,
+  .jdb--coord {
+    border-color: rgba(228, 167, 60, 0.36);
+    background: linear-gradient(180deg, rgba(67, 52, 24, 0.94), rgba(48, 38, 18, 0.90));
+  }
+  .jdb--restored {
+    border-color: rgba(48, 199, 145, 0.30);
+    background: linear-gradient(180deg, rgba(24, 53, 46, 0.94), rgba(18, 44, 38, 0.90));
+  }
+  .jdb--lock-takeover {
+    border-color: rgba(82, 111, 93, 0.30);
+    background: linear-gradient(180deg, rgba(28, 45, 82, 0.94), rgba(22, 36, 66, 0.90));
+  }
+  .jdb-title { color: var(--ink); }
+  .jdb-msg { color: var(--ink-2); }
+  .jdb-coord-note { color: var(--ink-2); }
+  .jdb-details, .jdb-time { color: var(--muted); }
 }
 @media (prefers-contrast: more) {
   .jdb {

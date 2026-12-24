@@ -296,6 +296,16 @@ export type MvView = {
   in_sync: boolean
   schedule: string
   job_status: string
+  /** RefreshInfo 的刷新方式：AUTO / COMPLETE / PARTITIONS / INCREMENTAL */
+  refresh_method?: string
+  refresh_info?: string
+  /** SELF_MANAGE / FOLLOW_BASE_TABLE（重建 MV 才能改） */
+  partition_type?: string
+  workload_group?: string
+  refresh_partition_num?: number
+  grace_period?: number
+  use_for_rewrite?: boolean
+  enable_nondeterministic_function?: boolean
   rows: number
   last_status: string
   last_duration_ms: number
@@ -308,10 +318,20 @@ export type MvOut = { conn_id: number; database: string; at: string; views: MvVi
 /** 管理动作的回执：动作 + 动作后从 Doris 重新读到的状态 */
 export type MvActionOut = {
   ok: boolean
-  action: 'refresh' | 'pause' | 'resume' | 'schedule'
+  action: 'refresh' | 'pause' | 'resume' | 'schedule' | 'settings'
   mode?: string
   every?: string
+  applied?: string[]
   status: { name: string; job_status: string; schedule: string; state: string; refresh_state: string; in_sync: boolean }
+}
+
+/** 物化视图作业设置（只包含 Doris 支持在线 ALTER 的参数；重建级参数只读展示） */
+export type MvSettingsBody = {
+  refresh_method?: 'auto' | 'complete'
+  every_minutes?: number
+  refresh_partition_num?: number
+  grace_period?: number
+  use_for_rewrite?: boolean
 }
 
 /** 一次 MV 刷新的历史记录 */
@@ -763,6 +783,12 @@ export const api = {
       req<MvActionOut>(`/api/mv/${encodeURIComponent(name)}/schedule?db=${encodeURIComponent(db)}`, {
         method: 'PUT',
         body: JSON.stringify({ every_minutes: everyMinutes }),
+      }),
+    /** 保存作业设置：刷新方式/调度/单次分区数/查询改写宽限/是否参与透明改写（仅 admin） */
+    settings: (name: string, db = 'SAPDATA', body: MvSettingsBody) =>
+      req<MvActionOut>(`/api/mv/${encodeURIComponent(name)}/settings?db=${encodeURIComponent(db)}`, {
+        method: 'PUT',
+        body: JSON.stringify(body),
       }),
     /** 刷新历史（等价于 Doris 里的 tasks('type'='mv')） */
     tasks: (name: string, db = 'SAPDATA', hours = 168, limit = 50) =>

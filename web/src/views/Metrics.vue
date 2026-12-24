@@ -463,7 +463,7 @@ onMounted(load)
 .ellip { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pickrow { cursor: pointer; }
 .pickrow:hover td { background: var(--hover); }
-.pickrow.on td { background: rgba(47, 107, 255, 0.07); }
+.pickrow.on td { background: rgba(82, 111, 93, 0.07); }
 .pickrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .nowrap { white-space: nowrap; }
 .nowrap .btn + .btn { margin-left: 6px; }
@@ -482,7 +482,7 @@ onMounted(load)
 }
 .chipbox:hover { background: var(--hover); border-color: var(--line-strong); }
 .chipbox:active { transform: scale(0.985); }
-.chipbox:has(input:checked) { background: rgba(47, 107, 255, 0.1); border-color: rgba(47, 107, 255, 0.34); color: var(--accent); }
+.chipbox:has(input:checked) { background: rgba(82, 111, 93, 0.1); border-color: rgba(82, 111, 93, 0.34); color: var(--accent); }
 .chipbox input { width: 13px; height: 13px; accent-color: var(--accent); cursor: pointer; }
 .chipbox input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .trial-act { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; }

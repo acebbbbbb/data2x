@@ -35,6 +35,7 @@ SeaTunnel 在这个场景里三处结构性短板，都改不了：
 | 1 | HANA 源读取 | jdbc source | `engine/source.rs` 的 `hdbconnect` 游标流式读 | 完成 |
 | 2 | MySQL 源读取 | jdbc source | `mysql_async` 桥成同步流（代码就绪） | 完成（Doris 走 MySQL 协议实测通过） |
 | 3 | 目标表自动建表 | `CREATE_SCHEMA_WHEN_NOT_EXIST` | `ddl.rs` 生成 + Doris 执行 `CREATE TABLE IF NOT EXISTS` | 完成 |
+| 3b | 源表新增字段自动补列 | 无（手工 ALTER） | 自动建表且目标表已存在时，按源列类型映射执行 `ALTER TABLE … ADD COLUMN … NULL`（只增可空列，不改类型/不删列；新增列为源主键或目标表是分区 MV 基表时拒绝并报错） | 完成（2026-12-18） |
 | 4 | 字段裁剪/映射 | source query + sink fields | SELECT 指定列，CSV 列序 = 目标列序 | 完成 |
 | 5 | WHERE / 切片增量 | source query 拼条件 | 复用 `conf::where_clause`，同一套条件拼进 SELECT | 完成 |
 | 6 | 类型转换 | 连接器内部 | 数值裸写、字符串加引号、NULL 写 `\N`、时间戳 ISO | 完成 |
@@ -86,7 +87,8 @@ Doris 连接（`conn` 表，`api/connections.rs` 校验并持久化）在原有 
 传输实现仍保留自写的 HTTP/1.1 协议层（为了 `Expect: 100-continue` 语义完全可控），底层在裸 `TcpStream` 与 rustls `StreamOwned` 间切换；
 证书链与主机名校验由 `rustls` + `webpki-roots` 完成（未新增/升级第三方依赖版本）。行为约束：
 
-- **HTTPS 不下跳**：`https` 模式只接受 `https` 的 Location；Location 必须是无 userinfo、无控制字符、端口合法的绝对 URL。
+- **HTTPS 不下跳**：`https` 模式只接受 `https` 的 Location；Location 必须是无控制字符、端口合法的绝对 URL。
+- **Location userinfo**：Doris FE 会把本次请求的 `username:password`（percent-encoded）写进 307/308 Location。只有 username、password 都做 URL 解码后与当前连接配置完全一致才接受；不一致或编码非法直接拒绝。即使一致，Location 的 userinfo 也只用于校验，绝不用于重发请求——实际 `Authorization` 始终由本地连接配置生成，路径和查询参数一律丢弃。
 - **重定向白名单**：目标 host 必须等于 FE host，或在 `doris_be_hosts` 里；**未通过校验前不建立连接、不发送 `Authorization`**。
   校验通过后只用 Location 的 scheme/host/port 重新构造自己的 PUT 请求（含 `Expect`、label、列清单、CSV body）。
 - `http` 模式仅用于显式配置的连接；日志/错误信息不回显 `Authorization`、密码或带 userinfo 的 Location 原文。

@@ -228,34 +228,47 @@ onMounted(load)
     </div>
 
     <!-- 渠道列表 -->
-    <div class="tbl-scroll">
-      <table class="tbl">
+    <div v-if="channels.length" class="tbl-scroll">
+      <table class="tbl notify-table">
+        <colgroup>
+          <col style="width: 178px" />
+          <col style="width: 154px" />
+          <col />
+          <col style="width: 80px" />
+          <col style="width: 270px" />
+        </colgroup>
         <thead>
-          <tr><th>名称</th><th>类型</th><th>地址</th><th>状态</th><th style="width:260px">操作</th></tr>
+          <tr><th>名称</th><th>类型</th><th>地址</th><th>状态</th><th>操作</th></tr>
         </thead>
         <tbody>
-        <tr v-if="!channels.length">
-          <td colspan="5" class="empty">还没有渠道。企业微信群里加一个「群机器人」，把它的 Webhook 地址粘过来就行。</td>
-        </tr>
         <tr v-for="c in channels" :key="c.id">
           <td>
             <div>{{ c.name }}</div>
             <div class="small muted">{{ c.remark }}</div>
           </td>
           <td>{{ KIND_NAME[c.kind] || c.kind }}</td>
-          <td class="mono small">{{ (c.webhook || c.appid || '—').slice(0, 46) }}</td>
+          <td class="mono small">
+            <span class="url-clip" :title="c.webhook || c.appid || '—'">{{ c.webhook || c.appid || '—' }}</span>
+          </td>
           <td>
             <span class="pill" :class="c.enabled ? 'ok' : 'idle'">{{ c.enabled ? '启用' : '停用' }}</span>
           </td>
-          <td class="ops">
-            <button class="btn btn-sm" :disabled="testing === c.id" @click="sendTest(c, 'FAILED')">发测试</button>
-            <button class="btn btn-sm" @click="toggle(c)">{{ c.enabled ? '停用' : '启用' }}</button>
-            <button class="btn btn-sm" @click="openEdit(c)">编辑</button>
-            <button class="btn btn-sm danger" @click="removeChannel(c)">删除</button>
+          <td>
+            <!-- 不要把 flex 直接放在 td 上：那会让 td 脱离 table-cell 的 vertical-align:middle，
+                 按钮贴顶，而状态胶囊仍居中（实测中心线差 10.5px）。td 保持表格语义，内层 .ops 做 flex。 -->
+            <div class="ops">
+              <button class="btn btn-sm" :disabled="testing === c.id" @click="sendTest(c, 'FAILED')">发测试</button>
+              <button class="btn btn-sm" @click="toggle(c)">{{ c.enabled ? '停用' : '启用' }}</button>
+              <button class="btn btn-sm" @click="openEdit(c)">编辑</button>
+              <button class="btn btn-sm danger" @click="removeChannel(c)">删除</button>
+            </div>
           </td>
         </tr>
         </tbody>
       </table>
+    </div>
+    <div v-else class="channel-empty" role="status">
+      还没有渠道。企业微信群里加一个「群机器人」，把它的 Webhook 地址粘过来就行。
     </div>
   </div>
 
@@ -426,6 +439,12 @@ onMounted(load)
 .empty { text-align: center; color: var(--ink-3); padding: 26px 10px !important; }
 .mono { font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
 .clip { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notify-table .ops { flex-wrap: nowrap; }
+.notify-table { table-layout: fixed; }
+.notify-table td:nth-child(2),
+.notify-table td:nth-child(4) { white-space: nowrap; }
+.url-clip { display: block; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-empty { padding: 30px 12px; text-align: center; color: var(--muted); line-height: 1.7; overflow-wrap: anywhere; }
 .tbl-scroll {
   position: relative; /* 防止内部横滚表的 scrollWidth 汇总到 main.view */
   max-width: 100%;
@@ -435,7 +454,12 @@ onMounted(load)
 }
 .small { font-size: var(--fs-sm); }
 .muted { color: var(--ink-3); }
-.ops { display: flex; gap: 6px; flex-wrap: wrap; }
+.ops { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* 768/390 的可用宽只有 676/314：给表格一个列宽预算，让类型/状态/操作保持单行，
+   需要时在 .tbl-scroll 内横滚，而不是把中文列压成每行一个字（行高 162px）。 */
+@media (max-width: 900px) {
+  .notify-table { min-width: 860px; }
+}
 
 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -461,6 +485,13 @@ onMounted(load)
 .warn-box { padding: 10px 12px; border-radius: var(--r-md); background: #fff4f2; color: #9b2c2c; font-size: var(--fs-md); margin-bottom: 12px; }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}
+@media (prefers-color-scheme: dark) {
+  .textarea { background: #0e172b; color: var(--ink); border-color: rgba(255, 255, 255, 0.14); }
+  .tok { background: rgba(255, 255, 255, 0.07); border-color: var(--line); color: var(--ink-2); }
+  .tok:hover { border-color: var(--accent); color: var(--accent); }
+  .preview { background: var(--surface); color: var(--ink); border-color: var(--line); }
+  .warn-box { background: rgba(255, 112, 136, 0.12); color: var(--err-ink); }
 }
 @media (max-width: 1024px) {
   .tok { min-height: 34px; padding-top: 7px; padding-bottom: 7px; }

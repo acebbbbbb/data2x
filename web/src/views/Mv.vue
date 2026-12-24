@@ -33,6 +33,22 @@ const histLoading = ref(false)
 const histHours = ref(168)
 const histErr = ref('')
 
+/* ── 物化视图作业设置（Phase MV-settings）：Doris 可在线 ALTER 的功能参数 ── */
+const setOpen = ref(false)
+const setName = ref('')
+const setView = ref<MvView | null>(null)
+const setErr = ref('')
+const setSaving = ref(false)
+const setRefreshing = ref(false)
+const setRefreshMode = ref<'auto' | 'complete'>('auto')
+const setForm = ref({
+  refresh_method: 'AUTO' as 'AUTO' | 'COMPLETE',
+  every_minutes: 60,
+  refresh_partition_num: 1,
+  grace_period: 0,
+  use_for_rewrite: true,
+})
+
 const counts = computed(() => {
   const c = { total: views.value.length, running: 0, paused: 0, bad: 0, synced: 0 }
   for (const v of views.value) {
@@ -53,6 +69,8 @@ const PRESETS = [
   { label: '6 小时', mins: 360 },
   { label: '12 小时', mins: 720 },
   { label: '24 小时', mins: 1440 },
+  { label: '3 天', mins: 4320 },
+  { label: '7 天', mins: 10080 },
 ]
 
 /** 从 `EVERY 1 HOUR STARTS ...` 里读出分钟数，用于把下拉框回显成当前值 */
@@ -109,6 +127,135 @@ async function changeSchedule(v: MvView, ev: Event) {
     toastError(e, `${v.name}：改调度失败`)
     // 保存失败时把下拉框拨回后端当前值，避免界面显示一个并未生效的频率
     try { (ev.target as HTMLSelectElement).value = String(everyMinutes(v.schedule)) } catch { /* noop */ }
+  } finally {
+    busy.value = ''
+  }
+}
+
+function refreshMethodLabel(m?: string): string {
+  switch ((m || 'AUTO').toUpperCase()) {
+    case 'AUTO':
+      return 'AUTO · 自动'
+    case 'COMPLETE':
+      return 'COMPLETE · 整表重算'
+    case 'PARTITIONS':
+      return 'PARTITIONS · 分区增量'
+    case 'INCREMENTAL':
+      return 'INCREMENTAL · 增量维护'
+    default:
+      return m || '—'
+  }
+}
+
+function partitionLabel(p?: string): string {
+  if (p === 'FOLLOW_BASE_TABLE') return 'FOLLOW_BASE_TABLE · 跟随基表分区'
+  if (p === 'SELF_MANAGE') return 'SELF_MANAGE · 单分区/自管理'
+  return p || '—'
+}
+
+/** 表格列较窄，只显示短标签；原始枚举在 title 里，完整说明在「设置」弹层。 */
+function partitionShort(p?: string): string {
+  if (p === 'FOLLOW_BASE_TABLE') return '跟随基表分区'
+  if (p === 'SELF_MANAGE') return '单分区/自管理'
+  return p || '—'
+}
+
+function openSettings(v: MvView) {
+  setErr.value = ''
+  setName.value = v.name
+  setView.value = v
+  setRefreshMode.value = 'auto'
+  const every = everyMinutes(v.schedule) || 60
+  setForm.value = {
+    refresh_method: (v.refresh_method || 'AUTO').toUpperCase() === 'COMPLETE' ? 'COMPLETE' : 'AUTO',
+    every_minutes: every,
+    refresh_partition_num: Number(v.refresh_partition_num ?? 1),
+    grace_period: Number(v.grace_period ?? 0),
+    use_for_rewrite: v.use_for_rewrite !== false,
+  }
+  setOpen.value = true
+}
+
+async function saveSettings() {
+  const v = setView.value
+  if (!v || setSaving.value) return
+  setErr.value = ''
+  const f = setForm.value
+  if (!Number.isFinite(f.every_minutes) || f.every_minutes < 5 || f.every_minutes > 10080) {
+    setErr.value = '调度频率必须在 5 分钟到 7 天之间'
+    return
+  }
+  if (!Number.isInteger(f.refresh_partition_num) || f.refresh_partition_num < 1 || f.refresh_partition_num > 64) {
+    setErr.value = '单次刷新分区数必须是 1–64 的整数'
+    return
+  }
+  if (!Number.isFinite(f.grace_period) || f.grace_period < 0 || f.grace_period > 86400) {
+    setErr.value = '查询改写宽限期必须在 0–86400 秒之间'
+    return
+  }
+  setSaving.value = true
+  try {
+    const r = await api.mv.settings(v.name, db.value, {
+      refresh_method: f.refresh_method === 'COMPLETE' ? 'complete' : 'auto',
+      every_minutes: Math.round(f.every_minutes),
+      refresh_partition_num: Math.round(f.refresh_partition_num),
+      grace_period: Math.round(f.grace_period),
+      use_for_rewrite: f.use_for_rewrite,
+    })
+    const applied = r.applied && r.applied.length ? `已应用：${r.applied.join(' / ')}` : '无变化（已是当前值）'
+    toast(`${v.name}：设置已保存（${applied}）`)
+    setOpen.value = false
+    await load(true)
+  } catch (e: any) {
+    setErr.value = e?.message || String(e)
+    toastError(e, `${v.name}：保存设置失败`)
+  } finally {
+    setSaving.value = false
+  }
+}
+
+async function quickRefreshInSettings() {
+  const v = setView.value
+  if (!v || setRefreshing.value) return
+  setErr.value = ''
+  setRefreshing.value = true
+  try {
+    await api.mv.refresh(v.name, db.value, setRefreshMode.value)
+    toast(`${v.name}：已提交 ${setRefreshMode.value === 'complete' ? '整表 COMPLETE' : '自动 AUTO'} 刷新`)
+    await load(true)
+    const fresh = views.value.find((x) => x.name === v.name)
+    if (fresh) setView.value = fresh
+  } catch (e: any) {
+    setErr.value = e?.message || String(e)
+    toastError(e, `${v.name}：提交刷新失败`)
+  } finally {
+    setRefreshing.value = false
+  }
+}
+
+/** 一键把当前所有 PAUSED 的物化视图作业恢复为 RUNNING（逐条 RESUME，避免并发压住 Doris jobs 表）。 */
+async function resumeAllPaused() {
+  const paused = views.value.filter((v) => (v.job_status || '').toUpperCase() === 'PAUSED')
+  if (!paused.length || busy.value) return
+  busy.value = '__all__:resume'
+  actionErr.value = ''
+  try {
+    const ok: string[] = []
+    const failed: string[] = []
+    for (const v of paused) {
+      try {
+        await api.mv.resume(v.name, db.value)
+        ok.push(v.name)
+      } catch (e: any) {
+        failed.push(`${v.name}：${e?.message || e}`)
+      }
+    }
+    if (failed.length) actionErr.value = `已恢复 ${ok.length} 个；失败 ${failed.length} 个：${failed.join('；')}`
+    toast(`物化视图作业：已恢复 ${ok.length} 个${failed.length ? `，失败 ${failed.length} 个` : ''}`)
+    await load(true)
+  } catch (e: any) {
+    actionErr.value = e?.message || String(e)
+    toastError(e, '批量恢复失败')
   } finally {
     busy.value = ''
   }
@@ -179,7 +326,7 @@ onUnmounted(() => {
 
 <template>
   <div class="page mv-page">
-    <div class="row wrap" style="gap: 10px; margin-bottom: 12px">
+    <div class="row wrap mv-head" style="gap: 10px; margin-bottom: 12px">
       <div class="grow">
         <h2 class="page-title" style="margin: 0">Doris 物化视图作业</h2>
         <div class="small muted" style="margin-top: 4px">
@@ -191,6 +338,15 @@ onUnmounted(() => {
         库
         <input v-model.trim="db" class="input input-sm" style="width: 130px" @change="load()" />
       </label>
+      <button
+        v-if="counts.paused > 0"
+        type="button"
+        class="btn btn-primary"
+        :disabled="busy === '__all__:resume'"
+        @click="resumeAllPaused()"
+      >
+        {{ busy === '__all__:resume' ? '恢复中…' : `全部恢复（${counts.paused}）` }}
+      </button>
       <button class="btn" :disabled="loading" @click="load()">{{ loading ? '加载中…' : '刷新列表' }}</button>
     </div>
 
@@ -235,17 +391,14 @@ onUnmounted(() => {
       </div>
       <div v-if="!views.length && !loading" class="small muted">没有物化视图，或当前库名不对。</div>
       <div v-else class="tbl-wrap">
-        <table class="tbl">
+        <table class="tbl mv-tbl">
           <thead>
             <tr>
               <th>视图</th>
               <th>调度（Doris 原生）</th>
-              <th>作业</th>
-              <th>刷新</th>
-              <th>同步</th>
+              <th>状态</th>
               <th class="num">行数</th>
-              <th>上次刷新</th>
-              <th class="num">耗时</th>
+              <th>上次刷新 / 耗时</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -268,17 +421,24 @@ onUnmounted(() => {
                   <option v-if="!everyMinutes(v.schedule)" :value="0">手动触发</option>
                   <option v-for="p in PRESETS" :key="p.mins" :value="p.mins">{{ p.label }}</option>
                 </select>
+                <div class="schedule-meta" :title="`${v.refresh_method || 'AUTO'} · ${v.partition_type || ''}`">
+                  {{ (v.refresh_method || 'AUTO').toUpperCase() }} · {{ partitionShort(v.partition_type) }}
+                </div>
               </td>
-              <td><span class="pill" :class="jobTone(v)"><span class="dot" />{{ v.job_status || '—' }}</span></td>
-              <td><span class="pill" :class="toned(v)">{{ v.refresh_state || '—' }}</span></td>
               <td>
-                <span class="pill" :class="v.in_sync ? 'ok' : 'idle'">{{ v.in_sync ? '已同步' : '待刷新' }}</span>
+                <div class="mv-status">
+                  <span class="pill" :class="jobTone(v)"><span class="dot" />{{ v.job_status || '—' }}</span>
+                  <span class="pill" :class="toned(v)">{{ v.refresh_state || '—' }}</span>
+                  <span class="pill" :class="v.in_sync ? 'ok' : 'idle'">{{ v.in_sync ? '已同步' : '待刷新' }}</span>
+                </div>
               </td>
               <td class="num mono">{{ fmtRows(v.rows) }}</td>
-              <td class="small">{{ fmtTime(v.last_start) }}</td>
-              <td class="num small">{{ fmtDur(v.last_duration_ms) }}</td>
+              <td class="small mv-last">
+                <div>{{ fmtTime(v.last_start) }}</div>
+                <div class="muted">{{ fmtDur(v.last_duration_ms) }}</div>
+              </td>
               <td>
-                <div class="row" style="gap: 6px; flex-wrap: nowrap">
+                <div class="mv-acts">
                   <button
                     type="button"
                     class="btn btn-sm"
@@ -305,6 +465,14 @@ onUnmounted(() => {
                   >
                     暂停
                   </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    :aria-label="`设置 ${v.name} 的作业参数`"
+                    @click="openSettings(v)"
+                  >
+                    设置
+                  </button>
                   <button type="button" class="btn btn-sm btn-ghost" :aria-label="`查看 ${v.name} 的刷新历史`" @click="openHistory(v)">历史</button>
                 </div>
               </td>
@@ -314,50 +482,141 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 刷新历史 -->
-    <div v-if="histOpen" class="drawer card" role="dialog" aria-label="刷新历史">
-      <div class="card-head">
-        <div class="card-title mono grow">{{ histName }}</div>
-        <select v-model.number="histHours" class="input input-sm" aria-label="历史时间范围" @change="loadHistory()">
-          <option :value="24">近 24 小时</option>
-          <option :value="72">近 3 天</option>
-          <option :value="168">近 7 天</option>
-          <option :value="720">近 30 天</option>
-        </select>
-        <button type="button" class="btn btn-sm" @click="histOpen = false">关闭</button>
-      </div>
-      <div v-if="histErr" class="banner err small" role="alert">历史读取失败：{{ histErr }}</div>
-      <div v-if="histLoading" class="small muted">读取中…</div>
-      <div v-else-if="!histRows.length" class="small muted">这段时间没有刷新记录。</div>
-      <div v-else class="tbl-wrap small-wrap">
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th>开始</th>
-              <th>状态</th>
-              <th>方式</th>
-              <th class="num">耗时</th>
-              <th>分区</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="t in histRows" :key="t.task_id">
-              <td class="small">{{ fmtTime(t.start_time || t.create_time) }}</td>
-              <td>
-                <span class="pill" :class="t.status === 'SUCCESS' ? 'ok' : 'err'">{{ t.status }}</span>
-              </td>
-              <td class="small">{{ modeLabel(t.refresh_mode) }}</td>
-              <td class="num small">{{ fmtDur(t.duration_ms) }}</td>
-              <td class="small">
-                <span v-if="t.need_partitions && t.need_partitions !== '[]'" class="mono">
-                  {{ t.need_partitions.slice(0, 40) }}
-                </span>
-                <span v-else class="muted">全表</span>
-                <div v-if="t.error" class="err-ink" :title="t.error">{{ t.error.slice(0, 80) }}</div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+    <!-- 作业设置：只开放 Doris 可在线 ALTER 的功能参数；重建级参数只读展示。 -->
+    <div v-if="setOpen && setView" class="overlay" v-sheet @click.self="setOpen = false">
+      <form class="sheet mv-settings-sheet" aria-labelledby="mv-settings-title" novalidate @submit.prevent="saveSettings">
+        <div class="sheet-head mv-settings-head">
+          <div class="grow">
+            <h2 id="mv-settings-title">物化视图作业设置</h2>
+            <div class="sub mono">{{ setName }} · Doris {{ db }}</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-ghost" @click="setOpen = false">关闭</button>
+        </div>
+        <div class="sheet-body">
+          <div v-if="setErr" class="banner err small" role="alert">{{ setErr }}</div>
+          <div class="set-grid">
+            <label class="set-field">
+              <span>调度频率</span>
+              <select v-model.number="setForm.every_minutes" class="input" aria-label="调度频率">
+                <option v-for="p in PRESETS" :key="p.mins" :value="p.mins">{{ p.label }}</option>
+              </select>
+              <small>保存后按 Doris 原行为重设 STARTS（从保存时刻起算）；改调度会把 PAUSED 作业恢复为 RUNNING。</small>
+            </label>
+            <label class="set-field">
+              <span>刷新方式</span>
+              <select v-model="setForm.refresh_method" class="input" aria-label="刷新方式">
+                <option value="AUTO">AUTO · 自动（按基表变化选择增量/全量）</option>
+                <option value="COMPLETE">COMPLETE · 每次整表重算</option>
+              </select>
+              <small>AUTO 在分区条件满足时才走 PARTIAL；SELF_MANAGE 通常仍会整表刷新。改成 COMPLETE 会让分区 MV 退化为全量。</small>
+            </label>
+            <label class="set-field">
+              <span>单次刷新分区数</span>
+              <input v-model.number="setForm.refresh_partition_num" type="number" min="1" max="64" step="1" class="input" aria-label="单次刷新分区数" />
+              <small>Doris refresh_partition_num（1–64，默认 1）。只对 FOLLOW_BASE_TABLE 分区 MV 有意义；越大单次 INSERT 的分区越多、内存越高。</small>
+            </label>
+            <label class="set-field">
+              <span>查询改写宽限期（秒）</span>
+              <input v-model.number="setForm.grace_period" type="number" min="0" max="86400" step="1" class="input" aria-label="查询改写宽限期（秒）" />
+              <small>Doris grace_period（0–86400）：允许透明改写在基表刚变化后的宽限时间内继续使用物化视图；0 表示不使用宽限。</small>
+            </label>
+            <label class="set-check">
+              <input type="checkbox" v-model="setForm.use_for_rewrite" />
+              <div>
+                <span>允许参与 Doris 透明查询改写</span>
+                <small>对应 use_for_rewrite；关闭后只用于直查，不再参与查询改写，不影响调度刷新。</small>
+              </div>
+            </label>
+          </div>
+          <div class="set-readonly">
+            <div class="set-ro-title">Doris 当前配置（只读）</div>
+            <div class="set-ro-grid">
+              <div><span>分区策略</span><b>{{ partitionLabel(setView.partition_type) }}</b></div>
+              <div><span>工作组</span><b class="mono">{{ setView.workload_group || '—' }}</b></div>
+              <div><span>不确定函数</span><b>{{ setView.enable_nondeterministic_function ? '允许（true）' : '不允许（false）' }}</b></div>
+              <div class="span2"><span>Doris RefreshInfo</span><code>{{ setView.refresh_info || '—' }}</code></div>
+            </div>
+            <p>
+              分区策略、Query SQL、列定义与 INCREMENTAL 等属于重建级变更，Doris 不支持在线 ALTER；
+              本页只读展示，<b>不会自动重建 MV</b>。需要调整这些参数时必须先重建物化视图。
+            </p>
+          </div>
+          <div class="set-refresh">
+            <div class="grow">
+              <b>立即刷新</b>
+              <small>手动触发一次（不改变上面的设置）</small>
+            </div>
+            <select v-model="setRefreshMode" class="input" aria-label="立即刷新方式">
+              <option value="auto">AUTO</option>
+              <option value="complete">COMPLETE</option>
+            </select>
+            <button type="button" class="btn" :disabled="setRefreshing" @click="quickRefreshInSettings">
+              {{ setRefreshing ? '提交中…' : '立即刷新' }}
+            </button>
+          </div>
+        </div>
+        <div class="sheet-foot set-foot">
+          <span class="small muted grow">保存会直接修改 Doris 原生物化视图作业；仅 admin 可操作。</span>
+          <button type="button" class="btn btn-ghost" @click="setOpen = false">取消</button>
+          <button type="submit" class="btn btn-primary" :disabled="setSaving">
+            {{ setSaving ? '保存中…' : '保存设置' }}
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- 刷新历史：overlay + v-sheet（焦点捕获 / Esc / 焦点归还 / aria-modal 由指令统一提供）。
+         之前是表格后面的行内 .drawer，在 900px 视口里 y=1278，点“历史”后什么都看不见。 -->
+    <div v-if="histOpen" class="overlay" v-sheet @click.self="histOpen = false">
+      <div class="sheet wide mv-history-sheet">
+        <div class="sheet-head mv-history-head">
+          <div class="grow">
+            <h2>刷新历史</h2>
+            <div class="sub mono">{{ histName }}</div>
+          </div>
+          <select v-model.number="histHours" class="input input-sm" aria-label="历史时间范围" @change="loadHistory()">
+            <option :value="24">近 24 小时</option>
+            <option :value="72">近 3 天</option>
+            <option :value="168">近 7 天</option>
+            <option :value="720">近 30 天</option>
+          </select>
+          <button type="button" class="btn btn-sm" @click="histOpen = false">关闭</button>
+        </div>
+        <div class="sheet-body">
+          <div v-if="histErr" class="banner err small" role="alert">历史读取失败：{{ histErr }}</div>
+          <div v-if="histLoading" class="small muted">读取中…</div>
+          <div v-else-if="!histRows.length" class="small muted">这段时间没有刷新记录。</div>
+          <div v-else class="tbl-wrap small-wrap">
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th>开始</th>
+                  <th>状态</th>
+                  <th>方式</th>
+                  <th class="num">耗时</th>
+                  <th>分区</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="t in histRows" :key="t.task_id">
+                  <td class="small">{{ fmtTime(t.start_time || t.create_time) }}</td>
+                  <td>
+                    <span class="pill" :class="t.status === 'SUCCESS' ? 'ok' : 'err'">{{ t.status }}</span>
+                  </td>
+                  <td class="small">{{ modeLabel(t.refresh_mode) }}</td>
+                  <td class="num small">{{ fmtDur(t.duration_ms) }}</td>
+                  <td class="small">
+                    <span v-if="t.need_partitions && t.need_partitions !== '[]'" class="mono">
+                      {{ t.need_partitions.slice(0, 40) }}
+                    </span>
+                    <span v-else class="muted">全表</span>
+                    <div v-if="t.error" class="err-ink" :title="t.error">{{ t.error.slice(0, 80) }}</div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -367,8 +626,8 @@ onUnmounted(() => {
 .banner {
   padding: 9px 12px;
   border-radius: var(--r-md);
-  background: rgba(47, 107, 255, .07);
-  border: 1px solid rgba(47, 107, 255, .16);
+  background: rgba(82, 111, 93, .07);
+  border: 1px solid rgba(82, 111, 93, .16);
   color: var(--ink-2);
   margin-bottom: 10px;
 }
@@ -380,12 +639,44 @@ onUnmounted(() => {
 .tbl-wrap { overflow-x: auto; }
 /* 表在卡片内；纵向滚动由外层 main.view 负责，表头不能吸到浮动顶栏下面 */
 .tbl th { position: static; }
-.drawer { margin-top: 14px; }
+.mv-tbl { table-layout: fixed; }
+.mv-tbl th:nth-child(1) { width: 22%; }
+.mv-tbl th:nth-child(2) { width: 18%; }
+.mv-tbl th:nth-child(3) { width: 18%; }
+.mv-tbl th:nth-child(4) { width: 10%; }
+.mv-tbl th:nth-child(5) { width: 11%; }
+.mv-tbl th:nth-child(6) { width: 21%; }
+.mv-tbl td { min-width: 0; overflow-wrap: anywhere; }
+.mv-tbl .mono { font-size: 12.5px; }
+.mv-tbl td.num { white-space: nowrap; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
+.mv-status { display: flex; flex-wrap: wrap; gap: 4px 5px; }
+.mv-last { white-space: nowrap; line-height: 1.55; }
+.mv-acts { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+.mv-acts .btn { padding-left: 9px; padding-right: 9px; white-space: nowrap; }
+.mv-history-head { flex-wrap: wrap; row-gap: 8px; align-items: center; }
+.mv-history-head .sub { margin-top: 2px; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
+.mv-history-head .grow { flex: 1 1 220px; min-width: 0; }
+/* .input 全站是 width:100%；在弹层标题行里要按内容宽（否则会把「关闭」挤到第三行）。 */
+.mv-history-head .input-sm { width: 150px; flex: 0 0 150px; }
+.mv-history-head .btn { flex: none; }
+.mv-history-sheet .sheet-body { min-height: 120px; }
 @media (max-width: 1180px) {
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  /* 390 下标题 + 说明与“库 / 刷新列表”并排会只剩 186px 宽：标题断成“Doris 物化视图作 / 业”，
+     说明被压成 6 行。窄屏让标题区独占一行，库与刷新按钮落到下一行。 */
+  .mv-head > .grow { flex: 1 1 100%; }
+  .mv-head > label { flex: 1 1 auto; }
+  .mv-head > .btn { margin-left: auto; }
+  .mv-history-head .grow { flex: 1 1 100%; }
+  .mv-history-head .input-sm { flex: 1 1 140px; width: auto; }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .input-sm { height: 44px; }
 }
 .input-sm {
   height: var(--ctl-h-sm);
@@ -407,5 +698,72 @@ onUnmounted(() => {
 .small-wrap {
   max-height: calc(100vh - 260px);
   overflow: auto;
+}
+.schedule-meta {
+  margin-top: 4px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.mv-settings-sheet {
+  width: min(720px, 100%);
+  max-height: calc(100dvh - 60px);
+  display: flex;
+  flex-direction: column;
+}
+.mv-settings-head { flex-wrap: wrap; row-gap: 8px; align-items: center; }
+.mv-settings-head .sub { margin-top: 2px; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
+.mv-settings-head .grow { flex: 1 1 220px; min-width: 0; }
+.mv-settings-sheet .sheet-body { overflow: auto; padding-top: 14px; display: flex; flex-direction: column; gap: 14px; }
+.set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.set-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.set-field > span { font-size: 12px; font-weight: 600; color: var(--ink); }
+.set-field .input { width: 100%; height: 38px; font-size: 12.5px; border-radius: var(--r-input, 11px); }
+.set-field small { font-size: 10.5px; line-height: 1.55; color: var(--muted); }
+.set-check {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.set-check input { margin-top: 2px; width: 16px; height: 16px; accent-color: var(--accent); }
+.set-check div { display: flex; flex-direction: column; gap: 3px; }
+.set-check span { font-size: 12px; font-weight: 600; }
+.set-check small { font-size: 10.5px; line-height: 1.5; color: var(--muted); }
+.set-readonly { border: 1px solid var(--line-soft); border-radius: 14px; background: var(--surface-2); padding: 12px 14px; }
+.set-ro-title { font-size: 11px; font-weight: 650; color: var(--muted); margin-bottom: 8px; letter-spacing: 0.02em; }
+.set-ro-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.set-ro-grid > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.set-ro-grid .span2 { grid-column: 1 / -1; }
+.set-ro-grid span { font-size: 10.5px; color: var(--muted); }
+.set-ro-grid b { font-size: 11.5px; font-weight: 600; overflow-wrap: anywhere; }
+.set-ro-grid code { font-size: 10.5px; line-height: 1.55; color: var(--ink-2); overflow-wrap: anywhere; white-space: pre-wrap; }
+.set-readonly p { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line-soft); font-size: 10.5px; line-height: 1.6; color: var(--muted); }
+.set-refresh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 12px;
+}
+.set-refresh .grow { flex: 1 1 180px; display: flex; flex-direction: column; gap: 2px; }
+.set-refresh b { font-size: 12px; }
+.set-refresh small { color: var(--muted); font-size: 10.5px; }
+.set-refresh .input { width: 130px; height: 34px; font-size: 12px; }
+.set-foot { flex-wrap: wrap; gap: 8px; }
+@media (max-width: 640px) {
+  .set-grid { grid-template-columns: 1fr; }
+  .set-check { grid-column: auto; }
+  .set-ro-grid { grid-template-columns: 1fr; }
+  .set-ro-grid .span2 { grid-column: auto; }
+  .set-refresh .input { flex: 1 1 120px; width: auto; }
+  .set-refresh .btn { flex: 1 1 100%; }
 }
 </style>

@@ -662,7 +662,7 @@ onMounted(() => {
       </header>
       <div v-if="rulesErr" class="banner err sect-banner" role="alert">{{ rulesErr }}</div>
 
-      <div class="tblwrap">
+      <div v-if="rules.length" class="tblwrap">
         <table class="tbl rules-tbl">
           <colgroup>
             <col />
@@ -712,16 +712,17 @@ onMounted(() => {
                 </div>
               </td>
             </tr>
-            <tr v-if="rulesBusy && !rules.length">
-              <td colspan="5" class="empty">正在读取告警规则…</td>
-            </tr>
-            <tr v-else-if="!rules.length">
-              <td colspan="5" class="empty">
-                {{ rulesErr ? '告警规则暂时不可用，请检查服务状态后点「刷新」重试。' : '还没有告警规则。点「新建规则」添加第一条，例如：进程内存 > 800MB，持续 300 秒。' }}
-              </td>
-            </tr>
           </tbody>
         </table>
+      </div>
+      <div v-else class="settings-empty" role="status">
+        {{
+          rulesBusy
+            ? '正在读取告警规则…'
+            : rulesErr
+              ? '告警规则暂时不可用，请检查服务状态后点「刷新」重试。'
+              : '还没有告警规则。点「新建规则」添加第一条，例如：进程内存 > 800MB，持续 300 秒。'
+        }}
       </div>
     </section>
 
@@ -747,7 +748,7 @@ onMounted(() => {
       </header>
       <div v-if="backupsErr" class="banner err sect-banner" role="alert">{{ backupsErr }}</div>
 
-      <div class="tblwrap">
+      <div v-if="backups.length" class="tblwrap">
         <table class="tbl backup-tbl">
           <colgroup>
             <col />
@@ -783,16 +784,17 @@ onMounted(() => {
                 </div>
               </td>
             </tr>
-            <tr v-if="backupsBusy && !backups.length">
-              <td colspan="5" class="empty">正在读取备份列表…</td>
-            </tr>
-            <tr v-else-if="!backups.length">
-              <td colspan="5" class="empty">
-                {{ backupsErr ? '备份列表暂时不可用，请检查服务状态后点「刷新」重试。' : '还没有备份。点「立即备份」生成第一份。' }}
-              </td>
-            </tr>
           </tbody>
         </table>
+      </div>
+      <div v-else class="settings-empty" role="status">
+        {{
+          backupsBusy
+            ? '正在读取备份列表…'
+            : backupsErr
+              ? '备份列表暂时不可用，请检查服务状态后点「刷新」重试。'
+              : '还没有备份。点「立即备份」生成第一份。'
+        }}
       </div>
     </section>
 
@@ -1070,8 +1072,8 @@ onMounted(() => {
   display: flex; align-items: center; gap: 8px;
   padding: 9px 12px;
   border-radius: var(--r-md);
-  background: rgba(47, 107, 255, .07);
-  border: 1px solid rgba(47, 107, 255, .16);
+  background: rgba(82, 111, 93, .07);
+  border: 1px solid rgba(82, 111, 93, .16);
   color: var(--ink-2);
 }
 .banner.err { background: rgba(163, 36, 58, .07); border-color: rgba(163, 36, 58, .22); color: var(--err-ink, #a3243a); }
@@ -1100,6 +1102,14 @@ onMounted(() => {
 .tbl th { position: static; }
 .tbl td { padding-top: 9px; padding-bottom: 9px; vertical-align: middle; }
 .tbl td.empty { display: table-cell; padding: 34px 16px; height: auto; color: var(--muted); text-align: center; }
+/* 空态不放进带 min-width 的宽表：否则 390 下提示会被 820px 表宽带出屏幕，只剩半句。 */
+.settings-empty {
+  padding: 34px 16px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
 .rules-tbl { min-width: 820px; table-layout: fixed; }
 .rules-tbl th:nth-child(4) { padding-left: 10px; padding-right: 10px; }
 .backup-tbl { min-width: 680px; table-layout: fixed; }
@@ -1195,7 +1205,7 @@ onMounted(() => {
   accent-color: var(--accent); cursor: pointer;
 }
 .opt input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.opt:has(input:checked) { color: var(--accent); background: var(--accent-soft, rgba(47, 107, 255, .1)); }
+.opt:has(input:checked) { color: var(--accent); background: var(--accent-soft, rgba(82, 111, 93, .1)); }
 .opt .ellip { flex: 1 1 auto; min-width: 0; }
 .pick-empty { grid-column: 1 / -1; padding: 10px 8px; line-height: 1.5; }
 .pick-more {
@@ -1239,6 +1249,12 @@ onMounted(() => {
   .split2 { padding: 12px; gap: 12px; }
   .subpanel { padding: 12px; }
   .grid2 { grid-template-columns: 1fr; }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  /* 表格内联/行内控件有 scoped 的 26–30px；触屏下全部抬到 44px。 */
+  .state-toggle { height: 44px; padding: 0 14px; }
+  .inner-tbl .btn-sm { height: 44px; }
+  .select-sm { height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

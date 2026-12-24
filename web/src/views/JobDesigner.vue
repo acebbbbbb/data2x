@@ -113,13 +113,13 @@ onMounted(() => {
 
 <template>
   <div class="jd-page">
-    <div v-if="loading" class="card jd-state" role="status">
-      <span class="jd-spin" aria-hidden="true" />
-      正在读取任务配置…
+    <div v-if="loading" class="card jd-state jd-state-loading" role="status">
+      <span class="jd-state-icon jd-state-icon--loading" aria-hidden="true"><span class="jd-spin" /></span>
+      <span class="jd-state-loading-txt">正在读取任务配置…</span>
     </div>
 
     <div v-else-if="err" class="card jd-state jd-state-err" role="alert">
-      <AppIcon name="warning" :size="18" />
+      <span class="jd-state-icon jd-state-icon--err" aria-hidden="true"><AppIcon name="warning" :size="21" /></span>
       <div class="jd-state-txt">
         <strong>任务读取失败</strong>
         <p>{{ err }}</p>
@@ -144,19 +144,38 @@ onMounted(() => {
 .jd-state {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 13px;
   flex-wrap: wrap;
-  justify-content: center;
-  padding: 30px 18px;
+  padding: 22px;
   color: var(--muted);
   font-size: var(--fs-md);
-  text-align: center;
+  text-align: left;
 }
-.jd-state-err {
+.jd-state-icon {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  border: 1px solid var(--line-soft);
+  background: var(--surface-2);
+  color: var(--accent);
+}
+.jd-state-icon--err {
+  border-color: rgba(154, 63, 64, 0.2);
+  background: var(--err-bg);
+  color: var(--err-ink);
+}
+.jd-state-loading-txt {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.jd-state.jd-state-err {
   justify-content: flex-start;
   text-align: left;
-  color: var(--err-ink);
-  border-color: rgba(208, 59, 87, 0.25);
+  border-color: rgba(154, 63, 64, 0.22);
 }
 .jd-state-txt {
   flex: 1 1 220px;
@@ -166,14 +185,16 @@ onMounted(() => {
   gap: 3px;
 }
 .jd-state-txt strong {
-  color: var(--err-ink);
-  font-size: var(--fs-base);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 630;
+  letter-spacing: -0.012em;
 }
 .jd-state-txt p {
   margin: 0;
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
-  line-height: 1.55;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -181,10 +202,11 @@ onMounted(() => {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  margin-left: auto;
 }
 .jd-spin {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   border: 2px solid var(--line-strong);
   border-top-color: var(--accent);
@@ -194,6 +216,16 @@ onMounted(() => {
 @keyframes jd-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+@media (max-width: 520px) {
+  .jd-state-acts {
+    width: 100%;
+    margin-left: 0;
+  }
+  .jd-state-acts .btn {
+    flex: 1 1 auto;
+    padding: 0 10px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

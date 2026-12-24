@@ -674,7 +674,10 @@ fn run_spooled(
     let queue = Arc::new(std::sync::Mutex::new(
         todo.drain(..).rev().collect::<Vec<_>>(),
     ));
-    let seq = Arc::new(AtomicU64::new(spool.next_seq()));
+    // Reserve before readers create parts so ACK cleanup cannot cause a later
+    // retry to reuse a previously accepted Doris stream-load label.
+    let seq_start = spool.reserve_seq_block(1_000_000)?;
+    let seq = Arc::new(AtomicU64::new(seq_start));
 
     // ---- reader 线程（从队列取切片，每条连接一个切片）----
     let mut rd_handles = Vec::new();
@@ -1119,6 +1122,15 @@ pub fn spool_has_state(dir: &std::path::Path) -> bool {
         return false;
     };
     sp.pending().map(|p| !p.is_empty()).unwrap_or(false) || sp.slices_done_len() > 0
+}
+
+pub fn spool_has_compatible_state(dir: &std::path::Path, signature: &str) -> bool {
+    if !spool_has_state(dir) {
+        return false;
+    }
+    std::fs::read_to_string(dir.join(".sig"))
+        .map(|stored| stored.trim() == signature.trim())
+        .unwrap_or(false)
 }
 
 /// 批量导入的默认参数：单表 4 路、8MB 一块。

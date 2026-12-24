@@ -177,6 +177,15 @@ async fn retry_failed(
         .await
         .api_err()?;
     let job_id = job_id.ok_or_else(|| crate::error::ApiError::not_found("运行记录不存在"))?;
+    let saved_params: Option<String> = sqlx::query_scalar("SELECT params FROM run WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&st.db)
+        .await
+        .api_err()?
+        .flatten();
+    let params = saved_params
+        .as_deref()
+        .map(crate::engine::params::from_json_str);
     let ids = crate::engine::runner::failed_table_ids(&st.db, id)
         .await
         .api_err()?;
@@ -185,7 +194,7 @@ async fn retry_failed(
             "这次运行没有失败或停止的表",
         ));
     }
-    match crate::engine::remote::start_sync(&st, job_id, "retry", Some(ids), None).await {
+    match crate::engine::remote::start_sync(&st, job_id, "retry", Some(ids), params).await {
         Ok(run_id) => Ok(Json(serde_json::json!({ "ok": true, "run_id": run_id }))),
         Err(e) => Err(crate::error::ApiError::bad_request(format!("{e:#}"))),
     }
@@ -197,7 +206,7 @@ async fn retry_table(
     Path(rt_id): Path<i64>,
 ) -> Result<Json<serde_json::Value>, crate::error::ApiError> {
     let row = sqlx::query(
-        "SELECT rt.job_table_id, r.job_id FROM run_table rt JOIN run r ON r.id = rt.run_id WHERE rt.id = ?",
+        "SELECT rt.job_table_id, r.job_id, r.params FROM run_table rt JOIN run r ON r.id = rt.run_id WHERE rt.id = ?",
     )
     .bind(rt_id)
     .fetch_optional(&st.db)
@@ -206,7 +215,11 @@ async fn retry_table(
     .ok_or_else(|| crate::error::ApiError::not_found("表记录不存在"))?;
     let jt: i64 = row.get("job_table_id");
     let job_id: i64 = row.get("job_id");
-    match crate::engine::remote::start_sync(&st, job_id, "retry", Some(vec![jt]), None).await {
+    let saved_params: Option<String> = row.get("params");
+    let params = saved_params
+        .as_deref()
+        .map(crate::engine::params::from_json_str);
+    match crate::engine::remote::start_sync(&st, job_id, "retry", Some(vec![jt]), params).await {
         Ok(run_id) => Ok(Json(serde_json::json!({ "ok": true, "run_id": run_id }))),
         Err(e) => Err(crate::error::ApiError::bad_request(format!("{e:#}"))),
     }

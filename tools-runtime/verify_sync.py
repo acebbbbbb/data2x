@@ -8,7 +8,9 @@
   - `--sync` 调用的 `refresh_table.py` 是本目录里同样脱敏后的版本
     （可用 DATA2X_REFRESH_TABLE 覆盖路径；不存在时该表标记失败并给出明确原因）。
   - 对 HANA 的计数走 `/api/probe/rows`（需要 `/data/.verify_creds.json` 里 cron_verify 账号，
-    或 DATA2X_USER/DATA2X_PASSWORD）；对平台的读写走 `_d2x_auth`。
+    或 DATA2X_USER/DATA2X_PASSWORD；该账号必须是 **admin**：12-18 后 probe/rows 与探针任务
+    均为 Admin-only）；对平台的读写走 `_d2x_auth`。
+  - 退出码：0=对账后无未解决项（含 --sync 全部补数成功）；2=仍有 ERROR/未补齐项。
 
 用法：
     python /app/tools-runtime/verify_sync.py                     # 只对比，出报告
@@ -122,6 +124,16 @@ def sync_one(row):
     return ok, " | ".join(tail)
 
 
+def unresolved_after_sync(bad, fixed):
+    """补数后仍未解决的项：对账 ERROR、或没有成功补数的表。
+
+    之前的退出码只看补数前的 bad：--sync 成功补完 JCDS 后仍 return 2，
+    导致 cron_notify 在「已经自动修好」的情况下继续累计失败并告警。
+    """
+    fixed_ok = {f.get("table") for f in fixed if f.get("ok")}
+    return [r for r in bad if r.get("verdict") == "ERROR" or r.get("dst") not in fixed_ok]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", default="179,180,181,182,183,184,185,186,187,188,189,190,193,201,382,383,384,392",
@@ -198,6 +210,10 @@ def main():
             fixed.append(dict(table=r["dst"], ok=ok, note=note))
             print("      → %s %s" % ("成功" if ok else "失败", note), flush=True)
 
+    unresolved = unresolved_after_sync(bad, fixed) if bad else []
+    if bad:
+        print("补数后未解决：%d 张" % len(unresolved), flush=True)
+
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     payload = {"at": datetime.now().isoformat(timespec="seconds"), "elapsed_s": round(time.time() - t0),
                "jobs": jobs, "rows": res, "sync": fixed}
@@ -220,13 +236,16 @@ def main():
         lines += ["", "## 补数结果", "", "| 表 | 结果 | 备注 |", "|---|---|---|"]
         for f in fixed:
             lines.append("| `%s` | %s | %s |" % (f["table"], "成功" if f["ok"] else "失败", f["note"]))
+    if bad:
+        lines += ["", "补数后未解决：**%d 张**" % len(unresolved)]
     try:
         with open(os.path.join(DATA, "_verify_sync.md"), "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
     except Exception as e:
         print("写报告失败（不影响对账结论）：%s" % e, file=sys.stderr, flush=True)
     print("报告：data/_verify_sync.md", flush=True)
-    return 0 if not bad else 2
+    # 退出码反映「本轮结束后是否仍有未解决的对账问题」，而不是补数前的瞬时差异。
+    return 0 if not unresolved else 2
 
 
 if __name__ == "__main__":

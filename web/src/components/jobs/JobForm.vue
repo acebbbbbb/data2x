@@ -1071,6 +1071,7 @@ defineExpose({
                 <select
                   ref="srcSel"
                   class="select"
+                  :title="sourceConns.find((c) => c.id === draft.source_conn_id)?.name || '选择源连接'"
                   :class="{ bad: showIssues && liveIssues.some((i) => i.field === 'source_conn_id') }"
                   :value="draft.source_conn_id"
                   :disabled="formLocked"
@@ -1090,6 +1091,7 @@ defineExpose({
                 <span class="jf-l">源 Schema / 库 <em class="jf-req" aria-hidden="true">*</em></span>
                 <select
                   class="select"
+                  :title="sourceSchema || '选择 Schema'"
                   :value="sourceSchema"
                   :disabled="formLocked || !draft.source_conn_id || schemasLoading || (!schemas.length && !schemasError)"
                   @change="onSchemaChange"
@@ -1112,6 +1114,7 @@ defineExpose({
                 <select
                   ref="dstSel"
                   class="select"
+                  :title="targetConn ? `${targetConn.name}${targetConn.database ? ` · ${targetConn.database}` : ''}` : '选择目标 Doris 连接'"
                   :class="{ bad: showIssues && liveIssues.some((i) => i.field === 'target_conn_id') }"
                   :value="draft.target_conn_id"
                   :disabled="formLocked"
@@ -1247,20 +1250,22 @@ defineExpose({
               </div>
               <span class="jf-step" aria-hidden="true">3</span>
             </div>
-            <div class="segmented jf-cronseg" role="group" aria-label="调度预设">
-              <button
-                v-for="p in CRON_PRESETS"
-                :key="p.label"
-                type="button"
-                class="seg"
-                :class="{ on: draft.cron.trim() === p.value }"
-                :aria-pressed="draft.cron.trim() === p.value"
-                :title="p.hint"
-                :disabled="formLocked"
-                @click="draft.cron = p.value"
-              >
-                {{ p.label }}
-              </button>
+            <div class="jf-cronseg-wrap">
+              <div class="segmented jf-cronseg" role="group" aria-label="调度预设">
+                <button
+                  v-for="p in CRON_PRESETS"
+                  :key="p.label"
+                  type="button"
+                  class="seg"
+                  :class="{ on: draft.cron.trim() === p.value }"
+                  :aria-pressed="draft.cron.trim() === p.value"
+                  :title="p.hint"
+                  :disabled="formLocked"
+                  @click="draft.cron = p.value"
+                >
+                  {{ p.label }}
+                </button>
+              </div>
             </div>
             <label class="jf-f jf-gap">
               <span class="jf-l">cron 表达式（5 段）</span>
@@ -1326,7 +1331,7 @@ defineExpose({
                   :data-upstream-id="o.id"
                   @change="toggleUpstream(o.id, $event)"
                 />
-                <span class="jf-dep-name">{{ o.name }} <span class="jf-dep-id">#{{ o.id }}</span></span>
+                    <span class="jf-dep-name" :title="`${o.name} #${o.id}`">{{ o.name }} <span class="jf-dep-id">#{{ o.id }}</span></span>
                 <span class="pill" :class="o.enabled ? 'ok' : 'idle'"><span class="dot" />{{ o.enabled ? '启用' : '停用' }}</span>
               </label>
             </div>
@@ -1443,8 +1448,8 @@ defineExpose({
       </div>
 
       <!-- 整页模式底部操作条 -->
-      <footer v-if="props.mode === 'page'" class="jf-actionbar">
-        <div class="jf-actionbar-hint" :class="{ warn: !!liveIssue }">
+      <footer v-if="props.mode === 'page'" class="jf-actionbar" aria-label="任务操作栏">
+        <div class="jf-actionbar-hint" :class="{ warn: !!liveIssue }" role="status" aria-live="polite">
           <template v-if="liveIssue"><AppIcon name="info" :size="14" /><span>{{ liveIssue }}</span></template>
           <template v-else><AppIcon name="check" :size="14" /><span>必填项已就绪，可保存{{ draft.tables.length ? ` · ${draft.tables.length} 张表` : '' }}</span></template>
         </div>

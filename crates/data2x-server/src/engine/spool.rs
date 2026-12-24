@@ -33,6 +33,7 @@ const CSV_EXT: &str = ".csv";
 const JSON_EXT: &str = ".json";
 const TMP_EXT: &str = ".tmp";
 const SLICES_DONE: &str = "slices.done";
+const SEQ_HIGH_WATER: &str = "seq.high-water";
 // 同步定义签名：残留分片还能不能接着用，全看这一行。
 const SIG_FILE: &str = ".sig";
 
@@ -179,8 +180,12 @@ impl Spool {
     /// 跳过它会让新分片复用一个正被（可能还活着的）writer 写着的临时文件。
     /// 只有启动时调用，所以目录里文件多点也就扫一次，不做缓存。
     pub fn next_seq(&self) -> u64 {
+        let persisted = fs::read_to_string(self.root.join(SEQ_HIGH_WATER))
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(0);
         let Ok(rd) = fs::read_dir(&self.root) else {
-            return 0;
+            return persisted;
         };
         let mut max_seq: Option<u64> = None;
         for entry in rd.flatten() {
@@ -194,7 +199,16 @@ impl Spool {
                 max_seq = Some(max_seq.map_or(seq, |m: u64| m.max(seq)));
             }
         }
-        max_seq.map_or(0, |m| m.saturating_add(1))
+        max_seq.map_or(persisted, |m| m.saturating_add(1).max(persisted))
+    }
+
+    /// Reserve a durable range before creating parts. ACK may delete every CSV,
+    /// but the next run must never reuse a Doris label from this range.
+    pub fn reserve_seq_block(&self, count: u64) -> std::io::Result<u64> {
+        let start = self.next_seq();
+        let end = start.saturating_add(count.max(1));
+        write_sync(&self.root.join(SEQ_HIGH_WATER), end.to_string().as_bytes())?;
+        Ok(start)
     }
 
     /// 落一个分片。
@@ -525,6 +539,19 @@ mod tests {
 
         spool.put(1, b"y", 1)?;
         assert_eq!(spool.next_seq(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn reserved_sequence_survives_acknowledgement() -> Result<()> {
+        let root = temp_root("reserved-seq");
+        let spool = Spool::open(&root.0)?;
+        let start = spool.reserve_seq_block(32)?;
+        assert_eq!(start, 0);
+        assert_eq!(spool.next_seq(), 32);
+        drop(spool);
+        let reopened = Spool::open(&root.0)?;
+        assert_eq!(reopened.next_seq(), 32);
         Ok(())
     }
 

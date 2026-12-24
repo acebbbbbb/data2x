@@ -289,7 +289,7 @@ onMounted(async () => {
       <section class="card list">
         <div class="list-head">
           <label class="srch">
-            <span class="ico">⌕</span>
+            <AppIcon name="search" :size="15" class="ico" />
             <input v-model="q" class="input" placeholder="搜索表名 / 描述…" aria-label="搜索表" />
           </label>
           <select v-model="layer" class="select" style="width: 132px" aria-label="按图层过滤">
@@ -414,8 +414,8 @@ onMounted(async () => {
 .banner {
   padding: 9px 12px;
   border-radius: var(--r-md);
-  background: rgba(47, 107, 255, .07);
-  border: 1px solid rgba(47, 107, 255, .16);
+  background: rgba(82, 111, 93, .07);
+  border: 1px solid rgba(82, 111, 93, .16);
   color: var(--ink-2);
   margin-bottom: 10px;
 }
@@ -433,7 +433,7 @@ onMounted(async () => {
   border-radius: var(--r-sm); text-align: left; color: var(--ink); font-size: var(--fs-md);
 }
 .conn-row:hover, .schema-row:hover { background: var(--hover, rgba(15, 23, 42, .05)); }
-.conn-row.on, .schema-row.on { background: rgba(47, 107, 255, .1); color: var(--accent); }
+.conn-row.on, .schema-row.on { background: rgba(82, 111, 93, .1); color: var(--accent); }
 .conn-row:active, .schema-row:active { transform: scale(.985); box-shadow: inset 0 1px 2px rgba(15, 23, 42, .12); }
 .conn-row:focus-visible, .schema-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .conn-row { font-weight: 560; }
@@ -465,8 +465,8 @@ onMounted(async () => {
 .tname-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .mini-tag { font-size: var(--fs-xs); margin-right: 4px; }
 .tag.k-ods { color: #0f9d68; background: rgba(15, 157, 104, .1); border-color: rgba(15, 157, 104, .25); }
-.tag.k-dwd { color: #2f6bff; background: rgba(47, 107, 255, .1); border-color: rgba(47, 107, 255, .25); }
-.tag.k-dws { color: #7a63ff; background: rgba(122, 99, 255, .1); border-color: rgba(122, 99, 255, .25); }
+.tag.k-dwd { color: #526f5d; background: rgba(82, 111, 93, .1); border-color: rgba(82, 111, 93, .25); }
+.tag.k-dws { color: #6f7f68; background: rgba(138, 123, 92, .1); border-color: rgba(138, 123, 92, .25); }
 .tag.k-ads { color: #b45309; background: rgba(180, 83, 9, .1); border-color: rgba(180, 83, 9, .25); }
 .tag.k-other { color: var(--ink-2); background: var(--surface-3, rgba(15, 23, 42, .06)); border-color: var(--line); }
 

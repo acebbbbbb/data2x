@@ -1889,8 +1889,7 @@ async fn run_api_with_conn_until(
 
 /// SQL 里出现在引号外的 `:name`（含内置时间占位符）
 fn scanned_params(sql: &str) -> Vec<String> {
-    // 借用 check_placeholders 的扫描器：声明为空数组，未知的全返回
-    check_placeholders(sql, &[]).unwrap_or_default()
+    scan_params(sql)
 }
 
 async fn run_sql(
@@ -3313,6 +3312,16 @@ mod tests {
         // 时间占位符写在引号里 = 不会被替换，必须报错
         assert!(check_placeholders("where d >= ':yesterday'", &declared).is_ok());
         assert!(check_placeholders("where a=:docz", &declared).is_err());
+    }
+
+    #[test]
+    fn execution_placeholder_scan_returns_declared_and_builtin_names() {
+        assert_eq!(
+            scanned_params(
+                "SELECT * FROM t WHERE region=:region AND d>=:yesterday AND note=':ignored'"
+            ),
+            vec!["region", "yesterday"]
+        );
     }
 
     #[tokio::test]

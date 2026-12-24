@@ -24,7 +24,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -39,6 +39,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/mv/{name}/pause", post(pause))
         .route("/api/mv/{name}/resume", post(resume))
         .route("/api/mv/{name}/schedule", put(set_schedule))
+        .route("/api/mv/{name}/settings", put(update_settings))
         .route("/api/mv/{name}/tasks", get(task_history))
 }
 
@@ -55,6 +56,62 @@ fn safe_ident(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// `MvProperties` 在 Doris 里的形态是 `{workload_group=wg_sync, enable_nondeterministic_function=true}`，
+/// 值里不含逗号/等号；这里只做展示与默认值解析，不参与任何 SQL 拼接。
+fn mv_property_map(raw: &str) -> std::collections::HashMap<String, String> {
+    let mut out = std::collections::HashMap::new();
+    let body = raw.trim().trim_start_matches('{').trim_end_matches('}');
+    for part in body.split(',') {
+        if let Some((k, v)) = part.split_once('=') {
+            let k = k.trim();
+            if !k.is_empty() {
+                out.insert(k.to_string(), v.trim().to_string());
+            }
+        }
+    }
+    out
+}
+
+fn prop_bool(map: &std::collections::HashMap<String, String>, key: &str, default: bool) -> bool {
+    map.get(key)
+        .map(|v| v.eq_ignore_ascii_case("true") || v == "1")
+        .unwrap_or(default)
+}
+
+fn prop_i64(map: &std::collections::HashMap<String, String>, key: &str, default: i64) -> i64 {
+    map.get(key).and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(default)
+}
+
+/// 从 `BUILD IMMEDIATE REFRESH AUTO ON SCHEDULE EVERY 1 HOUR STARTS ...` 取刷新方式。
+fn refresh_method_of(info: &str) -> String {
+    let up = info.to_ascii_uppercase();
+    if let Some(p) = up.find("REFRESH ") {
+        let rest = &up[p + "REFRESH ".len()..];
+        let raw = rest.split_whitespace().next().unwrap_or("");
+        let m: String = raw.chars().filter(|c| c.is_ascii_alphabetic()).collect();
+        match m.as_str() {
+            "AUTO" => return "AUTO".to_string(),
+            "COMPLETE" => return "COMPLETE".to_string(),
+            "PARTITIONS" => return "PARTITIONS".to_string(),
+            "INCREMENTAL" => return "INCREMENTAL".to_string(),
+            _ => {}
+        }
+    }
+    "AUTO".to_string()
+}
+
+/// `MTMVPartitionInfo{partitionType=SELF_MANAGE, ...}` → SELF_MANAGE / FOLLOW_BASE_TABLE。
+fn partition_type_of(raw: &str) -> String {
+    if let Some(p) = raw.find("partitionType=") {
+        let rest = &raw[p + "partitionType=".len()..];
+        let t: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        if !t.is_empty() {
+            return t;
+        }
+    }
+    String::new()
+}
+
 #[derive(Serialize, Clone)]
 struct MvView {
     name: String,
@@ -63,6 +120,18 @@ struct MvView {
     in_sync: bool,
     schedule: String,
     job_status: String,
+    /// `RefreshInfo` 里的刷新方式：AUTO / COMPLETE / PARTITIONS / INCREMENTAL
+    refresh_method: String,
+    /// Doris 原始 RefreshInfo（供设置弹层解释当前计划）
+    refresh_info: String,
+    /// SELF_MANAGE / FOLLOW_BASE_TABLE；重建 MV 才能改，只读展示
+    partition_type: String,
+    /// MvProperties 的常用项：workload_group / refresh_partition_num / grace_period / use_for_rewrite
+    workload_group: String,
+    refresh_partition_num: i64,
+    grace_period: i64,
+    use_for_rewrite: bool,
+    enable_nondeterministic_function: bool,
     rows: i64,
     last_status: String,
     last_duration_ms: i64,
@@ -89,6 +158,13 @@ struct Snap {
 fn snap() -> &'static Mutex<Option<Snap>> {
     static S: OnceLock<Mutex<Option<Snap>>> = OnceLock::new();
     S.get_or_init(|| Mutex::new(None))
+}
+
+/// 快照代际：每次主动失效（pause/resume/schedule/settings）递增。后台刷新在开始时记住代际，
+/// 收集完成时代际已变就丢弃结果，避免「设置保存后，旧的 in-flight 刷新把旧值写回缓存」。
+fn snap_gen() -> &'static AtomicU64 {
+    static G: OnceLock<AtomicU64> = OnceLock::new();
+    G.get_or_init(|| AtomicU64::new(0))
 }
 
 /// 后台刷新的单飞开关，避免轮询把刷新任务叠起来。
@@ -134,6 +210,7 @@ async fn list(State(st): State<AppState>, Query(q): Query<ListQ>) -> ApiResult<J
     }
 
     let key = (id, db.clone());
+    let list_gen = snap_gen().load(Ordering::SeqCst);
     if let Some(s) = snap().lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         if s.key == key {
             let out = s.out.clone();
@@ -156,11 +233,13 @@ async fn list(State(st): State<AppState>, Query(q): Query<ListQ>) -> ApiResult<J
     // 还没有快照（服务刚起来）：先只算元数据（几百毫秒到 8 秒，不含 count(*)），
     // 立刻返回；行数交给后台去补，界面先显示「—」。
     let out = collect(&st, id, &db, false).await?;
-    *snap().lock().unwrap_or_else(|e| e.into_inner()) = Some(Snap {
-        at: Instant::now(),
-        key: key.clone(),
-        out: out.clone(),
-    });
+    if snap_gen().load(Ordering::SeqCst) == list_gen {
+        *snap().lock().unwrap_or_else(|e| e.into_inner()) = Some(Snap {
+            at: Instant::now(),
+            key: key.clone(),
+            out: out.clone(),
+        });
+    }
     if !refreshing().swap(true, Ordering::SeqCst) {
         let st2 = st.clone();
         let db2 = db.clone();
@@ -176,9 +255,14 @@ async fn list(State(st): State<AppState>, Query(q): Query<ListQ>) -> ApiResult<J
 
 /// 后台刷新：拿元数据 + 把过期的行数补上，最后替换快照。
 async fn refresh(st: AppState, id: i64, db: String) -> anyhow::Result<()> {
+    let started_gen = snap_gen().load(Ordering::SeqCst);
     let out = collect(&st, id, &db, true)
         .await
         .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    // 收集期间有主动失效（设置/调度/暂停变化）→ 丢弃旧结果，交给下一次读取重新采集。
+    if snap_gen().load(Ordering::SeqCst) != started_gen {
+        return Ok(());
+    }
     *snap().lock().unwrap_or_else(|e| e.into_inner()) = Some(Snap {
         at: Instant::now(),
         key: (id, db),
@@ -195,6 +279,7 @@ async fn collect(st: &AppState, id: i64, db: &str, with_counts: bool) -> ApiResu
         &cfg,
         &format!(
             "SELECT Name, State, RefreshState, SyncWithBaseTables \
+             , RefreshInfo, MvProperties, MvPartitionInfo \
              FROM mv_infos('database'='{db}')"
         ),
     )
@@ -276,6 +361,8 @@ async fn collect(st: &AppState, id: i64, db: &str, with_counts: bool) -> ApiResu
             let job = jobs
                 .iter()
                 .find(|j| j.first().map(|s| s == &name).unwrap_or(false));
+            let refresh_info = r.get(4).cloned().unwrap_or_default();
+            let props = mv_property_map(r.get(5).map(String::as_str).unwrap_or(""));
             MvView {
                 rows: cached_rows(&name),
                 state: r.get(1).cloned().unwrap_or_default(),
@@ -287,6 +374,14 @@ async fn collect(st: &AppState, id: i64, db: &str, with_counts: bool) -> ApiResu
                 job_status: job
                     .map(|j| j.get(2).cloned().unwrap_or_default())
                     .unwrap_or_default(),
+                refresh_method: refresh_method_of(&refresh_info),
+                refresh_info,
+                partition_type: partition_type_of(r.get(6).map(String::as_str).unwrap_or("")),
+                workload_group: props.get("workload_group").cloned().unwrap_or_default(),
+                refresh_partition_num: prop_i64(&props, "refresh_partition_num", 1),
+                grace_period: prop_i64(&props, "grace_period", 0),
+                use_for_rewrite: prop_bool(&props, "use_for_rewrite", true),
+                enable_nondeterministic_function: prop_bool(&props, "enable_nondeterministic_function", false),
                 last_status: last
                     .map(|t| t.get(1).cloned().unwrap_or_default())
                     .unwrap_or_default(),
@@ -330,6 +425,26 @@ mod tests {
         assert!(!safe_ident("warehouses`; drop table x"));
         assert!(!safe_ident(""));
         assert!(!safe_ident("a-b"));
+    }
+
+    #[test]
+    fn mv_properties_and_refresh_info_parse_for_settings() {
+        let props = mv_property_map("{enable_nondeterministic_function=true, workload_group=wg_sync}");
+        assert_eq!(props.get("workload_group").map(String::as_str), Some("wg_sync"));
+        assert!(prop_bool(&props, "enable_nondeterministic_function", false));
+        assert!(prop_bool(&props, "use_for_rewrite", true));
+        assert_eq!(prop_i64(&props, "refresh_partition_num", 1), 1);
+        let info = "BUILD IMMEDIATE REFRESH AUTO ON SCHEDULE EVERY 1 HOUR STARTS \"2026-12-12 03:50:00\"";
+        assert_eq!(refresh_method_of(info), "AUTO");
+        assert_eq!(every_minutes_of(info), Some(60));
+        let complete = "BUILD IMMEDIATE REFRESH COMPLETE ON SCHEDULE EVERY 15 MINUTE";
+        assert_eq!(refresh_method_of(complete), "COMPLETE");
+        assert_eq!(every_minutes_of(complete), Some(15));
+        assert_eq!(
+            partition_type_of("MTMVPartitionInfo{partitionType=FOLLOW_BASE_TABLE, partitionCol='GJAHR'}"),
+            "FOLLOW_BASE_TABLE"
+        );
+        assert_eq!(partition_type_of("MTMVPartitionInfo{partitionType=SELF_MANAGE}"), "SELF_MANAGE");
     }
 }
 
@@ -588,6 +703,7 @@ async fn check_writable(st: &AppState, h: &HeaderMap) -> ApiResult<()> {
 }
 
 fn drop_snapshot() {
+    snap_gen().fetch_add(1, Ordering::SeqCst);
     *snap().lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
@@ -793,6 +909,179 @@ async fn set_schedule(
     drop_snapshot();
     Ok(Json(serde_json::json!({
         "ok": true, "action": "schedule", "every": every,
+        "status": status_of(&st, &cfg, &db, &name).await,
+    })))
+}
+
+/// 从 RefreshInfo 里读 `EVERY n MINUTE/HOUR/DAY` 的分钟数（用于设置保存时判断是否真的需要改调度）。
+fn every_minutes_of(info: &str) -> Option<i64> {
+    let up = info.to_ascii_uppercase();
+    let p = up.find("EVERY ")?;
+    let mut it = up[p + "EVERY ".len()..].split_whitespace();
+    let n: i64 = it.next()?.parse().ok()?;
+    let mult = match it.next()? {
+        "MINUTE" | "MINUTES" => 1,
+        "HOUR" | "HOURS" => 60,
+        "DAY" | "DAYS" => 1440,
+        _ => return None,
+    };
+    Some(n * mult)
+}
+
+/// `PUT /api/mv/{name}/settings` —— 设置物化视图作业的功能参数。
+///
+/// 只做 Doris 支持在线 ALTER 的参数；分区方式 / Query SQL / 列定义 / 增量 IVM 等重建级参数不动，
+/// 在 `Mv.vue` 设置弹层里明确标注「需重建」。
+/// - refresh_method: auto | complete → `ALTER ... REFRESH <方法> ON SCHEDULE EVERY <n>`
+/// - every_minutes: 同时改调度周期（沿用原 set_schedule 的行为；只有变化时才执行 ALTER）
+/// - refresh_partition_num: 每次 INSERT 刷新的分区数（1..64，默认 1）
+/// - grace_period: 查询改写宽限期（秒，0..86400）
+/// - use_for_rewrite: 是否参与 Doris 透明改写（bool）
+///
+/// 各 ALTER 依次执行；Doris 没有跨语句事务，若部分成功返回 500 时会带上已执行步骤，前端刷新后显示真实值。
+#[derive(Deserialize, Default)]
+struct SettingsBody {
+    #[serde(default)]
+    refresh_method: Option<String>,
+    #[serde(default)]
+    every_minutes: Option<i64>,
+    #[serde(default)]
+    refresh_partition_num: Option<i64>,
+    #[serde(default)]
+    grace_period: Option<i64>,
+    #[serde(default)]
+    use_for_rewrite: Option<bool>,
+}
+
+async fn update_settings(
+    State(st): State<AppState>,
+    Path(name): Path<String>,
+    Query(q): Query<DbQ>,
+    headers: HeaderMap,
+    Json(body): Json<SettingsBody>,
+) -> ApiResult<Json<serde_json::Value>> {
+    check_name(&name)?;
+    check_writable(&st, &headers).await?;
+    let db = pick_db(&q)?;
+    let (_, cfg) = pick_conn(&st, q.conn_id).await?;
+
+    let method = match body.refresh_method.as_deref() {
+        Some(m) => match m.trim().to_ascii_uppercase().as_str() {
+            "AUTO" => Some("AUTO".to_string()),
+            "COMPLETE" => Some("COMPLETE".to_string()),
+            _ => {
+                return Err(crate::error::ApiError::bad_request(
+                    "refresh_method 只能是 auto / complete",
+                ))
+            }
+        },
+        None => None,
+    };
+    if let Some(m) = body.every_minutes {
+        if !(5..=10_080).contains(&m) {
+            return Err(crate::error::ApiError::bad_request(
+                "every_minutes 必须在 5..10080（5 分钟到 7 天）之间",
+            ));
+        }
+    }
+    if let Some(n) = body.refresh_partition_num {
+        if !(1..=64).contains(&n) {
+            return Err(crate::error::ApiError::bad_request(
+                "refresh_partition_num 必须在 1..64 之间",
+            ));
+        }
+    }
+    if let Some(g) = body.grace_period {
+        if !(0..=86_400).contains(&g) {
+            return Err(crate::error::ApiError::bad_request(
+                "grace_period 必须在 0..86400（秒）之间",
+            ));
+        }
+    }
+    if body.refresh_method.is_none()
+        && body.every_minutes.is_none()
+        && body.refresh_partition_num.is_none()
+        && body.grace_period.is_none()
+        && body.use_for_rewrite.is_none()
+    {
+        return Err(crate::error::ApiError::bad_request("没有要保存的设置项"));
+    }
+
+    // 读当前 RefreshInfo / MvProperties，只在真正有变化时发 ALTER，避免无谓地碰调度。
+    let info = mysql::query_rows(
+        &cfg,
+        &format!(
+            "SELECT RefreshInfo, MvProperties FROM mv_infos('database'='{db}') WHERE Name='{name}'"
+        ),
+    )
+    .await
+    .api_err()?;
+    let Some(row) = info.first() else {
+        return Err(crate::error::ApiError::bad_request(format!(
+            "物化视图 {name} 不存在或当前库不对"
+        )));
+    };
+    let cur_refresh_info = row.first().cloned().unwrap_or_default();
+    let cur_props = mv_property_map(row.get(1).map(String::as_str).unwrap_or(""));
+    let cur_method = refresh_method_of(&cur_refresh_info);
+    let cur_every = every_minutes_of(&cur_refresh_info).unwrap_or(0);
+    let want_method = method.clone().unwrap_or_else(|| cur_method.clone());
+    let want_every = body.every_minutes.unwrap_or(cur_every);
+    let mut applied: Vec<String> = Vec::new();
+
+    let schedule_changed = want_method != cur_method
+        || (body.every_minutes.is_some() && body.every_minutes != Some(cur_every));
+    if schedule_changed {
+        if !matches!(want_method.as_str(), "AUTO" | "COMPLETE") {
+            return Err(crate::error::ApiError::bad_request(format!(
+                "当前刷新方式是 {cur_method}；改调度/刷新方式时请同时指定 refresh_method=auto 或 complete"
+            )));
+        }
+        if want_every <= 0 {
+            return Err(crate::error::ApiError::bad_request(
+                "当前 RefreshInfo 里读不到周期；请同时给 every_minutes",
+            ));
+        }
+        let every_lit = if want_every % 60 == 0 {
+            format!("{} HOUR", want_every / 60)
+        } else {
+            format!("{want_every} MINUTE")
+        };
+        let sql = format!(
+            "ALTER MATERIALIZED VIEW `{db}`.`{name}` REFRESH {want_method} ON SCHEDULE EVERY {every_lit}"
+        );
+        mysql::exec(&cfg, &sql).await.api_err()?;
+        applied.push("schedule".to_string());
+    }
+
+    let mut sets: Vec<String> = Vec::new();
+    if let Some(n) = body.refresh_partition_num {
+        if prop_i64(&cur_props, "refresh_partition_num", 1) != n {
+            sets.push(format!("\"refresh_partition_num\" = \"{n}\""));
+        }
+    }
+    if let Some(g) = body.grace_period {
+        if prop_i64(&cur_props, "grace_period", 0) != g {
+            sets.push(format!("\"grace_period\" = \"{g}\""));
+        }
+    }
+    if let Some(rw) = body.use_for_rewrite {
+        if prop_bool(&cur_props, "use_for_rewrite", true) != rw {
+            sets.push(format!("\"use_for_rewrite\" = \"{}\"", if rw { "true" } else { "false" }));
+        }
+    }
+    if !sets.is_empty() {
+        let sql = format!(
+            "ALTER MATERIALIZED VIEW `{db}`.`{name}` SET ({})",
+            sets.join(", ")
+        );
+        mysql::exec(&cfg, &sql).await.api_err()?;
+        applied.push("properties".to_string());
+    }
+
+    drop_snapshot();
+    Ok(Json(serde_json::json!({
+        "ok": true, "action": "settings", "applied": applied,
         "status": status_of(&st, &cfg, &db, &name).await,
     })))
 }
