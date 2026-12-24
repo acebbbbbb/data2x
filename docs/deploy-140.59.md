@@ -3,7 +3,7 @@
 > **2026-12-24 当前拓扑：五服务拆分（quadlet + nginx 网关）**。
 > 140.59 运行 `d2x-control / executor / notify / dataapi / modeling` 五个容器（UID 10001，
 > 健康检查与 `HealthOnFailure`），不再运行单体 `data2x`。2026-12-24 单服务发布验证后：
-> `d2x-notify` 独占镜像 `data2x:20261224-notify-svc1`，其余四个仍在
+> `d2x-notify` 独占镜像 `data2x:20261224-notify-crate`，其余四个仍在
 > `data2x:20261224-notify-boundary`；五个 unit 的 Image= 可以独立指向各自 tag。
 > 公开入口仍是 `http://192.168.140.59:8787`；host nginx 将 `/api/notify/*`、`/api/dataapis*`、
 > `/api/keys*`、`/open*`、`/api/modeling/*` 转到对应服务，其余转到 `127.0.0.1:8788` 的 control。
@@ -18,8 +18,7 @@
 >
 > **按服务编译**：`data2x-server` 新增 `svc_control / svc_executor / svc_notify / svc_dataapi /
 > svc_modeling` feature（`default=full` 为五者并集），五套 feature 的最小构建均已通过。
-> 单服务构建：
-> `cargo build --release --no-default-features --features svc_notify --bin data2x-notify`。
+> 五个服务入口已拆成独立 Cargo package，单服务构建：`cargo build --release -p data2x-notify`。
 > Dockerfile 默认全量发布仍用 `default=full` 一次构建（逐服务分别编会让共享库按 feature
 > 集合重编五次，实测 30m42s，反而更慢）。
 > `d2x-executor.container` 显式带 `DATA2X_NOTIFY_URL=http://d2x-notify:8792`：

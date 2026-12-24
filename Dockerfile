@@ -105,8 +105,9 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharin
 # 2) 再拷真实源码。默认 all 编全量；BUILD_SERVICE=notify 时只编 notify feature
 #    及其二进制（仍编 sql 小工具给运行时复用），不会连带编其它服务。
 COPY . .
-# all 路径 --bins 和 --example sql 必须在同一次 cargo 调用里（否则第二次会让
-# data2x-server lib 重编）；单服务路径同理一次编 bin + sql。
+# 服务入口已经拆成独立 crate：all 编整个 workspace；单服务只编对应 -p crate
+# （该 crate 的 Cargo.toml 已把 data2x-server 的 feature 精确固定为 svc_<role>）。
+# sql example 仍属于 data2x-server；单服务路径用 no-default-features 单独编它。
 RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=sccache,target=/root/.cache/sccache,sharing=locked \
@@ -114,14 +115,16 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharin
     set -eux; \
     case "${BUILD_SERVICE}" in \
       all) \
-        cargo-d2x cargo build --release --locked --bins --example sql; \
+        cargo-d2x cargo build --release --locked --workspace --bins --example sql; \
         for b in data2x data2x-control data2x-executor data2x-notify data2x-dataapi data2x-modeling; do \
           install -D "target/release/$b" "/out/$b"; \
         done; \
         install -D target/release/examples/sql /out/sql ;; \
       control|executor|notify|dataapi|modeling) \
-        cargo-d2x cargo build --release --locked --no-default-features \
-          --features "svc_${BUILD_SERVICE}" --bin "data2x-${BUILD_SERVICE}" --example sql; \
+        cargo-d2x cargo build --release --locked -p "data2x-${BUILD_SERVICE}" \
+          --bin "data2x-${BUILD_SERVICE}"; \
+        cargo-d2x cargo build --release --locked -p data2x-server \
+          --no-default-features --example sql; \
         install -D "target/release/data2x-${BUILD_SERVICE}" "/out/data2x-${BUILD_SERVICE}"; \
         install -D target/release/examples/sql /out/sql ;; \
       *) echo "unsupported BUILD_SERVICE=${BUILD_SERVICE}" >&2; exit 2 ;; \

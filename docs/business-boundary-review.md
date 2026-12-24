@@ -195,7 +195,7 @@ reqwest 调用 executor/notify/dataapi/modeling），结论是：
   平台自己的摘要查询，不再 import `api::runs`。`api::runs` 仍供任务管理 API 使用，
   但首页没有对执行/控制路由的编译依赖。
 - 验证：`svc_control`、`svc_dataapi`、`svc_modeling`、`svc_executor`、`svc_notify`
-  五套 `cargo check --no-default-features --features svc_<role> --bin data2x-<role>` 全通过；
+五套 `cargo check -p data2x-<role>` 全通过（第五轮拆分服务 crate 后的现行命令）；
   `cargo check --all-features --all-targets` 通过；`cargo test --lib` **424 passed / 1 ignored**。
 
 ## 2026-12-24 第二轮落地（通知边界）
@@ -235,8 +235,7 @@ reqwest 调用 executor/notify/dataapi/modeling），结论是：
 | dataapi | 33 | 30 |
 | modeling | 32 | 28 |
 
-- 验证：五套 feature `cargo check --no-default-features --features svc_<role> --bin data2x-<role>`
-  全通过；`cargo check --all-features --all-targets` 通过；`cargo test --lib`
+- 验证：五套 feature `cargo check -p data2x-<role>` 全通过；`cargo check --all-features --all-targets` 通过；`cargo test --lib`
   **424 passed / 0 failed / 1 ignored**。
 
 ## 2026-12-24 第四轮落地（独立镜像发布流水线）
@@ -255,5 +254,22 @@ reqwest 调用 executor/notify/dataapi/modeling），结论是：
   该单服务镜像仍共享 runtime 基础层（Python/dbt venv/web 资源），本轮独立的是二进制/tag/
   发布单元，不是把 runtime 层也裁到最小；每服务镜像真正 slim 是后续优化。
 
-独立 crate 仍未拆；这轮推进的是独立镜像发布。下一步可沿 cgroup/镜像层继续瘦身，
-或确认继续拆共享 crate。
+## 2026-12-24 第五轮落地（服务入口独立 crate）
+
+- workspace 从 1 个 package 变为：`data2x-server`（业务 lib + 单体 `data2x`）+
+  `data2x-control / data2x-executor / data2x-notify / data2x-dataapi / data2x-modeling`
+  五个服务 package。原 `data2x-server/src/bin/*.rs` 全部删除，入口迁到各自
+  `crates/data2x-*/src/main.rs`。
+- 每个服务 package 以 `default-features=false, features=["svc_<role>"]` 依赖
+  `data2x-server`；`cargo tree -p data2x-notify -e features -i data2x-server` 实测只为
+  `svc_notify`。因此单服务构建/发布现在从 crate 入口开始：`cargo build --release -p data2x-notify`。
+- Dockerfile 同步改为：all 用 `--workspace --bins --example sql`；BUILD_SERVICE 用
+  `-p data2x-<role> --bin data2x-<role>`，sql 用 `-p data2x-server --no-default-features
+  --example sql`。本地 release/deploy 的 `--service` 流程沿用上一轮。
+- 这是入口/构建/发布单元的**独立 crate 化**；业务实现仍共享 `data2x-server` library，
+  还不是按业务域把内部模块拆成多个 library crate。要拆共享 lib 仍需继续收紧依赖。
+- 验证：`cargo check --workspace --bins --examples` 通过；五个 `cargo check -p data2x-<role>`
+  通过；`cargo test --workspace --lib` **424 passed / 0 failed / 1 ignored**。
+- 再次用 `BUILD_SERVICE=notify` 构建 `data2x:20261224-notify-crate` 并单服务部署成功：
+  镜像仍只含 `/usr/local/bin/data2x-notify`；`d2x-notify` 的 Image 变为该 tag，其余四个
+  保持 `notify-boundary` 且已 Up 约 1 小时未重启；`/api/health/deps` 四项 ok。

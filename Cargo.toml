@@ -1,5 +1,12 @@
 [workspace]
-members = ["crates/data2x-server"]
+members = [
+    "crates/data2x-server",
+    "crates/data2x-control",
+    "crates/data2x-executor",
+    "crates/data2x-notify",
+    "crates/data2x-dataapi",
+    "crates/data2x-modeling",
+]
 resolver = "2"
 
 [workspace.package]

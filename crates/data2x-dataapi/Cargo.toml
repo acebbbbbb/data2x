@@ -1,0 +1,14 @@
+[package]
+name = "data2x-dataapi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "data2x-dataapi"
+path = "src/main.rs"
+
+[dependencies]
+data2x-server = { path = "../data2x-server", default-features = false, features = ["svc_dataapi"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+anyhow = "1"

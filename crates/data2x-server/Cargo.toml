@@ -9,34 +9,9 @@ name = "data2x"
 path = "src/main.rs"
 required-features = ["full"]
 
-[[bin]]
-name = "data2x-control"
-path = "src/bin/data2x-control.rs"
-required-features = ["svc_control"]
-
-[[bin]]
-name = "data2x-executor"
-path = "src/bin/data2x-executor.rs"
-required-features = ["svc_executor"]
-
-[[bin]]
-name = "data2x-notify"
-path = "src/bin/data2x-notify.rs"
-required-features = ["svc_notify"]
-
-[[bin]]
-name = "data2x-dataapi"
-path = "src/bin/data2x-dataapi.rs"
-required-features = ["svc_dataapi"]
-
-[[bin]]
-name = "data2x-modeling"
-path = "src/bin/data2x-modeling.rs"
-required-features = ["svc_modeling"]
-
 [features]
 # 默认全量 = 单体/全功能构建；拆分部署时用
-#   cargo build --release --no-default-features --features svc_<role> --bin data2x-<role>
+#   cargo build --release -p data2x-<role>
 # 只编译该服务需要的模块。各 feature 只是模块集合，不改变运行时行为。
 default = ["full"]
 full = ["svc_control", "svc_executor", "svc_notify", "svc_dataapi", "svc_modeling"]

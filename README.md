@@ -3065,13 +3065,15 @@ dbt 构建要起 Python 子进程、对外接口允许外部系统刷、推送�
 **按服务 feature 构建（2026-12-24）**：Cargo feature `svc_control / svc_executor /
 svc_notify / svc_dataapi / svc_modeling` 各自圈定该服务需要的模块闭包（`api::*`、`engine::*`
 分模块 `#[cfg(feature = ...)]`），`default = ["full"]` 是五者并集（单体/全量测试用）。
-拆分部署单独编译一个服务：
+五个服务入口已拆成独立 Cargo package（`crates/data2x-control` 等），每个 crate 以
+`default-features=false` 精确依赖 `data2x-server` 的 `svc_<role>`（业务实现仍在共享
+`data2x-server` library，但入口/构建/发布单元已经分开）。拆分部署单独编译一个服务：
 
 ```bash
-cargo build --release --no-default-features --features svc_notify --bin data2x-notify
+cargo build --release -p data2x-notify
 ```
 
-五套 `cargo check --no-default-features --features svc_<role> --bin data2x-<role>` 均已通过
+五套 `cargo check -p data2x-<role>`（`cargo tree -e features` 可核对只启用自己的 svc feature）均已通过
 （`cargo check --all-features --all-targets` 与默认 `cargo test --lib` 也通过）。
 Dockerfile 的全量发布仍保留一次 `default=full` 构建：Docker 里把五个 feature 分别构建时
 Cargo 会为每个 feature 集合各编一次共享库，实测 30m42s，比 all-features 一次构建慢得多，
@@ -3086,12 +3088,13 @@ Cargo 会为每个 feature 集合各编一次共享库，实测 30m42s，比 all
 （连带 sql 小工具），runtime 用目录 COPY 所以镜像里只有该服务二进制：
 
 ```bash
-docker buildx build --load --build-arg BUILD_SERVICE=notify -t data2x:20261224-notify-svc1 .
+docker buildx build --load --build-arg BUILD_SERVICE=notify -t data2x:20261224-notify-crate .
 # 本机已配置 140.59 凭据时，可一步构建并只更新 d2x-notify：
-python docker/release_14059.py --skip-frontend --service notify --tag 20261224-notify-svc1
+python docker/release_14059.py --skip-frontend --service notify --tag 20261224-notify-crate
 ```
 
-`release_14059.py --service <role>` 只对指定服务 tag 构建；`deploy_14059.py --service <role>`
+`release_14059.py --service <role>` 只对指定服务 tag 构建（Dockerfile 内用 `-p data2x-<role>`，
+sql example 用 `-p data2x-server --no-default-features`）；`deploy_14059.py --service <role>`
 读取目标机现有 `d2x-<role>.container`，只改其中 `Image=` 并重启该 unit/等 healthy，
 不改其它四个 unit、不重写 nginx。不要用 `--service` 去部署全量镜像，也不要用全量发布
 去覆盖一个只含单服务二进制的 tag；两种 tag 要分开。`--service` 要求目标机已安装五服务
