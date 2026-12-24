@@ -239,4 +239,21 @@ reqwest 调用 executor/notify/dataapi/modeling），结论是：
   全通过；`cargo check --all-features --all-targets` 通过；`cargo test --lib`
   **424 passed / 0 failed / 1 ignored**。
 
-仍未做（下一轮）：独立 crate / 独立镜像发布流水线。
+## 2026-12-24 第四轮落地（独立镜像发布流水线）
+
+- `Dockerfile` 新增 `BUILD_SERVICE`（默认 `all`，全量单次构建路径不变）。传
+  `control|executor|notify|dataapi|modeling` 时只跑该 feature 的 `--bin data2x-<role>
+  --example sql`，runtime 改为 `COPY --from=builder /out/ /usr/local/bin/`，单服务镜像内
+  不再塞进另外四个不可用的二进制。
+- 本地（含凭据、被 .gitignore 排除）`release_14059.py`、`deploy_14059.py` 增加 `--service`：
+  只构建该 feature tag；部署时只改目标机现有 `d2x-<role>.container` 的 `Image=` 并重启
+  该 unit，不改其它四个 unit，不重写 nginx。`--service` 默认必须配五服务 split 拓扑。
+- 实测：`--service notify --tag 20261224-notify-svc1` 产出镜像 `/usr/local/bin` 仅有
+  `data2x-notify`（检查 `/usr/local/bin/data2x-control` 不存在）并带 sql；上传 181.5MB；
+  部署后 `d2x-notify` 变为 `data2x:20261224-notify-svc1` 且 healthy，**其余四个容器
+  保持 `notify-boundary`、Up 54 分钟未被重启**，`/api/health/deps` 四项（含 notify）ok。
+  该单服务镜像仍共享 runtime 基础层（Python/dbt venv/web 资源），本轮独立的是二进制/tag/
+  发布单元，不是把 runtime 层也裁到最小；每服务镜像真正 slim 是后续优化。
+
+独立 crate 仍未拆；这轮推进的是独立镜像发布。下一步可沿 cgroup/镜像层继续瘦身，
+或确认继续拆共享 crate。

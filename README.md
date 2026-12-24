@@ -3076,18 +3076,35 @@ cargo build --release --no-default-features --features svc_notify --bin data2x-n
 Dockerfile 的全量发布仍保留一次 `default=full` 构建：Docker 里把五个 feature 分别构建时
 Cargo 会为每个 feature 集合各编一次共享库，实测 30m42s，比 all-features 一次构建慢得多，
 所以没有改成默认逐个构建。需要只验证某个服务时用上面的单服务 cargo 命令即可；共享的
-`api::health/auth/policy`、`state`、`db`、`meta`、`engine::{lease,native,doris,seatunnel,...}`
+`api::health/auth/policy`、`state`、`db`、`meta`、`engine::{lease,doris,source,spool,...}`
 仍会被多个服务编译——改到共享代码多个服务重编是正常依赖关系。只有被单一 feature
-圈到的模块（例如 `api::modeling`）才只命中一个服务的编译单元；`api::dataapi` 仍会被
-control 编译（MCP 复用 `verify_key`），`notify` 也被 control/executor 共用。
+圈到的模块（例如 `api::modeling`）才只命中一个服务的编译单元；dataapi 的 key 校验已抽到
+共享 `api::key_auth`，notify 调用已收口到 `notify_client`，control 不再因此编译两者实现。
+
+**独立镜像发布流水线（2026-12-24）**：`Dockerfile` 新增 `BUILD_SERVICE` build arg（默认
+`all` 全量不变）；传 `notify/executor/dataapi/modeling/control` 时只编该 feature 的 bin
+（连带 sql 小工具），runtime 用目录 COPY 所以镜像里只有该服务二进制：
+
+```bash
+docker buildx build --load --build-arg BUILD_SERVICE=notify -t data2x:20261224-notify-svc1 .
+# 本机已配置 140.59 凭据时，可一步构建并只更新 d2x-notify：
+python docker/release_14059.py --skip-frontend --service notify --tag 20261224-notify-svc1
+```
+
+`release_14059.py --service <role>` 只对指定服务 tag 构建；`deploy_14059.py --service <role>`
+读取目标机现有 `d2x-<role>.container`，只改其中 `Image=` 并重启该 unit/等 healthy，
+不改其它四个 unit、不重写 nginx。不要用 `--service` 去部署全量镜像，也不要用全量发布
+去覆盖一个只含单服务二进制的 tag；两种 tag 要分开。`--service` 要求目标机已安装五服务
+quadlet 拆分拓扑。跨服务通知已走 HTTP：executor 也需 `DATA2X_NOTIFY_URL=http://d2x-notify:8792`。
 
 ### 服务之间怎么调用
 
 - 控制面 → 执行器：`POST /internal/sync/start`、`/internal/sync/group`，返回 `run_id` 就立刻回；
 - 控制面 → 通知：`POST /internal/notify/run`、`/internal/notify/chain`；
 - 全部内部端点要求 `x-d2x-token`（或 `Authorization: Bearer …`），**没有令牌一律 401**。
-- 靠环境变量切换，不靠编译开关：`DATA2X_EXECUTOR_URL` / `DATA2X_NOTIFY_URL` 为空时
-  自动退化为「本进程直接执行/投递」，所以同一份代码既能单体跑也能拆着跑。
+- 分工靠环境变量：`DATA2X_EXECUTOR_URL` 为空时 control 才本地执行；`DATA2X_NOTIFY_URL`
+  为空时只有启用 `svc_notify` 的 full 单体会本地投递，拆分 control/executor 会记告警并
+  跳过告警（部署中必须给它们配 URL）。同一份代码仍能单体跑或拆着跑。
 
 | 变量 | 作用 | 默认 |
 |---|---|---|
@@ -3095,7 +3112,7 @@ control 编译（MCP 复用 `verify_key`），`notify` 也被 control/executor �
 | `DATA2X_INTERNAL_TOKEN` | 服务间共享令牌，五个容器必须一致 | **无默认值**；必须显式提供 ≥32 字节高熵随机值（`openssl rand -hex 32`）；缺失/占位/过短/低熵拒绝启动 |
 | `DATA2X_DEV_MODE` | 仅本机单进程 `all` 开发用：无令牌时生成一次性随机令牌（重启即换） | `0`；拆分部署不可用 |
 | `DATA2X_EXECUTOR_URL` | 控制面把运行转给谁；空=本地执行 | 空 |
-| `DATA2X_NOTIFY_URL` | 推送转给谁；空=本地投递 | 空 |
+| `DATA2X_NOTIFY_URL` | 推送转给谁；空=仅 full 单体本地，拆分时需设置 | 空 |
 | `DATA2X_ADDR` | 每个进程自己的监听地址 | 各 bin 内置 |
 | `DATA2X_DEPS` | `/api/health/deps` 要探活的下游（`名字=地址` 逗号分隔） | 空（单体） |
 

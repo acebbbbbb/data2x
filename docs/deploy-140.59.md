@@ -1,8 +1,10 @@
 # 部署到 192.168.140.59（Rocky Linux 9 + podman）
 
 > **2026-12-24 当前拓扑：五服务拆分（quadlet + nginx 网关）**。
-> 140.59 运行 `d2x-control / executor / notify / dataapi / modeling` 五个容器（同一镜像
-> `data2x:20261224-notify-boundary`，UID 10001，健康检查与 `HealthOnFailure`），不再运行单体 `data2x`。
+> 140.59 运行 `d2x-control / executor / notify / dataapi / modeling` 五个容器（UID 10001，
+> 健康检查与 `HealthOnFailure`），不再运行单体 `data2x`。2026-12-24 单服务发布验证后：
+> `d2x-notify` 独占镜像 `data2x:20261224-notify-svc1`，其余四个仍在
+> `data2x:20261224-notify-boundary`；五个 unit 的 Image= 可以独立指向各自 tag。
 > 公开入口仍是 `http://192.168.140.59:8787`；host nginx 将 `/api/notify/*`、`/api/dataapis*`、
 > `/api/keys*`、`/open*`、`/api/modeling/*` 转到对应服务，其余转到 `127.0.0.1:8788` 的 control。
 > 数据目录已拆为 `/data/data2x`（DB、key、runs）、`/data/data2x-dbt`（仅 modeling 挂载）、
@@ -22,6 +24,12 @@
 > 集合重编五次，实测 30m42s，反而更慢）。
 > `d2x-executor.container` 显式带 `DATA2X_NOTIFY_URL=http://d2x-notify:8792`：
 > 通知边界解耦后 executor 的运行结束推送经 notify 服务，不再编入 notify 实现。
+>
+> **独立服务镜像**：`Dockerfile` 的 `--build-arg BUILD_SERVICE=<role>` 只编该服务的 feature bin
+> + sql（默认 all 全量路径不变）；本地已装凭据时：
+> `python docker/release_14059.py --skip-frontend --service notify --tag <unique-tag>`。
+> 这条路径只改目标机现有 `d2x-notify.container` 的 `Image=` 并重启该 unit，其它四个 unit 和
+> nginx 不动；不要拿单服务 tag 做全量发布，反之亦然。
 
 > 2026-12-03 首次部署验证通过：容器 healthy、4 条连接（HANA/Doris）实测连通、页面 200。
 

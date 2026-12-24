@@ -74,6 +74,8 @@ ARG CACHE_SCOPE=data2x
 ARG TARGETARCH
 # sccache 是可选的：默认 0，只有 buildx prune 把 target cache 清掉之后才值得开
 ARG USE_SCCACHE=0
+# all = 旧的全量镜像（单体 + 五服务 + sql）；指定角色时只编该服务的 feature bin + sql。
+ARG BUILD_SERVICE=all
 WORKDIR /src
 
 # 本项目的 .cargo/config.toml 打开了 `[net] offline = true`（为了不受别的项目 vendor 影响），
@@ -100,20 +102,30 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharin
     --mount=type=cache,id=rust-target-${CACHE_SCOPE}-${TARGETARCH},target=/src/target,sharing=locked \
     cargo-d2x cargo chef cook --release --recipe-path recipe.json
 
-# 2) 再拷真实源码，编全部可执行文件：单体 data2x + 五个拆分服务 + sql 小工具
+# 2) 再拷真实源码。默认 all 编全量；BUILD_SERVICE=notify 时只编 notify feature
+#    及其二进制（仍编 sql 小工具给运行时复用），不会连带编其它服务。
 COPY . .
-# --bins 和 --example sql 必须在同一次 cargo 调用里：example 会启用
-# dev-dependency 的特性集（tokio-rustls）。分两次调用时第二次会让整个
-# data2x-server lib 重编；2026-12-24 docker 日志实测第二次多花 6m25s。
+# all 路径 --bins 和 --example sql 必须在同一次 cargo 调用里（否则第二次会让
+# data2x-server lib 重编）；单服务路径同理一次编 bin + sql。
 RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=sccache,target=/root/.cache/sccache,sharing=locked \
     --mount=type=cache,id=rust-target-${CACHE_SCOPE}-${TARGETARCH},target=/src/target,sharing=locked \
-    cargo-d2x cargo build --release --locked --bins --example sql \
- && for b in data2x data2x-control data2x-executor data2x-notify data2x-dataapi data2x-modeling; do \
-      install -D "target/release/$b" "/out/$b"; \
-    done \
- && install -D target/release/examples/sql /out/sql
+    set -eux; \
+    case "${BUILD_SERVICE}" in \
+      all) \
+        cargo-d2x cargo build --release --locked --bins --example sql; \
+        for b in data2x data2x-control data2x-executor data2x-notify data2x-dataapi data2x-modeling; do \
+          install -D "target/release/$b" "/out/$b"; \
+        done; \
+        install -D target/release/examples/sql /out/sql ;; \
+      control|executor|notify|dataapi|modeling) \
+        cargo-d2x cargo build --release --locked --no-default-features \
+          --features "svc_${BUILD_SERVICE}" --bin "data2x-${BUILD_SERVICE}" --example sql; \
+        install -D "target/release/data2x-${BUILD_SERVICE}" "/out/data2x-${BUILD_SERVICE}"; \
+        install -D target/release/examples/sql /out/sql ;; \
+      *) echo "unsupported BUILD_SERVICE=${BUILD_SERVICE}" >&2; exit 2 ;; \
+    esac
 
 
 # ============================================================
@@ -148,13 +160,8 @@ RUN python3 -m venv /app/venv \
       "dbt-core==1.12.6" "dbt-doris==1.0.0" "mysql-connector-python==26.10.0"
 
 WORKDIR /app
-# 单体 + 五个服务：同一个镜像里都在，靠 DATA2X_SERVICE 选起哪个
-COPY --from=builder /out/data2x /usr/local/bin/data2x
-COPY --from=builder /out/data2x-control /usr/local/bin/data2x-control
-COPY --from=builder /out/data2x-executor /usr/local/bin/data2x-executor
-COPY --from=builder /out/data2x-notify /usr/local/bin/data2x-notify
-COPY --from=builder /out/data2x-dataapi /usr/local/bin/data2x-dataapi
-COPY --from=builder /out/data2x-modeling /usr/local/bin/data2x-modeling
+# 全量镜像含单体 + 五服务；BUILD_SERVICE=notify 的单服务镜像只含 notify 二进制。
+COPY --from=builder /out/ /usr/local/bin/
 COPY --from=builder /out/sql /app/bin/sql
 # P1-10：前端产物来自 web-builder 阶段；运行脚本只来自 tools-runtime/ 白名单，不 COPY tools/
 COPY --from=web-builder /web/dist ./web/dist
