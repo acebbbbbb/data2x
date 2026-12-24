@@ -178,7 +178,7 @@ reqwest 调用 executor/notify/dataapi/modeling），结论是：
 - `api/policy.rs`：180 条 method+path 策略；源码 `.route(` 合计 135 次（control 109 / dataapi 12 / modeling 8 / notify 6，基于非测试区静态计数）。
 - feature 闭包为 `crate::` 引用粗算，用于比较归属和依赖，不是编译期精确连接图。
 - 本报告起初是评审；2026-12-24 已开始第一轮边界契约落地（见下），服务拓扑不变；
-  当前生产仍是 `data2x:20261224-featuregate` 五服务拆分版。
+  当前生产仍是 `data2x:20261224-notify-boundary` 五服务拆分版。
 
 ## 2026-12-24 第一轮落地（边界契约）
 

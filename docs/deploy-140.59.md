@@ -2,7 +2,7 @@
 
 > **2026-12-24 当前拓扑：五服务拆分（quadlet + nginx 网关）**。
 > 140.59 运行 `d2x-control / executor / notify / dataapi / modeling` 五个容器（同一镜像
-> `data2x:20261224-featuregate`，UID 10001，健康检查与 `HealthOnFailure`），不再运行单体 `data2x`。
+> `data2x:20261224-notify-boundary`，UID 10001，健康检查与 `HealthOnFailure`），不再运行单体 `data2x`。
 > 公开入口仍是 `http://192.168.140.59:8787`；host nginx 将 `/api/notify/*`、`/api/dataapis*`、
 > `/api/keys*`、`/open*`、`/api/modeling/*` 转到对应服务，其余转到 `127.0.0.1:8788` 的 control。
 > 数据目录已拆为 `/data/data2x`（DB、key、runs）、`/data/data2x-dbt`（仅 modeling 挂载）、
@@ -20,6 +20,8 @@
 > `cargo build --release --no-default-features --features svc_notify --bin data2x-notify`。
 > Dockerfile 默认全量发布仍用 `default=full` 一次构建（逐服务分别编会让共享库按 feature
 > 集合重编五次，实测 30m42s，反而更慢）。
+> `d2x-executor.container` 显式带 `DATA2X_NOTIFY_URL=http://d2x-notify:8792`：
+> 通知边界解耦后 executor 的运行结束推送经 notify 服务，不再编入 notify 实现。
 
 > 2026-12-03 首次部署验证通过：容器 healthy、4 条连接（HANA/Doris）实测连通、页面 200。
 
