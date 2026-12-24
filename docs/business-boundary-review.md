@@ -1,0 +1,152 @@
+# DATA2X 业务边界评审
+
+日期：2026-12-24  
+基线：`main@a530566`（五服务 quadlet 已上线，feature gate 已加入）
+
+## 结论摘要
+
+**现有五个进程是有依据的「运行/故障域」拆分，但不能称为业务上抽象出来的最优服务边界。**
+
+- `control` 实际是：集成控制面 + 数据治理 + 身份/权限 + 系统管理 + MCP 的模块化单体。
+- `executor` 和 `control` 是同一个「数据集成」业务域的两个运行角色，不是一个独立的业务域。
+- `dataapi`（数据服务）和 `modeling`（数据开发）的边界清楚，`notify` 是独立的支撑域。
+- 五个服务共享同一个 SQLite schema、同一个 `.d2xkey`、同一个数据卷，没有数据所有权隔离；代码依赖也有跨域复用。
+- **建议：保留当前 5 个部署单元，不继续拆成更多在线服务；先把业务域和数据所有权定清楚。**
+  真正的 crate / 镜像拆分应等边界确认后再做，否则只是把现在的耦合搬到新的 crate 里。
+
+## 评审方法与限制
+
+证据来自当前仓库（不是印象）：
+
+- 现有文档的设计理由：`README.md`「拆成多进程（2026-12-04）」明确写的是故障会连坐——dbt 起 Python、对外接口被刷、推送连外网，都可能拖垮「看任务列表、发一个运行」；拆分的直接理由是故障隔离和资源特性。
+- `db.rs` 的 41 张业务/系统表。
+- `api/` 模块的 `.route(` 静态扫描：源码里约 129 处 API 路由调用，其中 `control` 挂载的模块约占 109 处，`dataapi` 12、`modeling` 8；另有 `notify.rs` 里 6 处。`.route` 调用数不是 HTTP 方法/路径数，但与 `api/policy.rs` 的 180 条 method+path 策略表合计的 135 次调用一致。
+- 按当前 `crate::` 引用做的模块闭包粗算（去掉测试代码、非精确运行时调用图）：
+
+| feature | 被编译的业务模块数 | 源文件量级（含测试代码，仅示意） |
+| --- | ---: | ---: |
+| `svc_control` | 76 / 76 | ≈2.35 MB |
+| `svc_executor` | 36 | ≈1.05 MB |
+| `svc_notify` | 36 | ≈1.05 MB |
+| `svc_dataapi` | 28 | ≈0.96 MB |
+| `svc_modeling` | 28 | ≈0.78 MB |
+| 五者公共闭包 | 25 | ≈0.70 MB |
+
+限制：没有做产品/团队负责人访谈，没有生产调用量与事务链路采样；以下结论是「代码与部署证据驱动的边界评审」，
+最终业务 ownership 仍应由负责人确认。
+
+## 当前五个部署单元的业务位置
+
+| 部署单元 | 现有职责 | 更像什么 | 判断 |
+| --- | --- | --- | --- |
+| `control` | 连接/元数据、任务、调度、运行、队列、回填、对账、预检、权限、指标、质量、异常、数据健康、MV、血缘、目录、统计、MCP、系统/备份、前端 SPA | 多个业务域组成的模块化单体 | 边界过宽，是当前最大问题 |
+| `executor` | 同步执行、并发限流、lease、spool、Stream Load | 数据集成的执行 worker | 运行时隔离合理，但不是独立业务域 |
+| `dataapi` | `/open/*`、接口定义、API Key、配额、限流、调用审计 | 数据服务（数据产品出口） | 边界清楚，适合独立部署 |
+| `modeling` | dbt 项目/模型、构建、Python 子进程 | 数据开发工作台 | 边界清楚，适合独立部署 |
+| `notify` | 渠道、模板、发送记录、投递 | 通知支撑域 | 独立故障域合理，但不拥有核心业务数据 |
+
+五个进程里实际有 **4 个业务域 + 1 个支撑域**：
+
+1. **数据集成（核心域）**：连接/元数据、同步任务、调度、运行、队列、回填、对账。`control` 是其控制侧，`executor` 是其执行侧；二者共享 `job` / `job_table` / `run` / `run_table` 等核心模型。
+2. **数据开发**：`modeling`，拥有 dbt 工程文件与构建过程。
+3. **数据服务**：`dataapi`，拥有对外接口、API Key、配额和调用审计。
+4. **数据治理（当前被放在 control 内）**：质量、指标、异常、数据健康、物化视图、血缘、目录、统计。
+5. **通知（支撑域）**：`notify`，拥有渠道、模板、发送日志。
+
+另有一块横切的**身份与平台管理**（app_user/app_session/perm/column_mask、setting、backup_log、system），当前也在 control 内。
+
+## 主要发现
+
+### F1（高）control 不是一个业务域，而是模块化单体
+
+`routes_control()` 聚合了连接、任务、运行、概览、探针、对账、预检、指标、质量、异常、数据健康、统计、系统、DAG、权限、目录、MCP 等约 109 处路由注册；
+`svc_control` 的编译闭包仍是全部 76 个模块。命名上的「控制面」掩盖了它同时承担的数据治理与身份平台职责。
+如果把 control 直接当成一个微服务边界，后续任何治理/指标/血缘改动都会触发控制面整体重建与发布。
+
+### F2（高）没有数据所有权边界
+
+五服务共用同一份 SQLite（`data2x.db`）、同一个 `.d2xkey`、同一套 schema 和同一个数据卷；所有角色都通过 `boot::init → db::open` 打开同一库，没有按服务限制连接、表或写权限。
+若干明显的跨域读写：
+
+- `notify` 为渲染通知，直接读 `run` / `run_table` / `chain_run` / `job`；写自己的 `notify_channel` / `notify_log`。
+- `executor` 直接读 `job` / `job_table` / `conn`，写 `run` / `run_table` / `run_event` / `resource_lease`。
+- `dataapi` 直接读 `conn`（连接配置）和 `data_api` / `api_key` / 配额表，写 `api_call` 等。
+- `modeling` 读 `conn`、任务元数据和 dbt 工程文件。
+- `control` 能读几乎所有表（管理、备份、对账、概览）。
+
+这说明「每个服务拥有自己的数据」尚未成立。现在拆 DB 只会立刻暴露跨库 JOIN / 同步一致性问题，不能先拆 schema。
+
+### F3（高）代码层仍有跨域依赖，feature gate 只是编译裁剪
+
+- `api::mcp`（control）直接调用 `api::dataapi::verify_key`，所以 control 仍必须编译 dataapi 模块。
+- `api::lineage`、`engine::backup`（control）直接使用 `modeling::base_dir`，所以 control 仍必须编译 modeling；control 的 backup 也跨到了建模域。
+- `engine::{runner,scheduler,health,quality,stats,anomaly}` 调用 `notify::{send_alert,after_run,...}`，通知是横切支撑，但这让 executor/control 都依赖 notify 实现。
+- `boot` 的公共 AppState 直接持有 `native::Hub`、`resource::Gate`、`ratelimit::Limiter`、SeaTunnel client；不搬数据的角色也会依赖执行引擎的数据结构。
+
+这些依赖有些是合理的共享内核（认证、DB、meta、state），但 dataapi key 校验、modeling 目录、通知发送目前仍不是清晰的契约。
+
+### F4（中）部分拆分是合理的
+
+- `executor` 独立：长运行、并发/内存/网络负载大，控制面重启不该中断同步，支持单独扩容；**作为同域 worker 分离是合理的**。
+- `dataapi` 独立：外部只读流量、API Key、限流、配额、审计，面向外部系统，单独限制 blast radius 合理。
+- `modeling` 独立：Python/dbt 子进程可能慢、占内存，独立目录/发布节奏合理。
+- `notify` 独立：外部 webhook 超时会拖慢调用方；独立重试/记录合理，但它是**支撑域**，不要包装成核心业务服务。
+
+### F5（中）治理域值得讨论，但现在不适合拆成第 6 个服务
+
+`api::quality`、`metrics`、`anomaly`、`datahealth`、`mv`、`lineage`、`catalog`、`stats`、`compare`、`precheck`、`reconcile` 这些模块像是一个「数据治理」域的候选。
+但它们与 control 的 task/run/connection 元数据紧密耦合、经常做跨表查询，且当前是同一团队/同一发布节奏。
+拆出去会马上需要读模型、事件/同步和一致性问题；在当前规模和单 SQLite 的约束下，**先作为 control 内的模块化边界**更划算。
+
+## 边界判断
+
+「最优」取决于判据。按微服务常用标准逐项看当前五服务：
+
+| 判据 | 当前状态 |
+| --- | --- |
+| 独立故障域、独立重启 | 五服务已做到；executor/dataapi/modeling/notify 优势明显 |
+| 独立扩缩容 | 有，但共用 SQLite 写入串行，扩缩容收益受库限制 |
+| 独立业务 ownership | control 承担多个域；executor 与 control 是同一域两角色；不通过 |
+| 独立数据所有权 | 不通过，五服务共库共卷 |
+| 独立编译/部署 | feature gate 已实现部分编译裁剪，但还不等于独立 crate/镜像；control 闭包仍是全量 |
+| 独立变更频率/团队 | 未做组织/访谈确认，不能认证 |
+| 独立发布故障不连坐 | 部分做到；共有库和同步锁/重启仍会连坐 |
+
+因此：**作为当前单机/内网、小团队的运行拓扑，五个是可辩护的；作为业务限界上下文或最终目标架构，它还不是最优解。**
+
+## 建议的目标边界（不改部署数量）
+
+| 目标业务域 | 归属 | 包含能力 | 现在是否独立部署 |
+| --- | --- | --- | --- |
+| 数据集成（核心域） | 控制侧 + 执行 worker | conn/meta、job、chain、backfill、run，scheduler、executor | control + executor 两个部署单元 |
+| 数据开发 | modeling | dbt 模型、构建、日志、dbt 卷 | 是 |
+| 数据服务 | dataapi | `/open`、api_key、配额、API 审计 | 是 |
+| 数据治理 | control 的内部模块 | quality、metrics、lineage、catalog、mv、health、anomaly | 否，先模块化 |
+| 通知（支撑域） | notify | channel、template、log、投递 | 是 |
+| 身份与平台 | control 的内部模块 | 用户/权限/会话、setting、备份、系统 | 否 |
+
+核心判断：**不要为了得到「5 个同等级微服务」再拆控制面。控制面应被承认为「数据集成控制 + 治理模块化单体」，等治理域出现独立团队、独立容量曲线或清晰的读模型契约，再评估第 6 个服务。**
+
+## 进入 crate / 镜像拆分前的前置条件
+
+1. 给每个表写唯一 owner（或明确 shared read-only / shared-write 例外），并标注跨域读取。
+2. 先收口三个具体耦合：dataapi key 校验抽到 shared auth contract；modeling 路径抽成接口；通知发送成为明确的异步边界/HTTP 客户端。
+3. `boot` 的 AppState 只保留各服务真正需要的共享能力，去掉所有角色都携带 native/runner/notify/modeling 类型的问题。
+4. 确认「独立部署」的目标形态：如果仅为了发布效率，可先做每服务镜像（保留已完成的 feature gate），不必再改业务域。
+5. 每个域有可度量的单独扩容理由、故障演练和回滚策略；否则保持粗粒度拆分。
+
+## 决策建议
+
+- **本轮不改服务数量，不做 control 的进一步拆域。**
+- 把当前五服务文档中的定位改为「数据集成 control/executor + 数据开发 + 数据服务 + 通知 + 平台治理模块」，不要继续用「五个相互独立微服务」表述。
+- 下一阶段的工程工作按两条线分开：
+  - **发布工程线**：每服务独立镜像/独立发布（低风险，和业务域无关）。
+  - **业务架构线**：先做 ownership 契约与 control 内部模块治理，再决定是否拆「数据治理」。
+- 这份评审的「最优解」结论是：**当前保留 5 个部署单元是务实最优；领域模型上 control 仍需继续模块化，不应再增加服务。**
+
+## 附：验证口径
+
+- `db.rs`：41 个 `CREATE TABLE IF NOT EXISTS`。
+- `api/policy.rs`：180 条 method+path 策略；源码 `.route(` 合计 135 次（control 109 / dataapi 12 / modeling 8 / notify 6，基于非测试区静态计数）。
+- feature 闭包为 `crate::` 引用粗算，用于比较归属和依赖，不是编译期精确连接图。
+- 本报告仅评审，不改服务拓扑；当前生产仍是 `data2x:20261224-featuregate` 五服务拆分版。
