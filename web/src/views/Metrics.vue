@@ -84,6 +84,8 @@ function errText(e: any): string {
 
 function pick(m: Metric) {
   if (trialId.value === m.id) return
+  probeGeneration++
+  probing.value = false
   trialId.value = m.id
   picked.value = metricDims(m)
   result.value = null
@@ -185,6 +187,7 @@ async function remove(m: Metric) {
 }
 
 /* ---------- 试算 ---------- */
+let probeGeneration = 0
 async function probe() {
   const m = trialMetric.value
   if (!m) return
@@ -199,16 +202,20 @@ async function probe() {
     return
   }
   probing.value = true
+  const generation = ++probeGeneration
   try {
-    result.value = await api.metrics.query(m.id, {
+    const r = await api.metrics.query(m.id, {
       dims: picked.value,
       from: compact(fromDay.value),
       to: compact(toDay.value),
     })
+    if (generation !== probeGeneration) return
+    result.value = r
   } catch (e: any) {
+    if (generation !== probeGeneration) return
     probeErr.value = errText(e)
   } finally {
-    probing.value = false
+    if (generation === probeGeneration) probing.value = false
   }
 }
 

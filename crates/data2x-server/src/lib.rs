@@ -21,4 +21,5 @@ pub mod internal_auth;
 pub mod meta;
 pub mod modeling;
 pub mod notify;
+pub mod sql_literal;
 pub mod state;

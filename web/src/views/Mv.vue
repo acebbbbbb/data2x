@@ -25,6 +25,7 @@ const err = ref('')
 const busy = ref('')          // "name:action" 形式的行内忙碌标记
 const actionErr = ref('')
 let poll: number | undefined
+let loadGeneration = 0
 
 const histOpen = ref(false)
 const histName = ref('')
@@ -83,16 +84,20 @@ function everyMinutes(schedule: string): number {
 }
 
 async function load(quiet = false) {
+  const generation = ++loadGeneration
+  const requestDb = db.value
   if (!quiet) loading.value = true
   err.value = ''
   try {
-    const r = await api.mv.list(db.value)
+    const r = await api.mv.list(requestDb)
+    if (generation !== loadGeneration) return
     views.value = [...r.views].sort((a, b) => a.name.localeCompare(b.name))
     at.value = r.at
   } catch (e: any) {
+    if (generation !== loadGeneration) return
     err.value = e?.message || String(e)
   } finally {
-    loading.value = false
+    if (generation === loadGeneration) loading.value = false
   }
 }
 
@@ -129,21 +134,6 @@ async function changeSchedule(v: MvView, ev: Event) {
     try { (ev.target as HTMLSelectElement).value = String(everyMinutes(v.schedule)) } catch { /* noop */ }
   } finally {
     busy.value = ''
-  }
-}
-
-function refreshMethodLabel(m?: string): string {
-  switch ((m || 'AUTO').toUpperCase()) {
-    case 'AUTO':
-      return 'AUTO · 自动'
-    case 'COMPLETE':
-      return 'COMPLETE · 整表重算'
-    case 'PARTITIONS':
-      return 'PARTITIONS · 分区增量'
-    case 'INCREMENTAL':
-      return 'INCREMENTAL · 增量维护'
-    default:
-      return m || '—'
   }
 }
 

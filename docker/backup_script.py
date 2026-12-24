@@ -78,7 +78,20 @@ def verify_tar(path):
             names = tf.getnames()
             if not any(n.endswith("/data2x.db") for n in names):
                 return False, "archive has no data2x.db", {}
-            tf.extractall(tmp)
+            # Do not trust archive member names/symlinks: a malicious tar could
+            # write outside tmp. Reject absolute/traversal paths and links,
+            # then extract only regular files/directories (works on Python <3.12
+            # where extractall(filter=...) is unavailable).
+            root = os.path.realpath(tmp)
+            members = []
+            for member in tf.getmembers():
+                target = os.path.realpath(os.path.join(root, member.name))
+                if os.path.commonpath([root, target]) != root:
+                    return False, "archive member escapes target: %s" % member.name, {}
+                if not (member.isfile() or member.isdir()) or member.issym() or member.islnk():
+                    return False, "archive contains unsupported link/special member: %s" % member.name, {}
+                members.append(member)
+            tf.extractall(tmp, members=members)
         db = None
         for root, _dirs, files in os.walk(tmp):
             if "data2x.db" in files:

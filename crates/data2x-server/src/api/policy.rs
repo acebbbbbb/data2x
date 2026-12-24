@@ -384,7 +384,7 @@ mod tests {
             }
             prev = Some((m, p));
         }
-        assert_eq!(ROUTES.len(), 179, "policy table row count");
+        assert_eq!(ROUTES.len(), 180, "policy table row count");
         // 旧守卫对非 /api 路径一律放行；进入策略表的非 /api 路由只能是 Public。
         for (m, p, a) in ROUTES {
             if !p.starts_with("/api/") {
@@ -753,10 +753,10 @@ mod tests {
             "策略表有但源码已无此路由（陈旧条目，请删除）：{stale_in_policy:?}"
         );
         assert_eq!(
-            calls, 134,
+            calls, 135,
             "`.route(` call sites changed: update policy review"
         );
-        assert_eq!(from_src.len(), 179, "(method, path) pair count");
+        assert_eq!(from_src.len(), 180, "(method, path) pair count");
         assert_eq!(ROUTES.len(), from_src.len());
 
         // 访问级别分布（任何变动都应在评审里可见）。
@@ -765,6 +765,6 @@ mod tests {
         assert_eq!(count(Access::SelfOnly), 4);
         assert_eq!(count(Access::Editor), 15);
         assert_eq!(count(Access::Member), 3);
-        assert_eq!(count(Access::Admin), 141);
+        assert_eq!(count(Access::Admin), 142);
     }
 }

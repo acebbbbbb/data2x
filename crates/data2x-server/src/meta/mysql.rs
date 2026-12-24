@@ -1,8 +1,13 @@
 use super::tls::{self, TlsKind, TlsMode, TlsSettings};
-use super::{esc, ColumnInfo, ConnCfg, TableInfo};
+use super::{ColumnInfo, ConnCfg, TableInfo};
 use mysql_async::prelude::*;
 use mysql_async::{OptsBuilder, Pool, Row, SslOpts};
 use std::borrow::Cow;
+
+/// MySQL/Doris 的字符串字面量内容（元数据查询里的 schema/表名同样可能含反斜杠）。
+fn esc(s: &str) -> String {
+    crate::sql_literal::mysql_escape(s)
+}
 
 /// 由解析后的 [`TlsSettings`] 构造 mysql_async 的 SSL 选项（P2-06）。
 ///

@@ -143,8 +143,11 @@ impl Spec {
             if cond.len() >= 5 && cond[..5].eq_ignore_ascii_case("where") {
                 cond = cond[5..].trim();
             }
-            sql.push_str(" WHERE ");
+            // 保留调用方 SQL 的原有优先级：select_sql_sliced 还会在后面
+            // 拼 `AND (slice)`；不先括住 A OR B 会变成 A OR (B AND slice)。
+            sql.push_str(" WHERE (");
             sql.push_str(cond);
+            sql.push(')');
         }
         sql
     }
@@ -541,6 +544,19 @@ fn run_spooled(
         }
         Err(e) => return Err(anyhow!("创建落盘目录 {} 失败：{e}", dir.display())),
     });
+    // A spool left by a crash in the middle of reading is NOT safe to resume:
+    // parts already acked are in Doris and re-reading their slice/table would
+    // write the same rows again. Only a pass that finished reading all source
+    // rows (read.complete) may skip the source and replay remaining parts.
+    let resume_complete_read = spool.is_read_complete();
+    if !resume_complete_read {
+        if let Err(e) = spool.reset_progress() {
+            return Err(anyhow!(
+                "清理未完成的落盘断点 {} 失败：{e:#}",
+                dir.display()
+            ));
+        }
+    }
     let uploaders = spec.uploaders.clamp(1, 16);
     let (tx, rx) = sync_channel::<Part>(uploaders * 2);
     let rx = Arc::new(std::sync::Mutex::new(rx));
@@ -657,6 +673,10 @@ fn run_spooled(
     let use_slices = !spec.slices.is_empty();
     let mut todo: Vec<Slice> = if replay_err.is_some() {
         // 重放已经失败：这一轮不再读源库，读出来也发不出去，只会白扫一遍大表。
+        Vec::new()
+    } else if resume_complete_read {
+        // Source reading already finished in the previous process. The only
+        // remaining work is replaying parts that were not acked yet.
         Vec::new()
     } else if use_slices {
         spec.slices
@@ -797,6 +817,15 @@ fn run_spooled(
             }
         }
     }
+    // All readers succeeded: every source row is now durably represented by a
+    // spool part (pending, in the channel, or already acked in Doris). Persist
+    // this before waiting for uploaders so a crash from here on can replay
+    // only the pending parts without re-reading source rows.
+    if reader_err.is_none() {
+        if let Err(e) = spool.mark_read_complete() {
+            reader_err = Some(anyhow!("写落盘续灌完成标记失败：{e:#}"));
+        }
+    }
     let mut up_err: Option<anyhow::Error> = None;
     for h in up_handles {
         match h.join() {
@@ -826,7 +855,7 @@ fn run_spooled(
         batches,
         secs: t0.elapsed().as_secs_f64(),
     };
-    if rows_loaded != rows_read {
+    if rows_loaded != rows_read && !resume_complete_read {
         tracing::warn!(
             "落盘通道行数不一致：读 {} / 写 {}（目标表 Unique Key 去重或分片重放会造成差异）",
             rows_read,
@@ -1121,7 +1150,9 @@ pub fn spool_has_state(dir: &std::path::Path) -> bool {
     let Ok(sp) = Spool::open(dir) else {
         return false;
     };
-    sp.pending().map(|p| !p.is_empty()).unwrap_or(false) || sp.slices_done_len() > 0
+    sp.pending().map(|p| !p.is_empty()).unwrap_or(false)
+        || sp.slices_done_len() > 0
+        || sp.is_read_complete()
 }
 
 pub fn spool_has_compatible_state(dir: &std::path::Path, signature: &str) -> bool {
@@ -1130,6 +1161,19 @@ pub fn spool_has_compatible_state(dir: &std::path::Path, signature: &str) -> boo
     }
     std::fs::read_to_string(dir.join(".sig"))
         .map(|stored| stored.trim() == signature.trim())
+        .unwrap_or(false)
+}
+
+/// Safe to skip TRUNCATE and resume uploading: signature matches AND the
+/// previous process finished reading the whole source. A partial read (crash
+/// in the middle of a table/slice) is deliberately treated as not resumable;
+/// the caller truncates and [`run_spooled`] resets the stale progress.
+pub fn spool_has_resumable_state(dir: &std::path::Path, signature: &str) -> bool {
+    if !spool_has_compatible_state(dir, signature) {
+        return false;
+    }
+    Spool::open(dir)
+        .map(|sp| sp.is_read_complete())
         .unwrap_or(false)
 }
 
@@ -1201,13 +1245,16 @@ mod tests {
     }
 
     /// 切片条件必须带括号：基础 WHERE 是 `A OR B` 时，
-    /// 直接拼 `AND slice` 会变成 `A OR (B AND slice)`，行就串了。
+    /// 两边都必须括住，否则会变成 `A OR (B AND slice)`，行就串了。
     #[test]
     fn sliced_sql_wraps_predicate() {
         let s = spec(Some("WHERE \"A\"='1' OR \"B\"='2'"));
         let sql = s.select_sql_sliced("\"GJAHR\"='2026'");
+        assert!(
+            sql.contains("WHERE (\"A\"='1' OR \"B\"='2') AND (\"GJAHR\"='2026')"),
+            "{sql}"
+        );
         assert!(sql.ends_with("AND (\"GJAHR\"='2026')"), "{sql}");
-        assert!(sql.contains("OR \"B\"='2'"), "{sql}");
     }
 
     /// 原来没有 WHERE 时要补一个，不能拼出 `... FROM "S"."T" AND (...)`。

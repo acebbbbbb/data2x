@@ -178,7 +178,10 @@ async fn drive(state: AppState, id: i64) -> anyhow::Result<()> {
                     let msg = format!("{e:#}");
                     // 任务正被别的运行占着（定时调度/手动触发）——等它跑完再继续，
                     // 不要因此把整张回填单判失败。
-                    if msg.contains("正在运行中") {
+                    if msg.contains("正在运行中")
+                        || msg.contains("排队中")
+                        || msg.contains("已达并发上限")
+                    {
                         tokio::time::sleep(std::time::Duration::from_secs(20)).await;
                         continue;
                     }

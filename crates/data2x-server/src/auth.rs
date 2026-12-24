@@ -510,7 +510,7 @@ pub async fn create_session(
     .bind(ip)
     .execute(pool)
     .await?;
-    let _ = sqlx::query("DELETE FROM app_session WHERE expires_at < ?")
+    let _ = sqlx::query("DELETE FROM app_session WHERE julianday(expires_at) < julianday(?)")
         .bind(now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false))
         .execute(pool)
         .await;
@@ -528,7 +528,7 @@ pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Opti
     // 入参是 Cookie 里的原始 token；按同样规则摘要后与库里的 `sha256:<hex>` 比较。
     // 不先查库再比，也不接受把摘要本身当 token 用（对摘要再哈希不会命中）。
     let stored = session_token_hash(token);
-    let now = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    let now_dt = chrono::Local::now();
     let row: Option<(i64, String, String, i64, String)> = sqlx::query_as(
         "SELECT u.id, u.username, u.role, u.enabled, s.expires_at \
          FROM app_session s JOIN app_user u ON u.id = s.user_id WHERE s.token = ?",
@@ -539,7 +539,13 @@ pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Opti
     let Some((id, username, role, enabled, expires_at)) = row else {
         return Ok(None);
     };
-    if expires_at < now {
+    // 会话跨时区/夏令时变化时，带不同 UTC 偏移的 RFC3339 字符串不能按字典序
+    // 比较（例如 +08:00 的 09:00 晚于 +09:00 的 09:00）。按真实时刻比较；
+    // 解析不了的旧值 fail-closed 视为已过期。
+    let expired = chrono::DateTime::parse_from_rfc3339(&expires_at)
+        .map(|t| t.with_timezone(&chrono::Local) < now_dt)
+        .unwrap_or(true);
+    if expired {
         let _ = sqlx::query("DELETE FROM app_session WHERE token = ?")
             .bind(&stored)
             .execute(pool)

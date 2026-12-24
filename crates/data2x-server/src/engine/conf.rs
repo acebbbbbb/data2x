@@ -133,7 +133,9 @@ pub fn where_parts(
             } else {
                 t
             };
-            parts.push(t);
+            // 用户 WHERE 可能含顶层 OR；后面还会用 AND 拼切片条件，必须先把
+            // 这一整段括起来，否则会变成 A OR (B AND slice)，越过日期窗口多读行。
+            parts.push(format!("({t})"));
         }
     }
     if let Some(p) = slice_predicate_of(slice_column, slice_days, src_kind, columns) {

@@ -11,7 +11,7 @@
  * - 删除接口/密钥一律走 confirmDialog，保留「已发出的密钥不受影响」「会立刻开始返回 401」等警示。
  */
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import {
   api,
   fmtNum,
@@ -510,6 +510,7 @@ function snapshotDraft() {
 
 function resetBuilder() {
   editGeneration++
+  busy.value = ''
   cur.value = null
   form.value = freshForm()
   paramRows.value = []
@@ -530,6 +531,9 @@ function resetBuilder() {
 
 function loadIntoForm(d: DataApiDef) {
   editGeneration++
+  // Old check/try/delete requests will be ignored by generation; clear their
+  // shared busy marker now or the newly selected interface would be stuck.
+  busy.value = ''
   cur.value = d
   runRes.value = null
   missingTry.value = ''
@@ -593,6 +597,11 @@ async function confirmDiscard(confirmText: string): Promise<boolean> {
     danger: true,
   })
 }
+
+onBeforeRouteLeave(async () => {
+  if (!dirty.value) return true
+  return await confirmDiscard('放弃并离开')
+})
 
 async function startNew() {
   if (!(await confirmDiscard('放弃并新建'))) return
@@ -703,20 +712,26 @@ async function del() {
   if (!ok) return
   builderErr.value = ''
   busy.value = 'del'
+  const generation = editGeneration
   try {
     await api.dataapi.remove(d.id)
     dropColMeta(d.id)
     toast(`已删除接口「${d.name}」`)
     list.value = list.value.filter(x => x.id !== d.id)
+    if (generation !== editGeneration) {
+      void loadApis()
+      return
+    }
     resetBuilder()
     await settleDraft()
     setTab('apis')
     void loadApis()
   } catch (e: any) {
+    if (generation !== editGeneration) return
     builderErr.value = `删除失败：${msgOf(e, '请稍后重试')}`
     toastError(e, '删除接口失败')
   } finally {
-    busy.value = ''
+    if (generation === editGeneration) busy.value = ''
   }
 }
 
@@ -740,6 +755,7 @@ function validateTry(action: string): boolean {
 /** 存之前先真跑一遍：SQL 能不能跑、列名对不对、有没有数据 */
 async function checkSql() {
   if (busy.value === 'check') return
+  const generation = editGeneration
   builderErr.value = ''
   tryErr.value = ''
   tryNote.value = ''
@@ -762,35 +778,41 @@ async function checkSql() {
       conn_id: cur.value?.conn_id || undefined,
       max_rows: form.value.max_rows,
     })
+    if (generation !== editGeneration) return
     runRes.value = r
     outCols.value = [...r.columns]
     syncColMeta(r.columns)
     tryNote.value = `SQL 正常：${r.rows} 行 / ${r.ms} ms / ${r.columns.length} 列`
   } catch (e: any) {
+    if (generation !== editGeneration) return
     tryErr.value = msgOf(e, '检测失败')
     runRes.value = null
     toastError(e, '检测 SQL 失败')
   } finally {
-    busy.value = ''
+    if (generation === editGeneration) busy.value = ''
   }
 }
 
 async function runTry() {
   if (!cur.value || busy.value === 'try') return
+  const generation = editGeneration
   builderErr.value = ''
   tryErr.value = ''
   tryNote.value = ''
   if (!validateTry('试跑')) return
   busy.value = 'try'
   try {
-    runRes.value = await api.dataapi.tryRun(cur.value.id, { ...tryVals.value })
+    const r = await api.dataapi.tryRun(cur.value.id, { ...tryVals.value })
+    if (generation !== editGeneration) return
+    runRes.value = r
     tryNote.value = `试跑完成：${runRes.value.rows} 行 / ${runRes.value.ms} ms`
   } catch (e: any) {
+    if (generation !== editGeneration) return
     tryErr.value = msgOf(e, '试跑失败')
     runRes.value = null
     toastError(e, '试跑失败')
   } finally {
-    busy.value = ''
+    if (generation === editGeneration) busy.value = ''
   }
 }
 

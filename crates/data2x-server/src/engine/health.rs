@@ -944,8 +944,8 @@ async fn detect_date_col(
     db: &str,
     tbl: &str,
 ) -> anyhow::Result<String> {
-    let esc_db = db.replace('\'', "''");
-    let esc_tbl = tbl.replace('\'', "''");
+    let esc_db = crate::sql_literal::mysql_escape(db);
+    let esc_tbl = crate::sql_literal::mysql_escape(tbl);
     let sql = format!(
         "SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.columns
          WHERE TABLE_SCHEMA = '{esc_db}' AND TABLE_NAME = '{esc_tbl}'"
@@ -995,7 +995,7 @@ pub async fn impact(state: &AppState, schema: &str, tbl: &str) -> anyhow::Result
             .map(str::trim)
             .filter(|d| !d.is_empty())
             .unwrap_or(DEFAULT_MV_DB);
-        let esc = tbl.replace('\'', "''");
+        let esc = crate::sql_literal::mysql_escape(tbl);
         let sql = format!(
             r#"SELECT Name, MvPartitionInfo FROM mv_infos("database"="{db}")
                WHERE QuerySql LIKE '%{esc}%'"#

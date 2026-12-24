@@ -1,6 +1,7 @@
 //! 运维小工具：对着 MySQL/Doris 执行若干条 SQL（测试造数用，不参与发布）。
 //!
 //! 用法： cargo run --release --offline --example sql -- "mysql://root@127.0.0.1:9030/warehouses" "CREATE TABLE ..." "INSERT ..."
+//! 或 `--env-dsn` 从 `D2X_SQL_DSN` 读取连接串（避免口令出现在 argv）。
 //! 多条语句逐个执行，遇错即停并打印服务端的原始报错。
 
 use mysql_async::prelude::*;
@@ -8,9 +9,13 @@ use mysql_async::prelude::*;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
-    let url = args
-        .next()
-        .unwrap_or_else(|| "mysql://root@192.168.140.57:9030/warehouses".to_string());
+    let first = args.next();
+    let url = match first.as_deref() {
+        Some("--env-dsn") => std::env::var("D2X_SQL_DSN")
+            .map_err(|_| anyhow::anyhow!("--env-dsn 需要设置 D2X_SQL_DSN"))?,
+        Some(u) => u.to_string(),
+        None => "mysql://root@192.168.140.57:9030/warehouses".to_string(),
+    };
     let stmts: Vec<String> = args.collect();
     if stmts.is_empty() {
         eprintln!("用法: example sql <url> <sql>...");

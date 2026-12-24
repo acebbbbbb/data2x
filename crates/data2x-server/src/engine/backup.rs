@@ -1427,11 +1427,13 @@ pub async fn tick(state: &AppState) -> anyhow::Result<()> {
     }
     // 跨重启防重：进程在 02:30 中间重启的话，内存标记是 0，只能靠库里的记录。
     let today = format!("{}%", now.format("%Y-%m-%d"));
-    let done: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM backup_log WHERE trigger='auto' AND at LIKE ?")
-            .bind(&today)
-            .fetch_one(&state.db)
-            .await?;
+    let done: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM backup_log WHERE trigger='auto' AND at LIKE ? \
+         AND bytes > 0 AND integrity = 'ok'",
+    )
+    .bind(&today)
+    .fetch_one(&state.db)
+    .await?;
     // 先查库再占位：同一分钟内后续的 tick 靠这里/内存标记二选一挡掉。
     if done > 0 {
         return Ok(());
@@ -1439,9 +1441,6 @@ pub async fn tick(state: &AppState) -> anyhow::Result<()> {
 
     match run_once(state, "auto").await {
         Ok(value) => {
-            // 只有真跑完一轮才盖章：万一连一条记录都没写成（例如建目录就失败），
-            // 02:30 这一分钟里后面还有 3 次 tick 可以重试，不至于丢掉一整天的备份。
-            LAST_AUTO_DAY.store(day, Ordering::Relaxed);
             let integrity = value
                 .get("integrity")
                 .and_then(serde_json::Value::as_str)
@@ -1455,6 +1454,9 @@ pub async fn tick(state: &AppState) -> anyhow::Result<()> {
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("");
             if integrity == "ok" && recovery == "ok" {
+                // 只有真正可用的一轮才盖章；失败记录（bytes=0 或完整性失败）
+                // 不占当天成功记录名额，02:30 这一分钟里的后续 tick 会再试。
+                LAST_AUTO_DAY.store(day, Ordering::Relaxed);
                 tracing::info!("自动备份完成：{file}");
             } else {
                 tracing::warn!(
@@ -1623,6 +1625,14 @@ async fn write_snapshot(
     tokio::fs::create_dir_all(dir)
         .await
         .map_err(|e| anyhow::anyhow!("创建备份目录 {} 失败：{e}", dir.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let perms = std::fs::Permissions::from_mode(0o700);
+        tokio::fs::set_permissions(dir, perms)
+            .await
+            .map_err(|e| anyhow::anyhow!("收紧备份目录 {} 权限失败：{e}", dir.display()))?;
+    }
 
     let path = dir.join(name);
     // 必须用 VACUUM INTO：WAL 下直接拷 .db 会漏掉还没 checkpoint 的提交，
@@ -1661,7 +1671,7 @@ async fn write_snapshot(
     match tokio::fs::read(&key_src).await {
         Ok(raw) => {
             let raw_sha = sha256_bytes(&raw);
-            match tokio::fs::write(&key_dst, &raw).await {
+            match write_private_copy(&key_dst, &raw).await {
                 Ok(()) => match sha256_file(&key_dst).await {
                     Ok((len, copied_sha)) if copied_sha == raw_sha && len == raw.len() as u64 => {
                         key_included = true;
@@ -1733,7 +1743,7 @@ async fn write_snapshot(
                     let dst_name = dbt_backup_name(name, source);
                     let dst = dir.join(&dst_name);
                     let raw_sha = sha256_bytes(&raw);
-                    match tokio::fs::write(&dst, &raw).await {
+                    match write_private_copy(&dst, &raw).await {
                         Ok(()) => match sha256_file(&dst).await {
                             Ok((len, copied_sha))
                                 if copied_sha == raw_sha && len == raw.len() as u64 =>
@@ -1969,14 +1979,39 @@ async fn insert_log(
     Ok(())
 }
 
+/// 写备份里的敏感副本：普通 `tokio::fs::write` 在 Unix 上通常是 0644，
+/// 会把原本 0600 的 `.d2xkey` / dbt profiles 在备份目录里暴露给其他本机用户。
+async fn write_private_copy(path: &Path, raw: &[u8]) -> std::io::Result<()> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts.open(path)?;
+    std::io::Write::write_all(&mut file, raw)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = file.metadata()?.permissions();
+        perms.set_mode(0o600);
+        std::fs::set_permissions(path, perms)?;
+    }
+    file.sync_all()?;
+    Ok(())
+}
+
 /// 轮转：非月度自动备份留 `KEEP_AUTO` 份、月度留 `KEEP_MONTHLY` 份。
-/// 只处理 `trigger='auto'` 且 `file` 非空的记录；手动备份不参与。
+/// 只处理 `trigger='auto'`、`file` 非空且确实写出了字节的记录；失败占位记录
+/// `bytes=0` 不能占用保留名额，否则连续失败会自动把仅剩的有效备份轮转掉。
+/// 手动备份不参与。
 ///
 /// 全程 best-effort：任何一步失败只 warn，不影响「本次备份成功」这个事实。
 async fn rotate(state: &AppState, dir: &Path) {
     let rows = match sqlx::query(
         "SELECT file, bytes FROM backup_log \
-         WHERE trigger='auto' AND file <> '' ORDER BY id DESC",
+         WHERE trigger='auto' AND file <> '' AND bytes > 0 ORDER BY id DESC",
     )
     .fetch_all(&state.db)
     .await

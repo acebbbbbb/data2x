@@ -35,6 +35,14 @@ import ModelingSqlEditor from '../components/ModelingSqlEditor.vue'
 
 type CloseReason = 'close' | 'switch' | 'new' | 'route'
 
+/** 输入法确认候选的回车不是表单提交；isComposing 与 keyCode 229 都视为 IME。 */
+function enterUnlessIme(e: Event, action: () => unknown) {
+  const ke = e as KeyboardEvent
+  if (ke.isComposing || ke.keyCode === 229) return
+  ke.preventDefault()
+  void action()
+}
+
 const BUILT_MSG = '构建只生成 / 更新 Doris 里的表或视图；dbt run 成功 ≠ 调度或发布完成'
 
 const pageEl = ref<HTMLElement | null>(null)
@@ -1186,7 +1194,7 @@ onBeforeRouteLeave(async () => {
             placeholder="不选任务时填写，如 dwd_order, dwd_user"
             autocomplete="off"
             spellcheck="false"
-            @keyup.enter="genSources()"
+            @keyup.enter="enterUnlessIme($event, genSources)"
           />
           <datalist id="modeling-src-tables">
             <option v-for="t in srcList" :key="t.name" :value="t.name">{{ t.label }}</option>
@@ -1202,7 +1210,7 @@ onBeforeRouteLeave(async () => {
             placeholder="默认当前 Doris 库"
             autocomplete="off"
             spellcheck="false"
-            @keyup.enter="genSources()"
+            @keyup.enter="enterUnlessIme($event, genSources)"
           />
         </div>
         <button type="button" class="btn" :disabled="creating || !srcTable.trim()" @click="scaffold">
@@ -1246,7 +1254,7 @@ onBeforeRouteLeave(async () => {
             title="新模型名，如 dwd_order"
             autocomplete="off"
             spellcheck="false"
-            @keyup.enter="createModel"
+            @keyup.enter="enterUnlessIme($event, createModel)"
           />
           <button type="button" class="btn btn-ghost" :disabled="creating || !newName.trim()" @click="createModel">
             {{ creating ? '创建中…' : '新建' }}
@@ -1453,7 +1461,7 @@ onBeforeRouteLeave(async () => {
               spellcheck="false"
               :aria-invalid="newInDialogErr ? 'true' : undefined"
               :aria-describedby="newInDialogErr ? 'modeling-new-hint modeling-new-err' : 'modeling-new-hint'"
-              @keydown.enter.prevent="createFromDialog"
+              @keydown.enter="enterUnlessIme($event, createFromDialog)"
               @keydown.esc.prevent.stop="closeNewInDialog"
             />
             <button type="button" class="btn btn-sm btn-primary" :disabled="creating || !newInName.trim()" @click="createFromDialog">

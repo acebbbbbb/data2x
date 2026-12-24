@@ -36,6 +36,7 @@ watch(q, () => {
   qTimer = window.setTimeout(() => { void loadList() }, 280)
 })
 watch(layer, () => { void loadList() })
+watch(picked, () => { void loadList() }, { deep: true })
 
 const shown = computed(() => {
   const c = picked.value
@@ -81,7 +82,13 @@ async function loadList() {
   listLoading.value = true
   listErr.value = ''
   try {
-    const r = await api.catalog.list(q.value.trim(), layer.value, 200)
+    const r = await api.catalog.list(
+      q.value.trim(),
+      layer.value,
+      200,
+      picked.value.conn_id || '',
+      picked.value.schema || '',
+    )
     items.value = r.items || []
     total.value = r.total ?? items.value.length
   } catch (e: any) {

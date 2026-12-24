@@ -1,5 +1,4 @@
 use crate::api::connections::load_cfg;
-use crate::api::jobs_groups;
 use crate::api::pagination::{
     self, CursorToken, ListResult, PageError, PaginationMode, QueryPairs, Scalar,
 };
@@ -938,7 +937,7 @@ async fn save_tables(
     let ts = now();
     // 旧行里的 delete_before：请求里没带这一个字段时沿用它
     let old = sqlx::query(
-        "SELECT source_table, target_table, delete_before FROM job_table WHERE job_id = ?",
+        "SELECT id, source_schema, source_table, target_table, delete_before FROM job_table WHERE job_id = ?",
     )
     .bind(job_id)
     .fetch_all(&mut *conn)
@@ -946,7 +945,20 @@ async fn save_tables(
     .api_err()?;
     let mut keep: std::collections::HashMap<(String, String), bool> =
         std::collections::HashMap::new();
+    // 保存会重建 job_table，但此前的 run_table.job_table_id 仍指向旧行；
+    // 旧运行点「重跑失败表」时就找不到表。删除前记下同身份旧 id，插入新行后
+    // 把历史 run_table 的引用改指新行（仅同 source_schema/source/target）。
+    let mut old_ids: std::collections::HashMap<(String, String, String), Vec<i64>> =
+        std::collections::HashMap::new();
     for r in &old {
+        old_ids
+            .entry((
+                r.get::<String, _>("source_schema"),
+                r.get::<String, _>("source_table"),
+                r.get::<String, _>("target_table"),
+            ))
+            .or_default()
+            .push(r.get::<i64, _>("id"));
         keep.insert(
             (
                 r.get::<String, _>("source_table"),
@@ -965,7 +977,7 @@ async fn save_tables(
             .map_err(|e| ApiError::internal(format!("序列化列映射失败：{e}")))?;
         let extra = serde_json::to_string(&t.extra_cols)
             .map_err(|e| ApiError::internal(format!("序列化派生列失败：{e}")))?;
-        sqlx::query(
+        let inserted = sqlx::query(
             "INSERT INTO job_table (job_id, source_schema, source_table, target_table, columns, all_columns, create_table, where_condition, load_mode, slice_column, slice_days, delete_before, link_table, link_col, link_self, extra_cols, created_at, updated_at) \
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         )
@@ -997,6 +1009,21 @@ async fn save_tables(
         .execute(&mut *conn)
         .await
         .api_err()?;
+        let new_id = inserted.last_insert_rowid();
+        if let Some(old_for_table) = old_ids.get(&(
+            t.source_schema.clone(),
+            t.source_table.clone(),
+            t.target_table.clone(),
+        )) {
+            for old_id in old_for_table {
+                sqlx::query("UPDATE run_table SET job_table_id = ? WHERE job_table_id = ?")
+                    .bind(new_id)
+                    .bind(old_id)
+                    .execute(&mut *conn)
+                    .await
+                    .api_err()?;
+            }
+        }
     }
     Ok(())
 }
@@ -1596,6 +1623,7 @@ pub(crate) async fn run_now(
         .and_then(|b| b.params)
         .map(|v| crate::engine::params::from_json(&v))
         .filter(|p| !p.is_empty());
+    let retry_params = params.clone();
     match crate::engine::remote::start_sync(&st, id, "manual", None, params).await {
         Ok(run_id) => Ok(Json(serde_json::json!({ "ok": true, "run_id": run_id }))),
         // 上一次刚跑完的那一瞬间还会有个尾巴：状态已经 SUCCEEDED，
@@ -1603,7 +1631,7 @@ pub(crate) async fn run_now(
         // 免得界面 / 脚本 / 变更队列在同一秒里再点一次就被拒。
         Err(e) if format!("{e:#}").contains("正在运行中") => {
             crate::engine::runner::wait_idle(&st, 0, id).await;
-            match crate::engine::remote::start_sync(&st, id, "manual", None, None).await {
+            match crate::engine::remote::start_sync(&st, id, "manual", None, retry_params).await {
                 Ok(run_id) => Ok(Json(serde_json::json!({ "ok": true, "run_id": run_id }))),
                 Err(e2) => Err(ApiError::bad_request(format!("{e2:#}"))),
             }
@@ -1732,7 +1760,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/jobs/{id}/enabled", axum::routing::put(set_enabled))
         .route(
             "/api/jobs/groups",
-            get(jobs_groups::list_groups).post(create_group),
+            get(crate::api::jobs_groups::list_groups).post(create_group),
         )
         .route("/api/jobs/{id}/ddl", get(ddl_for_job))
         .route("/api/jobs/ddl", post(ddl_preview))

@@ -938,9 +938,11 @@ export const api = {
 
   /* ---------------- v0.9.0 资产目录 ---------------- */
   catalog: {
-    list: (q = '', layer = '', limit = 200) =>
+    list: (q = '', layer = '', limit = 200, connId = '', schema = '') =>
       req<{ items?: CatalogItem[]; total?: number }>(
-        `/api/catalog?q=${encodeURIComponent(q)}&layer=${encodeURIComponent(layer)}&limit=${limit}`,
+        `/api/catalog?q=${encodeURIComponent(q)}&layer=${encodeURIComponent(layer)}&limit=${limit}` +
+          (connId ? `&conn_id=${encodeURIComponent(connId)}` : '') +
+          (schema ? `&schema=${encodeURIComponent(schema)}` : ''),
       ).then((r) => ({
         items: Array.isArray(r?.items) ? r.items! : [],
         total: typeof r?.total === 'number' ? r.total : Array.isArray(r?.items) ? r.items.length : 0,

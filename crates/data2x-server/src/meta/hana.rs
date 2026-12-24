@@ -368,13 +368,14 @@ pub fn slice_plan(cfg: &ConnCfg, schema: &str, table: &str) -> anyhow::Result<Op
         if vals.len() < 2 || vals.len() > 12 {
             continue;
         }
-        let items = vals
+        let mut items: Vec<SliceItem> = vals
             .into_iter()
             .map(|v| SliceItem {
                 label: format!("{}={}", c.name, v),
                 predicate: format!("{}='{}'", ident(&c.name), esc_str(&v)),
             })
             .collect();
+        append_uncovered_slice(&mut items, &ident(&c.name));
         return Ok(Some(SlicePlan {
             label: c.name.clone(),
             items,
@@ -423,7 +424,7 @@ pub fn slice_plan(cfg: &ConnCfg, schema: &str, table: &str) -> anyhow::Result<Op
         // 切片谓词必须「可走索引」：`SUBSTR("ERDAT",1,4)='2021'` 会让 HANA 对每个分片
         // 都整体扫一遍表（实测 LIPS 6 个分片等于扫 6 遍，8M 行跑了 30 分钟）。
         // 改成对原列的范围比较，HANA 才能按年份分区/索引裁剪。
-        let items = vals
+        let mut items: Vec<SliceItem> = vals
             .into_iter()
             .map(|v| {
                 let next = format!("{:04}", v.parse::<i32>().unwrap_or(0) + 1);
@@ -448,12 +449,36 @@ pub fn slice_plan(cfg: &ConnCfg, schema: &str, table: &str) -> anyhow::Result<Op
                 }
             })
             .collect();
+        // The distinct-value query filters NULL/blank values before the year
+        // predicate is built. Without a fallback, every NULL or non-conforming
+        // value (e.g. '00000000' or '2024-01-15') silently belongs to no slice
+        // and is lost on a "successful" full load. The complement predicate is
+        // evaluated by HANA with the same column semantics, so no source scan
+        // is duplicated and every row remains covered.
+        append_uncovered_slice(&mut items, &ident(&c.name));
         return Ok(Some(SlicePlan {
             label: expr_label,
             items,
         }));
     }
     Ok(None)
+}
+
+/// Add a final slice containing rows that match none of the named slices.
+/// `IS NULL` is explicit because `NOT (col = ...)` is UNKNOWN for NULL in SQL.
+fn append_uncovered_slice(items: &mut Vec<SliceItem>, col: &str) {
+    if items.is_empty() {
+        return;
+    }
+    let covered = items
+        .iter()
+        .map(|it| format!("({})", it.predicate))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    items.push(SliceItem {
+        label: "__uncovered__".to_string(),
+        predicate: format!("{col} IS NULL OR NOT ({covered})"),
+    });
 }
 
 /// 取一列不同值；查询失败（权限/函数不支持）返回 None，让调用方换下一列，
@@ -1035,6 +1060,23 @@ mod tests {
     use super::*;
     use crate::meta::tls::EnvVars;
     use base64::Engine as _;
+
+    #[test]
+    fn uncovered_slice_is_the_complement_of_named_slices() {
+        let mut items = vec![SliceItem {
+            label: "2024".to_string(),
+            predicate: "\"ERDAT\" >= '20240101' AND \"ERDAT\" < '20250101'".to_string(),
+        }];
+        append_uncovered_slice(&mut items, "\"ERDAT\"");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[1].label, "__uncovered__");
+        assert!(
+            items[1].predicate.starts_with("\"ERDAT\" IS NULL OR NOT ("),
+            "{}",
+            items[1].predicate
+        );
+        assert!(items[1].predicate.contains("'20240101'"));
+    }
 
     const CA_PEM: &str = include_str!("../../tests/fixtures/tls/ca.pem");
 

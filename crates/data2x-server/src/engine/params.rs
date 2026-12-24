@@ -68,12 +68,22 @@ pub fn to_json(p: &Params) -> String {
     serde_json::to_string(&Value::Object(m)).unwrap_or_else(|_| "{}".into())
 }
 
-fn quote(v: &str) -> String {
-    format!("'{}'", v.replace('\'', "''"))
+fn quote(v: &str, mysql_like: bool) -> String {
+    if mysql_like {
+        crate::sql_literal::mysql_literal(v)
+    } else {
+        format!("'{}'", v.replace('\'', "''"))
+    }
 }
 
 /// 渲染一条带 `:name` 占位符的 SQL。params 为空时原样返回（不扫描，零成本）。
 pub fn render(sql: &str, params: &Params) -> Result<String> {
+    render_mode(sql, params, false)
+}
+
+/// 按目标方言渲染。`mysql_like=true` 时按 MySQL/Doris 默认字符串规则同时转义
+/// 反斜杠；HANA 不把反斜杠当转义符，必须走 `mysql_like=false` 保留原始值。
+pub fn render_mode(sql: &str, params: &Params, mysql_like: bool) -> Result<String> {
     // 只有「没传参数」才走快路径。传了参数就必须扫完：
     // SQL 里一个 `:` 都没有，属于「传了参数一个都没用上」，要报错而不是静默跑全量。
     if params.is_empty() {
@@ -126,7 +136,11 @@ pub fn render(sql: &str, params: &Params) -> Result<String> {
                     if vals.is_empty() {
                         bail!("参数 :{name} 的值是空列表，无法拼进 WHERE");
                     }
-                    let joined = vals.iter().map(|v| quote(v)).collect::<Vec<_>>().join(",");
+                    let joined = vals
+                        .iter()
+                        .map(|v| quote(v, mysql_like))
+                        .collect::<Vec<_>>()
+                        .join(",");
                     out.push_str(&joined);
                     used.push(name);
                     i = j;
@@ -239,11 +253,25 @@ fn shift_months(d: NaiveDate, delta: i32) -> NaiveDate {
 
 /// 渲染 = 时间占位符 + 本次调用显式传的参数（显式优先，同名可覆盖）。
 pub fn render_at(sql: &str, params: &Params, now: chrono::DateTime<Local>) -> Result<String> {
+    render_at_mode(sql, params, now, false)
+}
+
+/// MySQL/Doris 目标（Data API、MySQL 源）用：反斜杠也按默认 MySQL 规则转义。
+pub fn render_at_mysql(sql: &str, params: &Params, now: chrono::DateTime<Local>) -> Result<String> {
+    render_at_mode(sql, params, now, true)
+}
+
+pub fn render_at_mode(
+    sql: &str,
+    params: &Params,
+    now: chrono::DateTime<Local>,
+    mysql_like: bool,
+) -> Result<String> {
     let mut all = time_params(sql, now);
     for (k, v) in params {
         all.insert(k.clone(), v.clone());
     }
-    render(sql, &all)
+    render_mode(sql, &all, mysql_like)
 }
 
 /// 宽松版：允许「传了参数但这句 SQL 一个没用上」。
@@ -256,6 +284,24 @@ pub fn render_at_lenient(
     sql: &str,
     params: &Params,
     now: chrono::DateTime<Local>,
+) -> Result<String> {
+    render_at_lenient_mode(sql, params, now, false)
+}
+
+/// 宽松版 MySQL/Doris 方言。
+pub fn render_at_lenient_mysql(
+    sql: &str,
+    params: &Params,
+    now: chrono::DateTime<Local>,
+) -> Result<String> {
+    render_at_lenient_mode(sql, params, now, true)
+}
+
+pub fn render_at_lenient_mode(
+    sql: &str,
+    params: &Params,
+    now: chrono::DateTime<Local>,
+    mysql_like: bool,
 ) -> Result<String> {
     let mut all: Params = Params::new();
     for (k, v) in time_params(sql, now) {
@@ -270,7 +316,7 @@ pub fn render_at_lenient(
     if all.is_empty() {
         return Ok(sql.to_string());
     }
-    render(sql, &all)
+    render_mode(sql, &all, mysql_like)
 }
 
 /// 把 WHERE 里的双引号标识符改成反引号，供 Doris 侧执行 DELETE 用。
@@ -354,6 +400,23 @@ mod tests {
     fn quotes_escaped() {
         let par = p(json!({"docs": "O'Brien"}));
         assert_eq!(render("N = :docs", &par).unwrap(), "N = 'O''Brien'");
+    }
+
+    #[test]
+    fn mysql_dialect_escapes_backslash_without_changing_hana_values() {
+        let par = p(json!({"docs": r"a\b'c"}));
+        assert_eq!(
+            render_mode("N = :docs", &par, true).unwrap(),
+            r"N = 'a\\b''c'"
+        );
+        assert_eq!(
+            render_mode("N = :docs", &par, false).unwrap(),
+            r"N = 'a\b''c'"
+        );
+        assert_eq!(
+            render_at_mysql("N = :docs", &par, Local::now()).unwrap(),
+            r"N = 'a\\b''c'"
+        );
     }
 
     #[test]

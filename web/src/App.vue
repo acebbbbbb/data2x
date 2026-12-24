@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { isNavigationFailure, useRoute, useRouter } from 'vue-router'
 import AppIcon from './components/AppIcon.vue'
 import FeedbackHost from './components/FeedbackHost.vue'
 import { attachLens } from './lib/lens'
@@ -226,8 +226,17 @@ function onShellKeydown(ev: KeyboardEvent) {
 }
 
 async function doLogout() {
+  // Route leave guards (e.g. an unsaved task form) must run BEFORE the
+  // server session is destroyed. Temporarily hide the local user from the
+  // auth guard so /login is reachable; restore it if navigation was cancelled.
+  const previousUser = session.value.user
+  session.value = { ...session.value, user: null }
+  const failure = await router.replace({ path: '/login' })
+  if (isNavigationFailure(failure)) {
+    session.value = { ...session.value, user: previousUser }
+    return
+  }
   await logout()
-  router.replace({ path: '/login' })
 }
 
 // 当前路由所在分组若被折叠，自动展开，保证「我在哪」始终可见。

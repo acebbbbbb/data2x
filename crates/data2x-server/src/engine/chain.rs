@@ -85,22 +85,49 @@ pub async fn run_once(state: &AppState, chain_id: i64) -> Result<(Option<i64>, S
         "since_time".into(),
         vec![since.chars().skip(8).take(6).collect::<String>()],
     );
-    p.insert("limit".into(), vec![max_docs.to_string()]);
-    let sql = params::render_at(&queue_sql, &p, chrono::Local::now())?;
-
     let cfg = load_cfg(&state.db, source_conn_id)
         .await
         .map_err(|e| anyhow!("读取源连接失败: {}", e.message))?;
-    let rows = select_rows(&cfg, &sql).await?;
     let mut docs: BTreeSet<String> = BTreeSet::new();
-    for r in &rows {
-        if let Some(v) = r.first() {
-            let v = v.trim().to_string();
-            if !v.is_empty() {
-                docs.insert(v);
+    // `max_docs` is a page size, not a per-run hard ceiling. Grow the query's
+    // :limit until the window is exhausted (SQL without :limit returns the
+    // whole set and terminates on the first enlarged pass). Re-running the
+    // same capped prefix forever would never reach the rest of the window.
+    let mut exhausted = false;
+    let mut previous_row_count: Option<usize> = None;
+    for fetch_round in 1..=100 {
+        let want = max_docs
+            .max(1)
+            .saturating_add(i64::try_from(docs.len()).unwrap_or(i64::MAX));
+        p.insert("limit".into(), vec![want.to_string()]);
+        let sql = params::render_at(&queue_sql, &p, chrono::Local::now())?;
+        let rows = select_rows(&cfg, &sql).await?;
+        let row_count = rows.len();
+        let before = docs.len();
+        for r in &rows {
+            if let Some(v) = r.first() {
+                let v = v.trim().to_string();
+                if !v.is_empty() {
+                    docs.insert(v);
+                }
             }
         }
-        if docs.len() >= max_docs as usize {
+        // Fewer rows than requested means the queue is exhausted. When a SQL
+        // ignores :limit, the first pass already held the complete set; the
+        // next (larger) request proves that by returning fewer than `want`.
+        if row_count < want as usize {
+            exhausted = true;
+            break;
+        }
+        if docs.len() == before {
+            // Equal row count with no new unique docs: do not spin forever.
+            // Only treat it as complete when the upstream result set stopped
+            // growing; otherwise keep the watermark for a safe retry.
+            exhausted = previous_row_count == Some(row_count);
+            break;
+        }
+        previous_row_count = Some(row_count);
+        if fetch_round == 100 {
             break;
         }
     }
@@ -120,9 +147,9 @@ pub async fn run_once(state: &AppState, chain_id: i64) -> Result<(Option<i64>, S
     }
 
     let list: Vec<String> = docs.iter().cloned().collect();
-    // 撞到上限说明这个窗口里的单据比配置的多，这一批可能不全。
-    // 千万不能推进水位：否则窗口里剩下的单号就被永久跳过（漏数据比多干活严重）。
-    let truncated = list.len() >= max_docs as usize;
+    // 只有确认没有更多页了才推进水位；查询上限扩页失败时宁可不推进，
+    // 也不能跳过窗口里还没取到的单号。
+    let truncated = !exhausted;
 
     // 分批提交。两个硬上限逼着你必须分批：
     //   Doris  DELETE ... IN (...) 最多 1024 个元素（实测 1105 errCode=2）

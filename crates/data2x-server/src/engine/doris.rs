@@ -560,7 +560,7 @@ fn send_on_stream<S: Read + Write>(
     let head = format!(
         "PUT {path} HTTP/1.1\r\nHost: {host_header}\r\nAuthorization: {}\r\nlabel: {label}\r\n\
          Expect: 100-continue\r\nformat: csv\r\ncolumn_separator: \\x01\r\nline_delimiter: \\n\r\n\
-         enclose: \"\r\nescape: \"\r\nstrict_mode: false\r\nmax_filter_ratio: 0\r\n\
+         enclose: \"\r\nescape: \"\r\nstrict_mode: true\r\nmax_filter_ratio: 0\r\n\
          timezone: Asia/Shanghai\r\n{cols_header}Content-Length: {}\r\nConnection: close\r\n\r\n",
         auth_header(t),
         body.len()

@@ -141,7 +141,10 @@ async function saveRule() {
   if (ruleSaving.value) return
   const f = ruleForm.value
   if (!f.name.trim()) { ruleErr.value = '规则名称不能为空'; return }
-  if (!Number.isFinite(Number(f.threshold))) { ruleErr.value = '阈值必须是数字'; return }
+  if (String(f.threshold ?? '').trim() === '' || !Number.isFinite(Number(f.threshold))) {
+    ruleErr.value = '阈值不能为空，且必须是数字'
+    return
+  }
   const editId = ruleDlg.editId
   ruleSaving.value = true
   ruleErr.value = ''

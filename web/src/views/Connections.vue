@@ -11,6 +11,7 @@ const show = ref(false)
 const editing = ref<Connection | null>(null)
 const formErr = ref('')
 const testing = ref<number | null>(null)
+const saving = ref(false)
 const testMsg = ref<Record<number, { ok: boolean; text: string }>>({})
 const schemas = ref<{ conn: Connection; names: string[] } | null>(null)
 
@@ -63,7 +64,9 @@ function onKind() {
   form.port = kindMeta[form.kind]?.port ?? 3306
 }
 async function save() {
+  if (saving.value) return
   formErr.value = ''
+  saving.value = true
   try {
     const body = {
       ...form,
@@ -84,6 +87,8 @@ async function save() {
   } catch (e: any) {
     formErr.value = e?.message || '保存失败'
     toastError(e, '保存失败')
+  } finally {
+    saving.value = false
   }
 }
 async function remove(c: Connection) {
@@ -269,7 +274,7 @@ const dorisRisk = computed(() => {
         </div>
         <div class="sheet-foot">
           <button class="btn" @click="show = false">取消</button>
-          <button class="btn btn-primary" @click="save">保存</button>
+          <button class="btn btn-primary" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存' }}</button>
         </div>
       </div>
     </div>

@@ -24,6 +24,44 @@ struct Item {
     verifiable: bool,
 }
 
+/// Lease loss means another run may already own the same target/spool. Stop
+/// this run's native readers/uploaders before returning, otherwise they keep
+/// writing and sharing files with the new run. SeaTunnel has no local cancel,
+/// so ask its API to stop as well.
+async fn abort_orphan_work(state: &AppState, items: &[Item]) {
+    let native_keys: Vec<i64> = items
+        .iter()
+        .filter(|it| it.status == "RUNNING")
+        .filter_map(|it| it.native_key)
+        .collect();
+    for key in &native_keys {
+        state.native.cancel(*key).await;
+    }
+    for sid in items
+        .iter()
+        .filter(|it| it.status == "RUNNING")
+        .filter_map(|it| it.st_job_id.as_deref())
+    {
+        let _ = state.st.stop(sid).await;
+    }
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while std::time::Instant::now() < deadline {
+        let mut all_done = true;
+        for key in &native_keys {
+            if let Some(handle) = state.native.get(*key).await {
+                if !handle.status().0 {
+                    all_done = false;
+                    break;
+                }
+            }
+        }
+        if all_done {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 type TableRow = (
     i64,
     String,
@@ -597,6 +635,9 @@ pub async fn execute(
         );
     }
     let dst_http_port = crate::meta::doris_http_port(&dst);
+    // Source literal escaping must match the source dialect. HANA treats
+    // backslash as an ordinary character; MySQL/Doris do not.
+    let mysql_like = !crate::engine::source::is_hana(&src.kind);
 
     let rows = match &tables {
         Some(ids) if !ids.is_empty() => {
@@ -646,10 +687,13 @@ pub async fn execute(
         let lenient = lt.is_some() && lc.is_some() && ls.is_some();
         let res = match wh {
             Some(w) if !w.trim().is_empty() => {
-                let r = if lenient {
-                    crate::engine::params::render_at_lenient(&w, &run_params, at)
-                } else {
-                    crate::engine::params::render_at(&w, &run_params, at)
+                let r = match (mysql_like, lenient) {
+                    (true, true) => {
+                        crate::engine::params::render_at_lenient_mysql(&w, &run_params, at)
+                    }
+                    (true, false) => crate::engine::params::render_at_mysql(&w, &run_params, at),
+                    (false, true) => crate::engine::params::render_at_lenient(&w, &run_params, at),
+                    (false, false) => crate::engine::params::render_at(&w, &run_params, at),
                 };
                 r.map(Some).map_err(|e| format!("{e:#}"))
             }
@@ -662,6 +706,7 @@ pub async fn execute(
         // P1-07：执行器租约已被回收/丢失时，在下一张表开始前中止，避免旧执行器继续
         // 与新执行器并发写同一批目标表；已被回收的 run 不会由旧执行器回写结果。
         if lost.load(Ordering::SeqCst) {
+            abort_orphan_work(&state, &items).await;
             bail!("执行器租约已失效（owner={owner}），本次运行中止，不再继续同步");
         }
         let (
@@ -888,7 +933,7 @@ pub async fn execute(
             )
             .map(|d| {
                 prepared_spec.as_ref().is_some_and(|spec| {
-                    crate::engine::native::spool_has_compatible_state(
+                    crate::engine::native::spool_has_resumable_state(
                         &d,
                         &crate::engine::native::spool_sig(spec),
                     )
@@ -900,14 +945,14 @@ pub async fn execute(
         };
         if spool_state {
             tracing::warn!(
-                "run {run_id}: {target} 落盘目录里有上次未完成的分片，跳过清空（否则已上传的行会被清掉）"
+                "run {run_id}: {target} 上次已完整读完源端、仍有未上传分片，跳过清空并只重放分片"
             );
             event(
                 &state.db,
                 run_id,
                 "warn",
                 Some(&target),
-                "断点续灌：检测到上次未完成的分片，跳过清空目标表",
+                "断点续灌：上次已完整读完源端，只重放尚未确认的分片，跳过清空目标表",
             )
             .await;
         }
@@ -984,18 +1029,25 @@ pub async fn execute(
                         &ri.dst_db,
                         &ri.dst_table,
                     )
-                    .map(|d| crate::engine::native::spool_has_state(&d))
+                    .map(|d| {
+                        prepared_spec.as_ref().is_some_and(|spec| {
+                            crate::engine::native::spool_has_resumable_state(
+                                &d,
+                                &crate::engine::native::spool_sig(spec),
+                            )
+                        })
+                    })
                     .unwrap_or(false);
                     if spooling {
                         tracing::warn!(
-                            "run {run_id}: {target} 断点续灌中，跳过清空（否则已上传的行会被清掉）"
+                            "run {run_id}: {target} 上次已完整读完源端、仍有未上传分片，跳过清空并只重放分片"
                         );
                         event(
                             &state.db,
                             run_id,
                             "warn",
                             Some(&target),
-                            "断点续灌：检测到上次未完成的分片，跳过清空目标表",
+                            "断点续灌：上次已完整读完源端，只重放尚未确认的分片，跳过清空目标表",
                         )
                         .await;
                     } else if exists {
@@ -1219,6 +1271,7 @@ pub async fn execute(
         }
     }
 
+    let mut stopped_by_user = false;
     for round in 0..=(state.cfg.retries) {
         if round > 0 {
             let names: Vec<String> = items
@@ -1239,6 +1292,7 @@ pub async fn execute(
         }
         loop {
             if lost.load(Ordering::SeqCst) {
+                abort_orphan_work(&state, &items).await;
                 bail!("执行器租约已失效（owner={owner}），停止轮询并禁止重试");
             }
             // 用户点了“停止”：把还在跑的 SeaTunnel 作业一起停掉
@@ -1276,13 +1330,16 @@ pub async fn execute(
                         .ok();
                 }
                 event(&state.db, run_id, "warn", None, "收到停止指令，已终止同步").await;
+                stopped_by_user = true;
                 break;
             }
 
             let mut pending = 0;
+            let mut lost_during_poll = false;
             for it in items.iter_mut() {
                 if lost.load(Ordering::SeqCst) {
-                    bail!("执行器租约已失效（owner={owner}），停止更新表状态");
+                    lost_during_poll = true;
+                    break;
                 }
                 if it.status != "RUNNING" {
                     continue;
@@ -1429,24 +1486,40 @@ pub async fn execute(
                         }
                     },
                     Err(e) => {
-                        it.status = "FAILED".into();
-                        let msg = format!("查询作业状态失败: {e:#}");
+                        // A single failed status poll does not prove the job failed.
+                        // Marking FAILED would enter the retry loop and submit a
+                        // second job while the first is still running. Keep the
+                        // existing job and poll again; only the user can stop it.
+                        pending += 1;
+                        let msg = format!("查询作业状态失败（继续等待原作业）: {e:#}");
                         sqlx::query(
-                            "UPDATE run_table SET status='FAILED', message=?, finished_at=? WHERE id=?",
+                            "UPDATE run_table SET message=? WHERE id=? AND status='RUNNING'",
                         )
                         .bind(&msg)
-                        .bind(now())
                         .bind(it.run_table_id)
                         .execute(&state.db)
                         .await?;
-                        event(&state.db, run_id, "error", Some(&it.target), &msg).await;
+                        tracing::warn!(run_id, table = %it.target, "{msg}");
                     }
                 }
+            }
+            if lost_during_poll {
+                abort_orphan_work(&state, &items).await;
+                bail!("执行器租约已失效（owner={owner}），停止更新表状态");
             }
             if pending == 0 {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(state.cfg.poll_ms)).await;
+        }
+        if stopped_by_user {
+            // User stop is terminal: never re-launch a previously FAILED table
+            // on the next retry round (escalating a stop into orphaned workers).
+            break;
+        }
+        if lost.load(Ordering::SeqCst) {
+            abort_orphan_work(&state, &items).await;
+            bail!("执行器租约已失效（owner={owner}），停止轮询并禁止重试");
         }
 
         // 有些错误重试多少次都一样：配置/结构问题（列名不存在、目标表不存在、数据不合表结构、
@@ -1671,7 +1744,13 @@ async fn render_input(
     let dst = load_cfg(&state.db, job.get::<i64, _>("target_conn_id"))
         .await
         .map_err(|e| anyhow!(e.message))?;
-    let target_db: String = job.get("target_db");
+    let mysql_like = !crate::engine::source::is_hana(&src.kind);
+    let raw_target_db: String = job.get("target_db");
+    let target_db = if raw_target_db.trim().is_empty() {
+        dst.database.clone().unwrap_or_default().trim().to_string()
+    } else {
+        raw_target_db.trim().to_string()
+    };
     let parallelism: i32 = job.get("parallelism");
     let r = sqlx::query("SELECT * FROM job_table WHERE id = ?")
         .bind(job_table_id)
@@ -1682,7 +1761,7 @@ async fn render_input(
         schema,
         table,
         tgt,
-        cols,
+        mut cols,
         all_cols,
         create_table,
         wh,
@@ -1695,12 +1774,36 @@ async fn render_input(
         link_self,
         extra_cols,
     ) = table_of(&r);
+    // 全选列时重试也要补一次列元数据，切片日期列才不会被当成普通字符串
+    // 写成 yyyyMMdd（首次提交已经有这段，重试此前漏了）。
+    if all_cols && cols.is_empty() && mode == "slice" && slice_col.is_some() {
+        if let Ok(mc) = crate::meta::columns(&src, &schema, &table).await {
+            cols = mc
+                .iter()
+                .map(|c| MappedColumn {
+                    src: c.name.clone(),
+                    dst: c.name.clone(),
+                    data_type: Some(c.data_type.clone()),
+                })
+                .collect();
+        }
+    }
     // 和首次提交走同一条渲染路径；重试时若还发原始占位符，HANA 会报
     // `cannot use parameter variable: YESTERDAY`（2026-11-15 实测 5 次失败）
+    let has_link = [
+        link_table.as_deref(),
+        link_col.as_deref(),
+        link_self.as_deref(),
+    ]
+    .iter()
+    .all(|v| v.map(str::trim).is_some_and(|s| !s.is_empty()));
     let own: Option<String> = match wh {
-        Some(w) if !w.trim().is_empty() => Some(crate::engine::params::render_at_lenient(
-            &w, run_params, at,
-        )?),
+        Some(w) if !w.trim().is_empty() => Some(match (mysql_like, has_link) {
+            (true, true) => crate::engine::params::render_at_lenient_mysql(&w, run_params, at)?,
+            (true, false) => crate::engine::params::render_at_mysql(&w, run_params, at)?,
+            (false, true) => crate::engine::params::render_at_lenient(&w, run_params, at)?,
+            (false, false) => crate::engine::params::render_at(&w, run_params, at)?,
+        }),
         other => other,
     };
     // 关联同步：重试时也要重新拼一次子查询，否则子表会退化成「只按自己的过滤条件同步」
@@ -1726,9 +1829,11 @@ async fn render_input(
             let p = p.ok_or_else(|| anyhow!("关联主表 {lt} 在本任务里不存在"))?;
             let (_, psch, _, _, _, _, _, pwh, _, _, _, _, _, _, _, _) = table_of(&p);
             let pw = match pwh {
-                Some(w) if !w.trim().is_empty() => {
-                    Some(crate::engine::params::render_at(&w, run_params, at)?)
-                }
+                Some(w) if !w.trim().is_empty() => Some(if mysql_like {
+                    crate::engine::params::render_at_mysql(&w, run_params, at)?
+                } else {
+                    crate::engine::params::render_at(&w, run_params, at)?
+                }),
                 other => other,
             };
             Some(compose_link(
@@ -1811,8 +1916,8 @@ async fn ensure_target_columns(
     }
 
     // 分区 MV 保护：依赖元数据不可读时停止自动 ALTER，避免静默绕过保护。
-    let esc_db = target_db.replace('\'', "''");
-    let esc_tbl = target_table.replace('\'', "''");
+    let esc_db = crate::sql_literal::mysql_escape(target_db);
+    let esc_tbl = crate::sql_literal::mysql_escape(target_table);
     let mv_sql = format!(
         r#"SELECT Name, MvPartitionInfo, QuerySql FROM mv_infos("database"="{esc_db}") WHERE QuerySql LIKE '%{esc_tbl}%'"#
     );

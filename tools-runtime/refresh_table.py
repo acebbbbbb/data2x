@@ -102,8 +102,12 @@ def sql(statement):
         dsn = _dsn_from_env()
         if not dsn:
             return False, ["Doris 配置缺失：缺少 mysql.connector 且未提供 DATA2X_DORIS_* / DATA2X_DORIS_DSN"]
-        p = subprocess.run([SQL_EXE, dsn, statement], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace")
+        # Pass the DSN through the child environment, never argv: argv is
+        # visible to other local users via ps/proc and exposes the password.
+        env = os.environ.copy()
+        env["D2X_SQL_DSN"] = dsn
+        p = subprocess.run([SQL_EXE, "--env-dsn", statement], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env=env)
         lines = [l for l in (p.stdout or "").splitlines() if l.strip()]
         if not lines:
             return False, [(p.stderr or "")[:300]]

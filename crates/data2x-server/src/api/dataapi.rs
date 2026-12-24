@@ -23,7 +23,7 @@ use crate::engine::params::{self, Params};
 use crate::error::{ApiError, ApiResult, ErrExt};
 use crate::meta::ConnCfg;
 use crate::state::AppState;
-use axum::extract::{Path, RawQuery, State};
+use axum::extract::{ConnectInfo, Extension, Path, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -32,6 +32,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::net::SocketAddr;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -1786,10 +1787,10 @@ async fn verified_conn_for_until(
 /// 别名过滤用的包装 SQL：参数绑定后它就没有 `:占位符` 了，可以直接当普通 SQL 跑。
 pub fn filter_wrap(sql: &str, col: &str, val: &str) -> String {
     format!(
-        "select * from (\n{}\n) _d2x_filter where `{}` = '{}'",
+        "select * from (\n{}\n) _d2x_filter where `{}` = {}",
         sql.trim().trim_end_matches(';').trim(),
         col.replace('`', "``"),
-        val.replace('\'', "''")
+        crate::sql_literal::mysql_literal(val)
     )
 }
 
@@ -1833,9 +1834,7 @@ pub fn bind_params(sql: &str, map: &HashMap<String, String>) -> Result<String, S
                 }
                 let name: String = chars[i + 1..j].iter().collect();
                 if let Some(v) = map.get(&name) {
-                    out.push('\'');
-                    out.push_str(&v.replace('\'', "''"));
-                    out.push('\'');
+                    out.push_str(&crate::sql_literal::mysql_literal(&v));
                     i = j;
                     continue;
                 }
@@ -1882,7 +1881,7 @@ async fn run_api_with_conn_until(
         }
         return run_sql_with_conn_until(d, &sql, cfg, deadline).await;
     }
-    let sql = params::render_at(&d.sql, p, chrono::Local::now())
+    let sql = params::render_at_mysql(&d.sql, p, chrono::Local::now())
         .map_err(|e| ApiError::bad_request(format!("参数渲染失败：{e:#}")))?;
     run_sql_with_conn_until(d, &sql, cfg, deadline).await
 }
@@ -2531,23 +2530,12 @@ fn cache_key(
     format!("v2:{}", sha_hex(&canonical))
 }
 
-fn client_ip(headers: &HeaderMap) -> String {
-    for h in ["x-forwarded-for", "x-real-ip"] {
-        if let Some(v) = headers.get(h).and_then(|v| v.to_str().ok()) {
-            let first = v.split(',').next().unwrap_or("").trim();
-            if !first.is_empty() {
-                return first.to_string();
-            }
-        }
-    }
-    "-".into()
-}
-
 async fn call(
     State(st): State<AppState>,
     Path(name): Path<String>,
     RawQuery(raw): RawQuery,
     headers: HeaderMap,
+    ci: Option<Extension<ConnectInfo<SocketAddr>>>,
 ) -> ApiResult<Json<Value>> {
     let given = {
         let mut m: HashMap<String, Vec<String>> = HashMap::new();
@@ -2558,7 +2546,7 @@ async fn call(
             .map(|(k, v)| (k, Value::Array(v.into_iter().map(Value::String).collect())))
             .collect()
     };
-    invoke(st, name, "GET", given, headers).await
+    invoke(st, name, "GET", given, headers, ci).await
 }
 
 /// POST 版本：参数只从 JSON body 取（body 为空就按无参处理）。
@@ -2566,6 +2554,7 @@ async fn call_post(
     State(st): State<AppState>,
     Path(name): Path<String>,
     headers: HeaderMap,
+    ci: Option<Extension<ConnectInfo<SocketAddr>>>,
     body: Option<Json<Value>>,
 ) -> ApiResult<Json<Value>> {
     let given = match body {
@@ -2578,7 +2567,7 @@ async fn call_post(
             ))
         }
     };
-    invoke(st, name, "POST", given, headers).await
+    invoke(st, name, "POST", given, headers, ci).await
 }
 
 #[allow(clippy::too_many_lines)]
@@ -2601,9 +2590,13 @@ async fn invoke(
     verb: &str,
     given: HashMap<String, Value>,
     headers: HeaderMap,
+    ci: Option<Extension<ConnectInfo<SocketAddr>>>,
 ) -> ApiResult<Json<Value>> {
     let t0 = Instant::now();
-    let ip = client_ip(&headers);
+    // Audit IP must follow the same trust boundary as login: only honour
+    // forwarded headers when the TCP peer is in DATA2X_TRUSTED_PROXIES.
+    let peer = ci.map(|Extension(ConnectInfo(addr))| addr.ip());
+    let ip = crate::state::resolve_client_ip(peer, &headers);
 
     // P2-02：**先校验 API Key 本身**（存在 / 未停用 / 未过期 / 限流配额），
     // 再做任何接口定义解析或 method / enabled 判断。未认证请求拿不到任何接口信息，
@@ -3274,6 +3267,19 @@ mod tests {
         let got = filter_wrap("select * from t", "AREA", "O'Reilly");
         assert!(got.contains("`AREA` = 'O''Reilly'"), "{got}");
         assert!(got.starts_with("select * from (\nselect * from t\n) _d2x_filter"));
+    }
+
+    #[tokio::test]
+    async fn bind_params_and_filter_wrap_escape_backslash_before_quote() {
+        let _serial = serial().lock().await;
+        let mut m = HashMap::new();
+        m.insert("who".to_string(), r"x\' OR 1=1 -- ".to_string());
+        let got = bind_params("select * from t where n = :who", &m).unwrap();
+        assert!(got.contains(r"n = 'x\\'' OR 1=1 -- '"), "{got}");
+        assert!(!got.contains(r"n = 'x\''"), "{got}");
+
+        let got = filter_wrap("select * from t", "who", r"x\' OR 1=1 -- ");
+        assert!(got.contains(r"`who` = 'x\\'' OR 1=1 -- '"), "{got}");
     }
 
     #[tokio::test]

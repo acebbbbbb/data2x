@@ -132,11 +132,8 @@ pub fn norm(v: &str) -> String {
     if let Some(pos) = s.find('T') {
         if s[..pos].len() == 10 && s[..pos].chars().all(|c| c.is_ascii_digit() || c == '-') {
             let rest = s[pos + 1..].trim_end_matches('Z').to_string();
-            let rest = if rest.len() > 8 {
-                rest[..8].to_string()
-            } else {
-                rest
-            };
+            // 字符前缀：UTF-8 按字节切到字符中间会 panic（键值可能含中文）。
+            let rest: String = rest.chars().take(8).collect();
             s = format!("{} {}", &s[..pos], rest);
         }
     }
@@ -551,6 +548,7 @@ async fn bucket_diff(
         return (out, format!("，主键区间退化（{lo}..{hi}）"), false);
     }
     let n = o.buckets.max(1) as f64;
+    let mut bucket_query_failed = false;
     for i in 0..o.buckets {
         let a = lo + (hi - lo) * i as f64 / n;
         let b = lo + (hi - lo) * (i + 1) as f64 / n;
@@ -598,7 +596,14 @@ async fn bucket_diff(
                     dst: d,
                 });
             }
+        } else {
+            // A skipped bucket cannot be counted as equal. Without this flag
+            // the totals can match while an unqueried bucket hides a real diff.
+            bucket_query_failed = true;
         }
+    }
+    if bucket_query_failed {
+        return (out, "，部分桶查询失败，无法判定一致".to_string(), false);
     }
     let note = if out.is_empty() {
         "，每桶行数一致".to_string()

@@ -84,6 +84,7 @@ pub struct ListQuery {
     /// 模糊匹配 `tbl` / `description` / `tags`
     pub q: Option<String>,
     pub conn_id: Option<String>,
+    pub schema: Option<String>,
     pub layer: Option<String>,
     pub owner: Option<String>,
     pub limit: Option<String>,
@@ -94,6 +95,7 @@ struct Filter {
     /// 已转义、两侧带 `%` 的 LIKE 模式
     like: Option<String>,
     conn_id: Option<i64>,
+    schema: Option<String>,
     layer: Option<String>,
     owner: Option<String>,
 }
@@ -117,6 +119,7 @@ impl Filter {
         Ok(Self {
             like: trimmed(&q.q).map(|s| format!("%{}%", escape_like(&s))),
             conn_id,
+            schema: trimmed(&q.schema),
             layer: trimmed(&q.layer),
             owner: trimmed(&q.owner),
         })
@@ -136,6 +139,9 @@ impl Filter {
         }
         if let Some(cid) = self.conn_id {
             qb.push(" AND `conn_id` = ").push_bind(cid);
+        }
+        if let Some(schema) = &self.schema {
+            qb.push(" AND `schema` = ").push_bind(schema.clone());
         }
         if let Some(layer) = &self.layer {
             qb.push(" AND `layer` = ").push_bind(layer.clone());
@@ -437,6 +443,7 @@ mod tests {
         ListQuery {
             q: s(q),
             conn_id: s(conn_id),
+            schema: None,
             layer: s(layer),
             owner: s(owner),
             limit: s(limit),

@@ -279,7 +279,8 @@ async function toggleGroup(g: Job) {
   const on = !anyEnabled(g)
   busyToggle.value = g.id
   try {
-    await api.jobs.update(g.id, { ...g, enabled: on })
+    // 只改 enabled；整行 PUT 会把并发管理员刚保存的 cron/名称等字段覆盖回旧值。
+    await api.jobs.setEnabled(g.id, on)
     const msg = `总任务「${g.name}」已${on ? '全部启用' : '全部停用'}`
     toast(msg, 'success')
     announce(msg)

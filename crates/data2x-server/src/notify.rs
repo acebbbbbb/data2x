@@ -470,7 +470,10 @@ fn token_cache(
 }
 
 async fn access_token(corpid: &str, secret: &str) -> ApiResult<String> {
-    let key = format!("{corpid}:{}", &secret[..secret.len().min(8)]);
+    // 取字符前缀而不是字节切片：secret 可能含多字节字符，裸 `&s[..8]`
+    // 会落在字符中间 panic。
+    let prefix: String = secret.chars().take(8).collect();
+    let key = format!("{corpid}:{prefix}");
     {
         let g = token_cache().lock().await;
         if let Some((t, at)) = g.get(&key) {
@@ -873,24 +876,33 @@ async fn active_channels(db: &SqlitePool) -> Vec<Row1> {
     out
 }
 
-async fn deliver(state: &AppState, f: Facts, event: &str) -> anyhow::Result<()> {
+async fn deliver(
+    state: &AppState,
+    f: Facts,
+    event: &str,
+    apply_run_policy: bool,
+) -> anyhow::Result<()> {
     let db = &state.db;
-    // 任务级策略：none 不发；fail 只发失败；all 都发（=上面已筛过）
-    let policy: String = sqlx::query_scalar(
-        "SELECT COALESCE(j.notify,'') FROM run r LEFT JOIN job j ON j.id = r.job_id WHERE r.id = ?",
-    )
-    .bind(f.run_id)
-    .fetch_optional(db)
-    .await
-    .ok()
-    .flatten()
-    .unwrap_or_default();
-    let policy = policy.trim().to_ascii_lowercase();
-    if policy == "none" {
-        return Ok(());
-    }
-    if policy == "fail" && !matches!(f.status.as_str(), "FAILED" | "PARTIAL" | "STOPPED") {
-        return Ok(());
+    // 任务级策略：none 不发；fail 只发失败；all 都发（=上面已筛过）。
+    // 变更队列的 run id 来自 chain_run，不是 run；拿它去 run 表可能偶然撞到
+    // 一条无关普通运行，套用其 notify 策略会静默吞掉通知。只有普通运行才查。
+    if apply_run_policy {
+        let policy: String = sqlx::query_scalar(
+            "SELECT COALESCE(j.notify,'') FROM run r LEFT JOIN job j ON j.id = r.job_id WHERE r.id = ?",
+        )
+        .bind(f.run_id)
+        .fetch_optional(db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+        let policy = policy.trim().to_ascii_lowercase();
+        if policy == "none" {
+            return Ok(());
+        }
+        if policy == "fail" && !matches!(f.status.as_str(), "FAILED" | "PARTIAL" | "STOPPED") {
+            return Ok(());
+        }
     }
     let chans = active_channels(db).await;
     if chans.is_empty() {
@@ -954,7 +966,7 @@ pub async fn notify_run(state: &AppState, run_id: i64) -> anyhow::Result<()> {
     let Some(f) = facts_of_run(&state.db, run_id).await else {
         return Ok(());
     };
-    deliver(state, f, "run").await
+    deliver(state, f, "run", true).await
 }
 
 /// 变更队列捕捉到单据后推送。
@@ -965,7 +977,7 @@ pub async fn notify_chain(state: &AppState, chain_run_id: i64) -> anyhow::Result
     let Some(f) = facts_of_chain_run(&state.db, chain_run_id).await else {
         return Ok(());
     };
-    deliver(state, f, "change").await
+    deliver(state, f, "change", false).await
 }
 
 // ---------------------------------------------------------------- 引擎侧告警
@@ -1086,6 +1098,13 @@ fn valid_kind(k: &str) -> bool {
     )
 }
 
+fn validate_channel_fields(kind: &str, webhook: &str) -> Result<(), String> {
+    if matches!(kind, "wecom" | "webhook" | "dingtalk" | "feishu") && webhook.trim().is_empty() {
+        return Err("Webhook 地址不能为空".to_string());
+    }
+    Ok(())
+}
+
 pub async fn create(
     State(st): State<AppState>,
     Json(inp): Json<ChannelIn>,
@@ -1098,6 +1117,7 @@ pub async fn create(
             "渠道类型不对，只支持 wecom / wecomapp / wechat / webhook / dingtalk / feishu",
         ));
     }
+    validate_channel_fields(&inp.kind, &inp.webhook).map_err(ApiError::bad_request)?;
     let secret = if inp.secret.is_empty() {
         String::new()
     } else {
@@ -1146,6 +1166,7 @@ pub async fn update(
     if !valid_kind(&inp.kind) {
         return Err(ApiError::bad_request("渠道类型不对"));
     }
+    validate_channel_fields(&inp.kind, &inp.webhook).map_err(ApiError::bad_request)?;
     // secret 空串 = 不改（界面上看不到原值，不能因为没重新输入就被清掉）
     let cur = load_row(&st.db, id).await?;
     let secret = if inp.secret.is_empty() {

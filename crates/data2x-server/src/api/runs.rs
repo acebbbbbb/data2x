@@ -2,6 +2,7 @@ use crate::api::pagination::{
     self, CursorToken, ListResult, PageError, PaginationMode, QueryPairs, RunStatusFilter, Scalar,
 };
 use crate::error::{ApiError, ApiResult, ErrExt};
+use crate::sql_literal::mysql_literal;
 use crate::state::AppState;
 use axum::extract::{Path, Query, RawQuery, State};
 use axum::response::{IntoResponse, Response};
@@ -1077,26 +1078,6 @@ impl<'a> ViewSource for DorisViewSource<'a> {
         let db = self.db;
         Box::pin(async move { fetch_doris_view_rows(db, req).await })
     }
-}
-
-/// MySQL/Doris 字符串字面量转义（单引号、反斜杠与控制字符）。真实 Doris 对
-/// `tasks()` 的 SQL 能力（CAST/ORDER BY/绑定）未在 QA 验证，详见实现文档开放项。
-fn mysql_literal(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push('\'');
-    for ch in s.chars() {
-        match ch {
-            '\\' => out.push_str("\\\\"),
-            '\'' => out.push_str("''"),
-            '\0' => out.push_str("\\0"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\x1a' => out.push_str("\\Z"),
-            c => out.push(c),
-        }
-    }
-    out.push('\'');
-    out
 }
 
 /// 构造 cursor 模式的 view 查询。`from`/`to_exclusive` 已通过严格日历日校验；

@@ -154,12 +154,31 @@ fn quote_ident(ident: &str) -> String {
         .join(".")
 }
 
-/// 字符串字面量转义：单引号翻倍。
+/// 临时的 `filters` 由请求方决定列名；若列命中当前用户的脱敏规则，按值等值
+/// 过滤就会变成猜测真实值的布尔预言机。固定过滤由管理员定义，不受此限。
+fn masked_filter_column(
+    filters: &BTreeMap<String, String>,
+    masks: &std::collections::HashMap<String, String>,
+) -> Option<String> {
+    for raw in filters.keys() {
+        let col = raw
+            .rsplit('.')
+            .next()
+            .unwrap_or(raw)
+            .trim_matches(|c| c == '`' || c == '"');
+        if masks.keys().any(|m| m.eq_ignore_ascii_case(col)) {
+            return Some(col.to_string());
+        }
+    }
+    None
+}
+
+/// MySQL/Doris 字符串字面量转义。
 ///
-/// 这是 MySQL/Doris 标准的字面量转义，不用反斜杠——反斜杠转义受
-/// `NO_BACKSLASH_ESCAPES` 模式影响，换环境就可能失效；翻倍单引号在任何模式下都成立。
+/// 默认 SQL mode 下反斜杠仍是字符串转义符；只翻倍单引号会被参数末尾的
+/// 反斜杠绕开，因此统一走 [`crate::sql_literal::mysql_literal`]。
 fn escape_str(s: &str) -> String {
-    s.replace('\'', "''")
+    crate::sql_literal::mysql_escape(s)
 }
 
 /// 清洗维度列表：去首尾空白、丢空值、去重。
@@ -634,6 +653,12 @@ async fn query_metric(
     // 不能退化成「空 masks = 不脱敏」（旧实现会那样裸奔）。admin 不受列脱敏约束，
     // 不必查配置，也不会因为配置表坏了而影响管理员。
     let masks = masks_for_metric(&st, user.as_ref(), auth_conn_id, &schema, &tbl).await?;
+    if let Some(col) = masked_filter_column(&inp.filters, &masks) {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            format!("不能按已脱敏列 `{col}` 做临时过滤"),
+        ));
+    }
 
     let Some(conn_id) = target_id else {
         return Err(ApiError::bad_request(
@@ -877,6 +902,13 @@ mod tests {
         // 没有维度就不应有 GROUP BY
         assert!(!sql.contains("GROUP BY"), "{sql}");
         assert!(sql.starts_with("SELECT SUM(`NETWR`) AS value"), "{sql}");
+    }
+
+    #[test]
+    fn build_sql_escapes_backslash_in_filter_values_for_doris() {
+        let req = BTreeMap::from([("VKORG".to_string(), r"x\' OR 1=1 -- ".to_string())]);
+        let sql = build_sql(&sample_metric(), &[], "", "", &req);
+        assert!(sql.contains(r"`VKORG` = 'x\\'' OR 1=1 -- '"), "{sql}");
     }
 
     /// 维度不在 `metric.dims` 白名单里必须报错（handler 转 400「维度不允许」）。
@@ -1498,5 +1530,17 @@ mod tests {
         );
 
         cleanup_db(&path);
+    }
+
+    #[test]
+    fn masked_column_cannot_be_used_as_a_temporary_filter_key() {
+        let filters = BTreeMap::from([("`NETWR`".to_string(), "100".to_string())]);
+        let masks = std::collections::HashMap::from([("NETWR".to_string(), "amount".to_string())]);
+        assert_eq!(
+            masked_filter_column(&filters, &masks).as_deref(),
+            Some("NETWR")
+        );
+        let safe = BTreeMap::from([("VBELN".to_string(), "100".to_string())]);
+        assert_eq!(masked_filter_column(&safe, &masks), None);
     }
 }

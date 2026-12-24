@@ -34,6 +34,9 @@ const JSON_EXT: &str = ".json";
 const TMP_EXT: &str = ".tmp";
 const SLICES_DONE: &str = "slices.done";
 const SEQ_HIGH_WATER: &str = "seq.high-water";
+/// 本轮源端读取已全部成功结束。只有看到这个标记，恢复时才允许跳过重读；
+/// 半途崩溃（哪怕已经有部分分片 ack）必须从空表重新开始，避免重复写入。
+const READ_COMPLETE: &str = "read.complete";
 // 同步定义签名：残留分片还能不能接着用，全看这一行。
 const SIG_FILE: &str = ".sig";
 
@@ -151,7 +154,7 @@ impl Spool {
             let is_part = [CSV_EXT, JSON_EXT, TMP_EXT]
                 .iter()
                 .any(|ext| parse_seq(&name, ext).is_some());
-            if !is_part && name != SLICES_DONE {
+            if !is_part && name != SLICES_DONE && name != READ_COMPLETE {
                 continue;
             }
             if is_part && name.ends_with(CSV_EXT) {
@@ -405,6 +408,23 @@ impl Spool {
         }
     }
 
+    /// 标记本轮已把所有切片/整表读完。必须在所有 reader 线程成功结束后、
+    /// 上传线程收尾之前写入；之后即使上传未完成，下一轮也只需重放残留分片。
+    pub fn mark_read_complete(&self) -> Result<()> {
+        write_sync(&self.root.join(READ_COMPLETE), b"1")
+            .with_context(|| format!("写 {} 失败", self.root.join(READ_COMPLETE).display()))
+    }
+
+    pub fn is_read_complete(&self) -> bool {
+        self.root.join(READ_COMPLETE).is_file()
+    }
+
+    /// 丢弃不完整的断点进度（分片、切片标记、完成标记），保留目录和签名。
+    /// 调用方已决定从空表重新加载时才可以调用；返回丢弃的 CSV 分片数。
+    pub fn reset_progress(&self) -> std::io::Result<usize> {
+        self.wipe_parts()
+    }
+
     /// 整个目录删掉（一次运行完全成功后调用）。目录已经不存在也返回 Ok，方便重入。
     pub fn cleanup(&self) -> std::io::Result<()> {
         match fs::remove_dir_all(&self.root) {
@@ -594,6 +614,24 @@ mod tests {
         assert!(!root.0.exists());
         // 已经删掉了再调一次也不报错。
         spool.cleanup()?;
+        Ok(())
+    }
+
+    #[test]
+    fn read_complete_marker_survives_reopen_and_reset_clears_progress() -> Result<()> {
+        let root = temp_root("read-complete");
+        let spool = Spool::open(&root.0)?;
+        spool.put(0, b"a\n", 1)?;
+        spool.mark_slice_done("0")?;
+        assert!(!spool.is_read_complete());
+        spool.mark_read_complete()?;
+        let reopened = Spool::open(&root.0)?;
+        assert!(reopened.is_read_complete());
+
+        assert_eq!(reopened.reset_progress()?, 1);
+        assert!(!reopened.is_read_complete());
+        assert!(reopened.pending()?.is_empty());
+        assert!(!reopened.is_slice_done("0"));
         Ok(())
     }
 
