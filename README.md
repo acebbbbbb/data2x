@@ -3062,6 +3062,25 @@ dbt 构建要起 Python 子进程、对外接口允许外部系统刷、推送�
 「控制中心」不是服务，是前端 SPA；Kafka 是基础设施；连接服务第一刀不拆
 （`meta::` 被 17 个文件依赖，等库换 Postgres 时一起动）。
 
+**按服务 feature 构建（2026-12-24）**：Cargo feature `svc_control / svc_executor /
+svc_notify / svc_dataapi / svc_modeling` 各自圈定该服务需要的模块闭包（`api::*`、`engine::*`
+分模块 `#[cfg(feature = ...)]`），`default = ["full"]` 是五者并集（单体/全量测试用）。
+拆分部署单独编译一个服务：
+
+```bash
+cargo build --release --no-default-features --features svc_notify --bin data2x-notify
+```
+
+五套 `cargo check --no-default-features --features svc_<role> --bin data2x-<role>` 均已通过
+（`cargo check --all-features --all-targets` 与默认 `cargo test --lib` 也通过）。
+Dockerfile 的全量发布仍保留一次 `default=full` 构建：Docker 里把五个 feature 分别构建时
+Cargo 会为每个 feature 集合各编一次共享库，实测 30m42s，比 all-features 一次构建慢得多，
+所以没有改成默认逐个构建。需要只验证某个服务时用上面的单服务 cargo 命令即可；共享的
+`api::health/auth/policy`、`state`、`db`、`meta`、`engine::{lease,native,doris,seatunnel,...}`
+仍会被多个服务编译——改到共享代码多个服务重编是正常依赖关系。只有被单一 feature
+圈到的模块（例如 `api::modeling`）才只命中一个服务的编译单元；`api::dataapi` 仍会被
+control 编译（MCP 复用 `verify_key`），`notify` 也被 control/executor 共用。
+
 ### 服务之间怎么调用
 
 - 控制面 → 执行器：`POST /internal/sync/start`、`/internal/sync/group`，返回 `run_id` 就立刻回；

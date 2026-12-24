@@ -9,17 +9,30 @@
 
 pub mod api;
 pub mod auth;
+#[cfg(feature = "svc_control")]
 pub mod authz;
 pub mod boot;
+#[cfg(feature = "svc_control")]
 pub mod compare;
 pub mod crypto;
 pub mod db;
+#[cfg(any(
+    feature = "svc_control",
+    feature = "svc_executor",
+    feature = "svc_notify"
+))]
 pub mod ddl;
 pub mod engine;
 pub mod error;
 pub mod internal_auth;
 pub mod meta;
+#[cfg(any(feature = "svc_control", feature = "svc_modeling"))]
 pub mod modeling;
+#[cfg(any(
+    feature = "svc_control",
+    feature = "svc_executor",
+    feature = "svc_notify"
+))]
 pub mod notify;
 pub mod sql_literal;
 pub mod state;

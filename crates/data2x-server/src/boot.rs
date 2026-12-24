@@ -207,26 +207,31 @@ pub async fn init(role: &str, spawn_scheduler: bool) -> anyhow::Result<AppState>
     };
     // P1-01：执行角色（all/executor）启动周期性过期租约回收；其他角色为空操作。
     crate::engine::lease::spawn_reaper(state.db.clone(), &state.cfg.role);
-    // 建模台自举：新部署/换数据卷之后不该停在「未就绪」。失败只告警，不影响同步主链路。
+    // 建模台自举：只属于 modeling（以及启用全部 feature 的单体 all）；
+    // control 也会编译 modeling 的 base_dir 供血缘/备份使用，但无需在这里初始化 dbt。
+    #[cfg(feature = "svc_modeling")]
     if let Err(e) = crate::modeling::bootstrap(&state).await {
         tracing::warn!("建模台自举失败（不影响同步）：{e:#}");
     }
     if spawn_scheduler {
         // P1-02：cron 只能由控制面单例运行。DATA2X_ENABLE_CRON=off 关闭；
         // auto（默认）仅 all/control 启用；non-control 即使 on 也拒绝并明确记 disabled。
-        let cron = crate::engine::scheduler::cron_decision(
-            &state.cfg.role,
-            spawn_scheduler,
-            std::env::var("DATA2X_ENABLE_CRON").ok().as_deref(),
-        );
-        if cron.0 {
-            tracing::info!("[{role}] {}", cron.1);
-            crate::engine::scheduler::spawn(state.clone());
-        } else {
-            tracing::info!("[{role}] {}", cron.1);
+        #[cfg(feature = "svc_control")]
+        {
+            let cron = crate::engine::scheduler::cron_decision(
+                &state.cfg.role,
+                spawn_scheduler,
+                std::env::var("DATA2X_ENABLE_CRON").ok().as_deref(),
+            );
+            if cron.0 {
+                tracing::info!("[{role}] {}", cron.1);
+                crate::engine::scheduler::spawn(state.clone());
+            } else {
+                tracing::info!("[{role}] {}", cron.1);
+            }
+            // 回填是长任务，独立于调度循环：进程重启后把没跑完的单子接上。
+            crate::engine::backfill::resume_all(state.clone()).await;
         }
-        // 回填是长任务，独立于调度循环：进程重启后把没跑完的单子接上。
-        crate::engine::backfill::resume_all(state.clone()).await;
     }
     Ok(state)
 }
