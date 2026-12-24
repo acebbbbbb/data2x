@@ -151,6 +151,10 @@ reqwest 调用 executor/notify/dataapi/modeling），结论是：
 
 1. 给每个表写唯一 owner（或明确 shared read-only / shared-write 例外），并标注跨域读取。
 2. 先收口三个具体耦合：dataapi key 校验抽到 shared auth contract；modeling 路径抽成接口；通知发送成为明确的异步边界/HTTP 客户端。
+   首页读模型也要单独收口：`api/overview.rs` 目前 `use crate::api::runs::{list_runs, RunOut}`，
+   未来拆 crate 时不能因此让平台控制面运行时依赖 integration 服务；应把 `RunOut`/最近运行
+   查询放进平台自有的只读模型（或 shared read-model crate），平台只读自己的快照/SQLite，
+   不通过 HTTP 调 executor/integration。
 3. `boot` 的 AppState 只保留各服务真正需要的共享能力，去掉所有角色都携带 native/runner/notify/modeling 类型的问题。
 4. 确认「独立部署」的目标形态：如果仅为了发布效率，可先做每服务镜像（保留已完成的 feature gate），不必再改业务域。
 5. 每个域有可度量的单独扩容理由、故障演练和回滚策略；否则保持粗粒度拆分。
