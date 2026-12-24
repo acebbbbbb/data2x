@@ -36,8 +36,8 @@
 //! 被拒绝/超时的 tools/call 同样落 mcp_audit（ok=0、error=原因）；读取与写入工具走同一
 //! 条校验路径，写工具额外按 `is_write_tool` 标 write=1。
 
-use crate::api::dataapi::{verify_key, KeyCtx};
 use crate::api::jobs::{self, ColumnMapIn, EnabledIn, JobIn};
+use crate::api::key_auth::{verify_key, KeyCtx};
 use crate::api::runs;
 use crate::error::ApiError;
 use crate::state::AppState;

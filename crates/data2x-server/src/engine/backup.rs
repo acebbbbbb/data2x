@@ -82,7 +82,7 @@ const MAX_MESSAGE: usize = 1200;
 pub const MANIFEST_VERSION: u32 = 1;
 /// 加密凭据前缀，与 `crypto.rs` 保持一致（不能直接引用私有常量）。
 const ENC_PREFIX: &str = "enc:v1:";
-/// 备份随附的必要 dbt 配置（相对 `modeling::base_dir(state)`）。
+/// 备份随附的必要 dbt 配置（相对共享的 `paths::dbt_dir`）。
 const DBT_CONFIG_SOURCES: [&str; 2] = ["profiles.yml", "dbt_project.yml"];
 
 // ---- 下载限制（P2-09） ----
@@ -1483,7 +1483,7 @@ struct BackupLocation {
 impl BackupLocation {
     fn from_state(state: &AppState) -> Self {
         let data = data_dir();
-        let dbt_dir = Some(crate::modeling::base_dir(state));
+        let dbt_dir = Some(crate::paths::dbt_dir(&state.cfg.work_dir));
         Self {
             backups_dir: data.join("backups"),
             data_dir: data,

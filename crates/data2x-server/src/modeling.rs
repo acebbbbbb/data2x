@@ -62,21 +62,7 @@ select 1 as id
 
 /// dbt 项目目录。
 pub fn base_dir(st: &AppState) -> PathBuf {
-    base_dir_for(&st.cfg.work_dir)
-}
-
-fn base_dir_for(work_dir: &str) -> PathBuf {
-    if let Ok(p) = std::env::var("DATA2X_DBT_DIR") {
-        if !p.trim().is_empty() {
-            return PathBuf::from(p);
-        }
-    }
-    // work_dir 默认是 data/runs，它的父目录就是 data
-    let w = Path::new(work_dir);
-    match w.parent() {
-        Some(p) if !p.as_os_str().is_empty() => p.join("dbt"),
-        _ => PathBuf::from("data/dbt"),
-    }
+    crate::paths::dbt_dir(&st.cfg.work_dir)
 }
 
 /// dbt 可执行文件（在离线 venv 里）。

@@ -26,7 +26,7 @@ pub mod engine;
 pub mod error;
 pub mod internal_auth;
 pub mod meta;
-#[cfg(any(feature = "svc_control", feature = "svc_modeling"))]
+#[cfg(feature = "svc_modeling")]
 pub mod modeling;
 #[cfg(any(
     feature = "svc_control",
@@ -34,5 +34,6 @@ pub mod modeling;
     feature = "svc_notify"
 ))]
 pub mod notify;
+pub mod paths;
 pub mod sql_literal;
 pub mod state;

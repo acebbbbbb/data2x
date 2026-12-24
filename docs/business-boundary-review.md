@@ -177,4 +177,25 @@ reqwest 调用 executor/notify/dataapi/modeling），结论是：
 - `db.rs`：41 个 `CREATE TABLE IF NOT EXISTS`。
 - `api/policy.rs`：180 条 method+path 策略；源码 `.route(` 合计 135 次（control 109 / dataapi 12 / modeling 8 / notify 6，基于非测试区静态计数）。
 - feature 闭包为 `crate::` 引用粗算，用于比较归属和依赖，不是编译期精确连接图。
-- 本报告仅评审，不改服务拓扑；当前生产仍是 `data2x:20261224-featuregate` 五服务拆分版。
+- 本报告起初是评审；2026-12-24 已开始第一轮边界契约落地（见下），服务拓扑不变；
+  当前生产仍是 `data2x:20261224-featuregate` 五服务拆分版。
+
+## 2026-12-24 第一轮落地（边界契约）
+
+按用户确认「control 归身份与平台管理，首页归 control」开始改代码，只收口编译依赖，
+不改运行拓扑、不加服务：
+
+- **共享 API Key 鉴权契约**：`api::key_auth` 承接 `verify_key` / `KeyCtx` / 限流配额和
+  sha256 常量时间比对；`api::dataapi` 与 `api::mcp` 分别调用它。`api::dataapi` 不再
+  编进 `svc_control`（只 `svc_dataapi` 编译），MCP 不再依赖整个对外接口模块。
+- **dbt 路径契约**：新增 `paths::dbt_dir(&work_dir)`；`modeling`、`api::lineage`、
+  `engine::backup` 共用。`modeling` 现在只由 `svc_modeling` 编译，control 不再因
+  备份/血缘而编译 dbt 业务模块。
+- **首页只读模型**：新增 `api::run_view::{RunOut, list_runs}`；`api::overview` 只读这个
+  平台自己的摘要查询，不再 import `api::runs`。`api::runs` 仍供任务管理 API 使用，
+  但首页没有对执行/控制路由的编译依赖。
+- 验证：`svc_control`、`svc_dataapi`、`svc_modeling`、`svc_executor`、`svc_notify`
+  五套 `cargo check --no-default-features --features svc_<role> --bin data2x-<role>` 全通过；
+  `cargo check --all-features --all-targets` 通过；`cargo test --lib` **424 passed / 1 ignored**。
+
+仍未做（下一轮）：通知发送契约、`boot` AppState 裁剪、独立 crate/独立镜像发布流水线。

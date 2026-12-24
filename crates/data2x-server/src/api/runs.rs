@@ -1,6 +1,7 @@
 use crate::api::pagination::{
     self, CursorToken, ListResult, PageError, PaginationMode, QueryPairs, RunStatusFilter, Scalar,
 };
+use crate::api::run_view::{list_runs, run_out_from_row, RunOut};
 use crate::error::{ApiError, ApiResult, ErrExt};
 use crate::sql_literal::mysql_literal;
 use crate::state::AppState;
@@ -8,27 +9,12 @@ use axum::extract::{Path, Query, RawQuery, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sqlx::{QueryBuilder, Row, Sqlite};
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::future::Future;
 use std::pin::Pin;
-
-#[derive(Serialize)]
-pub struct RunOut {
-    pub id: i64,
-    pub job_id: i64,
-    pub job_name: String,
-    pub trigger: String,
-    pub status: String,
-    pub total_tables: i64,
-    pub ok_tables: i64,
-    pub failed_tables: i64,
-    pub started_at: String,
-    pub finished_at: Option<String>,
-    pub message: Option<String>,
-}
 
 #[derive(Deserialize)]
 pub struct ListQuery {
@@ -38,33 +24,6 @@ pub struct ListQuery {
 
 fn default_limit() -> i64 {
     50
-}
-
-pub async fn list_runs(db: &sqlx::SqlitePool, limit: i64) -> anyhow::Result<Vec<RunOut>> {
-    let rows = sqlx::query(
-        "SELECT r.*, j.name AS job_name FROM run r LEFT JOIN job j ON j.id = r.job_id \
-         ORDER BY r.id DESC LIMIT ?",
-    )
-    .bind(limit)
-    .fetch_all(db)
-    .await?;
-    Ok(rows.iter().map(run_out_from_row).collect())
-}
-
-fn run_out_from_row(r: &sqlx::sqlite::SqliteRow) -> RunOut {
-    RunOut {
-        id: r.get("id"),
-        job_id: r.get("job_id"),
-        job_name: r.get::<Option<String>, _>("job_name").unwrap_or_default(),
-        trigger: r.get("trigger"),
-        status: r.get("status"),
-        total_tables: r.get("total_tables"),
-        ok_tables: r.get("ok_tables"),
-        failed_tables: r.get("failed_tables"),
-        started_at: r.get("started_at"),
-        finished_at: r.get("finished_at"),
-        message: r.get("message"),
-    }
 }
 
 /// legacy `/api/runs`：无 `pagination` 时保持裸数组与 `id DESC`。

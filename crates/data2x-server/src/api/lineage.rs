@@ -90,11 +90,11 @@ async fn lineage(State(st): State<AppState>) -> ApiResult<Json<Value>> {
     Ok(Json(json!({ "nodes": nodes, "edges": edges })))
 }
 
-/// dbt 目录规则不在这里重新实现，直接复用 `modeling.rs` 的 `base_dir`
-/// （`DATA2X_DBT_DIR` 优先，否则 `<work_dir 的父目录>/dbt`）。
-/// 两处各拼一份路径迟早会分叉：建模台构建到一个目录、血缘读另一个目录。
+/// dbt 目录规则由共享的 `paths::dbt_dir` 提供：
+/// `DATA2X_DBT_DIR` 优先，否则 `<work_dir 的父目录>/dbt`。
+/// 血缘不能为了一个目录函数依赖 modeling 业务模块。
 fn manifest_path(st: &AppState) -> PathBuf {
-    crate::modeling::base_dir(st)
+    crate::paths::dbt_dir(&st.cfg.work_dir)
         .join("target")
         .join("manifest.json")
 }

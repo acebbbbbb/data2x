@@ -10,7 +10,7 @@ pub mod compare;
 pub mod connections;
 #[cfg(feature = "svc_control")]
 pub mod dag;
-#[cfg(any(feature = "svc_control", feature = "svc_dataapi"))]
+#[cfg(feature = "svc_dataapi")]
 pub mod dataapi;
 #[cfg(feature = "svc_control")]
 pub mod datahealth;
@@ -29,6 +29,8 @@ pub mod internal;
 pub mod jobs;
 #[cfg(feature = "svc_control")]
 pub mod jobs_groups;
+#[cfg(any(feature = "svc_control", feature = "svc_dataapi"))]
+pub mod key_auth;
 #[cfg(feature = "svc_control")]
 pub mod lineage;
 #[cfg(feature = "svc_control")]
@@ -56,6 +58,8 @@ pub mod probe;
 pub mod quality;
 #[cfg(feature = "svc_control")]
 pub mod reconcile;
+#[cfg(feature = "svc_control")]
+pub mod run_view;
 #[cfg(feature = "svc_control")]
 pub mod runs;
 #[cfg(feature = "svc_control")]
