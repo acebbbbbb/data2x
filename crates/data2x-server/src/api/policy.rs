@@ -254,8 +254,10 @@ pub const ROUTES: &[(&str, &str, Access)] = &[
     ("PUT", "/api/users/{id}", Access::Admin),
     ("DELETE", "/api/users/{id}", Access::Admin),
     ("GET", "/internal/health", Access::Public),
+    ("POST", "/internal/notify/alert", Access::Public),
     ("POST", "/internal/notify/chain", Access::Public),
     ("POST", "/internal/notify/run", Access::Public),
+    ("POST", "/internal/notify/stat", Access::Public),
     ("POST", "/internal/sync/group", Access::Public),
     ("POST", "/internal/sync/start", Access::Public),
     ("GET", "/internal/sync/status", Access::Public),
@@ -384,7 +386,7 @@ mod tests {
             }
             prev = Some((m, p));
         }
-        assert_eq!(ROUTES.len(), 180, "policy table row count");
+        assert_eq!(ROUTES.len(), 182, "policy table row count");
         // 旧守卫对非 /api 路径一律放行；进入策略表的非 /api 路由只能是 Public。
         for (m, p, a) in ROUTES {
             if !p.starts_with("/api/") {
@@ -753,15 +755,15 @@ mod tests {
             "策略表有但源码已无此路由（陈旧条目，请删除）：{stale_in_policy:?}"
         );
         assert_eq!(
-            calls, 135,
+            calls, 137,
             "`.route(` call sites changed: update policy review"
         );
-        assert_eq!(from_src.len(), 180, "(method, path) pair count");
+        assert_eq!(from_src.len(), 182, "(method, path) pair count");
         assert_eq!(ROUTES.len(), from_src.len());
 
         // 访问级别分布（任何变动都应在评审里可见）。
         let count = |a: Access| ROUTES.iter().filter(|(_, _, x)| *x == a).count();
-        assert_eq!(count(Access::Public), 16);
+        assert_eq!(count(Access::Public), 18);
         assert_eq!(count(Access::SelfOnly), 4);
         assert_eq!(count(Access::Editor), 15);
         assert_eq!(count(Access::Member), 3);

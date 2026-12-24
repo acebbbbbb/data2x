@@ -763,7 +763,7 @@ async fn fire(state: &AppState, object: &str, kind: &str, status: &str, message:
     .execute(&state.db)
     .await;
 
-    let sent = crate::notify::send_alert(state, "数据健康", &title, &body, 0).await;
+    let sent = crate::notify_client::send_alert(state, "数据健康", &title, &body, 0).await;
     if sent == 0 {
         tracing::warn!("数据健康告警没有可用渠道：{title} / {message}");
     }

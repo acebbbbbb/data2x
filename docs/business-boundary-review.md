@@ -198,4 +198,22 @@ reqwest 调用 executor/notify/dataapi/modeling），结论是：
   五套 `cargo check --no-default-features --features svc_<role> --bin data2x-<role>` 全通过；
   `cargo check --all-features --all-targets` 通过；`cargo test --lib` **424 passed / 1 ignored**。
 
-仍未做（下一轮）：通知发送契约、`boot` AppState 裁剪、独立 crate/独立镜像发布流水线。
+## 2026-12-24 第二轮落地（通知边界）
+
+- 新增 `notify_client`：control/executor 的调用方只依赖 `after_run` / `after_chain` /
+  `send_alert` / `send_stat_alert`。有 `DATA2X_NOTIFY_URL` 时走
+  `/internal/notify/{run,chain,alert,stat}`；只有 `full` 单体且未配 URL 时才走进程内
+  本地实现。未配 URL 的拆分角色会告警并返回 0，不再悄悄把 notify 实现编进来。
+- 新增 `api::internal_notify`（只随 `svc_notify` 编译）承接四个 notify 内部端点及
+  `InternalAuth`；`api::internal_http` 提供共享内部令牌提取器与 `/internal/health`。
+  `api::internal` 只保留 `/internal/sync/*`，notify 不再编入 runner/调度引擎。
+- `notify` 模块现在只由 `svc_notify` 编译；`engine::{runner,chain,scheduler,health,quality,anomaly,stats}`
+  的通知调用改走 `notify_client`。指标规则告警实现移到 `notify::send_stat_alert`，
+  HTTP 契约只传渠道 id/文本，不在服务间传解密后的 webhook secret。
+- `d2x-executor.container` 显式补 `DATA2X_NOTIFY_URL=http://d2x-notify:8792`：
+  executor 的历史 `after_run` 仍发通知，现在经 notify 服务投递。
+- 验证：五套 feature check 全通过；`cargo check --all-features --all-targets` 通过；
+  `cargo test --lib` **424 passed / 0 failed / 1 ignored**。`api::policy` 的 source scan
+  对账通过（137 个 `.route` 调用 / 182 条 method+path / 18 条 Public）。
+
+仍未做（下一轮）：`boot` AppState 裁剪、独立 crate/独立镜像发布流水线。

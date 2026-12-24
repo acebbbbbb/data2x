@@ -18,34 +18,14 @@
 //! 两边必须能分别重启。HTTP 的代价是多一次序列化，但同步任务动辄几分钟，
 //! 这点开销可以忽略。
 
+use crate::api::internal_http::{token_ok, InternalAuth};
 use crate::state::AppState;
-use axum::extract::{FromRequestParts, Query, State};
-use axum::http::request::Parts;
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{Query, State};
+use axum::http::HeaderMap;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-
-fn token_ok(st: &AppState, h: &HeaderMap) -> bool {
-    let want = st.cfg.internal_token.as_str();
-    // 启动校验保证非空；这里再 fail-closed，避免测试/异常构造出空令牌被空头命中。
-    if want.is_empty() {
-        return false;
-    }
-    // 允许两种写法：专用头 x-d2x-token，或 Authorization: Bearer <token>。
-    // 后者是为了让调用方能复用现成的 HTTP 客户端配置。
-    let a = h.get("x-d2x-token").and_then(|v| v.to_str().ok());
-    let b = h
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "));
-    // 两种写法都走同一个常量时间比较；任一命中即可。
-    // 注意不要用 `==`：普通字符串比较会在首个不同字节提前返回。
-    let via_header = a.is_some_and(|v| crate::internal_auth::constant_time_eq(v, want));
-    let via_bearer = b.is_some_and(|v| crate::internal_auth::constant_time_eq(v, want));
-    via_header || via_bearer
-}
 
 macro_rules! guard {
     ($st:expr, $h:expr) => {
@@ -58,54 +38,11 @@ macro_rules! guard {
     };
 }
 
-/// 操作接口的鉴权提取器：必须放在 `State` 之后、`Json`/`Query` 之前。
-///
-/// 用提取器而不是 handler 里第一行 `guard!` 的原因：`Json` 在进入 handler 之前
-/// 就会解析请求体；令牌错误时应直接 401，而不是先暴露 422 解析细节。
-/// 同时它依赖 `AppState`，无需在 `boot::serve` 的全局守卫里按路径特判。
-struct InternalAuth;
-
-impl FromRequestParts<AppState> for InternalAuth {
-    type Rejection = crate::error::ApiError;
-
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &AppState,
-    ) -> Result<Self, Self::Rejection> {
-        if token_ok(state, &parts.headers) {
-            Ok(InternalAuth)
-        } else {
-            Err(crate::error::ApiError::new(
-                StatusCode::UNAUTHORIZED,
-                "内部接口需要 x-d2x-token",
-            ))
-        }
-    }
-}
-
 pub fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/internal/health", get(health))
+    crate::api::internal_http::health_routes()
         .route("/internal/sync/start", post(sync_start))
         .route("/internal/sync/group", post(sync_group))
         .route("/internal/sync/status", get(sync_status))
-        .route("/internal/notify/run", post(notify_run))
-        .route("/internal/notify/chain", post(notify_chain))
-}
-
-async fn health(State(st): State<AppState>) -> Json<Value> {
-    // 内部探活也带一次库查询：`ok: true` 只说明进程活着，说明不了它能干活。
-    let db = match tokio::time::timeout(
-        std::time::Duration::from_secs(2),
-        sqlx::query_scalar::<_, i64>("SELECT 1").fetch_one(&st.db),
-    )
-    .await
-    {
-        Ok(Ok(_)) => "ok",
-        Ok(Err(_)) => "error",
-        Err(_) => "timeout",
-    };
-    Json(json!({"ok": db == "ok", "role": "internal", "db": db}))
 }
 
 #[derive(Debug, Deserialize)]
@@ -196,49 +133,12 @@ async fn sync_status(
     }))
 }
 
-#[derive(Debug, Deserialize)]
-pub struct NotifyRunIn {
-    pub run_id: i64,
-}
-
-async fn notify_run(
-    State(st): State<AppState>,
-    _auth: InternalAuth,
-    h: HeaderMap,
-    Json(b): Json<NotifyRunIn>,
-) -> crate::error::ApiResult<Json<Value>> {
-    guard!(st, h);
-    crate::notify::deliver_run(&st, b.run_id)
-        .await
-        .map_err(crate::error::ApiError::internal)?;
-    Ok(Json(json!({"ok": true})))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct NotifyChainIn {
-    pub chain_run_id: i64,
-    #[serde(default)]
-    pub docs: i64,
-}
-
-async fn notify_chain(
-    State(st): State<AppState>,
-    _auth: InternalAuth,
-    h: HeaderMap,
-    Json(b): Json<NotifyChainIn>,
-) -> crate::error::ApiResult<Json<Value>> {
-    guard!(st, h);
-    crate::notify::deliver_chain(&st, b.chain_run_id, b.docs)
-        .await
-        .map_err(crate::error::ApiError::internal)?;
-    Ok(Json(json!({"ok": true})))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use axum::body::Body;
     use axum::http::Request;
+    use axum::http::StatusCode;
     use std::sync::Arc;
     use tower::ServiceExt;
 
@@ -355,12 +255,10 @@ mod tests {
     #[tokio::test]
     async fn internal_operations_require_token_before_any_extractor_or_handler() {
         let (st, path) = state_with_token(TOKEN).await;
-        let cases: [(&str, &str, &str); 5] = [
+        let cases: [(&str, &str, &str); 3] = [
             ("POST", "/internal/sync/start", "{}"),
             ("POST", "/internal/sync/group", "{}"),
             ("GET", "/internal/sync/status?run_id=1", ""),
-            ("POST", "/internal/notify/run", "{}"),
-            ("POST", "/internal/notify/chain", "{}"),
         ];
         for (method, uri, body) in cases {
             // 缺失令牌：401（而不是 JSON 提取失败的 422，证明中间件先于提取器）。

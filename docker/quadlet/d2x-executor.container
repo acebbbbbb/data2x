@@ -18,6 +18,8 @@ Environment=DATA2X_ADDR=0.0.0.0:8791
 Environment=DATA2X_DB=/data/data2x.db
 Environment=DATA2X_WORK=/data/runs
 Environment=DATA2X_MAX_RUNS=3
+# 运行结束的推送转到 notify 服务（notify 实现已不编入 svc_executor）
+Environment=DATA2X_NOTIFY_URL=http://d2x-notify:8792
 # 非 control/all 角色；即使这里改成 on，entrypoint 也会拒绝并打印 cron disabled role=executor。
 Environment=DATA2X_ENABLE_CRON=auto
 EnvironmentFile=/etc/data2x/internal.env

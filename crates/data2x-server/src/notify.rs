@@ -741,73 +741,6 @@ pub async fn deliver_chain(state: &AppState, chain_run_id: i64, docs: i64) -> an
     notify_chain(state, chain_run_id).await
 }
 
-/// 运行结束后由引擎调用。**绝不阻塞、绝不 panic**：推送失败不能影响运行本身。
-///
-/// 配了 `DATA2X_NOTIFY_URL` 就转给通知服务（它有自己的进程和超时），
-/// 否则本进程直接发——单体部署不需要为了发一条消息多起一个进程。
-pub fn after_run(state: AppState, run_id: i64) {
-    if let Some(url) = state.cfg.notify_url.clone() {
-        tokio::spawn(async move {
-            let body = serde_json::json!({"run_id": run_id});
-            if let Err(e) = post_internal(&state, &url, "/internal/notify/run", body).await {
-                tracing::warn!("转交通知服务失败（run {run_id}）：{e:#}");
-            }
-        });
-        return;
-    }
-    tokio::spawn(async move {
-        if let Err(e) = notify_run(&state, run_id).await {
-            tracing::warn!("推送失败（run {run_id}）：{e:#}");
-        }
-    });
-}
-
-/// 变更队列每轮结束后调用。
-pub fn after_chain(state: AppState, chain_run_id: i64, docs: i64) {
-    if docs <= 0 {
-        // 空轮不推：15 分钟一轮的队列，空轮推送等于每 15 分钟吵一次
-        return;
-    }
-    if let Some(url) = state.cfg.notify_url.clone() {
-        tokio::spawn(async move {
-            let body = serde_json::json!({"chain_run_id": chain_run_id, "docs": docs});
-            if let Err(e) = post_internal(&state, &url, "/internal/notify/chain", body).await {
-                tracing::warn!("转交通知服务失败（chain_run {chain_run_id}）：{e:#}");
-            }
-        });
-        return;
-    }
-    tokio::spawn(async move {
-        if let Err(e) = notify_chain(&state, chain_run_id).await {
-            tracing::warn!("推送失败（chain_run {chain_run_id}）：{e:#}");
-        }
-    });
-}
-
-/// POST 一个内部端点。超时 30 秒：推送服务若卡住，不能把引擎的结束流程也拖住。
-async fn post_internal(
-    state: &AppState,
-    base: &str,
-    path: &str,
-    body: serde_json::Value,
-) -> anyhow::Result<()> {
-    let url = format!("{}{}", base.trim_end_matches('/'), path);
-    let resp = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .build()?
-        .post(&url)
-        .header("x-d2x-token", &state.cfg.internal_token)
-        .json(&body)
-        .send()
-        .await?;
-    if !resp.status().is_success() {
-        let code = resp.status();
-        let text = resp.text().await.unwrap_or_default();
-        anyhow::bail!("通知服务返回 {code}: {text}");
-    }
-    Ok(())
-}
-
 async fn matches(db: &SqlitePool, channels: &[Row1], f: &Facts) -> Vec<Row1> {
     // 场景开关
     let scene = match f.status.as_str() {
@@ -1054,6 +987,113 @@ pub async fn send_alert(
                     Some(msg),
                 );
             }
+        }
+    }
+    sent
+}
+
+/// 按规则配置的渠道发送，返回发送成功的渠道数。
+///
+/// `channels` 为空 = 用默认（所有启用中的渠道）；非空 = 只发逗号分隔的渠道 id，
+/// 且只发仍启用的（规则里配了但人已经把渠道停用，说明不想再收到）。
+/// 每发一次写一行 `notify_log`，事件名用 `stat`，和现有 `run` / `change` / `test` 并列。
+pub async fn send_stat_alert(
+    state: &AppState,
+    channels: &str,
+    rule_name: &str,
+    title: &str,
+    body: &str,
+) -> usize {
+    let ids: Vec<i64> = channels
+        .split(',')
+        .filter_map(|s| s.trim().parse::<i64>().ok())
+        .collect();
+    let mut rows: Vec<sqlx::sqlite::SqliteRow> = Vec::new();
+    if ids.is_empty() {
+        match sqlx::query("SELECT * FROM notify_channel WHERE enabled = 1 ORDER BY id")
+            .fetch_all(&state.db)
+            .await
+        {
+            Ok(v) => rows = v,
+            Err(e) => {
+                tracing::warn!("读取通知渠道失败：{e:#}");
+                return 0;
+            }
+        }
+    } else {
+        for id in ids {
+            match sqlx::query("SELECT * FROM notify_channel WHERE id = ? AND enabled = 1")
+                .bind(id)
+                .fetch_optional(&state.db)
+                .await
+            {
+                Ok(Some(r)) => rows.push(r),
+                Ok(None) => {
+                    tracing::warn!("指标规则「{}」指定的渠道 {id} 不存在或已停用", rule_name)
+                }
+                Err(e) => tracing::warn!("读取通知渠道 {id} 失败：{e:#}"),
+            }
+        }
+    }
+
+    let mut sent = 0usize;
+    for r in &rows {
+        let name: String = r.get("name");
+        let kind: String = r.get("kind");
+        let webhook: String = r.get("webhook");
+        let stored: String = r.get("secret");
+        // secret 和 notify.rs 里的 load_row 一样是加密存的，发送前解密；
+        // 不要直接 bind 密文，否则渠道那边只会返回 400。
+        let secret = if stored.is_empty() {
+            String::new()
+        } else {
+            crate::crypto::decrypt(&stored)
+        };
+        let appid: String = r.get("appid");
+        let agent: String = r.get("agent");
+        let mention: String = r.get("mention");
+        let template: String = r.get("template");
+        let openid: String = r.get("openid");
+
+        let res = send_one(Payload {
+            kind: &kind,
+            webhook: &webhook,
+            secret: &secret,
+            appid: &appid,
+            agent: &agent,
+            mention: &mention,
+            template: &template,
+            openid: &openid,
+            title,
+            body,
+        })
+        .await;
+        let (ok, status, ms, response) = match res {
+            Ok(x) => (x.ok, x.status, x.ms, x.response),
+            Err(e) => (false, 0, 0, format!("{e:?}")),
+        };
+        let body_tail: String = response.chars().take(600).collect();
+        if let Err(e) = sqlx::query(
+            "INSERT INTO notify_log (at, channel, event, run_id, ok, status, ms, body) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(crate::db::now())
+        .bind(&name)
+        .bind("stat")
+        .bind(0i64)
+        .bind(ok as i64)
+        .bind(status)
+        .bind(ms)
+        .bind(&body_tail)
+        .execute(&state.db)
+        .await
+        {
+            tracing::warn!("写 notify_log 失败：{e:#}");
+        }
+        if ok {
+            sent += 1;
+        } else {
+            tracing::warn!("指标告警发送失败：渠道 {name} / {response}");
         }
     }
     sent

@@ -323,7 +323,7 @@ async fn record(
     .unwrap_or(0);
     // 抓到单据就推一条（空轮不推：15 分钟一次的空响会是噪声）
     if id > 0 {
-        crate::notify::after_chain(state.clone(), id, docs.len() as i64);
+        crate::notify_client::after_chain(state.clone(), id, docs.len() as i64);
     }
 }
 

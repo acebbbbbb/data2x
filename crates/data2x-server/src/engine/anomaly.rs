@@ -498,7 +498,7 @@ pub async fn scan(state: &AppState) -> anyhow::Result<usize> {
                 a.method,
                 a.detail
             );
-            crate::notify::send_alert(state, "数据异常", &title, &body, 0).await;
+            crate::notify_client::send_alert(state, "数据异常", &title, &body, 0).await;
             let _ = sqlx::query("UPDATE data_anomaly SET notified = 1 WHERE at = ? AND tbl = ?")
                 .bind(a.at)
                 .bind(&a.tbl)

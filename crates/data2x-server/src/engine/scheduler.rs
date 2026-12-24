@@ -426,7 +426,7 @@ async fn tick_sla(state: &AppState) -> anyhow::Result<()> {
         let body = sla_body(&name, run_id, minutes, sla, &started_at);
         let st = state.clone();
         tokio::spawn(async move {
-            let sent = crate::notify::send_alert(&st, "sla", &title, &body, run_id).await;
+            let sent = crate::notify_client::send_alert(&st, "sla", &title, &body, run_id).await;
             if sent == 0 {
                 tracing::warn!("run #{run_id} SLA 超时，但没有发送成功的通知渠道");
             }
@@ -508,7 +508,8 @@ async fn tick_failstreak(state: &AppState) -> anyhow::Result<()> {
         let body = streak_body(&name, need, latest);
         let st = state.clone();
         tokio::spawn(async move {
-            let sent = crate::notify::send_alert(&st, "failstreak", &title, &body, latest).await;
+            let sent =
+                crate::notify_client::send_alert(&st, "failstreak", &title, &body, latest).await;
             if sent == 0 {
                 tracing::warn!("run #{latest} 连续失败，但没有发送成功的通知渠道");
             }

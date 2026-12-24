@@ -2494,7 +2494,7 @@ async fn finalize(state: &AppState, run_id: i64, err: Option<&str>, owner: &str)
 
     alert(state, run_id, status).await;
     // 推送通知（企业微信等）：自己 spawn，失败只写日志，绝不影响运行结果
-    crate::notify::after_run(state.clone(), run_id);
+    crate::notify_client::after_run(state.clone(), run_id);
     true
 }
 

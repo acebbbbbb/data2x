@@ -28,12 +28,9 @@ pub mod internal_auth;
 pub mod meta;
 #[cfg(feature = "svc_modeling")]
 pub mod modeling;
-#[cfg(any(
-    feature = "svc_control",
-    feature = "svc_executor",
-    feature = "svc_notify"
-))]
+#[cfg(feature = "svc_notify")]
 pub mod notify;
+pub mod notify_client;
 pub mod paths;
 pub mod sql_literal;
 pub mod state;

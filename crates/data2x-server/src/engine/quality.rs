@@ -848,7 +848,7 @@ pub async fn tick(state: &AppState) -> anyhow::Result<usize> {
                         "检查：{}（{}）\n表：{}\n实际：{}\n期望：{}\n原因：{}",
                         c.name, c.kind, c.table_name, o.value, o.expect, o.message
                     );
-                    crate::notify::send_alert(state, "质量断言", &title, &body, 0).await;
+                    crate::notify_client::send_alert(state, "质量断言", &title, &body, 0).await;
                 }
                 tracing::info!(
                     "定时质量断言：{} -> {}",

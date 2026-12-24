@@ -19,12 +19,16 @@ pub mod diag;
 pub mod health;
 #[cfg(feature = "svc_control")]
 pub mod incremental;
+#[cfg(any(feature = "svc_control", feature = "svc_executor"))]
+pub mod internal;
 #[cfg(any(
     feature = "svc_control",
     feature = "svc_executor",
     feature = "svc_notify"
 ))]
-pub mod internal;
+pub mod internal_http;
+#[cfg(feature = "svc_notify")]
+pub mod internal_notify;
 #[cfg(feature = "svc_control")]
 pub mod jobs;
 #[cfg(feature = "svc_control")]
@@ -144,7 +148,7 @@ pub fn routes_dataapi_svc() -> Router<AppState> {
 pub fn routes_notify_svc() -> Router<AppState> {
     health()
         .merge(crate::notify::routes())
-        .merge(internal::routes())
+        .merge(internal_notify::routes())
 }
 
 /// dbt 建模服务：`/api/modeling/*`。
@@ -159,4 +163,5 @@ fn all_owned() -> Router<AppState> {
     dataapi::routes()
         .merge(modeling::routes())
         .merge(crate::notify::routes())
+        .merge(internal_notify::notify_routes())
 }
