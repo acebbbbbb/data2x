@@ -9,10 +9,12 @@ PartOf=d2x.target
 Image=docker.io/library/data2x:latest
 ContainerName=d2x-control
 Network=d2x.network
-Volume=/data/data2x:/data:Z
+# 五个服务共享同一数据目录，必须用 :z（shared），不能用 :Z；:Z 给每个容器
+# 分配不同 MCS 标签，会互相覆盖，导致 SQLite locking protocol / dbt Permission denied。
+Volume=/data/data2x:/data:z
 # P2-10：备份单独目录，只有 control 挂载；宿主目录须先 chown -R 10001:10001。
 # 不挂 /data/data2x-dbt（dbt 工程只给 modeling）；共享的 /data/data2x 里仍有 DB、.d2xkey、logs。
-Volume=/data/data2x-backups:/data/backups:Z
+Volume=/data/data2x-backups:/data/backups:z
 # P2-10：非 root 运行（与镜像 USER 10001:10001 一致；显式写便于 systemd 审阅）。
 User=10001:10001
 Environment=TZ=Asia/Shanghai

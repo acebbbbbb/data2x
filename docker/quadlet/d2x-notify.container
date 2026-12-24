@@ -9,7 +9,7 @@ PartOf=d2x.target
 Image=docker.io/library/data2x:latest
 ContainerName=d2x-notify
 Network=d2x.network
-Volume=/data/data2x:/data:Z
+Volume=/data/data2x:/data:z
 User=10001:10001
 Environment=TZ=Asia/Shanghai
 Environment=DATA2X_SERVICE=notify

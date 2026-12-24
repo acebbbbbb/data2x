@@ -9,9 +9,9 @@ PartOf=d2x.target
 Image=docker.io/library/data2x:latest
 ContainerName=d2x-modeling
 Network=d2x.network
-Volume=/data/data2x:/data:Z
+Volume=/data/data2x:/data:z
 # P2-10：dbt 工程单独目录，只有 modeling 挂载；宿主目录须先 chown -R 10001:10001。
-Volume=/data/data2x-dbt:/data/dbt:Z
+Volume=/data/data2x-dbt:/data/dbt:z
 User=10001:10001
 Environment=TZ=Asia/Shanghai
 Environment=DATA2X_SERVICE=modeling

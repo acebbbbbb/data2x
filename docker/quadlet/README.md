@@ -89,6 +89,9 @@ sudo sh -c '( umask 077; printf "DATA2X_INTERNAL_TOKEN=%s\n" "$(openssl rand -he
 #    build/podman load 的版本 tag（生产建议固定版本，回滚可预测）。
 #    例如：sudo sed -i 's#data2x:latest#data2x:0.12.9-hardened#' /etc/containers/systemd/d2x-*.container
 #    另外按需改 d2x-dataapi.container 的 PublishPort（默认仅回环，前置 Caddy/Nginx 做 TLS）。
+#    拆分模式下页面入口需要把 `/api/dataapis*`、`/api/keys*`、`/open*`、`/api/modeling/*`、
+#    `/api/notify/*` 分别转到 dataapi/modeling/notify（控制面自己不代理）；仓库给了
+#    `data2x.nginx.conf` 作为 8787 网关示例（control 改为监听 127.0.0.1:8788）。
 #
 # 5) 生效
 sudo systemctl daemon-reload
@@ -96,9 +99,10 @@ sudo systemctl start d2x.target
 systemctl status d2x-control.service --no-pager
 ```
 
-> **SELinux / 权限**：`Volume=...:Z` 会由 Podman 对宿主目录做重标签；目录属主必须能被
-> 容器内 uid 10001 读写。不要用 `:z` 共享给无关容器；若宿主启用了 rootless Podman，
-> 请确认 10001 映射（本目录按系统级 Podman 写）。
+> **SELinux / 权限**：五个服务共享同一个宿主卷，**必须用 `Volume=...:z`（shared）而不是 `:Z`**。
+> `:Z` 会给每个容器分配不同的 MCS 标签、相互覆盖，140.59 实测导致
+> `SQLite locking protocol` / `/data/dbt: Permission denied`。目录属主必须能被容器内 uid 10001 读写；
+> 若宿主启用了 rootless Podman，请确认 10001 映射（本目录按系统级 Podman 写）。
 > **升级**（含从旧 root 镜像升级）：停服务 → `chown -R 10001:10001` 三个数据目录 →
 > 更新 Image tag → `systemctl daemon-reload && systemctl restart d2x.target`。
 > entrypoint 会先校验已有库与 `.d2xkey`（加密库缺 key 会拒绝启动而不是生成新 key）。

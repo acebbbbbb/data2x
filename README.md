@@ -3058,7 +3058,7 @@ dbt 构建要起 Python 子进程、对外接口允许外部系统刷、推送�
 | 对外接口 | `data2x-dataapi` | 8793 | `/open/*` + 接口定义/密钥/审计 | 不碰任务 |
 | dbt 建模 | `data2x-modeling` | 8794 | `/api/modeling/*`、构建日志 | 不碰同步 |
 
-**没拆的**：`data2x`（单体）保留，是默认部署形态——140.59 还在跑它，且单机运维最省事。
+**没拆的**：`data2x`（单体）二进制保留，用于单机/本地；140.59 已于 2026-12-24 迁到五服务 quadlet 拆分部署。
 「控制中心」不是服务，是前端 SPA；Kafka 是基础设施；连接服务第一刀不拆
 （`meta::` 被 17 个文件依赖，等库换 Postgres 时一起动）。
 
@@ -3580,8 +3580,10 @@ dataapi=http://d2x-dataapi:8793,modeling=http://d2x-modeling:8794
 拆分部署的生产单元在 `docker/quadlet/`：`d2x.target` + 五个 `.container` + 一个 `.network`，
 安装步骤、验证命令、崩溃影响表见 `docker/quadlet/README.md`。
 
-**已知限制**：控制面目前没有反向代理 `dataapi` / `modeling` 的路由，拆分模式下这两页要单独访问
-（`127.0.0.1:8793` / 内网 `8794`），或前置 Nginx/Caddy 按路径转发；单体模式无此问题。
+**拆分入口（140.59）**：控制面自己不反向代理 `dataapi` / `modeling` / `notify`，由 host nginx 在
+8787 按路径转发（模板 `docker/quadlet/data2x.nginx.conf`，control 监听 `127.0.0.1:8788`），
+公开 URL 仍是 `http://192.168.140.59:8787`。共享卷必须用 `:z`，`:Z` 会在多容器间互相覆盖 MCS 标签。
+未前置网关时这三页需单独访问 `dataapi`/`modeling` 的回环端口；单体模式无此问题。
 
 ## 并发读 HANA + 落盘断点续灌（2026-12-04）
 

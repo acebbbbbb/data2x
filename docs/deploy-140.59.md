@@ -1,5 +1,19 @@
 # 部署到 192.168.140.59（Rocky Linux 9 + podman）
 
+> **2026-12-24 当前拓扑：五服务拆分（quadlet + nginx 网关）**。
+> 140.59 运行 `d2x-control / executor / notify / dataapi / modeling` 五个容器（同一镜像
+> `data2x:20261224-fix1`，UID 10001，健康检查与 `HealthOnFailure`），不再运行单体 `data2x`。
+> 公开入口仍是 `http://192.168.140.59:8787`；host nginx 将 `/api/notify/*`、`/api/dataapis*`、
+> `/api/keys*`、`/open*`、`/api/modeling/*` 转到对应服务，其余转到 `127.0.0.1:8788` 的 control。
+> 数据目录已拆为 `/data/data2x`（DB、key、runs）、`/data/data2x-dbt`（仅 modeling 挂载）、
+> `/data/data2x-backups`（仅 control 挂载）；共享卷 SELinux 标签必须是 `:z`，不能用 `:Z`。
+> 配置在 `/etc/data2x/internal.env`，单元在 `/etc/containers/systemd/d2x-*.container` + `d2x.network`，
+> 目标为 `d2x.target`。`python docker\release_14059.py` 现在默认走这套拆分部署
+> （`docker/deploy_14059.py --topology split`）；下面「远端怎么跑」描述的单容器单元仅保留作历史/回滚参考。
+>
+> 拆分网关配置文件见 `docker/quadlet/data2x.nginx.conf`；安装依赖 `nginx`、SELinux
+> `httpd_can_network_connect=1` 和 `http_port_t` 的 8787 端口定义。
+
 > 2026-12-03 首次部署验证通过：容器 healthy、4 条连接（HANA/Doris）实测连通、页面 200。
 
 > **第四轮增量（2026-12-16，上线前必读）**：容器已改非 root（UID/GID `10001:10001`），升级时需对现有卷

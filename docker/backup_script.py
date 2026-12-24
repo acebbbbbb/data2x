@@ -19,6 +19,7 @@ import shutil
 import time
 
 SRC = "/data/data2x"
+DBT = "/data/data2x-dbt"  # split 部署的 modeling 专属目录；旧单体仍在 SRC/dbt
 DB = os.path.join(SRC, "data2x.db")
 KEY = os.path.join(SRC, ".d2xkey")
 PREFIX = "data2x-"
@@ -126,7 +127,7 @@ def backup():
         if os.path.exists(KEY):
             shutil.copy2(KEY, os.path.join(stage, ".d2xkey"))
             os.chmod(os.path.join(stage, ".d2xkey"), 0o600)
-        dbt = os.path.join(SRC, "dbt")
+        dbt = DBT if os.path.isdir(DBT) else os.path.join(SRC, "dbt")
         if os.path.isdir(dbt) and os.listdir(dbt):
             shutil.copytree(dbt, os.path.join(stage, "dbt"), symlinks=True)
         with open(os.path.join(stage, "MANIFEST.txt"), "w") as fh:
