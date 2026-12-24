@@ -102,12 +102,14 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharin
 
 # 2) 再拷真实源码，编全部可执行文件：单体 data2x + 五个拆分服务 + sql 小工具
 COPY . .
+# --bins 和 --example sql 必须在同一次 cargo 调用里：example 会启用
+# dev-dependency 的特性集（tokio-rustls）。分两次调用时第二次会让整个
+# data2x-server lib 重编；2026-12-24 docker 日志实测第二次多花 6m25s。
 RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=sccache,target=/root/.cache/sccache,sharing=locked \
     --mount=type=cache,id=rust-target-${CACHE_SCOPE}-${TARGETARCH},target=/src/target,sharing=locked \
-    cargo-d2x cargo build --release --locked --bins \
- && cargo-d2x cargo build --release --locked --example sql \
+    cargo-d2x cargo build --release --locked --bins --example sql \
  && for b in data2x data2x-control data2x-executor data2x-notify data2x-dataapi data2x-modeling; do \
       install -D "target/release/$b" "/out/$b"; \
     done \
