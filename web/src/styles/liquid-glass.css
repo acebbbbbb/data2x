@@ -1,9 +1,8 @@
 /* ============================================================================
    DATA2X · Liquid Glass 接入层（v2.1 视觉系统 → 正式仓）
 
-   作用域：仅 <html data-ui="lgd">（由 App.vue 在 /jobs、/jobs/new、/jobs/:id
-   三个路由上设置）。旧 glass.css 的 :root 变量、其余 12+ 个页面、暗色主题和
-   既有降级规则全部保持原样，不在这里重定义。
+   作用域：仅 <html data-ui="lgd">（由 App.vue 统一设置，覆盖全部业务路由与 bare 登录页）。
+   旧 glass.css 的 :root 变量、暗色主题和既有降级规则保持原样，不在这里重定义。
 
    范围（Phase 1）：
    - Demo 的暖中性 / 鼠尾草绿表面色、圆角、阴影、字体层级与可读性数值（12-23）
@@ -389,7 +388,8 @@ html[data-ui="lgd"] .rail-collapsed .rail-foot-note { display: none; }
    3. 共用原子（按钮 / 卡面 / 输入）— 只在 LGD 作用域内收敛为 Demo 形状
    ========================================================================== */
 
-html[data-ui="lgd"] .btn:not(.btn-sm):not(.btn-icon) { border-radius: 11px; }
+/* 登录主按钮（.login-submit）在 Login.vue 里显式做成 46px 胶囊；其余常规按钮保持 11px 圆角。 */
+html[data-ui="lgd"] .btn:not(.btn-sm):not(.btn-icon):not(.login-submit) { border-radius: 11px; }
 html[data-ui="lgd"] .card {
   border-radius: var(--r-lg);
   background: var(--surface-tint);

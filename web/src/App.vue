@@ -101,16 +101,13 @@ const viewEl = ref<HTMLElement | null>(null)
 const glassCanvas = ref<HTMLCanvasElement | null>(null)
 const railCollapsed = computed(() => collapsed.value && !isNarrow.value)
 /**
- * Liquid Glass（v2.1 视觉接入）现在作用于全部业务路由（登录页 bare 除外）。
+ * Liquid Glass（v2.1）的 token / 环境背景作用于全部路由，包括 bare 登录页。
  * 通过 <html data-ui="lgd"> 同时覆盖 Teleport 到 body 的弹层；旧 glass.css 保留作历史/降级，
  * LGD token + 外壳规则在 liquid-glass.css 内按作用域覆盖。
+ * 注意：liquidUi 仍表示「当前有业务外壳」——登录页只继承主题，不挂 WebGL 侧栏/折射。
  */
 const liquidUi = computed(() => !bare.value)
-watch(liquidUi, (on) => {
-  if (typeof document === 'undefined') return
-  if (on) document.documentElement.dataset.ui = 'lgd'
-  else delete document.documentElement.dataset.ui
-}, { immediate: true })
+if (typeof document !== 'undefined') document.documentElement.dataset.ui = 'lgd'
 onBeforeUnmount(() => { delete document.documentElement.dataset.ui })
 /** 点击抽屉里的导航后，等路由真正落定再关抽屉并把焦点交给新页面。 */
 const drawerNavPending = ref(false)

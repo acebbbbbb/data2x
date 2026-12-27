@@ -802,6 +802,35 @@ async function runAuthFlow(browser, report) {
       { hasDefaultCredentialHint: false, hintMentionsDeployment: true },
       hint.slice(0, 80),
     );
+    // 登录页是 meta.bare：不会渲染侧栏/顶栏，但必须和业务页一样继承 LGD v2.1 主题。
+    // 只检查主题作用域、环境底图、卡面材质与主按钮形状，不锁定具体文案/布局。
+    const loginLgd = await page.evaluate(() => {
+      const card = document.querySelector('.login-card');
+      const btn = document.querySelector('.login-submit');
+      const cs = card ? getComputedStyle(card) : null;
+      const bs = btn ? getComputedStyle(btn) : null;
+      return {
+        ui: document.documentElement.dataset.ui || null,
+        bg: getComputedStyle(document.body).backgroundImage,
+        cardBackdrop: cs ? cs.backdropFilter || cs.webkitBackdropFilter || 'none' : null,
+        cardBg: cs ? cs.backgroundImage : null,
+        btnRadius: bs ? bs.borderTopLeftRadius : null,
+        overflowX: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+      };
+    });
+    step(
+      'login-liquid-glass',
+      '登录页使用 LGD v2.1 主题（环境底图 + 不透明卡面 + 胶囊主按钮，无横向溢出）',
+      loginLgd.ui === 'lgd' &&
+        /lgd-environment\.png/.test(loginLgd.bg) &&
+        loginLgd.cardBackdrop === 'none' &&
+        /gradient/.test(loginLgd.cardBg || '') &&
+        loginLgd.btnRadius === '999px' &&
+        loginLgd.overflowX <= 1,
+      loginLgd,
+      { ui: 'lgd', bgIncludes: 'lgd-environment.png', cardBackdrop: 'none', cardBgIncludes: 'gradient', btnRadius: '999px', overflowX: 0 },
+      `ui=${loginLgd.ui} bg=${String(loginLgd.bg).slice(0, 64)} btn=${loginLgd.btnRadius}`,
+    );
     const loginShot = path.join(OUT, '1440x900-login.png');
     await page.screenshot({ path: loginShot });
     const ls = { viewport: '1440x900', route: 'login', page: '/login', file: repoRel(loginShot), width: 1440, height: 900 };
