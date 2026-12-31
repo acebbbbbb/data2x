@@ -780,7 +780,21 @@ async function runAuthFlow(browser, report) {
   try {
     // 1) 未登录访问受保护页 → 登录页保留 next；提示中性且不含 admin/admin
     authAudit.markNavigation(AUTH_BASE + '/settings');
-    await page.goto(AUTH_BASE + '/settings', { waitUntil: 'domcontentloaded' });
+    const entryResp = await page.goto(AUTH_BASE + '/settings', { waitUntil: 'domcontentloaded' });
+    // 冷启动闪旧主题的根因：data-ui 由 Vue 挂载后才写入。首帧 HTML 必须自带主题标记并预加载底图。
+    const entryHtml = entryResp ? await entryResp.text() : '';
+    step(
+      'login-theme-bootstrap',
+      '首帧 HTML 静态声明 LGD 主题并预加载环境底图（不依赖 JS 挂载）',
+      /<html[^>]*\bdata-ui="lgd"/.test(entryHtml) &&
+        /<link[^>]*rel="preload"[^>]*href="\/assets\/lgd-environment\.png"/.test(entryHtml),
+      {
+        dataUiInHtml: /<html[^>]*\bdata-ui="lgd"/.test(entryHtml),
+        preloadInHtml: /<link[^>]*rel="preload"[^>]*href="\/assets\/lgd-environment\.png"/.test(entryHtml),
+      },
+      { dataUiInHtml: true, preloadInHtml: true },
+      `html=${entryHtml.length}B`,
+    );
     await page.waitForSelector('.login-card', { timeout: 15000 });
     const hint = await page.locator('.login-hint').innerText();
     const bodyText = await page.locator('body').innerText();

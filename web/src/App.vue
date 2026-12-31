@@ -102,8 +102,9 @@ const glassCanvas = ref<HTMLCanvasElement | null>(null)
 const railCollapsed = computed(() => collapsed.value && !isNarrow.value)
 /**
  * Liquid Glass（v2.1）的 token / 环境背景作用于全部路由，包括 bare 登录页。
- * 通过 <html data-ui="lgd"> 同时覆盖 Teleport 到 body 的弹层；旧 glass.css 保留作历史/降级，
- * LGD token + 外壳规则在 liquid-glass.css 内按作用域覆盖。
+ * 通过 <html data-ui="lgd"> 同时覆盖 Teleport 到 body 的弹层；该属性已由 index.html 在
+ * 首帧前静态声明（避免冷启动先按旧 glass.css 画一帧），这里保留挂载兜底与卸载清理。
+ * 旧 glass.css 保留作历史/降级，LGD token + 外壳规则在 liquid-glass.css 内按作用域覆盖。
  * 注意：liquidUi 仍表示「当前有业务外壳」——登录页只继承主题，不挂 WebGL 侧栏/折射。
  */
 const liquidUi = computed(() => !bare.value)
