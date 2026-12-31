@@ -80,7 +80,9 @@ services:
       DATA2X_DORIS_USER: "${DATA2X_DORIS_USER:-}"
       DATA2X_DORIS_PASSWORD: "${DATA2X_DORIS_PASSWORD:-}"
       DATA2X_DORIS_DB: "${DATA2X_DORIS_DB:-SAPDATA}"
-      DATA2X_VERIFY_JOBS: "${DATA2X_VERIFY_JOBS:-179,180,181,182,183,184,185,186,187,188,189,190,193,201,382,383,384,392}"
+      # 默认 all = 所有启用且带表配置的任务（与 docker/crontab 的 ${DATA2X_VERIFY_JOBS:-all} 一致）；
+      # 不要在 compose 里写死任务 ID 列表，否则会覆盖 crontab 默认值（DB-04）。
+      DATA2X_VERIFY_JOBS: "${DATA2X_VERIFY_JOBS:-all}"
       DATA2X_VERIFY_MAX_TABLE_ROWS: "${DATA2X_VERIFY_MAX_TABLE_ROWS:-2000000}"
       # 对账脚本登录平台：DATA2X_USER/DATA2X_PASSWORD（或 /data/.verify_creds.json 0600）。
     ports:

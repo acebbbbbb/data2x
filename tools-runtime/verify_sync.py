@@ -11,6 +11,10 @@
     或 DATA2X_USER/DATA2X_PASSWORD；该账号必须是 **admin**：12-18 后 probe/rows 与探针任务
     均为 Admin-only）；对平台的读写走 `_d2x_auth`。
   - 退出码：0=对账后无未解决项（含 --sync 全部补数成功）；2=仍有 ERROR/未补齐项。
+  - DB-01：/api/connections 返回无法解包 / 缺 id / 缺 kind 时 fail-closed（退出 2），
+    不再默认按 HANA 生成源端计数 SQL。
+  - DB-06：调 refresh_table.py 的子进程受 DATA2X_SYNC_TIMEOUT_SECONDS（默认 7200 秒）
+    限制；超时杀掉整个进程组并按补数失败计入未解决项（退出 2）。
 
 用法：
     python /app/tools-runtime/verify_sync.py                     # 只对比，出报告
@@ -28,6 +32,7 @@
 import os
 import argparse
 import json
+import signal
 import subprocess
 import sys
 import time
@@ -73,14 +78,18 @@ def hana_count(conn, table, where):
     return int(rows[0][0]) if rows and rows[0] else 0
 
 
-def doris_count(table, where="", db="SAPDATA"):
-    """Doris 行数：连接参数只来自环境变量（见 _d2x_doris.py）。"""
+def doris_count(table, where="", db="SAPDATA", source_kind="hana"):
+    """Doris 行数：连接参数只来自环境变量（见 _d2x_doris.py）。
+
+    WHERE 按源连接方言翻译：只有 HANA 源做 ||/TO_TIMESTAMP/双引号改写；
+    MySQL/Doris/StarRocks 源保持原样（|| 是逻辑 OR，不能当拼接）。
+    """
     cn = _d2x_doris.connect(timeout=30)
     try:
         cur = cn.cursor()
         q = "select count(*) from `%s`.`%s`" % (db or "SAPDATA", table)
         if where:
-            q += " where " + _d2x_params.to_doris(_d2x_params.render(where))
+            q += " where " + _d2x_params.to_doris(_d2x_params.render(where), source_kind)
         cur.execute(q)
         return int(cur.fetchone()[0])
     finally:
@@ -96,9 +105,36 @@ def all_enabled_jobs():
                   if j.get("enabled") and (j.get("tables") or []))
 
 
+def load_conn_kinds():
+    """读取 /api/connections，返回 {conn_id: kind}。
+
+    后端真实返回是裸数组，同时兼容 {"items": [...]}；解包失败 / 缺 id / 缺 kind
+    一律显式报错，绝不默认 hana（否则 MySQL 源会被拼成 HANA 双引号 SQL）。
+    """
+    body = api("/api/connections")
+    items = body
+    if isinstance(items, dict):
+        items = items.get("items")
+    if not isinstance(items, list):
+        raise RuntimeError("连接列表响应结构无法识别（既不是数组也没有 items 数组）：%s" % str(body)[:200])
+    if not items:
+        raise RuntimeError("连接列表为空，无法确定源连接类型")
+    kinds = {}
+    for c in items:
+        if not isinstance(c, dict) or c.get("id") is None:
+            raise RuntimeError("连接列表条目缺少 id：%s" % str(c)[:160])
+        kind = str(c.get("kind") or "").strip().lower()
+        if not kind:
+            raise RuntimeError("连接 #%s 缺少 kind，无法确定源方言" % c.get("id"))
+        kinds[int(c["id"])] = kind
+    return kinds
+
+
 def source_count(row):
     """按源连接类型生成 count(*) SQL；HANA 用 SAPHANADB 双引号，MySQL 用反引号库表。"""
-    kind = (row.get("kind") or "hana").lower()
+    kind = (row.get("kind") or "").strip().lower()
+    if not kind:
+        raise RuntimeError("源连接类型缺失（conn #%s），拒绝默认按 HANA 处理" % row.get("conn"))
     cond = (row.get("where") or "").strip()
     schema = row.get("schema") or ""
     if kind == "hana":
@@ -125,6 +161,14 @@ def collect(job_ids, only, kinds=None):
     for jid in job_ids:
         job = api("/api/jobs/%d" % jid)
         conn = job.get("source_conn_id")
+        try:
+            conn_key = int(conn)
+        except (TypeError, ValueError):
+            conn_key = conn
+        kind = kinds.get(conn_key)
+        if not kind:
+            raise RuntimeError("无法确定任务 #%s 的源连接类型（conn #%s 不在 /api/connections 返回中）"
+                               % (jid, conn))
         for t in job.get("tables") or []:
             src = t.get("source_table")
             dst = t.get("target_table") or src
@@ -139,7 +183,7 @@ def collect(job_ids, only, kinds=None):
             out.append({
                 "job": jid,
                 "conn": conn,
-                "kind": (kinds.get(conn) or "hana").lower(),
+                "kind": kind.lower(),
                 "schema": t.get("source_schema") or "",
                 "src": src,
                 "dst": dst,
@@ -155,14 +199,82 @@ def refresh_table_path():
     return os.environ.get("DATA2X_REFRESH_TABLE", "").strip() or os.path.join(HERE, "tools-runtime", "refresh_table.py")
 
 
+def _sync_timeout_seconds():
+    """DATA2X_SYNC_TIMEOUT_SECONDS（默认 7200 秒）；非法/非正数回退默认并告警。"""
+    raw = (os.environ.get("DATA2X_SYNC_TIMEOUT_SECONDS") or "").strip()
+    if not raw:
+        return 7200.0
+    try:
+        val = float(raw)
+    except ValueError:
+        val = -1.0
+    if val <= 0:
+        print("[verify_sync] DATA2X_SYNC_TIMEOUT_SECONDS=%r 非法，使用默认 7200 秒" % raw,
+              file=sys.stderr, flush=True)
+        return 7200.0
+    return val
+
+
+def _kill_process_tree(proc):
+    """超时后杀掉子进程及其派生进程：Unix 杀进程组，Windows 用 taskkill /T。"""
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30,
+            )
+        except Exception:
+            pass
+    else:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+    try:
+        proc.kill()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=10)
+    except Exception:
+        pass
+
+
 def sync_one(row):
+    """跑 refresh_table.py 重灌单表；超时杀进程组并非零返回，避免子进程永久卡住整轮对账。"""
     script = refresh_table_path()
     if not os.path.isfile(script):
         return False, "refresh_table.py 不存在：%s（可用 DATA2X_REFRESH_TABLE 指定）" % script
     cmd = [sys.executable, script, row["dst"], "--job", str(row["job"]), "--replace"]
-    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    ok = p.returncode == 0
-    tail = (p.stdout or p.stderr or "").strip().splitlines()[-3:]
+    timeout = _sync_timeout_seconds()
+    kwargs = {}
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        kwargs["start_new_session"] = True
+    proc = subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace", **kwargs,
+    )
+    try:
+        out, err = proc.communicate(timeout=timeout)
+        rc = proc.returncode
+    except subprocess.TimeoutExpired:
+        _kill_process_tree(proc)
+        try:
+            out, err = proc.communicate(timeout=10)
+        except Exception:
+            out, err = "", ""
+        tail = (out or err or "").strip().splitlines()[-3:]
+        note = "刷新超时（%g 秒）已终止进程树" % timeout
+        if tail:
+            note += " | " + " | ".join(tail)
+        return False, note
+    ok = rc == 0
+    tail = (out or err or "").strip().splitlines()[-3:]
     return ok, " | ".join(tail)
 
 
@@ -224,11 +336,11 @@ def main():
 
     only = {s.strip().upper() for s in a.only.split(",") if s.strip()}
     try:
-        kinds = {int(c["id"]): (c.get("kind") or "hana").lower()
-                 for c in api("/api/connections") if isinstance(c, dict) and c.get("id") is not None}
+        kinds = load_conn_kinds()
     except Exception as e:
-        print("读连接列表失败（按 HANA 处理）：%s" % e, flush=True)
-        kinds = {}
+        print("[verify_sync] 读连接列表失败，无法确定源连接类型（拒绝按 HANA 默认处理）：%s" % e,
+              file=sys.stderr, flush=True)
+        return 2
     if a.jobs.strip().lower() in ("all", "*"):
         try:
             jobs = all_enabled_jobs()
@@ -239,7 +351,11 @@ def main():
     else:
         jobs = sorted({int(s) for s in a.jobs.split(",") if s.strip()})
         job_label = a.jobs
-    rows = collect(jobs, only, kinds)
+    try:
+        rows = collect(jobs, only, kinds)
+    except Exception as e:
+        print("[verify_sync] 构造对账口径失败：%s" % e, file=sys.stderr, flush=True)
+        return 2
     # 同一张目标表可能被多个任务按不同口径维护；日志/报告里加 #job 区分
     counts = {}
     for r in rows:
@@ -253,7 +369,7 @@ def main():
     for i, r in enumerate(rows, 1):
         try:
             h = source_count(r)
-            d = doris_count(r["dst"], r["where"], r.get("target_db"))
+            d = doris_count(r["dst"], r["where"], r.get("target_db"), r.get("kind"))
         except Exception as e:  # 单张表失败不该中断整轮
             res.append(dict(r, hana=None, doris=None, diff=None, verdict="ERROR", note=str(e)[:200]))
             print("[%d/%d] %-14s ERROR %s" % (i, len(rows), r["label"], str(e)[:80]), flush=True)

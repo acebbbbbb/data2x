@@ -1,0 +1,53 @@
+{
+  "description": "HANA WHERE -> Doris WHERE 共享测试向量。Python _d2x_params.to_doris 与 Rust engine::params::to_doris 必须逐字节输出 expected；同一输入对 expected 再跑一次必须幂等（expected 不再含未转换的 ||）。reject_vectors 是必须 fail-closed 的输入：Python 抛 DorisTranslateError，Rust 输出 __D2X_UNTRANSLATABLE_CONCAT__(...) 标记让 Doris 拒绝执行（绝不能把 || 原样留下当逻辑 OR）。mysql_vectors 按 source_kind 分流：MySQL/MariaDB/Doris/StarRocks 源保持 MySQL 语义原样返回（|| 是逻辑 OR、双引号是字符串字面量，不翻译、不改反引号）；仅 HANA 源走 vectors 的翻译规则（Python to_doris(sql, source_kind) 第二参数；Rust 侧由 be-queue 对齐同语义）。",
+  "vectors": [
+    {"name": "concat_two_ident", "input": "\"GJAHR\" || \"POPER\"", "expected": "CONCAT(`GJAHR`,`POPER`)"},
+    {"name": "concat_chain_three", "input": "A || B || C", "expected": "CONCAT(A,B,C)"},
+    {"name": "concat_chain_quoted", "input": "\"A\" || B || \"C\"", "expected": "CONCAT(`A`,B,`C`)"},
+    {"name": "concat_no_spaces", "input": "A||B||C", "expected": "CONCAT(A,B,C)"},
+    {"name": "concat_mixed_quote", "input": "\"A\" || B", "expected": "CONCAT(`A`,B)"},
+    {"name": "concat_string_literal_untouched", "input": "'a||b'", "expected": "'a||b'"},
+    {"name": "concat_literal_and_column", "input": "\"MANDT\" = '800' AND X = 'a||b' || Y", "expected": "`MANDT` = '800' AND X = CONCAT('a||b',Y)"},
+    {"name": "concat_wrapped_in_parens", "input": "(A || B) || C", "expected": "CONCAT((CONCAT(A,B)),C)"},
+    {"name": "concat_in_function_args", "input": "COALESCE(A || B,'x')", "expected": "COALESCE(CONCAT(A,B),'x')"},
+    {"name": "concat_with_cast", "input": "CAST(X AS NVARCHAR(2)) || 'A'", "expected": "CONCAT(CAST(X AS NVARCHAR(2)),'A')"},
+    {"name": "concat_existing_untouched", "input": "CONCAT(A,B)", "expected": "CONCAT(A,B)"},
+    {"name": "concat_existing_then_more", "input": "CONCAT(A,B) || C", "expected": "CONCAT(A,B,C)"},
+    {"name": "concat_rendered_periods_predicate", "input": "\"GJAHR\"||\"POPER\" IN ('2026011','2026010')", "expected": "CONCAT(`GJAHR`,`POPER`) IN ('2026011','2026010')"},
+    {"name": "concat_with_arithmetic_operand", "input": "A + B || C", "expected": "CONCAT(A + B,C)"},
+    {"name": "concat_with_case_operand", "input": "CASE WHEN A=1 THEN 'x' ELSE 'y' END || B", "expected": "CONCAT(CASE WHEN A=1 THEN 'x' ELSE 'y' END,B)"},
+    {"name": "concat_with_null", "input": "A || NULL", "expected": "CONCAT(A,NULL)"},
+    {"name": "concat_with_colon_param", "input": "A || :x", "expected": "CONCAT(A,:x)"},
+    {"name": "concat_three_with_literals", "input": "'P' || GJAHR || POPER = '2026011'", "expected": "CONCAT('P',GJAHR,POPER) = '2026011'"},
+    {"name": "to_timestamp_basic", "input": "TO_TIMESTAMP('20260101120000','YYYYMMDDHH24MISS')", "expected": "STR_TO_DATE('20260101120000','%Y%m%d%H%i%s')"},
+    {"name": "to_timestamp_spaces", "input": "TO_TIMESTAMP('2026-01-01 12:00:00', 'YYYY-MM-DD HH24:MI:SS')", "expected": "STR_TO_DATE('2026-01-01 12:00:00','%Y-%m-%d %H:%i:%s')"},
+    {"name": "to_timestamp_concat_arg", "input": "TO_TIMESTAMP('20260101' || '120000','YYYYMMDDHH24MISS')", "expected": "STR_TO_DATE(CONCAT('20260101','120000'),'%Y%m%d%H%i%s')"},
+    {"name": "to_timestamp_one_arg", "input": "TO_TIMESTAMP('20261123000000')", "expected": "STR_TO_DATE('20261123000000','%Y%m%d%H%i%s')"},
+    {"name": "to_timestamp_unknown_mask_kept", "input": "TO_TIMESTAMP('x','YYYY-WW')", "expected": "TO_TIMESTAMP('x','YYYY-WW')"},
+    {"name": "to_timestamp_in_predicate", "input": "\"ZUPDTIMESTAMP\" >= TO_TIMESTAMP('20261123000000','YYYYMMDDHH24MISS')", "expected": "`ZUPDTIMESTAMP` >= STR_TO_DATE('20261123000000','%Y%m%d%H%i%s')"},
+    {"name": "to_timestamp_lowercase", "input": "to_timestamp('20260101120000','YYYYMMDDHH24MISS')", "expected": "STR_TO_DATE('20260101120000','%Y%m%d%H%i%s')"},
+    {"name": "saphanadb_prefix_removed", "input": "\"SAPHANADB\".\"VBAK\"", "expected": "`VBAK`"},
+    {"name": "saphanadb_in_subquery", "input": "X IN (SELECT \"VBELN\" FROM \"SAPHANADB\".\"VBAK\" WHERE \"MANDT\" = '800')", "expected": "X IN (SELECT `VBELN` FROM `VBAK` WHERE `MANDT` = '800')"},
+    {"name": "identifiers_basic", "input": "MANDT='800' AND \"VBELN\" IN ('A')", "expected": "MANDT='800' AND `VBELN` IN ('A')"},
+    {"name": "double_quote_in_string_untouched", "input": "X = 'a\"b'", "expected": "X = 'a\"b'"},
+    {"name": "doubled_single_quote_untouched", "input": "X = 'it''s || fine'", "expected": "X = 'it''s || fine'"},
+    {"name": "empty_and_plain", "input": "MANDT = '800'", "expected": "MANDT = '800'"}
+  ],
+  "reject_vectors": [
+    {"name": "concat_unparseable_unary_minus", "input": "A || -1"},
+    {"name": "concat_unparseable_trailing_operator", "input": "A || B ||"}
+  ],
+  "mysql_vectors": [
+    {"name": "mysql_or_not_rewritten", "source_kind": "mysql", "input": "A || B", "expected": "A || B"},
+    {"name": "mysql_or_chain_not_rewritten", "source_kind": "mysql", "input": "A || B || C", "expected": "A || B || C"},
+    {"name": "mysql_double_quoted_string_untouched", "source_kind": "mysql", "input": "X = \"abc\"", "expected": "X = \"abc\""},
+    {"name": "mysql_double_quoted_literal_with_or", "source_kind": "mysql", "input": "\"a||b\" = X", "expected": "\"a||b\" = X"},
+    {"name": "mysql_to_timestamp_untouched", "source_kind": "mysql", "input": "TO_TIMESTAMP('20260101120000','YYYYMMDDHH24MISS')", "expected": "TO_TIMESTAMP('20260101120000','YYYYMMDDHH24MISS')"},
+    {"name": "mysql_backtick_where_untouched", "source_kind": "mysql", "input": "`MANDT` = '800' AND `VBELN` = 'A'", "expected": "`MANDT` = '800' AND `VBELN` = 'A'"},
+    {"name": "mysql_rendered_periods_predicate_untouched", "source_kind": "mysql", "input": "`GJAHR` || `POPER` IN ('2026011','2026010')", "expected": "`GJAHR` || `POPER` IN ('2026011','2026010')"},
+    {"name": "mariadb_or_not_rewritten", "source_kind": "mariadb", "input": "A || B", "expected": "A || B"},
+    {"name": "doris_source_where_untouched", "source_kind": "doris", "input": "A || B", "expected": "A || B"},
+    {"name": "starrocks_source_where_untouched", "source_kind": "starrocks", "input": "A || B", "expected": "A || B"}
+  ],
+  "empty_input": {"input": "", "expected": ""}
+}

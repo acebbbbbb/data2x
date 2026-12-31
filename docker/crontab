@@ -13,6 +13,11 @@
 # 未配置时脚本会在 04:00 以明确配置错误退出，并由 cron_notify 告警（fail-closed）。
 # 可选：DATA2X_VERIFY_JOBS 覆盖对账任务列表（默认 all=所有启用且带表配置的任务）；
 #       DATA2X_VERIFY_MAX_TABLE_ROWS 覆盖自动补数行数上限（超过只报不补）。
+# 可选超时/告警阈值（秒），不设置时使用脚本内默认值；需要覆盖时可取消注释或由容器 env 注入：
+#       DATA2X_WAIT_RUN_TIMEOUT_SECONDS=7200   refresh_table.py 等待一次运行的截止时间
+#       DATA2X_SYNC_TIMEOUT_SECONDS=7200       verify_sync.py 调 refresh_table.py 子进程超时
+#       DATA2X_LOCK_STALE_SECONDS=7200         cron-run.sh 锁忙超过该时长告警并非零退出
+#       DATA2X_CRON_TASK_TIMEOUT_SECONDS=21600 scheduler.py 单任务超时回收（也可写在下方环境变量行）
 SHELL=/bin/bash
 PATH=/usr/local/bin:/usr/bin:/bin:/app/venv/bin
 TZ=Asia/Shanghai
