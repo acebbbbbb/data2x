@@ -77,7 +77,9 @@ impl Default for In {
 pub struct TableOut {
     pub job_table_id: i64,
     pub target_table: String,
-    /// OK | DIFF | FIXED | TRUNCATED | SKIPPED | ERROR
+    /// OK | DIFF | FIXED | QUEUED | RESYNC_QUEUED | RESYNC_SUCCEEDED | RESYNC_FAILED |
+    /// RESYNC_STOPPED | DELETE_DONE_RESYNC_FAILED | DELETE_DONE_RESYNC_SKIPPED |
+    /// TRUNCATED | SKIPPED | ERROR
     pub status: String,
     pub src_rows: i64,
     pub dst_rows: i64,
@@ -118,6 +120,43 @@ pub struct Out {
     pub errors: i64,
 }
 
+/// 共享 DB 中该任务的活动运行（RUNNING/PENDING）。查询失败向上返回，调用方 fail-closed。
+async fn active_run_for_job(
+    state: &AppState,
+    job_id: i64,
+) -> anyhow::Result<Option<(i64, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, status FROM run WHERE job_id = ? AND status IN ('RUNNING','PENDING') ORDER BY id LIMIT 1",
+    )
+    .bind(job_id)
+    .fetch_optional(&state.db)
+    .await?)
+}
+
+/// CR-008：`fix_missing` 启动失败时绝不能再报 `FIXED`。
+/// 已删行（`deleted > 0`）时为 `DELETE_DONE_RESYNC_FAILED`，否则 `ERROR`。
+fn resync_failure_status(deleted: i64) -> &'static str {
+    if deleted > 0 {
+        "DELETE_DONE_RESYNC_FAILED"
+    } else {
+        "ERROR"
+    }
+}
+
+/// CR-008：已删行后补数因活动运行被跳过：不是 FIXED，也不冒充完全无副作用。
+fn resync_skipped_status(deleted: i64) -> &'static str {
+    if deleted > 0 {
+        "DELETE_DONE_RESYNC_SKIPPED"
+    } else {
+        "SKIPPED"
+    }
+}
+
+/// 对账结果是否应计入 `Out.errors`（CR-008：补数启动失败/删后未补必须计数）。
+fn is_error_status(status: &str) -> bool {
+    matches!(status, "ERROR" | "DELETE_DONE_RESYNC_FAILED")
+}
+
 /// 跑一轮对账。fix_* 同时为假时就是纯只读体检。
 pub async fn run(state: &AppState, job_id: i64, inp: &In) -> anyhow::Result<Out> {
     let job =
@@ -141,6 +180,37 @@ pub async fn run(state: &AppState, job_id: i64, inp: &In) -> anyhow::Result<Out>
     .bind(job_id)
     .fetch_all(&state.db)
     .await?;
+
+    // BE-02：写模式对账的“运行中检查”查共享 DB（RUNNING + PENDING），不再只看本进程
+    // 内存标记——拆分部署下同步跑在 executor，control 的 state.running 恒为空。
+    // 有活动运行时整轮只读跳过（0 DELETE / 0 补数），避免边同步边删行。
+    if !inp.dry_run && (inp.fix_extra || inp.fix_missing) {
+        if let Some((rid, st)) = active_run_for_job(state, job_id).await? {
+            let mut out = Out {
+                job_id,
+                dry_run: inp.dry_run,
+                tables: Vec::new(),
+                deleted: 0,
+                resynced: 0,
+                errors: 0,
+            };
+            for r in &rows {
+                let jt: i64 = r.get("id");
+                if !inp.tables.is_empty() && !inp.tables.contains(&jt) {
+                    continue;
+                }
+                let tgt: String = r.get("target_table");
+                let mut t = TableOut::blank(jt, &tgt);
+                t.status = "SKIPPED".into();
+                t.note = format!(
+                    "任务已有活动运行（run #{rid} {st}），写模式对账跳过（不在同步/排队期间删行或补数）"
+                );
+                save(state, job_id, &t).await?;
+                out.tables.push(t);
+            }
+            return Ok(out);
+        }
+    }
 
     let mut out = Out {
         job_id,
@@ -172,10 +242,13 @@ pub async fn run(state: &AppState, job_id: i64, inp: &In) -> anyhow::Result<Out>
         if t.resync_run > 0 {
             out.resynced += 1;
         }
-        if t.status == "ERROR" {
+        if is_error_status(&t.status) {
             out.errors += 1;
         }
         save(state, job_id, &t).await?;
+        if t.resync_run > 0 {
+            spawn_resync_tracker(state.clone(), job_id, t.job_table_id, t.resync_run);
+        }
         out.tables.push(t);
     }
     Ok(out)
@@ -314,14 +387,33 @@ async fn one_table(
         if inp.dry_run {
             out.note = format!("演练：本可删除 {} 行", d.extra.len());
         } else {
-            let dst_keys: Vec<String> = key_pairs.iter().map(|k| k.dst.clone()).collect();
-            let (del, errs) =
-                delete_keys(dst, target_db, &tgt, &dst_keys, &d.extra, inp.batch).await;
-            out.deleted = del as i64;
-            if !errs.is_empty() {
-                out.note = format!("已删 {del} 行，{} 批失败：{}", errs.len(), errs[0]);
-            } else {
-                out.status = "FIXED".into();
+            // CR-003：比对可能耗时数十秒；紧邻 DELETE 之前复查共享 DB 的活动运行，
+            // 关闭“入口检查后、比对期间 cron/手动/链式/回填入队”的 TOCTOU 窗口。
+            match active_run_for_job(state, job_id).await {
+                Ok(None) => {
+                    let dst_keys: Vec<String> = key_pairs.iter().map(|k| k.dst.clone()).collect();
+                    let (del, errs) =
+                        delete_keys(dst, target_db, &tgt, &dst_keys, &d.extra, inp.batch).await;
+                    out.deleted = del as i64;
+                    if !errs.is_empty() {
+                        out.note = format!("已删 {del} 行，{} 批失败：{}", errs.len(), errs[0]);
+                    } else {
+                        out.status = "FIXED".into();
+                    }
+                }
+                Ok(Some((rid, st))) => {
+                    out.status = "SKIPPED".into();
+                    out.note = format!(
+                        "{}；对账比对后检测到活动运行（run #{rid} {st}），已取消删除与补数（0 条 DELETE）",
+                        out.note
+                    );
+                    return Ok(out);
+                }
+                Err(e) => {
+                    out.status = "ERROR".into();
+                    out.note = format!("检查活动运行失败，fail-closed 不删除: {e:#}");
+                    return Ok(out);
+                }
             }
         }
     }
@@ -336,20 +428,47 @@ async fn one_table(
             out.note
                 .push_str(&format!("本可补数 {} 行", d.missing.len()));
         } else {
-            match crate::engine::runner::start_with(
-                state.clone(),
-                job_id,
-                "reconcile",
-                Some(vec![jt]),
-                None,
-            )
-            .await
-            {
-                Ok(run_id) => {
-                    out.resync_run = run_id;
-                    out.status = "FIXED".into();
+            // CR-003：补数入队前同样复查活动运行，避免与刚入队/刚启动的同步撞车。
+            match active_run_for_job(state, job_id).await {
+                Ok(None) => {
+                    match crate::engine::remote::start_sync(
+                        state,
+                        job_id,
+                        "reconcile",
+                        Some(vec![jt]),
+                        None,
+                    )
+                    .await
+                    {
+                        Ok(run_id) => {
+                            out.resync_run = run_id;
+                            // BE-10：入队成功只代表 QUEUED，真正补数由 executor 异步执行；
+                            // 终态由 spawn_resync_tracker 后台回填 reconcile_log。
+                            out.status = if out.deleted > 0 {
+                                "RESYNC_QUEUED".into()
+                            } else {
+                                "QUEUED".into()
+                            };
+                        }
+                        Err(e) => {
+                            // CR-008：已删行后补数启动失败（job_active 竞态/executor 不可达）
+                            // 不能继续报 FIXED；降级为失败状态并计入 errors。
+                            out.status = resync_failure_status(out.deleted).into();
+                            out.note = format!("{}补数启动失败（未补数）：{e:#}", out.note);
+                        }
+                    }
                 }
-                Err(e) => out.note = format!("{}补数启动失败：{e:#}", out.note),
+                Ok(Some((rid, st))) => {
+                    out.status = resync_skipped_status(out.deleted).into();
+                    out.note = format!(
+                        "{}；补数入队前检测到活动运行（run #{rid} {st}），本次未补数",
+                        out.note
+                    );
+                }
+                Err(e) => {
+                    out.status = resync_failure_status(out.deleted).into();
+                    out.note = format!("{}检查活动运行失败（未补数）: {e:#}", out.note);
+                }
             }
         }
     }
@@ -474,6 +593,66 @@ async fn save(state: &AppState, job_id: i64, t: &TableOut) -> anyhow::Result<()>
     Ok(())
 }
 
+/// BE-10：补数只是入队（QUEUED / RESYNC_QUEUED），不应当成已修复。后台等 run 走到
+/// 终态后把 reconcile_log 的状态/备注回填成 RESYNC_SUCCEEDED / RESYNC_FAILED 等，
+/// 这样对账记录不会长期显示“已修好”而实际失败。最多跟踪 6 小时。
+fn spawn_resync_tracker(state: AppState, job_id: i64, job_table_id: i64, run_id: i64) {
+    tokio::spawn(async move {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(6 * 3600);
+        loop {
+            let st: Option<String> = sqlx::query_scalar("SELECT status FROM run WHERE id = ?")
+                .bind(run_id)
+                .fetch_optional(&state.db)
+                .await
+                .ok()
+                .flatten();
+            let terminal = match st.as_deref() {
+                Some("SUCCEEDED") | Some("FAILED") | Some("STOPPED") | Some("CANCELED") => {
+                    Some(st.unwrap_or_default())
+                }
+                _ if std::time::Instant::now() >= deadline => None,
+                _ => {
+                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                    continue;
+                }
+            };
+            let (new_status, suffix) = match terminal.as_deref() {
+                Some("SUCCEEDED") => (
+                    "RESYNC_SUCCEEDED",
+                    format!("补数 run #{run_id} 已完成（SUCCEEDED）"),
+                ),
+                Some("FAILED") => (
+                    "RESYNC_FAILED",
+                    format!("补数 run #{run_id} 失败（FAILED），详见运行详情"),
+                ),
+                Some("STOPPED") | Some("CANCELED") => (
+                    "RESYNC_STOPPED",
+                    format!("补数 run #{run_id} 被停止（STOPPED/CANCELED），补数未完成"),
+                ),
+                Some(other) => ("RESYNC_QUEUED", format!("补数 run #{run_id} 终态：{other}")),
+                None => (
+                    "RESYNC_QUEUED",
+                    format!("补数 run #{run_id} 6 小时内未到终态，请人工确认"),
+                ),
+            };
+            let _ = sqlx::query(
+                "UPDATE reconcile_log SET status = ?, \
+                 note = CASE WHEN COALESCE(note,'')='' THEN ? ELSE note || '；' || ? END \
+                 WHERE resync_run = ? AND job_id = ? AND job_table_id = ?",
+            )
+            .bind(new_status)
+            .bind(&suffix)
+            .bind(&suffix)
+            .bind(run_id)
+            .bind(job_id)
+            .bind(job_table_id)
+            .execute(&state.db)
+            .await;
+            return;
+        }
+    });
+}
+
 /// 自动订正：给配了 reconcile_after=1 的启用任务各跑一轮「删多 + 补缺」。
 ///
 /// 由调度器的维护循环按 DATA2X_RECONCILE_HOURS 周期触发，默认 0 小时 = 关闭。
@@ -486,7 +665,21 @@ pub async fn sweep(state: &AppState) -> anyhow::Result<usize> {
     for r in &jobs {
         let id: i64 = r.get("id");
         // 正在跑的任务不动它：边同步边删行，结果谁也解释不清。
-        if state.running.lock().await.contains(&id) {
+        // BE-02：查共享 DB 的活动运行（RUNNING/PENDING），拆分部署下同步在 executor。
+        let active: Option<i64> = match sqlx::query_scalar(
+            "SELECT id FROM run WHERE job_id = ? AND status IN ('RUNNING','PENDING') ORDER BY id LIMIT 1",
+        )
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await
+        {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::warn!("任务 {id} 自动订正检查活动运行失败（fail-closed 跳过）: {e:#}");
+                continue;
+            }
+        };
+        if active.is_some() || state.running.lock().await.contains(&id) {
             continue;
         }
         let inp = In {
@@ -544,5 +737,161 @@ mod tests {
         assert!(fix.fix_extra);
         let real: In = serde_json::from_str(r#"{"dry_run":false,"fix_extra":true}"#).unwrap();
         assert!(!real.dry_run, "显式关掉演练要能生效");
+    }
+
+    /// CR-008：补数启动失败/删后未补的状态绝不能仍是 FIXED，且要计入 errors。
+    #[test]
+    fn cr008_resync_failures_are_error_states_never_fixed() {
+        assert_eq!(resync_failure_status(0), "ERROR");
+        assert_eq!(resync_failure_status(37), "DELETE_DONE_RESYNC_FAILED");
+        assert!(is_error_status(&resync_failure_status(0)));
+        assert!(is_error_status(&resync_failure_status(37)));
+        assert!(!is_error_status("FIXED"));
+        assert!(!is_error_status("QUEUED"));
+        assert!(!is_error_status("RESYNC_QUEUED"));
+        assert_eq!(resync_skipped_status(0), "SKIPPED");
+        assert_eq!(resync_skipped_status(5), "DELETE_DONE_RESYNC_SKIPPED");
+        assert!(!is_error_status("DELETE_DONE_RESYNC_SKIPPED"));
+        assert_ne!(resync_failure_status(5), "FIXED");
+        assert_ne!(resync_skipped_status(5), "FIXED");
+    }
+
+    #[cfg(all(feature = "svc_executor", feature = "svc_dataapi"))]
+    fn cr_state(db: sqlx::SqlitePool) -> AppState {
+        use crate::state::Settings;
+        use std::sync::Arc;
+        AppState {
+            db,
+            st: crate::engine::seatunnel::StClient::new("http://127.0.0.1:1".to_string()),
+            native: Arc::new(crate::engine::native::Hub::new()),
+            running: Default::default(),
+            sem: Arc::new(tokio::sync::Semaphore::new(1)),
+            gate: Arc::new(crate::engine::resource::Gate::new()),
+            limiter: Arc::new(crate::engine::ratelimit::Limiter::default()),
+            cfg: Arc::new(Settings {
+                engine: "native".into(),
+                st_url: "http://127.0.0.1:1".into(),
+                work_dir: std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../../data/_testtmp/be-queue-tests")
+                    .join("work")
+                    .to_string_lossy()
+                    .to_string(),
+                retries: 0,
+                poll_ms: 50,
+                webhook: None,
+                webhook_kind: "dingtalk".into(),
+                webhook_on: "fail".into(),
+                max_runs: 1,
+                role: "control".into(),
+                internal_token: "test-token-0123456789abcdef0123456789abcdef".into(),
+                executor_url: None,
+                notify_url: None,
+                deps: vec![],
+                auth_on: false,
+                session_hours: 1,
+            }),
+        }
+    }
+
+    /// CR-003：入口检查时无活动运行，但“比对期间”同一 job 新入队 PENDING 后，
+    /// 紧邻破坏性操作前调用同一复查函数必须能检出并让写模式对账 0 DELETE / SKIPPED。
+    #[cfg(all(feature = "svc_executor", feature = "svc_dataapi"))]
+    #[tokio::test]
+    async fn cr003_active_run_appearing_during_compare_is_detected_before_delete() {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../data/_testtmp/be-queue-tests");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join(format!("reconcile-cr003-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let db = crate::db::open(path.to_str().unwrap()).await.unwrap();
+        let ts = crate::db::now();
+        for (id, name, kind, host, port, database) in [
+            (1i64, "src-rc", "hana", "127.0.0.1", 1i64, "T"),
+            (2i64, "dst-rc", "doris", "192.0.2.1", 3306i64, "ODS"),
+        ] {
+            sqlx::query(
+                "INSERT INTO conn (id, name, kind, host, port, database, username, password, created_at, updated_at) \
+                 VALUES (?,?,?,?,?,?, 'u', '', ?, ?)",
+            )
+            .bind(id)
+            .bind(name)
+            .bind(kind)
+            .bind(host)
+            .bind(port)
+            .bind(database)
+            .bind(&ts)
+            .bind(&ts)
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+        let job: i64 = sqlx::query_scalar(
+            "INSERT INTO job (name, source_conn_id, target_conn_id, target_db, created_at, updated_at) \
+             VALUES ('j-reconcile-cr003', 1, 2, 'ODS', ?, ?) RETURNING id",
+        )
+        .bind(&ts)
+        .bind(&ts)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO job_table (job_id, source_schema, source_table, target_table, load_mode, created_at, updated_at) \
+             VALUES (?, 'S', 'T', 'TT', 'full', ?, ?)",
+        )
+        .bind(job)
+        .bind(&ts)
+        .bind(&ts)
+        .execute(&db)
+        .await
+        .unwrap();
+        let state = cr_state(db.clone());
+
+        // 入口检查时没有活动运行。
+        assert!(active_run_for_job(&state, job).await.unwrap().is_none());
+        // 模拟 compare::diff_keys 挂起期间 cron/手动/链式入队了 PENDING run。
+        let pending: i64 = sqlx::query_scalar(
+            "INSERT INTO run (job_id, trigger, status, total_tables, started_at, queued_at) \
+             VALUES (?, 'cron', 'PENDING', 1, ?, ?) RETURNING id",
+        )
+        .bind(job)
+        .bind(&ts)
+        .bind(&ts)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        let found = active_run_for_job(&state, job).await.unwrap();
+        assert_eq!(
+            found,
+            Some((pending, "PENDING".to_string())),
+            "紧邻 DELETE 前的复查必须发现新入队的活动运行"
+        );
+
+        // 写模式对账（入口即命中）→ 整轮 SKIPPED、0 DELETE、0 errors、0 补数。
+        let inp = In {
+            fix_extra: true,
+            fix_missing: true,
+            dry_run: false,
+            ..In::default()
+        };
+        let out = run(&state, job, &inp).await.expect("对账应正常返回");
+        assert_eq!(out.deleted, 0, "有活动运行时不得删除任何行");
+        assert_eq!(out.resynced, 0);
+        assert_eq!(out.errors, 0);
+        assert_eq!(out.tables.len(), 1);
+        assert_eq!(out.tables[0].status, "SKIPPED");
+        assert!(
+            out.tables[0].note.contains("活动运行"),
+            "{}",
+            out.tables[0].note
+        );
+        let log_status: String = sqlx::query_scalar(
+            "SELECT status FROM reconcile_log WHERE job_id = ? ORDER BY id DESC LIMIT 1",
+        )
+        .bind(job)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(log_status, "SKIPPED");
+        let _ = std::fs::remove_file(&path);
     }
 }

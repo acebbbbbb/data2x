@@ -1,25 +1,47 @@
 //! 运维小工具：对着 MySQL/Doris 执行若干条 SQL（测试造数用，不参与发布）。
 //!
-//! 用法： cargo run --release --offline --example sql -- "mysql://root@127.0.0.1:9030/warehouses" "CREATE TABLE ..." "INSERT ..."
-//! 或 `--env-dsn` 从 `D2X_SQL_DSN` 读取连接串（避免口令出现在 argv）。
+//! 用法：
+//!   cargo run --release --offline --example sql -- --env-dsn "CREATE TABLE ..." "INSERT ..."
+//!   cargo run --release --offline --example sql -- "mysql://<user>:<password>@<host>:<port>/<db>" "SELECT 1"
+//!
+//! 推荐用 `--env-dsn` 从环境变量 `DATA2X_SQL_DSN` 读取连接串（避免口令出现在 argv）。
+//! 源码**不内置任何默认地址或默认账号**：未提供连接串时只打印用法并以退出码 2 结束。
 //! 多条语句逐个执行，遇错即停并打印服务端的原始报错。
 
 use mysql_async::prelude::*;
+
+/// 连接串环境变量名。不设置时示例不会连接任何默认地址。
+const DSN_ENV: &str = "DATA2X_SQL_DSN";
+
+fn usage() -> ! {
+    eprintln!(
+        "用法:\n  \
+         {DSN_ENV}='mysql://<user>:<password>@<host>:<port>/<db>' cargo run --example sql -- --env-dsn <sql>...\n  \
+         cargo run --example sql -- <mysql-url> <sql>...\n\
+         说明: 推荐通过环境变量 {DSN_ENV} 传连接串（口令不出现在 argv）；未提供连接串时不会连接任何默认地址。"
+    );
+    std::process::exit(2);
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
     let first = args.next();
     let url = match first.as_deref() {
-        Some("--env-dsn") => std::env::var("D2X_SQL_DSN")
-            .map_err(|_| anyhow::anyhow!("--env-dsn 需要设置 D2X_SQL_DSN"))?,
+        None | Some("-h") | Some("--help") => usage(),
+        Some("--env-dsn") => match std::env::var(DSN_ENV).ok().filter(|v| !v.trim().is_empty()) {
+            Some(v) => v,
+            None => {
+                eprintln!("[错误] --env-dsn 需要设置环境变量 {DSN_ENV}");
+                usage();
+            }
+        },
+        Some(u) if u.starts_with("--") => usage(),
         Some(u) => u.to_string(),
-        None => "mysql://root@192.168.140.57:9030/warehouses".to_string(),
     };
     let stmts: Vec<String> = args.collect();
     if stmts.is_empty() {
-        eprintln!("用法: example sql <url> <sql>...");
-        std::process::exit(2);
+        usage();
     }
     let opts = mysql_async::Opts::from_url(&url)?;
     let pool = mysql_async::Pool::new(opts);

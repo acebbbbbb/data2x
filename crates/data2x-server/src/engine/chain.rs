@@ -177,14 +177,11 @@ pub async fn run_once(state: &AppState, chain_id: i64) -> Result<(Option<i64>, S
                         i + 1,
                         batches.len()
                     );
-                    // 「排队中」不是失败：源端还有同资源的同步在跑，这一轮单据先放着，
-                    // 水位不动，下一轮（含 overlap 回看）会重新捞到它们。
+                    // BE-04：目标任务已有活动运行（RUNNING/PENDING）不是失败：本轮单据
+                    // 先放着，水位不动，下一轮（含 overlap 回看）会重新捞到它们。
                     // 记成 FAILED 会让同步历史里一堆红字，看的人以为单据丢了。
-                    let st = if msg.contains("排队中") {
-                        "SKIPPED"
-                    } else {
-                        "FAILED"
-                    };
+                    // 按结构化错误（job_active）分支，不匹配中文文案。
+                    let st = trigger_failure_status(&e);
                     finish(state, chain_id, st, &msg, None, &since, 0).await;
                     // 返回 Ok：这一轮「正常跳过」，不算错误，调度器不必打 warn
                     return Ok((None, msg));
@@ -346,5 +343,29 @@ async fn wait_run(state: &AppState, run_id: i64, max_secs: u64) -> String {
             return "TIMEOUT".into();
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+}
+
+/// BE-04：触发失败时 chain 记录的状态。只有「目标任务已有活动运行」算正常跳过
+/// （SKIPPED，水位不动，下一轮重试），其余才是 FAILED。
+fn trigger_failure_status(err: &anyhow::Error) -> &'static str {
+    if crate::engine::queue::is_job_active(err) {
+        "SKIPPED"
+    } else {
+        "FAILED"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn job_active_is_skipped_not_failed() {
+        let active: anyhow::Error =
+            crate::engine::queue::StartError::job_active(42, "PENDING").into();
+        assert_eq!(trigger_failure_status(&active), "SKIPPED");
+        let other = anyhow!("源端连接失败");
+        assert_eq!(trigger_failure_status(&other), "FAILED");
     }
 }

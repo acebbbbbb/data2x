@@ -10,11 +10,117 @@
 //! 窗口可用 `DATA2X_CRON_QUIET=HH:MM-HH:MM,HH:MM-HH:MM` 覆盖；设成 `off` 关闭。
 
 use chrono::{Local, NaiveTime};
+use std::fmt;
 
 /// 普通运行（定时、手动、变更队列、回填）。
 pub const PRIO_NORMAL: i64 = 0;
 /// 维护/补数运行（verify_sync → refresh_table）。维护窗口内也只放行这一类。
 pub const PRIO_HIGH: i64 = 100;
+
+/// 稳定错误码：同一任务已有 RUNNING/PENDING 运行（BE-03/BE-04）。
+/// 调用方（backfill / chain / run_now / 补数脚本）只按错误码或类型分支，
+/// 不再匹配中文文案。
+pub const ERR_JOB_ACTIVE: &str = "job_active";
+
+/// 触发/入队阶段的领域错误。`start_with_priority` / `remote::start_sync*` 仍返回
+/// `anyhow::Result` 以保持对外签名不变，调用方用 [`start_error`] 向下转型取结构化字段。
+#[derive(Debug, Clone)]
+pub struct StartError {
+    /// 稳定错误码；`job_active` 表示撞上已有活动运行。
+    pub code: &'static str,
+    pub message: String,
+    /// 仅 `job_active` 有值：已存在的活动 run（本次触发不会修改它）。
+    pub existing_run_id: Option<i64>,
+    /// 仅 `job_active` 有值：已存在活动的状态（RUNNING/PENDING）。
+    pub existing_status: Option<String>,
+}
+
+impl StartError {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            existing_run_id: None,
+            existing_status: None,
+        }
+    }
+
+    /// 撞到已有活动运行：不修改原 run 的 priority/tables/params，返回结构化冲突。
+    pub fn job_active(run_id: i64, status: &str) -> Self {
+        Self {
+            code: ERR_JOB_ACTIVE,
+            message: format!("任务已有未结束的运行（run #{run_id} {status}），本次跳过"),
+            existing_run_id: Some(run_id),
+            existing_status: Some(status.to_string()),
+        }
+    }
+
+    /// 跨进程（executor HTTP 409）还原的 `job_active`：消息沿用对端文案，
+    /// 至少保留 `existing_run_id` 供调用方等待终态。
+    pub fn job_active_message(run_id: i64, status: &str, message: String) -> Self {
+        Self {
+            code: ERR_JOB_ACTIVE,
+            message,
+            existing_run_id: Some(run_id),
+            existing_status: Some(status.to_string()),
+        }
+    }
+
+    pub fn is_job_active(&self) -> bool {
+        self.code == ERR_JOB_ACTIVE
+    }
+
+    /// 冲突是否属于「稍后重试就能成功」：已有活动 run 跑完/被停后会释放。
+    pub fn retryable_conflict(&self) -> bool {
+        self.is_job_active()
+    }
+}
+
+impl fmt::Display for StartError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for StartError {}
+
+/// 从 `anyhow::Error` 取出结构化触发错误（保留底层 `StartError`，不靠文案匹配）。
+pub fn start_error(err: &anyhow::Error) -> Option<&StartError> {
+    err.downcast_ref::<StartError>()
+}
+
+/// 本次错误是否「同一任务已有活动运行」。跨进程（executor 的 409 响应）同样成立。
+pub fn is_job_active(err: &anyhow::Error) -> bool {
+    start_error(err).is_some_and(StartError::is_job_active)
+}
+
+/// 撞上活动运行时返回已有 run id（供手动触发尾部等待、补数脚本续等）。
+pub fn active_conflict_run_id(err: &anyhow::Error) -> Option<i64> {
+    start_error(err)
+        .filter(|e| e.is_job_active())
+        .and_then(|e| e.existing_run_id)
+}
+
+/// 结构化错误 → HTTP 响应：`job_active` 为 409 + `code` + `existing_run_id`；
+/// 其他列表错误为 400；未识别的错误保持旧版 400 + `error`。
+pub fn start_error_to_api(err: anyhow::Error) -> crate::error::ApiError {
+    match start_error(&err) {
+        Some(se) if se.is_job_active() => {
+            let mut e =
+                crate::error::ApiError::new(axum::http::StatusCode::CONFLICT, se.message.clone())
+                    .with_code(ERR_JOB_ACTIVE);
+            if let Some(run_id) = se.existing_run_id {
+                e = e.with_existing_run(run_id);
+            }
+            if let Some(status) = &se.existing_status {
+                e = e.with_existing_status(status.clone());
+            }
+            e
+        }
+        Some(se) => crate::error::ApiError::bad_request(se.message.clone()).with_code(se.code),
+        None => crate::error::ApiError::bad_request(format!("{err:#}")),
+    }
+}
 
 /// 这条运行能否在维护窗口内启动：补数/刷新（priority>=100，或旧脚本建的
 /// `刷新·*` 诊断任务）放行，其余普通任务等窗口结束。
@@ -63,8 +169,7 @@ pub fn in_quiet_window(now: NaiveTime, windows: &[(NaiveTime, NaiveTime)]) -> bo
 
 /// 每天保留的维护窗口。默认 `04:00-05:00`。
 pub fn quiet_windows() -> Vec<(NaiveTime, NaiveTime)> {
-    let raw =
-        std::env::var("DATA2X_CRON_QUIET").unwrap_or_else(|_| "04:00-05:00".to_string());
+    let raw = std::env::var("DATA2X_CRON_QUIET").unwrap_or_else(|_| "04:00-05:00".to_string());
     parse_quiet_windows(&raw)
 }
 
@@ -115,8 +220,14 @@ mod tests {
 
     #[test]
     fn reserved_window_only_allows_maintenance_runs() {
-        assert!(!allowed_during_reserved(PRIO_NORMAL, "底表·VBAP（近 3 个月，每 60 分钟）"));
-        assert!(allowed_during_reserved(PRIO_HIGH, "底表·VBAP（近 3 个月，每 60 分钟）"));
+        assert!(!allowed_during_reserved(
+            PRIO_NORMAL,
+            "底表·VBAP（近 3 个月，每 60 分钟）"
+        ));
+        assert!(allowed_during_reserved(
+            PRIO_HIGH,
+            "底表·VBAP（近 3 个月，每 60 分钟）"
+        ));
         assert!(allowed_during_reserved(PRIO_NORMAL, "刷新·VBAP"));
         assert!(!allowed_during_reserved(PRIO_NORMAL, "底表·VBAK"));
     }

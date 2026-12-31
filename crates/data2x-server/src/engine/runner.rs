@@ -24,11 +24,44 @@ struct Item {
     verifiable: bool,
 }
 
-/// Lease loss means another run may already own the same target/spool. Stop
-/// this run's native readers/uploaders before returning, otherwise they keep
-/// writing and sharing files with the new run. SeaTunnel has no local cancel,
-/// so ask its API to stop as well.
-async fn abort_orphan_work(state: &AppState, items: &[Item]) {
+/// 停止/失锁时等待底层原生线程退出的上限（秒）。默认 30，可用
+/// `DATA2X_STOP_WAIT_SECS` 覆盖（测试用短等待）。
+fn stop_wait_secs() -> u64 {
+    std::env::var("DATA2X_STOP_WAIT_SECS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(30)
+        .clamp(0, 3600)
+}
+
+/// 等这些原生句柄真正 done（有界等待）。返回 `true` = 全部已确认退出。
+async fn wait_native_done(state: &AppState, keys: &[i64], max_wait: Duration) -> bool {
+    let deadline = std::time::Instant::now() + max_wait;
+    loop {
+        let mut all_done = true;
+        for key in keys {
+            if let Some(handle) = state.native.get(*key).await {
+                if !handle.status().0 {
+                    all_done = false;
+                    break;
+                }
+            }
+        }
+        if all_done {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Lease loss / user stop: cancel native readers/uploaders (and SeaTunnel jobs)
+/// and wait (bounded) until the underlying threads actually finish. Returns
+/// `true` only when every native handle is confirmed done. SeaTunnel has no
+/// local cancel, so ask its API to stop as well (best effort).
+async fn abort_orphan_work(state: &AppState, items: &[Item]) -> bool {
     let native_keys: Vec<i64> = items
         .iter()
         .filter(|it| it.status == "RUNNING")
@@ -44,23 +77,28 @@ async fn abort_orphan_work(state: &AppState, items: &[Item]) {
     {
         let _ = state.st.stop(sid).await;
     }
-    let deadline = std::time::Instant::now() + Duration::from_secs(30);
-    while std::time::Instant::now() < deadline {
-        let mut all_done = true;
-        for key in &native_keys {
-            if let Some(handle) = state.native.get(*key).await {
-                if !handle.status().0 {
-                    all_done = false;
-                    break;
-                }
-            }
-        }
-        if all_done {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+    wait_native_done(state, &native_keys, Duration::from_secs(stop_wait_secs())).await
+}
+
+/// execute 收到用户停止指令、已下发 cancel，但有限等待内仍有原生线程未退出。
+/// 外层必须继续持有 gate / resource_lease / 并发 permit / running 标记，直到句柄
+/// 真正 done 才释放并派发下一任务（BE-01）。
+#[derive(Debug)]
+struct StopUnconfirmed {
+    keys: Vec<i64>,
+}
+
+impl std::fmt::Display for StopUnconfirmed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "停止指令已下发，但底层原生线程尚未退出（等待的句柄：{:?}）",
+            self.keys
+        )
     }
 }
+
+impl std::error::Error for StopUnconfirmed {}
 
 type TableRow = (
     i64,
@@ -81,16 +119,48 @@ type TableRow = (
     Vec<crate::engine::conf::ExtraCol>,
 );
 
-fn table_of(r: &sqlx::sqlite::SqliteRow) -> TableRow {
-    let cols: Vec<MappedColumn> = r
-        .get::<Option<String>, _>("columns")
-        .and_then(|s| serde_json::from_str(&s).ok())
+/// 解析 JSON 字段（BE-08 fail-closed）。
+///
+/// 只有 SQL `NULL`（或历史遗留的空串）表示「未配置」；**非空但非法**的 JSON 一律报错，
+/// 绝不静默降级成「全表 / 全列 / 无派生列」——那会把只刷一张表/只同步部分列的任务
+/// 放大成整任务全量同步。
+fn parse_json_field<T: serde::de::DeserializeOwned>(
+    raw: Option<String>,
+    target: &str,
+    field: &str,
+) -> Result<Option<T>, String> {
+    match raw {
+        None => Ok(None),
+        Some(s) if s.trim().is_empty() => Ok(None),
+        Some(s) => match serde_json::from_str::<T>(&s) {
+            Ok(v) => Ok(Some(v)),
+            Err(e) => Err(format!(
+                "目标表 {target} 的字段 {field} 不是合法 JSON（{e}），已拒绝本次同步（不会降级为全表/全列）"
+            )),
+        },
+    }
+}
+
+fn table_of(r: &sqlx::sqlite::SqliteRow) -> Result<TableRow, String> {
+    let target: String = r.get("target_table");
+    let cols: Vec<MappedColumn> = parse_json_field::<Vec<MappedColumn>>(
+        r.get::<Option<String>, _>("columns"),
+        &target,
+        "columns",
+    )?
+    .unwrap_or_default();
+    let extra: Vec<crate::engine::conf::ExtraCol> =
+        parse_json_field::<Vec<crate::engine::conf::ExtraCol>>(
+            r.get::<Option<String>, _>("extra_cols"),
+            &target,
+            "extra_cols",
+        )?
         .unwrap_or_default();
-    (
+    Ok((
         r.get("id"),
         r.get("source_schema"),
         r.get("source_table"),
-        r.get("target_table"),
+        target,
         cols,
         r.get::<Option<bool>, _>("all_columns").unwrap_or(false),
         r.get::<Option<i64>, _>("create_table").unwrap_or(1) != 0,
@@ -102,10 +172,8 @@ fn table_of(r: &sqlx::sqlite::SqliteRow) -> TableRow {
         r.get::<Option<String>, _>("link_table"),
         r.get::<Option<String>, _>("link_col"),
         r.get::<Option<String>, _>("link_self"),
-        r.get::<Option<String>, _>("extra_cols")
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default(),
-    )
+        extra,
+    ))
 }
 
 /// HANA 的标识符加双引号（内部双引号翻倍）
@@ -201,8 +269,137 @@ pub async fn start_with(
     .await
 }
 
-static ENQUEUE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static DISPATCH_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// 入队后非阻塞唤醒派发循环（BE-05：HTTP handler 不再内联跑完整 dispatch）。
+static DISPATCH_NOTIFY: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// 本进程是否有资格真正执行同步（抢租约 / `launch_run`）。
+///
+/// 拆分部署里 control / notify / dataapi / modeling 只负责入队并通知 executor；
+/// 配了 `executor_url` 的进程也不在本地执行（否则 control 会把全局 PENDING 抢到
+/// 自己的容器里跑，BE-02）。单体 `all` 与 `executor`（无 executor_url）返回 true。
+pub fn local_execution_allowed(state: &AppState) -> bool {
+    crate::engine::lease::is_reclaim_role(&state.cfg.role) && state.cfg.executor_url.is_none()
+}
+
+/// 非阻塞唤醒派发器：本地可执行就 notify 后台循环；否则通知远端 executor。
+pub async fn wake_dispatch(state: &AppState) {
+    if local_execution_allowed(state) {
+        DISPATCH_NOTIFY.notify_one();
+        return;
+    }
+    if state.cfg.executor_url.is_some() {
+        if let Err(e) = crate::engine::remote::wake_executor(state).await {
+            tracing::debug!("唤醒执行器失败（执行器后台轮询会兜底）：{e:#}");
+        }
+    }
+}
+
+/// 派发器等待：被唤醒或最多 1 秒轮询一次。
+async fn wait_for_dispatch_tick() {
+    let sleep = tokio::time::sleep(Duration::from_secs(1));
+    tokio::select! {
+        _ = DISPATCH_NOTIFY.notified() => {}
+        _ = sleep => {}
+    }
+}
+
+/// 入队结果：新建 PENDING，或撞上已有活动运行。
+enum EnqueueOutcome {
+    Created(i64),
+    Active { run_id: i64, status: String },
+}
+
+/// 跨进程原子入队（BE-03 / BE-06）：`查 active + 统计表数 + INSERT` 全部放在同一个
+/// `BEGIN IMMEDIATE` 写事务里，由 SQLite 的跨进程写锁串行化；不再依赖只覆盖本进程的
+/// `ENQUEUE_LOCK`。撞到活动运行时**不修改原 run 的任何字段**，返回结构化冲突。
+async fn enqueue_pending_run(
+    state: &AppState,
+    job_id: i64,
+    trigger: &str,
+    tables: Option<&[i64]>,
+    params: Option<&crate::engine::params::Params>,
+    priority: i64,
+) -> anyhow::Result<EnqueueOutcome> {
+    let tables_json = tables
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|e| anyhow!("序列化本次表清单失败: {e}"))?;
+    let mut conn = state.db.acquire().await?;
+    sqlx::query("BEGIN IMMEDIATE")
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| anyhow!("无法取得入队写锁（{e}）"))?;
+    let result: anyhow::Result<EnqueueOutcome> = async {
+        // 同一任务已有未结束的运行（RUNNING/PENDING）→ 本次触发返回结构化冲突。
+        let active: Option<(i64, String)> = sqlx::query_as(
+            "SELECT id, status FROM run WHERE job_id = ? AND status IN ('RUNNING','PENDING') ORDER BY id LIMIT 1",
+        )
+        .bind(job_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if let Some((id, st)) = active {
+            return Ok(EnqueueOutcome::Active {
+                run_id: id,
+                status: st,
+            });
+        }
+        let total: i64 = match tables {
+            Some(ids) => {
+                let mut n = 0i64;
+                for id in ids {
+                    let c: i64 = sqlx::query_scalar(
+                        "SELECT COUNT(*) FROM job_table WHERE id = ? AND job_id = ?",
+                    )
+                    .bind(id)
+                    .bind(job_id)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                    n += c;
+                }
+                n
+            }
+            None => {
+                sqlx::query_scalar("SELECT COUNT(*) FROM job_table WHERE job_id = ?")
+                    .bind(job_id)
+                    .fetch_one(&mut *conn)
+                    .await?
+            }
+        };
+        if total == 0 {
+            bail!("没有可运行的表");
+        }
+        let ts = now();
+        // BE-10：入队写 queued_at（并先把 started_at 也写成入队时刻以满足旧版 NOT NULL
+        // 与旧读端），promote 为 RUNNING 时由 lease::acquire_and_start 覆盖成真实开始时间。
+        let res = sqlx::query(
+            "INSERT INTO run (job_id, trigger, status, total_tables, ok_tables, failed_tables, params, started_at, queued_at, priority, tables) \
+             VALUES (?,?, 'PENDING', ?,0,0,?,?,?,?,?)",
+        )
+        .bind(job_id)
+        .bind(trigger)
+        .bind(total)
+        .bind(params.map(crate::engine::params::to_json))
+        .bind(&ts)
+        .bind(&ts)
+        .bind(priority)
+        .bind(tables_json)
+        .execute(&mut *conn)
+        .await?;
+        Ok(EnqueueOutcome::Created(res.last_insert_rowid()))
+    }
+    .await;
+    match result {
+        Ok(outcome) => {
+            sqlx::query("COMMIT").execute(&mut *conn).await?;
+            Ok(outcome)
+        }
+        Err(e) => {
+            let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+            Err(e)
+        }
+    }
+}
 
 /// 触发一次运行：资源被占时不再直接抛「排队中…本次跳过」，而是落一条
 /// `run(status='PENDING')` 进持久化队列并返回 run_id；队列由 `dispatch_pending`
@@ -221,56 +418,27 @@ pub async fn start_with_priority(
         bail!("{why}");
     }
     let priority = priority.clamp(0, 1000);
-    let run_id = {
-        let _enq = ENQUEUE_LOCK.lock().await;
-        // 同一任务已有未结束的运行（RUNNING/PENDING）→ 本次触发跳过。
-        // 队列里那条会覆盖本轮；不要复用旧 run_id，调用方都在等自己触发的这条。
-        let active: Option<(i64, String)> = sqlx::query_as(
-            "SELECT id, status FROM run WHERE job_id = ? AND status IN ('RUNNING','PENDING') ORDER BY id LIMIT 1",
-        )
-        .bind(job_id)
-        .fetch_optional(&state.db)
-        .await?;
-        if let Some((id, st)) = active {
-            // 维护/补数请求撞上同一任务的 PENDING 运行：把它在队列里的优先级抬高，
-            // 让这次刷新尽快执行；若它已经在 RUNNING，就只能等它跑完。
-            if st == "PENDING" && priority > crate::engine::queue::PRIO_NORMAL {
-                let bumped = sqlx::query(
-                    "UPDATE run SET priority = MAX(priority, ?) WHERE id = ? AND status = 'PENDING'",
-                )
-                .bind(priority)
-                .bind(id)
-                .execute(&state.db)
-                .await?
-                .rows_affected();
-                if bumped == 1 {
-                    event(
-                        &state.db,
-                        id,
-                        "info",
-                        None,
-                        &format!("补数/刷新请求把排队中的 run #{id} 优先级提升到 {priority}"),
-                    )
-                    .await;
-                }
-            }
-            bail!("任务已有未结束的运行（run #{id} {st}），本次跳过");
+    // 资源锁计算失败 fail-closed（真正抢锁在派发时按当时配置重算）
+    match crate::engine::resource::keys_of(&state.db, job_id).await {
+        Ok(k) if !k.is_empty() => {}
+        Ok(_) => bail!("资源锁计算失败：任务没有可锁定资源，本次运行已取消（不启动）"),
+        Err(e) => bail!("资源锁计算失败，本次运行已取消（不启动）：{e:#}"),
+    }
+    // 跨进程原子去重入队；撞到活动运行时不抬旧行优先级、不改旧行 tables/params（BE-03）。
+    let run_id = match enqueue_pending_run(
+        &state,
+        job_id,
+        trigger,
+        tables.as_deref(),
+        params.as_ref(),
+        priority,
+    )
+    .await?
+    {
+        EnqueueOutcome::Created(id) => id,
+        EnqueueOutcome::Active { run_id: id, status } => {
+            return Err(crate::engine::queue::StartError::job_active(id, &status).into());
         }
-        // 资源锁计算失败 fail-closed（真正抢锁在派发时按当时配置重算）
-        match crate::engine::resource::keys_of(&state.db, job_id).await {
-            Ok(k) if !k.is_empty() => {}
-            Ok(_) => bail!("资源锁计算失败：任务没有可锁定资源，本次运行已取消（不启动）"),
-            Err(e) => bail!("资源锁计算失败，本次运行已取消（不启动）：{e:#}"),
-        }
-        create_pending_run(
-            &state,
-            job_id,
-            trigger,
-            tables.as_deref(),
-            params.as_ref(),
-            priority,
-        )
-        .await?
     };
     event(
         &state.db,
@@ -288,18 +456,26 @@ pub async fn start_with_priority(
         ),
     )
     .await;
-    // 空闲且不在维护窗口时立即派发，常见路径仍同步拿到 RUNNING 的 run。
-    dispatch_pending(&state).await;
+    // 只入队 + 非阻塞唤醒后台派发循环（BE-05）：HTTP handler 不再内联同步跑完整
+    // dispatch，避免执行器/锁忙时请求超时留下「幽灵 PENDING」。
+    wake_dispatch(&state).await;
     Ok(run_id)
 }
 
 /// 后台派发器：boot 在 all/executor 角色拉起；每秒扫一次持久化队列，
 /// 进程重启后 PENDING 的运行仍会继续被派发。
 pub fn spawn_dispatcher(state: AppState) {
+    if !local_execution_allowed(&state) {
+        tracing::info!(
+            "[{}] 非本地执行角色（或已配置 executor_url）：不启动队列派发器，只入队并通知执行器",
+            state.cfg.role
+        );
+        return;
+    }
     tokio::spawn(async move {
         loop {
             dispatch_pending(&state).await;
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            wait_for_dispatch_tick().await;
         }
     });
 }
@@ -316,154 +492,236 @@ async fn fail_queued(db: &sqlx::SqlitePool, run_id: i64, msg: &str) {
     event(db, run_id, "error", None, msg).await;
 }
 
+/// 解析 `run.tables`（BE-08）：只有 SQL `NULL` 表示「整任务全表」；非空但非法的
+/// JSON、空串、空数组都是损坏记录，必须 fail-closed 把该 run 标 FAILED，
+/// 绝不能 `.ok()` 折成 `None`（那会把单表补数放大成全表覆盖）。
+fn parse_run_tables(raw: Option<String>) -> Result<Option<Vec<i64>>, String> {
+    match raw {
+        None => Ok(None),
+        Some(s) => {
+            let t = s.trim();
+            if t.is_empty() {
+                return Err("run.tables 为空串（只有 SQL NULL 才表示全表），已拒绝执行".to_string());
+            }
+            let ids: Vec<i64> = serde_json::from_str(t).map_err(|e| {
+                format!(
+                    "run.tables 不是合法 JSON 数组（{e}），已拒绝执行（不会降级为全表）：{:.120}",
+                    s
+                )
+            })?;
+            if ids.is_empty() {
+                return Err(
+                    "run.tables 为空数组（只有 SQL NULL 才表示全表），已拒绝执行".to_string(),
+                );
+            }
+            Ok(Some(ids))
+        }
+    }
+}
+
+/// 每页扫描的候选数（BE-05 keyset 分页，不再 LIMIT 50 后停止）。
+const DISPATCH_PAGE: i64 = 200;
+
 /// 派发队列：同进程用 DISPATCH_LOCK 串行；跨进程靠 resource_lease 原子抢占。
 /// 维护窗口内只放行补数/刷新类运行，普通定时任务继续留在 PENDING。
+///
+/// BE-05：按 `priority DESC, id ASC` keyset 分页扫完整个 PENDING 队列，
+/// 前 50 条被窗口拦截/资源忙跳过时仍会继续看后面的维护任务或空闲资源任务。
+/// BE-02：非本地执行角色直接返回，不抢租约、不 launch_run。
 pub async fn dispatch_pending(state: &AppState) {
+    dispatch_pending_with(state, crate::engine::queue::reserved_window_active()).await;
+}
+
+/// 带显式维护窗口状态的派发（测试可用固定窗口；生产由 [`dispatch_pending`] 取当前时钟）。
+pub(crate) async fn dispatch_pending_with(state: &AppState, reserved: bool) {
+    if !local_execution_allowed(state) {
+        return;
+    }
     let _guard = DISPATCH_LOCK.lock().await;
-    let reserved = crate::engine::queue::reserved_window_active();
-    loop {
+    'outer: loop {
         let permit = match state.sem.clone().try_acquire_owned() {
             Ok(p) => p,
             Err(_) => break,
         };
-        let rows = match sqlx::query(
-            "SELECT r.id, r.job_id, r.priority, r.tables, r.trigger, COALESCE(j.name,'') AS job_name \
-             FROM run r LEFT JOIN job j ON j.id = r.job_id \
-             WHERE r.status = 'PENDING' \
-               AND NOT EXISTS (SELECT 1 FROM run x WHERE x.job_id = r.job_id AND x.status = 'RUNNING') \
-             ORDER BY r.priority DESC, r.id ASC LIMIT 50",
-        )
-        .fetch_all(&state.db)
-        .await
-        {
-            Ok(r) => r,
-            Err(e) => {
-                tracing::warn!("读取资源队列失败: {e:#}");
+        let mut cursor: Option<(i64, i64)> = None;
+        loop {
+            let fetched = match cursor {
+                Some((prio, id)) => sqlx::query(
+                    "SELECT r.id, r.job_id, r.priority, r.tables, r.trigger, COALESCE(j.name,'') AS job_name \
+                     FROM run r LEFT JOIN job j ON j.id = r.job_id \
+                     WHERE r.status = 'PENDING' \
+                       AND NOT EXISTS (SELECT 1 FROM run x WHERE x.job_id = r.job_id AND x.status = 'RUNNING') \
+                       AND (r.priority < ? OR (r.priority = ? AND r.id > ?)) \
+                     ORDER BY r.priority DESC, r.id ASC LIMIT ?",
+                )
+                .bind(prio)
+                .bind(prio)
+                .bind(id)
+                .bind(DISPATCH_PAGE)
+                .fetch_all(&state.db)
+                .await,
+                None => sqlx::query(
+                    "SELECT r.id, r.job_id, r.priority, r.tables, r.trigger, COALESCE(j.name,'') AS job_name \
+                     FROM run r LEFT JOIN job j ON j.id = r.job_id \
+                     WHERE r.status = 'PENDING' \
+                       AND NOT EXISTS (SELECT 1 FROM run x WHERE x.job_id = r.job_id AND x.status = 'RUNNING') \
+                     ORDER BY r.priority DESC, r.id ASC LIMIT ?",
+                )
+                .bind(DISPATCH_PAGE)
+                .fetch_all(&state.db)
+                .await,
+            };
+            let rows = match fetched {
+                Ok(r) => r,
+                Err(e) => {
+                    tracing::warn!("读取资源队列失败: {e:#}");
+                    break;
+                }
+            };
+            let page_len = rows.len();
+            if page_len == 0 {
                 break;
             }
-        };
-        let mut started = false;
-        for r in rows {
-            let run_id: i64 = r.get("id");
-            let job_id: i64 = r.get("job_id");
-            let priority: i64 = r.get("priority");
-            let job_name: String = r.get("job_name");
-            if reserved && !crate::engine::queue::allowed_during_reserved(priority, &job_name) {
-                continue;
-            }
-            if state.running.lock().await.contains(&job_id) {
-                continue;
-            }
-            let keys = match crate::engine::resource::keys_of(&state.db, job_id).await {
-                Ok(k) if !k.is_empty() => k,
-                Ok(_) => {
-                    fail_queued(&state.db, run_id, "资源锁计算失败：任务没有可锁定资源，排队中取消")
-                        .await;
+            let mut last: Option<(i64, i64)> = None;
+            for r in rows {
+                let run_id: i64 = r.get("id");
+                let job_id: i64 = r.get("job_id");
+                let priority: i64 = r.get("priority");
+                let job_name: String = r.get("job_name");
+                last = Some((priority, run_id));
+                // 窗口内普通任务留在队列；继续扫描后面的维护任务/其它资源任务。
+                if reserved && !crate::engine::queue::allowed_during_reserved(priority, &job_name) {
                     continue;
                 }
-                Err(e) => {
-                    fail_queued(
-                        &state.db,
-                        run_id,
-                        &format!("资源锁计算失败，已从队列移除（不启动）：{e:#}"),
+                // BE-08：tables 损坏的 run 立即失败并写明原因，绝不降级为全表。
+                let tables_vec = match parse_run_tables(r.get::<Option<String>, _>("tables")) {
+                    Ok(t) => t,
+                    Err(msg) => {
+                        fail_queued(&state.db, run_id, &msg).await;
+                        continue;
+                    }
+                };
+                if state.running.lock().await.contains(&job_id) {
+                    continue;
+                }
+                let keys = match crate::engine::resource::keys_of(&state.db, job_id).await {
+                    Ok(k) if !k.is_empty() => k,
+                    Ok(_) => {
+                        fail_queued(
+                            &state.db,
+                            run_id,
+                            "资源锁计算失败：任务没有可锁定资源，排队中取消",
+                        )
+                        .await;
+                        continue;
+                    }
+                    Err(e) => {
+                        fail_queued(
+                            &state.db,
+                            run_id,
+                            &format!("资源锁计算失败，已从队列移除（不启动）：{e:#}"),
+                        )
+                        .await;
+                        continue;
+                    }
+                };
+                if keys.iter().any(|k| state.gate.holder(k).is_some()) {
+                    continue;
+                }
+                let owner = crate::engine::lease::instance_id();
+                let lease_ms = crate::engine::lease::run_lease_ms();
+                let hb_ms = crate::engine::lease::heartbeat_ms();
+                // 抢租约 + PENDING→RUNNING 必须在同一个事务里完成，避免中间态被 reaper
+                // 当成孤儿租约删掉（acquire_resources 与状态更新分属两个事务会有这个窗口）。
+                match crate::engine::lease::acquire_and_start(
+                    &state.db, &keys, run_id, &owner, lease_ms,
+                )
+                .await
+                {
+                    Ok(crate::engine::lease::StartOutcome::Started) => {}
+                    Ok(crate::engine::lease::StartOutcome::Busy { .. })
+                    | Ok(crate::engine::lease::StartOutcome::NotPending) => continue,
+                    Err(e) => {
+                        tracing::warn!("run #{run_id} 抢占资源租约并启动失败，留在队列: {e:#}");
+                        continue;
+                    }
+                }
+                let mut held: Vec<crate::engine::resource::ResKey> = Vec::new();
+                let mut gate_ok = true;
+                for k in &keys {
+                    if state.gate.try_acquire(k.clone(), run_id) {
+                        held.push(k.clone());
+                    } else {
+                        gate_ok = false;
+                        break;
+                    }
+                }
+                if !gate_ok {
+                    for k in &held {
+                        state.gate.release(k);
+                    }
+                    let _ = crate::engine::lease::release_run(&state.db, run_id, &owner).await;
+                    let _ = sqlx::query(
+                        "UPDATE run SET status='PENDING', owner=NULL, heartbeat_at=NULL, lease_until=NULL, \
+                         started_at=COALESCE(queued_at, started_at) WHERE id=? AND status='RUNNING'",
                     )
+                    .bind(run_id)
+                    .execute(&state.db)
                     .await;
                     continue;
                 }
-            };
-            if keys.iter().any(|k| state.gate.holder(k).is_some()) {
-                continue;
-            }
-            let owner = crate::engine::lease::instance_id();
-            let lease_ms = crate::engine::lease::run_lease_ms();
-            let hb_ms = crate::engine::lease::heartbeat_ms();
-            // 抢租约 + PENDING→RUNNING 必须在同一个事务里完成，避免中间态被 reaper
-            // 当成孤儿租约删掉（acquire_resources 与状态更新分属两个事务会有这个窗口）。
-            match crate::engine::lease::acquire_and_start(
-                &state.db, &keys, run_id, &owner, lease_ms,
-            )
-            .await
-            {
-                Ok(crate::engine::lease::StartOutcome::Started) => {}
-                Ok(crate::engine::lease::StartOutcome::Busy { .. })
-                | Ok(crate::engine::lease::StartOutcome::NotPending) => continue,
-                Err(e) => {
-                    tracing::warn!("run #{run_id} 抢占资源租约并启动失败，留在队列: {e:#}");
-                    continue;
+                state.running.lock().await.insert(job_id);
+                if !keys.is_empty() {
+                    event(
+                        &state.db,
+                        run_id,
+                        "info",
+                        None,
+                        &format!("占用资源：{}", crate::engine::resource::describe(&keys)),
+                    )
+                    .await;
                 }
-            }
-            let mut held: Vec<crate::engine::resource::ResKey> = Vec::new();
-            let mut gate_ok = true;
-            for k in &keys {
-                if state.gate.try_acquire(k.clone(), run_id) {
-                    held.push(k.clone());
-                } else {
-                    gate_ok = false;
-                    break;
-                }
-            }
-            if !gate_ok {
-                for k in &held {
-                    state.gate.release(k);
-                }
-                let _ = crate::engine::lease::release_run(&state.db, run_id, &owner).await;
-                let _ = sqlx::query(
-                    "UPDATE run SET status='PENDING', owner=NULL, heartbeat_at=NULL, lease_until=NULL \
-                     WHERE id=? AND status='RUNNING'",
-                )
-                .bind(run_id)
-                .execute(&state.db)
-                .await;
-                continue;
-            }
-            state.running.lock().await.insert(job_id);
-            if !keys.is_empty() {
                 event(
                     &state.db,
                     run_id,
                     "info",
                     None,
-                    &format!("占用资源：{}", crate::engine::resource::describe(&keys)),
+                    &format!(
+                        "运行开始（触发方式：{}；{}）",
+                        trig_label(&r.get::<String, _>("trigger")),
+                        if crate::engine::queue::allowed_during_reserved(priority, &job_name) {
+                            "维护/补数"
+                        } else {
+                            "普通"
+                        }
+                    ),
                 )
                 .await;
+                launch_run(
+                    state.clone(),
+                    job_id,
+                    run_id,
+                    tables_vec,
+                    owner,
+                    keys,
+                    held,
+                    permit,
+                    hb_ms,
+                    lease_ms,
+                );
+                continue 'outer;
             }
-            event(
-                &state.db,
-                run_id,
-                "info",
-                None,
-                &format!(
-                    "运行开始（触发方式：{}；{}）",
-                    trig_label(&r.get::<String, _>("trigger")),
-                    if crate::engine::queue::allowed_during_reserved(priority, &job_name) {
-                        "维护/补数"
-                    } else {
-                        "普通"
-                    }
-                ),
-            )
-            .await;
-            let tables_vec: Option<Vec<i64>> = r
-                .get::<Option<String>, _>("tables")
-                .and_then(|s| serde_json::from_str(&s).ok());
-            launch_run(
-                state.clone(),
-                job_id,
-                run_id,
-                tables_vec,
-                owner,
-                keys,
-                held,
-                permit,
-                hb_ms,
-                lease_ms,
-            );
-            started = true;
-            break;
+            if page_len < DISPATCH_PAGE as usize {
+                break;
+            }
+            cursor = last;
+            if cursor.is_none() {
+                break;
+            }
         }
-        if !started {
-            break;
-        }
+        // 整轮扫描完毕没有任何可启动项：释放 permit 并退出。
+        drop(permit);
+        break;
     }
 }
 
@@ -537,22 +795,105 @@ fn launch_run(
             Ok(r) => r,
             Err(e) => Err(anyhow!("运行任务异常中止（{e}）")),
         };
-        if let Err(e) = res {
-            let msg = format!("{e:#}");
-            tracing::error!("run {run_id} failed: {msg}");
+        // 用户停止但底层线程尚未确认退出：这不是失败，不能走 finalize/释放资源。
+        let unconfirmed: Option<Vec<i64>> = match &res {
+            Err(e) => e.downcast_ref::<StopUnconfirmed>().map(|u| u.keys.clone()),
+            Ok(()) => None,
+        };
+        if let Err(e) = &res {
+            if unconfirmed.is_none() {
+                let msg = format!("{e:#}");
+                tracing::error!("run {run_id} failed: {msg}");
+                event(
+                    &state.db,
+                    run_id,
+                    "error",
+                    None,
+                    &format!("运行异常中止：{msg}"),
+                )
+                .await;
+                // finalize 带 owner guard：若该 run 已被租约回收（状态已非 RUNNING，
+                // 或 owner 已被改），这里不会用旧结果覆盖，也不会误发成功通知。
+                finalize(&state, run_id, Some(&msg), &owner).await;
+            }
+        }
+        hb.abort();
+        // BE-01：手动停止后若底层原生线程仍未退出（慢上传/慢读取），继续持有 gate、
+        // resource_lease、permit 和 running 标记，直到句柄 done 才允许下一任务启动。
+        if let Some(keys) = unconfirmed {
+            tracing::warn!(
+                "run {run_id}: 停止指令已下发，但仍有原生线程未退出；继续持有资源租约与并发位直到确认退出"
+            );
             event(
                 &state.db,
                 run_id,
-                "error",
+                "warn",
                 None,
-                &format!("运行异常中止：{msg}"),
+                "停止指令已下发，底层原生线程尚未退出；资源租约与并发位继续保留，待线程退出后释放",
             )
             .await;
-            // finalize 带 owner guard：若该 run 已被租约回收（状态已非 RUNNING，
-            // 或 owner 已被改），这里不会用旧结果覆盖，也不会误发成功通知。
-            finalize(&state, run_id, Some(&msg), &owner).await;
+            let mut next_warn = std::time::Instant::now() + Duration::from_secs(30);
+            // CR-004：普通心跳只续 RUNNING，停止后已失效；等待原生线程退出期间由本循环
+            // 按心跳间隔显式续租 resource_lease / run.lease_until，避免默认 120s 到期后
+            // 被 reaper 回收、让其他 executor 抢占同资源继续写盘。
+            let refresh_every = Duration::from_millis(hb_ms.clamp(500, 30_000) as u64);
+            let mut next_refresh = std::time::Instant::now();
+            loop {
+                let now_i = std::time::Instant::now();
+                if now_i >= next_refresh {
+                    match crate::engine::lease::refresh_stopped_lease(
+                        &state.db,
+                        run_id,
+                        &owner,
+                        lease_ms,
+                        keys.len(),
+                    )
+                    .await
+                    {
+                        Ok(true) => {}
+                        Ok(false) => {
+                            tracing::error!(
+                                "run {run_id}: 等待原生线程退出期间续租失败（租约已不归本 owner/数量不匹配，owner={owner}）；继续持有本进程 gate 并等待"
+                            );
+                        }
+                        Err(e) => {
+                            tracing::warn!(
+                                "run {run_id}: 等待原生线程退出期间续租异常（下次重试）: {e:#}"
+                            );
+                        }
+                    }
+                    next_refresh = now_i + refresh_every;
+                }
+                let mut all_done = true;
+                for k in &keys {
+                    if let Some(h) = state.native.get(*k).await {
+                        if !h.status().0 {
+                            all_done = false;
+                            break;
+                        }
+                    }
+                }
+                if all_done {
+                    break;
+                }
+                if std::time::Instant::now() >= next_warn {
+                    tracing::error!(
+                        "run {run_id}: 原生线程仍未退出（owner={owner}）；继续续租并保留资源租约与并发位，下一任务不会被派发"
+                    );
+                    event(
+                        &state.db,
+                        run_id,
+                        "error",
+                        None,
+                        "原生线程仍未退出：继续保留资源租约与并发位，下一任务不会被派发",
+                    )
+                    .await;
+                    next_warn = std::time::Instant::now() + Duration::from_secs(30);
+                }
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+            tracing::info!("run {run_id}: 已确认全部原生线程退出，释放资源租约并继续派发");
         }
-        hb.abort();
         // 先 done、再清在跑标记。
         state.native.done(run_id).await;
         state.running.lock().await.remove(&job_id);
@@ -644,57 +985,18 @@ fn trig_label(t: &str) -> &str {
     }
 }
 
-async fn create_pending_run(
-    state: &AppState,
-    job_id: i64,
-    trigger: &str,
-    tables: Option<&[i64]>,
-    params: Option<&crate::engine::params::Params>,
-    priority: i64,
-) -> anyhow::Result<i64> {
-    let total: i64 = match tables {
-        Some(ids) => {
-            let mut n = 0i64;
-            for id in ids {
-                let c: i64 = sqlx::query_scalar(
-                    "SELECT COUNT(*) FROM job_table WHERE id = ? AND job_id = ?",
-                )
-                .bind(id)
-                .bind(job_id)
-                .fetch_one(&state.db)
-                .await?;
-                n += c;
-            }
-            n
-        }
-        None => {
-            sqlx::query_scalar("SELECT COUNT(*) FROM job_table WHERE job_id = ?")
-                .bind(job_id)
-                .fetch_one(&state.db)
-                .await?
-        }
-    };
-    if total == 0 {
-        bail!("没有可运行的表");
+/// CR-007：`delete_before` 拼 Doris DELETE 条件时的方言处理。
+///
+/// 只有 HANA 源需要把 WHERE 从 HANA 方言翻译成 Doris 方言（`||`→`CONCAT`、
+/// `TO_TIMESTAMP`→`STR_TO_DATE`、双引号标识符→反引号、去 `"SAPHANADB".` 前缀）。
+/// MySQL/Doris/StarRocks 源的 WHERE 本身就是 MySQL 方言：`||` 默认是逻辑 OR、
+/// 双引号是字符串字面量，不能再按 HANA 规则改写，否则会改变过滤/删除语义。
+fn where_for_doris_delete(src_kind: &str, cond: &str) -> String {
+    if crate::engine::source::is_hana(src_kind) {
+        crate::engine::params::to_doris(cond)
+    } else {
+        cond.to_string()
     }
-    let tables_json = tables
-        .map(serde_json::to_string)
-        .transpose()
-        .map_err(|e| anyhow!("序列化本次表清单失败: {e}"))?;
-    let res = sqlx::query(
-        "INSERT INTO run (job_id, trigger, status, total_tables, ok_tables, failed_tables, params, started_at, priority, tables) \
-         VALUES (?,?, 'PENDING', ?,0,0,?,?,?,?)",
-    )
-    .bind(job_id)
-    .bind(trigger)
-    .bind(total)
-    .bind(params.map(crate::engine::params::to_json))
-    .bind(now())
-    .bind(priority)
-    .bind(tables_json)
-    .execute(&state.db)
-    .await?;
-    Ok(res.last_insert_rowid())
 }
 
 pub async fn execute(
@@ -817,7 +1119,15 @@ pub async fn execute(
         .fetch_all(&state.db)
         .await?;
     for r in &context_rows {
-        let (_, sch, tbl, tgt, _c, _a, _ct, wh, _m, _sc, _sd, _d, lt, lc, ls, _ec) = table_of(r);
+        // 这里只预渲染主表的 WHERE；不解析 columns/extra_cols（损坏记录由主循环
+        // 走 fail_table 报错，不能在这里被静默吞掉后影响关联表判断）。
+        let sch: String = r.get("source_schema");
+        let tbl: String = r.get("source_table");
+        let tgt: String = r.get("target_table");
+        let wh: Option<String> = r.get("where_condition");
+        let lt: Option<String> = r.get("link_table");
+        let lc: Option<String> = r.get("link_col");
+        let ls: Option<String> = r.get("link_self");
         // 配了关联的表：它自己的 WHERE 通常只有 `"MANDT" = '800'`，`:docs` 是用在
         // 主表那半句上的，所以这一层要宽松渲染，否则会报「没有用到任何参数」。
         let lenient = lt.is_some() && lc.is_some() && ls.is_some();
@@ -845,6 +1155,8 @@ pub async fn execute(
             abort_orphan_work(&state, &items).await;
             bail!("执行器租约已失效（owner={owner}），本次运行中止，不再继续同步");
         }
+        let jtid_pre: i64 = r.get("id");
+        let target_pre: String = r.get("target_table");
         let (
             jtid,
             schema,
@@ -862,7 +1174,15 @@ pub async fn execute(
             link_col,
             link_self,
             extra_cols,
-        ) = table_of(r);
+        ) = match table_of(r) {
+            Ok(t) => t,
+            Err(msg) => {
+                // BE-08：columns / extra_cols 非空但非法 JSON → 该表 FAILED 并写明原因，
+                // 不再静默降级成「全列 / 无派生列」继续同步。
+                fail_table(&state.db, run_id, jtid_pre, &target_pre, &msg).await?;
+                continue;
+            }
+        };
         // WHERE 里的 :name 先用本次运行的参数渲染掉，后面所有地方（生成的 SQL、落库的
         // src_where、日志）看到的都是「这次真正要发的那句话」。
         // 这个表自己的 WHERE（预渲染阶段已经算过）
@@ -1274,7 +1594,7 @@ pub async fn execute(
                         "DELETE FROM {}.{} WHERE {}",
                         crate::ddl::quote_ident(&target_db),
                         crate::ddl::quote_ident(&target),
-                        crate::engine::params::to_doris(&c)
+                        where_for_doris_delete(&src.kind, &c)
                     );
                     match crate::meta::mysql::exec(&dst, &stmt).await {
                         Ok(()) => {
@@ -1440,9 +1760,17 @@ pub async fn execute(
                     .ok()
                     .flatten();
             if run_status.as_deref() == Some("STOPPED") {
+                // BE-01：先下发 cancel/stop 并有界等待底层原生线程 done，再写 STOPPED。
+                // 线程未确认退出时向上返回 StopUnconfirmed，由 launch_run 继续持有
+                // gate / resource_lease / permit / running 标记，绝不提前派发同资源任务。
+                let native_keys: Vec<i64> = items
+                    .iter()
+                    .filter(|i| i.status == "RUNNING")
+                    .filter_map(|i| i.native_key)
+                    .collect();
+                let all_done = abort_orphan_work(&state, &items).await;
                 for it in items.iter_mut().filter(|i| i.status == "RUNNING") {
                     if let Some(k) = it.native_key {
-                        state.native.cancel(k).await;
                         // 把停之前已经写进 Doris 的行数落库，别显示 0
                         if let Some(h) = state.native.get(k).await {
                             let (_, _, (_, loaded, _, _)) = h.status();
@@ -1454,18 +1782,49 @@ pub async fn execute(
                                 .ok();
                         }
                     }
-                    if let Some(sid) = it.st_job_id.clone() {
-                        let _ = state.st.stop(&sid).await;
-                    }
                     it.status = "STOPPED".into();
-                    sqlx::query("UPDATE run_table SET status='STOPPED', finished_at=? WHERE id=?")
-                        .bind(now())
-                        .bind(it.run_table_id)
-                        .execute(&state.db)
-                        .await
-                        .ok();
+                    sqlx::query(
+                        "UPDATE run_table SET status='STOPPED', finished_at=?, \
+                         message=COALESCE(NULLIF(message,''),'人工停止') WHERE id=?",
+                    )
+                    .bind(now())
+                    .bind(it.run_table_id)
+                    .execute(&state.db)
+                    .await
+                    .ok();
                 }
-                event(&state.db, run_id, "warn", None, "收到停止指令，已终止同步").await;
+                if !all_done {
+                    let mut remaining: Vec<i64> = Vec::new();
+                    for k in &native_keys {
+                        if let Some(h) = state.native.get(*k).await {
+                            if !h.status().0 {
+                                remaining.push(*k);
+                            }
+                        }
+                    }
+                    let keys = if remaining.is_empty() {
+                        native_keys
+                    } else {
+                        remaining
+                    };
+                    event(
+                        &state.db,
+                        run_id,
+                        "warn",
+                        None,
+                        "收到停止指令；底层原生线程尚未退出，继续保留资源租约直到确认退出",
+                    )
+                    .await;
+                    return Err(StopUnconfirmed { keys }.into());
+                }
+                event(
+                    &state.db,
+                    run_id,
+                    "warn",
+                    None,
+                    "收到停止指令，已终止同步并确认底层线程退出",
+                )
+                .await;
                 stopped_by_user = true;
                 break;
             }
@@ -1909,7 +2268,7 @@ async fn render_input(
         link_col,
         link_self,
         extra_cols,
-    ) = table_of(&r);
+    ) = table_of(&r).map_err(|msg| anyhow!("{msg}"))?;
     // 全选列时重试也要补一次列元数据，切片日期列才不会被当成普通字符串
     // 写成 yyyyMMdd（首次提交已经有这段，重试此前漏了）。
     if all_cols && cols.is_empty() && mode == "slice" && slice_col.is_some() {
@@ -1963,7 +2322,8 @@ async fn render_input(
             .fetch_optional(&state.db)
             .await?;
             let p = p.ok_or_else(|| anyhow!("关联主表 {lt} 在本任务里不存在"))?;
-            let (_, psch, _, _, _, _, _, pwh, _, _, _, _, _, _, _, _) = table_of(&p);
+            let (_, psch, _, _, _, _, _, pwh, _, _, _, _, _, _, _, _) =
+                table_of(&p).map_err(|msg| anyhow!("{msg}"))?;
             let pw = match pwh {
                 Some(w) if !w.trim().is_empty() => Some(if mysql_like {
                     crate::engine::params::render_at_mysql(&w, run_params, at)?
@@ -2730,21 +3090,53 @@ fn web_cli() -> reqwest::Client {
     C.get_or_init(reqwest::Client::new).clone()
 }
 
-/// 供 API 使用：等这条运行真正结束（`run` 不再是 RUNNING）且引擎已清掉在跑标记。
+/// 供 API 使用：等这条运行真正结束（`run` 不再是 RUNNING/PENDING）且本进程引擎已清掉
+/// 在跑标记（BE-04）。
 ///
-/// 为什么不能只看 `run.status`：状态是写库的那一刻改的，而引擎的内存标记
-/// 晚一步才清；只看状态就调用 `start`，会偶发撞上「任务正在运行中，已跳过」。
-/// 这里再多等一小会儿让标记清干净，超时就算了（调用方最多再被拒一次）。
+/// 为什么不能只看 `state.running`：拆分部署下同步实际跑在 executor，control 的内存
+/// 标记恒为空，只看内存会立即返回、然后再次撞上 job_active。这里同时查共享 DB 的
+/// `run` 状态（`run_id > 0` 时按该 run，另按 job 查活动运行兜底）与本进程 running 标记。
 pub async fn wait_idle(state: &AppState, run_id: i64, job_id: i64) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
-    while std::time::Instant::now() < deadline {
-        let st = state.running.lock().await.contains(&job_id);
-        if !st {
+    wait_idle_for(state, run_id, job_id, Duration::from_secs(60)).await;
+}
+
+/// 带超时的 `wait_idle`（CR-002：`run_now` 只对 RUNNING 尾部竞态做 ≤5s 短等待）。
+pub async fn wait_idle_for(state: &AppState, run_id: i64, job_id: i64, max_wait: Duration) {
+    let deadline = std::time::Instant::now() + max_wait;
+    loop {
+        if !run_is_active(state, run_id, job_id).await {
+            return;
+        }
+        if std::time::Instant::now() >= deadline {
             return;
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
-        let _ = run_id;
     }
+}
+
+/// 共享 DB 中该 run / 该 job 是否仍有 RUNNING/PENDING 运行，或本进程仍持有在跑标记。
+pub async fn run_is_active(state: &AppState, run_id: i64, job_id: i64) -> bool {
+    let active: i64 = if run_id > 0 {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM run WHERE (id = ? AND status IN ('RUNNING','PENDING')) \
+             OR (job_id = ? AND status IN ('RUNNING','PENDING'))",
+        )
+        .bind(run_id)
+        .bind(job_id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(1)
+    } else {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM run WHERE job_id = ? AND status IN ('RUNNING','PENDING')",
+        )
+        .bind(job_id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(1)
+    };
+    let mem = state.running.lock().await.contains(&job_id);
+    active > 0 || mem
 }
 
 /// 供 API 使用：拿一条运行里失败的 job_table id
@@ -2756,4 +3148,643 @@ pub async fn failed_table_ids(db: &sqlx::SqlitePool, run_id: i64) -> anyhow::Res
     .fetch_all(db)
     .await?;
     Ok(rows)
+}
+
+#[cfg(all(
+    test,
+    feature = "svc_control",
+    feature = "svc_dataapi",
+    feature = "svc_executor"
+))]
+mod tests {
+    use super::*;
+    use crate::state::Settings;
+    use std::sync::Arc;
+
+    fn precheck_off() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| std::env::set_var("DATA2X_PRECHECK", "off"));
+    }
+
+    fn settings(role: &str, executor_url: Option<&str>) -> Arc<Settings> {
+        Arc::new(Settings {
+            engine: "native".into(),
+            st_url: "http://127.0.0.1:1".into(),
+            work_dir: std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../data/_testtmp/be-queue-tests")
+                .join("work")
+                .to_string_lossy()
+                .to_string(),
+            retries: 0,
+            poll_ms: 50,
+            webhook: None,
+            webhook_kind: "dingtalk".into(),
+            webhook_on: "fail".into(),
+            max_runs: 1,
+            role: role.into(),
+            internal_token: "test-token-0123456789abcdef0123456789abcdef".into(),
+            executor_url: executor_url.map(str::to_string),
+            notify_url: None,
+            deps: vec![],
+            auth_on: false,
+            session_hours: 1,
+        })
+    }
+
+    fn build_state(db: sqlx::SqlitePool, role: &str, executor_url: Option<&str>) -> AppState {
+        precheck_off();
+        AppState {
+            db,
+            st: crate::engine::seatunnel::StClient::new("http://127.0.0.1:1".to_string()),
+            native: Arc::new(crate::engine::native::Hub::new()),
+            running: Default::default(),
+            sem: Arc::new(tokio::sync::Semaphore::new(1)),
+            gate: Arc::new(crate::engine::resource::Gate::new()),
+            limiter: Arc::new(crate::engine::ratelimit::Limiter::default()),
+            cfg: settings(role, executor_url),
+        }
+    }
+
+    async fn fresh_db(tag: &str) -> (sqlx::SqlitePool, String) {
+        // 用工作区内的临时目录，避免受限环境中 TEMP 短路径导致 SQLite 打不开文件。
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../data/_testtmp/be-queue-tests");
+        std::fs::create_dir_all(&dir).ok();
+        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let path = dir.join(format!("{}-{}-{}.db", tag, std::process::id(), n));
+        let _ = std::fs::remove_file(&path);
+        let p = path.to_string_lossy().to_string();
+        let db = crate::db::open(&p).await.expect("open test db");
+        (db, p)
+    }
+
+    /// 固定一组共享资源：源 hana://127.0.0.1:1/t → 目标 doris://192.0.2.1:3306/ods。
+    /// 目标地址用不可路由的 TEST-NET-1，保证测试里被派发的 execute 不会真的写库/快速失败
+    /// 干扰“已启动”断言。
+    async fn seed_conns(db: &sqlx::SqlitePool) {
+        let ts = crate::db::now();
+        for (id, name, kind, host, port, database) in [
+            (1i64, "src-be", "hana", "127.0.0.1", 1i64, "T"),
+            (2i64, "dst-be", "doris", "192.0.2.1", 3306i64, "ODS"),
+        ] {
+            sqlx::query(
+                "INSERT OR IGNORE INTO conn (id, name, kind, host, port, database, username, password, created_at, updated_at) \
+                 VALUES (?,?,?,?,?,?, 'u', '', ?, ?)",
+            )
+            .bind(id)
+            .bind(name)
+            .bind(kind)
+            .bind(host)
+            .bind(port)
+            .bind(database)
+            .bind(&ts)
+            .bind(&ts)
+            .execute(db)
+            .await
+            .expect("seed conn");
+        }
+    }
+
+    async fn seed_job(db: &sqlx::SqlitePool, name: &str) -> (i64, i64) {
+        seed_conns(db).await;
+        let ts = crate::db::now();
+        let job_id: i64 = sqlx::query_scalar(
+            "INSERT INTO job (name, source_conn_id, target_conn_id, target_db, created_at, updated_at) \
+             VALUES (?, 1, 2, 'ODS', ?, ?) RETURNING id",
+        )
+        .bind(name)
+        .bind(&ts)
+        .bind(&ts)
+        .fetch_one(db)
+        .await
+        .expect("seed job");
+        let jt: i64 = sqlx::query_scalar(
+            "INSERT INTO job_table (job_id, source_schema, source_table, target_table, load_mode, created_at, updated_at) \
+             VALUES (?, 'S', 'T', 'TT', 'full', ?, ?) RETURNING id",
+        )
+        .bind(job_id)
+        .bind(&ts)
+        .bind(&ts)
+        .fetch_one(db)
+        .await
+        .expect("seed job_table");
+        (job_id, jt)
+    }
+
+    async fn insert_run(
+        db: &sqlx::SqlitePool,
+        job_id: i64,
+        status: &str,
+        priority: i64,
+        tables: Option<&str>,
+        queued_at: &str,
+        owner: Option<&str>,
+    ) -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO run (job_id, trigger, status, total_tables, ok_tables, failed_tables, params, started_at, queued_at, priority, tables, owner) \
+             VALUES (?, 'manual', ?, 1, 0, 0, NULL, ?, ?, ?, ?, ?) RETURNING id",
+        )
+        .bind(job_id)
+        .bind(status)
+        .bind(queued_at)
+        .bind(queued_at)
+        .bind(priority)
+        .bind(tables)
+        .bind(owner)
+        .fetch_one(db)
+        .await
+        .expect("insert run")
+    }
+
+    async fn run_status(db: &sqlx::SqlitePool, run_id: i64) -> String {
+        sqlx::query_scalar("SELECT status FROM run WHERE id = ?")
+            .bind(run_id)
+            .fetch_one(db)
+            .await
+            .expect("read run status")
+    }
+
+    /// BE-03：撞上已有 PENDING 时绝不修改旧行 priority/tables，返回结构化 job_active；
+    /// 维护窗口内旧行仍按原优先级留在队列，不会被提前派发。
+    #[tokio::test]
+    async fn be03_conflict_never_bumps_or_rewrites_existing_pending_run() {
+        let (db, _path) = fresh_db("be03").await;
+        let (job, jt) = seed_job(&db, "j-be03").await;
+        let old = insert_run(
+            &db,
+            job,
+            "PENDING",
+            0,
+            None,
+            "2026-01-01T00:00:00+08:00",
+            None,
+        )
+        .await;
+        let state = build_state(db.clone(), "executor", None);
+
+        let err = start_with_priority(state.clone(), job, "manual", Some(vec![jt]), None, 100)
+            .await
+            .expect_err("撞上 PENDING 必须返回冲突");
+        let se = crate::engine::queue::start_error(&err).expect("必须是结构化 StartError");
+        assert!(se.is_job_active(), "code 应为 job_active: {se:?}");
+        assert_eq!(se.existing_run_id, Some(old));
+        assert_eq!(se.existing_status.as_deref(), Some("PENDING"));
+
+        // 旧行未被篡改：priority 仍 0、tables 仍 NULL、状态仍 PENDING、没有新增 run。
+        let (prio, tables): (i64, Option<String>) =
+            sqlx::query_as("SELECT priority, tables FROM run WHERE id = ?")
+                .bind(old)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(prio, 0, "不得把旧 PENDING 抬到维护优先级");
+        assert_eq!(tables, None, "不得改写旧 run 的 tables");
+        let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM run WHERE job_id = ?")
+            .bind(job)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(total, 1, "冲突不得插入新 run");
+        assert_eq!(run_status(&db, old).await, "PENDING");
+
+        // 结构化 HTTP 映射：409 + code=job_active + existing_run_id。
+        let api = crate::engine::queue::start_error_to_api(err);
+        assert_eq!(api.status, axum::http::StatusCode::CONFLICT);
+        assert_eq!(api.code.as_deref(), Some("job_active"));
+        assert_eq!(api.existing_run_id, Some(old));
+
+        // 维护窗口内：priority=0 的旧行不得被派发。
+        dispatch_pending_with(&state, true).await;
+        assert_eq!(run_status(&db, old).await, "PENDING");
+        assert!(state.running.try_lock().unwrap().is_empty());
+        let leases: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM resource_lease")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(leases, 0);
+    }
+
+    /// BE-06：两个独立连接池/AppState 同时触发同一 job，只能产生 1 条活动 run，
+    /// 失败方拿到结构化 job_active 且 existing_run_id 指向成功方。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn be06_concurrent_enqueue_from_two_pools_creates_single_active_run() {
+        let (db, path) = fresh_db("be06").await;
+        let (job, _jt) = seed_job(&db, "j-be06").await;
+        let db2 = crate::db::open(&path).await.expect("second pool");
+        let s1 = build_state(db.clone(), "executor", None);
+        let s2 = build_state(db2, "executor", None);
+
+        let barrier = Arc::new(tokio::sync::Barrier::new(2));
+        let f1 = {
+            let s = s1.clone();
+            let b = barrier.clone();
+            async move {
+                b.wait().await;
+                start_with_priority(s, job, "manual", None, None, 0).await
+            }
+        };
+        let f2 = {
+            let s = s2.clone();
+            let b = barrier.clone();
+            async move {
+                b.wait().await;
+                start_with_priority(s, job, "manual", None, None, 0).await
+            }
+        };
+        let (r1, r2) = tokio::join!(f1, f2);
+        let ok: Vec<i64> = [&r1, &r2]
+            .iter()
+            .filter_map(|r| r.as_ref().ok().copied())
+            .collect();
+        let errs: Vec<&anyhow::Error> =
+            [&r1, &r2].iter().filter_map(|r| r.as_ref().err()).collect();
+        assert_eq!(ok.len(), 1, "只能有一个成功: r1={r1:?} r2={r2:?}");
+        assert_eq!(errs.len(), 1, "另一个必须是冲突: r1={r1:?} r2={r2:?}");
+        let se = crate::engine::queue::start_error(errs[0]).expect("结构化 StartError");
+        assert!(se.is_job_active());
+        assert_eq!(se.existing_run_id, Some(ok[0]), "冲突必须带成功者 run_id");
+
+        let active: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM run WHERE job_id = ? AND status IN ('RUNNING','PENDING')",
+        )
+        .bind(job)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(active, 1, "库中最多 1 条活动 run");
+        assert_eq!(run_status(&db, ok[0]).await, "PENDING");
+    }
+
+    /// BE-01 + BE-10：STOPPED 运行未确认退出前其资源租约不被 reconcile 提前删除，
+    /// 同资源 PENDING 不被派发；确认退出并释放租约后才可启动，且 promote 时写真实开始时间。
+    #[tokio::test(flavor = "current_thread")]
+    async fn be01_stopped_run_keeps_lease_until_confirmed_and_blocks_same_resource() {
+        let (db, _path) = fresh_db("be01").await;
+        let (job_old, _jt1) = seed_job(&db, "j-old").await;
+        let (job_new, _jt2) = seed_job(&db, "j-new").await;
+        let keys = crate::engine::resource::keys_of(&db, job_old)
+            .await
+            .unwrap();
+        assert_eq!(keys.len(), 1);
+
+        let stopped = insert_run(
+            &db,
+            job_old,
+            "STOPPED",
+            0,
+            None,
+            "2026-01-01T00:00:00+08:00",
+            Some("old-exec"),
+        )
+        .await;
+        let until = crate::engine::lease::now_ms() + 60_000;
+        sqlx::query(
+            "INSERT INTO resource_lease (res_key, run_id, owner, lease_until, acquired_at) VALUES (?,?,?,?,?)",
+        )
+        .bind(keys[0].storage_key())
+        .bind(stopped)
+        .bind("old-exec")
+        .bind(until)
+        .bind(crate::engine::lease::now_ms())
+        .execute(&db)
+        .await
+        .unwrap();
+
+        let pending = insert_run(
+            &db,
+            job_new,
+            "PENDING",
+            0,
+            None,
+            "2026-01-02T00:00:00+08:00",
+            None,
+        )
+        .await;
+        let state = build_state(db.clone(), "executor", None);
+
+        dispatch_pending_with(&state, false).await;
+        assert_eq!(
+            run_status(&db, pending).await,
+            "PENDING",
+            "STOPPED 未确认退出前同资源 PENDING 不得被派发"
+        );
+        let holder: i64 = sqlx::query_scalar("SELECT run_id FROM resource_lease WHERE res_key = ?")
+            .bind(keys[0].storage_key())
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(holder, stopped, "STOPPED 的租约必须保留到确认退出/过期");
+        assert!(state.running.try_lock().unwrap().is_empty());
+
+        // 模拟底层线程确认退出后的 release_run：租约删除、下一任务可派发。
+        crate::engine::lease::release_run(&db, stopped, "old-exec")
+            .await
+            .unwrap();
+        dispatch_pending_with(&state, false).await;
+
+        assert_eq!(run_status(&db, pending).await, "RUNNING");
+        let running = state.running.try_lock().unwrap();
+        assert!(running.contains(&job_new), "释放后同资源 PENDING 应被启动");
+        drop(running);
+
+        // BE-10：queued_at 保留入队时间，started_at 在 promote 时写成真实开始时间。
+        let (queued, started): (Option<String>, String) =
+            sqlx::query_as("SELECT queued_at, started_at FROM run WHERE id = ?")
+                .bind(pending)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(
+            queued.as_deref(),
+            Some("2026-01-02T00:00:00+08:00"),
+            "queued_at 不得被 promote 覆盖"
+        );
+        assert_ne!(
+            started, "2026-01-02T00:00:00+08:00",
+            "RUNNING 后 started_at 应为真实开始时间"
+        );
+    }
+
+    /// BE-08：run.tables 非法 JSON / 空数组一律 fail-closed 标 FAILED，不派发、不降级全表。
+    #[tokio::test(flavor = "current_thread")]
+    async fn be08_corrupt_run_tables_fails_run_without_acquiring_lease() {
+        assert!(
+            parse_run_tables(None).unwrap().is_none(),
+            "只有 SQL NULL 表示全表"
+        );
+        assert!(parse_run_tables(Some("null".into())).is_err());
+        assert!(parse_run_tables(Some("[]".into())).is_err());
+        assert!(parse_run_tables(Some("".into())).is_err());
+        assert!(parse_run_tables(Some("[\"bad\"".into())).is_err());
+        assert_eq!(
+            parse_run_tables(Some("[3,1]".into())).unwrap(),
+            Some(vec![3, 1])
+        );
+
+        let (db, _path) = fresh_db("be08-tables").await;
+        let (job, _jt) = seed_job(&db, "j-be08-tables").await;
+        let bad = insert_run(
+            &db,
+            job,
+            "PENDING",
+            0,
+            Some("[\"bad\""),
+            "2026-01-01T00:00:00+08:00",
+            None,
+        )
+        .await;
+        let state = build_state(db.clone(), "executor", None);
+        dispatch_pending_with(&state, false).await;
+        assert_eq!(run_status(&db, bad).await, "FAILED");
+        let msg: Option<String> = sqlx::query_scalar("SELECT message FROM run WHERE id = ?")
+            .bind(bad)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert!(
+            msg.as_deref().unwrap_or("").contains("run.tables"),
+            "FAILED 原因应写明 run.tables: {msg:?}"
+        );
+        let leases: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM resource_lease")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(leases, 0, "损坏的 run 不得抢租约");
+        assert!(state.running.try_lock().unwrap().is_empty());
+    }
+
+    /// BE-08：columns 非空但非法 JSON → 该表 immediately FAILED（0 源/目标查询），
+    /// 不再按“全列”同步。
+    #[tokio::test]
+    async fn be08_invalid_columns_fails_table_before_any_source_or_target_io() {
+        let (db, _path) = fresh_db("be08-cols").await;
+        let (job, jt) = seed_job(&db, "j-be08-cols").await;
+        sqlx::query("UPDATE job_table SET columns = ? WHERE id = ?")
+            .bind("[\"bad\"")
+            .bind(jt)
+            .execute(&db)
+            .await
+            .unwrap();
+        let ts = "2026-01-01T00:00:00+08:00";
+        let run_id = insert_run(&db, job, "RUNNING", 0, None, ts, Some("test-owner")).await;
+        let state = build_state(db.clone(), "executor", None);
+        let lost = Arc::new(AtomicBool::new(false));
+        execute(state.clone(), job, run_id, None, "test-owner".into(), lost)
+            .await
+            .expect("execute 应把表标 FAILED 后正常收尾");
+
+        let (st, msg): (String, Option<String>) = sqlx::query_as(
+            "SELECT status, message FROM run_table WHERE run_id = ? ORDER BY id LIMIT 1",
+        )
+        .bind(run_id)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(st, "FAILED");
+        assert!(
+            msg.as_deref().unwrap_or("").contains("columns"),
+            "失败原因应指向 columns 字段: {msg:?}"
+        );
+        assert_eq!(
+            run_status(&db, run_id).await,
+            "FAILED",
+            "run 应汇总为 FAILED"
+        );
+    }
+
+    /// BE-02：非本地执行角色（control，即使没配 executor_url）调用 dispatch_pending
+    /// 直接返回：不抢租约、不启动、不消费全局 PENDING。
+    #[tokio::test(flavor = "current_thread")]
+    async fn be02_control_role_never_dispatches_global_pending_locally() {
+        for (role, url) in [
+            ("control", Some("http://127.0.0.1:1")),
+            ("control", None),
+            ("notify", None),
+            ("dataapi", None),
+        ] {
+            let (db, _path) = fresh_db("be02").await;
+            let (job, _jt) = seed_job(&db, "j-be02").await;
+            let p = insert_run(
+                &db,
+                job,
+                "PENDING",
+                100,
+                None,
+                "2026-01-01T00:00:00+08:00",
+                None,
+            )
+            .await;
+            let state = build_state(db.clone(), role, url);
+            assert!(!local_execution_allowed(&state));
+            dispatch_pending_with(&state, false).await;
+            assert_eq!(run_status(&db, p).await, "PENDING", "{role} 不得本地派发");
+            assert!(state.running.try_lock().unwrap().is_empty());
+            let leases: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM resource_lease")
+                .fetch_one(&db)
+                .await
+                .unwrap();
+            assert_eq!(leases, 0, "{role} 不得抢租约");
+        }
+    }
+
+    /// BE-05：前 50 条普通 PENDING 在维护窗口内被拦，第 51 条 `刷新·*` 维护任务
+    /// 必须被 keyset 扫描发现并启动（旧 LIMIT 50 + !started break 会确定性饥饿）。
+    #[tokio::test(flavor = "current_thread")]
+    async fn be05_51st_maintenance_run_behind_50_blocked_pending_is_dispatched() {
+        let (db, _path) = fresh_db("be05").await;
+        seed_conns(&db).await;
+        let mut runs: Vec<(i64, i64)> = Vec::new();
+        for i in 0..50 {
+            let (job, _jt) = seed_job(&db, &format!("底表-{i}")).await;
+            let r = insert_run(
+                &db,
+                job,
+                "PENDING",
+                0,
+                None,
+                "2026-01-01T00:00:00+08:00",
+                None,
+            )
+            .await;
+            runs.push((job, r));
+        }
+        let (job_b, _jtb) = seed_job(&db, "刷新·B").await;
+        let run_b = insert_run(
+            &db,
+            job_b,
+            "PENDING",
+            0,
+            None,
+            "2026-01-01T00:00:00+08:00",
+            None,
+        )
+        .await;
+        let state = build_state(db.clone(), "executor", None);
+        dispatch_pending_with(&state, true).await;
+
+        // 第 51 条必须已启动（RUNNING + running 标记 + 租约）；前 50 条保持 PENDING。
+        assert_eq!(
+            run_status(&db, run_b).await,
+            "RUNNING",
+            "第 51 条维护任务应被派发"
+        );
+        {
+            let running = state.running.try_lock().unwrap();
+            assert!(running.contains(&job_b), "第 51 条任务应持有在跑标记");
+        }
+        for (job, r) in &runs {
+            assert_eq!(
+                run_status(&db, *r).await,
+                "PENDING",
+                "普通任务应留在队列等待窗口结束"
+            );
+            assert!(!state.running.try_lock().unwrap().contains(job));
+        }
+    }
+
+    /// CR-004：STOPPED 等待底层线程退出期间，续租把租约延长到原到期时刻之后；
+    /// 另一执行器（新 AppState/连接池）派发同资源 PENDING 仍被挡住，reaper 不回收。
+    #[tokio::test(flavor = "current_thread")]
+    async fn cr004_refreshed_stopped_lease_blocks_other_executor_dispatch() {
+        let (db, path) = fresh_db("cr004").await;
+        let (job_old, _jt1) = seed_job(&db, "j-cr004-old").await;
+        let (job_new, _jt2) = seed_job(&db, "j-cr004-new").await;
+        let keys = crate::engine::resource::keys_of(&db, job_old)
+            .await
+            .unwrap();
+        let now = crate::engine::lease::now_ms();
+        let stopped = insert_run(
+            &db,
+            job_old,
+            "STOPPED",
+            0,
+            None,
+            "2026-01-01T00:00:00+08:00",
+            Some("exec-a"),
+        )
+        .await;
+        // 初始租约只到 now+1s：不续租的话很快就会过期被 reaper 回收。
+        sqlx::query(
+            "INSERT INTO resource_lease (res_key, run_id, owner, lease_until, acquired_at) VALUES (?,?,?,?,?)",
+        )
+        .bind(keys[0].storage_key())
+        .bind(stopped)
+        .bind("exec-a")
+        .bind(now + 1_000)
+        .bind(now)
+        .execute(&db)
+        .await
+        .unwrap();
+        let pending = insert_run(
+            &db,
+            job_new,
+            "PENDING",
+            0,
+            None,
+            "2026-01-02T00:00:00+08:00",
+            None,
+        )
+        .await;
+
+        // 等待循环按心跳间隔调用 refresh_stopped_lease 续租 120s。
+        assert!(
+            crate::engine::lease::refresh_stopped_lease(&db, stopped, "exec-a", 120_000, 1)
+                .await
+                .unwrap()
+        );
+        // 已过原始到期点（now+5s 观察）仍有效；reaper 不回收。
+        let holder = crate::engine::lease::active_holder(&db, &keys[0], now + 5_000)
+            .await
+            .unwrap()
+            .expect("续租后租约应覆盖原始到期点");
+        assert!(holder.lease_until > now + 60_000, "{holder:?}");
+        let rep = crate::engine::lease::reconcile_expired(&db).await.unwrap();
+        assert_eq!(
+            rep.leases, 0,
+            "续租后的 STOPPED 租约不得被 reaper 回收: {rep:?}"
+        );
+
+        // 第二个执行器（独立连接池 + AppState）尝试派发同资源 PENDING：被租约挡住。
+        let db2 = crate::db::open(&path).await.unwrap();
+        let other = build_state(db2, "executor", None);
+        dispatch_pending_with(&other, false).await;
+        assert_eq!(
+            run_status(&db, pending).await,
+            "PENDING",
+            "旧 native 线程未退出前，其他执行器不得抢同资源"
+        );
+        let owner: String =
+            sqlx::query_scalar("SELECT owner FROM resource_lease WHERE res_key = ?")
+                .bind(keys[0].storage_key())
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(owner, "exec-a");
+        assert!(other.running.try_lock().unwrap().is_empty());
+    }
+
+    /// CR-007：只有 HANA 源需要把 WHERE 从 HANA 方言翻译成 Doris 方言；
+    /// MySQL 源的 `||`（逻辑 OR）与双引号字符串必须原样保留。
+    #[test]
+    fn cr007_delete_where_only_translates_hana_sources() {
+        // HANA：双引号标识符 → 反引号、`||` → CONCAT（与 params 向量一致）。
+        assert_eq!(
+            where_for_doris_delete("hana", r#""A" || "B""#),
+            "CONCAT(`A`,`B`)"
+        );
+        assert_eq!(
+            where_for_doris_delete("HANA", r#"MANDT='800' AND "VBELN"='1'"#),
+            "MANDT='800' AND `VBELN`='1'"
+        );
+        // MySQL：保持 MySQL 语义，不转 CONCAT、不改写双引号字符串。
+        assert_eq!(
+            where_for_doris_delete("mysql", r#""a" || "b""#),
+            r#""a" || "b""#
+        );
+        assert_eq!(
+            where_for_doris_delete("mysql", r#"status = "active" AND `K` = 1"#),
+            r#"status = "active" AND `K` = 1"#
+        );
+    }
 }

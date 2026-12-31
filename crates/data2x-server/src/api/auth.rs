@@ -414,7 +414,12 @@ async fn login(
         })?;
     let Some((user, hash)) = found else {
         // 账号不存在也做一次等价 PBKDF2，避免用响应时间枚举账号。
-        let _ = auth::verify_password(&input.password, dummy_password_hash());
+        // 假口令哈希的首次计算 + 校验都放到 blocking 池，不占 tokio worker。
+        let pw = input.password.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            let _ = auth::verify_password(&pw, dummy_password_hash());
+        })
+        .await;
         if st.cfg.auth_on {
             limiter_record_failure(&key, now);
         }
@@ -423,7 +428,17 @@ async fn login(
 
     // 3) 先验口令、再判停用：停用状态只对「口令正确的人」可见，避免用 403/401
     //    的差异枚举出哪些账号存在且被停用。
-    if !auth::verify_password(&input.password, &hash) {
+    //    PBKDF2 在 blocking 池里跑；JoinError 必须报 500，不能伪装成口令错误。
+    let pw_ok = auth::verify_password_async(input.password.clone(), hash)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "登录口令校验任务异常");
+            ApiError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "登录服务暂时不可用，请稍后再试",
+            )
+        })?;
+    if !pw_ok {
         if st.cfg.auth_on {
             limiter_record_failure(&key, now);
         }
@@ -508,7 +523,10 @@ async fn change_password(
     let Some((_, hash)) = found else {
         return Err(ApiError::not_found("账号不存在"));
     };
-    if !auth::verify_password(&input.old_password, &hash) {
+    let old_ok = auth::verify_password_async(input.old_password.clone(), hash)
+        .await
+        .map_err(ApiError::internal)?;
+    if !old_ok {
         return Err(ApiError::bad_request("原口令不对"));
     }
     // 新口令策略只在「新设」时生效；改密成功会踢掉该账号所有旧会话（含当前），
@@ -572,13 +590,17 @@ async fn create_user(
     // 新设口令走统一策略（≥12 字符、弱口令/重复/连续/含账号名），错误文案直接回给管理员。
     auth::validate_new_password(&username, &pw).map_err(ApiError::bad_request)?;
     let role = norm_role(input.role.as_deref().unwrap_or("editor"))?;
+    // PBKDF2 哈希放到 blocking 池执行，避免建用户时阻塞 tokio worker。
+    let hash = auth::hash_password_async(pw)
+        .await
+        .map_err(ApiError::internal)?;
     let now = crate::db::now();
     let res = sqlx::query(
         "INSERT INTO app_user (username, password_hash, role, enabled, created_at, updated_at) \
          VALUES (?,?,?,?,?,?)",
     )
     .bind(&username)
-    .bind(auth::hash_password(&pw))
+    .bind(&hash)
     .bind(&role)
     .bind(if input.enabled.unwrap_or(true) { 1 } else { 0 })
     .bind(&now)
@@ -688,10 +710,10 @@ mod tests {
     use std::sync::Arc;
     use tower::ServiceExt;
 
-    /// 进程内限流表与 `DATA2X_COOKIE_SECURE` 都是进程级全局状态；涉及它们的测试
-    /// 必须串行，否则一个用例的 `reset_login_limiter()` / `remove_var` 会把另一个
-    /// 用例正在验证的状态清掉（并行运行时会随机失败）。
-    static TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    // PT-10：进程内限流表、`DATA2X_COOKIE_SECURE`/`DATA2X_TRUSTED_PROXIES` 与
+    // `DATA2X_DBT_DIR`/`DATA2X_DB` 都是进程级全局状态；统一使用 crate 级
+    // `paths::TEST_ENV_LOCK` 串行化，避免本模块与 `api::system::tests`、`paths::tests`
+    // 并行时互相污染（此前各模块用私有锁，彼此不互斥）。
 
     fn settings(auth_on: bool, session_hours: i64) -> Arc<crate::state::Settings> {
         Arc::new(crate::state::Settings {
@@ -835,7 +857,7 @@ mod tests {
 
     #[tokio::test]
     async fn cookie_secure_env_is_explicit_only() {
-        let _serial = TEST_LOCK.lock().await;
+        let _serial = crate::paths::TEST_ENV_LOCK.lock().await;
         let saved = std::env::var("DATA2X_COOKIE_SECURE").ok();
         std::env::remove_var("DATA2X_COOKIE_SECURE");
         assert!(!cookie_secure_enabled(), "未设置时默认关");
@@ -858,7 +880,7 @@ mod tests {
 
     #[tokio::test]
     async fn limiter_locks_after_five_failures_within_window() {
-        let _serial = TEST_LOCK.lock().await;
+        let _serial = crate::paths::TEST_ENV_LOCK.lock().await;
         let key = format!("unit-limiter-{}", std::process::id());
         let t0 = 1_800_000_000i64;
         limiter_clear(&key);
@@ -937,7 +959,7 @@ mod tests {
 
     #[tokio::test]
     async fn router_role_matrix() {
-        let _serial = TEST_LOCK.lock().await;
+        let _serial = crate::paths::TEST_ENV_LOCK.lock().await;
         reset_login_limiter();
         let (st, path) = test_state(true, 24).await;
         let admin = add_user(&st, "matrix_admin", "Tiger-Rain-2026!", "admin", true).await;
@@ -1154,7 +1176,7 @@ mod tests {
 
     #[tokio::test]
     async fn login_errors_are_uniform_and_do_not_reveal_disabled_accounts() {
-        let _serial = TEST_LOCK.lock().await;
+        let _serial = crate::paths::TEST_ENV_LOCK.lock().await;
         reset_login_limiter();
         let (st, path) = test_state(true, 24).await;
         let suffix = std::time::SystemTime::now()
@@ -1230,7 +1252,7 @@ mod tests {
 
     #[tokio::test]
     async fn login_is_rate_limited_by_account_then_cleared_on_success() {
-        let _serial = TEST_LOCK.lock().await;
+        let _serial = crate::paths::TEST_ENV_LOCK.lock().await;
         reset_login_limiter();
         let (st, path) = test_state(true, 24).await;
         let suffix = std::time::SystemTime::now()
@@ -1290,7 +1312,7 @@ mod tests {
 
     #[tokio::test]
     async fn login_cookie_gets_secure_flag_when_configured() {
-        let _serial = TEST_LOCK.lock().await;
+        let _serial = crate::paths::TEST_ENV_LOCK.lock().await;
         reset_login_limiter();
         let saved = std::env::var("DATA2X_COOKIE_SECURE").ok();
         std::env::set_var("DATA2X_COOKIE_SECURE", "on");
@@ -1338,7 +1360,7 @@ mod tests {
 
     #[tokio::test]
     async fn real_routes_enforce_policy_and_hide_st_url_from_non_admin() {
-        let _serial = TEST_LOCK.lock().await;
+        let _serial = crate::paths::TEST_ENV_LOCK.lock().await;
         reset_login_limiter();
         let (st, path) = test_state(true, 24).await;
         let admin = add_user(&st, "real_admin", "Tiger-Rain-2026!", "admin", true).await;
@@ -1533,7 +1555,7 @@ mod tests {
 
     #[tokio::test]
     async fn untrusted_forwarded_headers_cannot_escape_login_rate_limit() {
-        let _serial = TEST_LOCK.lock().await;
+        let _serial = crate::paths::TEST_ENV_LOCK.lock().await;
         let _env = ProxyEnvGuard::set(None); // 默认：不信任任何代理
         reset_login_limiter();
         let (st, path) = test_state(true, 24).await;
@@ -1606,7 +1628,7 @@ mod tests {
 
     #[tokio::test]
     async fn trusted_proxy_chain_resolves_real_client_for_limit_and_session_ip() {
-        let _serial = TEST_LOCK.lock().await;
+        let _serial = crate::paths::TEST_ENV_LOCK.lock().await;
         // 可信代理：直接对端 198.51.100.10，以及内层代理网段 10.9.9.0/24。
         let _env = ProxyEnvGuard::set(Some("198.51.100.10/32, 10.9.9.0/24"));
         reset_login_limiter();

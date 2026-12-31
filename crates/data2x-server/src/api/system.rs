@@ -551,8 +551,9 @@ mod tests {
     use tower::ServiceExt;
 
     static SEQ: AtomicU64 = AtomicU64::new(0);
-    /// 这些测试会改进程级 env（DATA2X_DB / 下载限制），必须串行执行。
-    static ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    // PT-10：进程级 env（DATA2X_DB / DATA2X_DBT_DIR / 下载限制）由 crate 级
+    // `paths::TEST_ENV_LOCK` 统一串行化，避免只锁住本模块、却与 `paths::tests`
+    // 或 `api::auth::tests` 并行时互相污染。
 
     /// 进测试时保存 env 原值、退出时恢复，避免污染同进程其他测试。
     struct EnvGuard {
@@ -562,7 +563,7 @@ mod tests {
 
     impl EnvGuard {
         async fn new(vars: &[(&'static str, Option<String>)]) -> Self {
-            let lock = ENV_LOCK.lock().await;
+            let lock = crate::paths::TEST_ENV_LOCK.lock().await;
             let mut saved = Vec::with_capacity(vars.len());
             for (key, value) in vars {
                 saved.push((*key, std::env::var_os(key)));

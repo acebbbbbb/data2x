@@ -22,6 +22,24 @@ fn ymd(d: NaiveDate) -> String {
     format!("{:04}{:02}{:02}", d.year(), d.month(), d.day())
 }
 
+/// 撞上活动运行时的重试间隔（秒），默认 20；测试可调短。
+fn retry_delay_secs() -> u64 {
+    std::env::var("DATA2X_BACKFILL_RETRY_SECS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map(|v| v.min(3600))
+        .unwrap_or(20)
+}
+
+/// 等待单段运行结束的轮询间隔（毫秒），默认 5000；测试可调短。
+fn wait_poll_ms() -> u64 {
+    std::env::var("DATA2X_BACKFILL_POLL_MS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map(|v| v.clamp(20, 60_000))
+        .unwrap_or(5000)
+}
+
 /// 一段的渲染参数。任务 WHERE 里用 `:since_date` / `:until_date` 之类的占位符，
 /// 语义统一为「左闭右开」，这样相邻两段不会重复也不会漏。
 pub fn segment_params(from: NaiveDate, to_exclusive: NaiveDate) -> Params {
@@ -164,8 +182,10 @@ async fn drive(state: AppState, id: i64) -> anyhow::Result<()> {
         let params = segment_params(cursor, seg_to);
 
         let run_id = loop {
-            match crate::engine::runner::start_with(
-                state.clone(),
+            // BE-02：统一走 remote::start_sync，尊重 executor_url（拆分部署不在 control
+            // 本地执行）；BE-04：按结构化错误（job_active）等待重试，不匹配中文文案。
+            match crate::engine::remote::start_sync(
+                &state,
                 job_id,
                 "backfill",
                 None,
@@ -178,11 +198,11 @@ async fn drive(state: AppState, id: i64) -> anyhow::Result<()> {
                     let msg = format!("{e:#}");
                     // 任务正被别的运行占着（定时调度/手动触发）——等它跑完再继续，
                     // 不要因此把整张回填单判失败。
-                    if msg.contains("正在运行中")
-                        || msg.contains("排队中")
-                        || msg.contains("已达并发上限")
+                    if crate::engine::queue::start_error(&e)
+                        .is_some_and(|se| se.retryable_conflict())
                     {
-                        tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+                        tokio::time::sleep(std::time::Duration::from_secs(retry_delay_secs()))
+                            .await;
                         continue;
                     }
                     anyhow::bail!("第 {} 段提交失败：{msg}", ymd(cursor));
@@ -193,7 +213,7 @@ async fn drive(state: AppState, id: i64) -> anyhow::Result<()> {
         // 等这一段跑完。超时给 6 小时：单段是一天/几天的数据，正常几分钟。
         let mut waited = 0u32;
         loop {
-            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(wait_poll_ms())).await;
             waited += 5;
             let st: Option<String> = sqlx::query_scalar("SELECT status FROM run WHERE id = ?")
                 .bind(run_id)
@@ -256,5 +276,173 @@ mod tests {
         let d = parse_date("20261231").unwrap();
         assert_eq!(ymd(d), "20261231");
         assert!(parse_date("2026-12-31").is_err());
+    }
+
+    #[cfg(all(feature = "svc_executor", feature = "svc_dataapi"))]
+    fn test_state(db: sqlx::SqlitePool) -> AppState {
+        use crate::state::Settings;
+        use std::sync::Arc;
+        AppState {
+            db,
+            st: crate::engine::seatunnel::StClient::new("http://127.0.0.1:1".to_string()),
+            native: Arc::new(crate::engine::native::Hub::new()),
+            running: Default::default(),
+            sem: Arc::new(tokio::sync::Semaphore::new(1)),
+            gate: Arc::new(crate::engine::resource::Gate::new()),
+            limiter: Arc::new(crate::engine::ratelimit::Limiter::default()),
+            cfg: Arc::new(Settings {
+                engine: "native".into(),
+                st_url: "http://127.0.0.1:1".into(),
+                work_dir: std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../../data/_testtmp/be-queue-tests")
+                    .join("work")
+                    .to_string_lossy()
+                    .to_string(),
+                retries: 0,
+                poll_ms: 50,
+                webhook: None,
+                webhook_kind: "dingtalk".into(),
+                webhook_on: "fail".into(),
+                max_runs: 1,
+                role: "executor".into(),
+                internal_token: "test-token-0123456789abcdef0123456789abcdef".into(),
+                executor_url: None,
+                notify_url: None,
+                deps: vec![],
+                auth_on: false,
+                session_hours: 1,
+            }),
+        }
+    }
+
+    /// BE-04：回填段遇到目标任务已有 PENDING/RUNNING 运行（结构化 job_active）
+    /// 不把整张回填单判 failed，而是等待后重试并最终成功。
+    #[cfg(all(feature = "svc_executor", feature = "svc_dataapi"))]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn drive_waits_on_job_active_and_eventually_succeeds() {
+        std::env::set_var("DATA2X_PRECHECK", "off");
+        std::env::set_var("DATA2X_BACKFILL_RETRY_SECS", "0");
+        std::env::set_var("DATA2X_BACKFILL_POLL_MS", "20");
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../data/_testtmp/be-queue-tests");
+        std::fs::create_dir_all(&dir).ok();
+        let path = dir.join(format!("backfill-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let db = crate::db::open(path.to_str().unwrap()).await.unwrap();
+        let ts = crate::db::now();
+        for (id, name, kind, host, port, database) in [
+            (1i64, "src-bf", "hana", "127.0.0.1", 1i64, "T"),
+            (2i64, "dst-bf", "doris", "192.0.2.1", 3306i64, "ODS"),
+        ] {
+            sqlx::query(
+                "INSERT OR IGNORE INTO conn (id, name, kind, host, port, database, username, password, created_at, updated_at) \
+                 VALUES (?,?,?,?,?,?, 'u', '', ?, ?)",
+            )
+            .bind(id)
+            .bind(name)
+            .bind(kind)
+            .bind(host)
+            .bind(port)
+            .bind(database)
+            .bind(&ts)
+            .bind(&ts)
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+        let job: i64 = sqlx::query_scalar(
+            "INSERT INTO job (name, source_conn_id, target_conn_id, target_db, created_at, updated_at) \
+             VALUES ('j-backfill', 1, 2, 'ODS', ?, ?) RETURNING id",
+        )
+        .bind(&ts)
+        .bind(&ts)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO job_table (job_id, source_schema, source_table, target_table, load_mode, created_at, updated_at) \
+             VALUES (?, 'S', 'T', 'TT', 'full', ?, ?)",
+        )
+        .bind(job)
+        .bind(&ts)
+        .bind(&ts)
+        .execute(&db)
+        .await
+        .unwrap();
+        // 目标 job 已有一条 PENDING 运行：回填首段会撞 job_active。
+        let old: i64 = sqlx::query_scalar(
+            "INSERT INTO run (job_id, trigger, status, total_tables, started_at, queued_at) \
+             VALUES (?, 'cron', 'PENDING', 1, ?, ?) RETURNING id",
+        )
+        .bind(job)
+        .bind(&ts)
+        .bind(&ts)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        let bf: i64 = sqlx::query_scalar(
+            "INSERT INTO backfill (job_id, from_date, to_date, step_days, status, cursor, total, done, created_at, updated_at) \
+             VALUES (?, '20260101', '20260101', 1, 'pending', '20260101', 1, 0, ?, ?) RETURNING id",
+        )
+        .bind(job)
+        .bind(&ts)
+        .bind(&ts)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+
+        // 后台模拟：旧运行 150ms 后结束；随后把回填新提交的 run 置 SUCCEEDED。
+        let db2 = db.clone();
+        let bg = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            sqlx::query("UPDATE run SET status='SUCCEEDED', finished_at=? WHERE id=?")
+                .bind(crate::db::now())
+                .bind(old)
+                .execute(&db2)
+                .await
+                .unwrap();
+            for _ in 0..300 {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                let new_id: Option<i64> = sqlx::query_scalar(
+                    "SELECT id FROM run WHERE job_id = ? AND id <> ? ORDER BY id DESC LIMIT 1",
+                )
+                .bind(job)
+                .bind(old)
+                .fetch_optional(&db2)
+                .await
+                .unwrap();
+                if let Some(id) = new_id {
+                    sqlx::query("UPDATE run SET status='SUCCEEDED', finished_at=? WHERE id=?")
+                        .bind(crate::db::now())
+                        .bind(id)
+                        .execute(&db2)
+                        .await
+                        .unwrap();
+                    return;
+                }
+            }
+            panic!("回填重试后没有提交新 run");
+        });
+
+        let state = test_state(db.clone());
+        drive(state.clone(), bf)
+            .await
+            .expect("job_active 应等待重试而不是把回填单判失败");
+        bg.await.unwrap();
+        let (status, done, msg): (String, i64, Option<String>) =
+            sqlx::query_as("SELECT status, done, message FROM backfill WHERE id = ?")
+                .bind(bf)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(status, "done", "回填应最终完成，message={msg:?}");
+        assert_eq!(done, 1);
+        let old_st: String = sqlx::query_scalar("SELECT status FROM run WHERE id = ?")
+            .bind(old)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(old_st, "SUCCEEDED", "旧运行不应被回填改动/抬优先级");
+        let _ = std::fs::remove_file(&path);
     }
 }

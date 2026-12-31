@@ -108,15 +108,17 @@ async fn start_job(state: &AppState, id: i64, name: &str) -> Result<(), Skip> {
             tracing::info!("任务 {name} 定时触发 → run #{run_id}");
             Ok(())
         }
-        // 兼容执行器旧版本可能返回的「排队中」：留在本进程 pending 里稍后重试。
+        // BE-04：只按结构化错误分支，不再匹配中文文案。
+        // 撞上已有活动运行（RUNNING/PENDING）→ 本周期跳过（那条运行已覆盖本次触发，
+        // 持久化队列也会继续派发）；其它错误记录后放弃本轮。
         Err(e) => {
-            let m = format!("{e:#}");
-            if m.contains("排队中") {
-                Err(Skip::Queue(m))
-            } else {
-                tracing::warn!("任务 {name} 本轮跳过: {m}");
-                Err(Skip::Fatal)
+            if crate::engine::queue::is_job_active(&e) {
+                tracing::info!("任务 {name} 已有活动运行，本周期跳过");
+                return Err(Skip::Fatal);
             }
+            let m = format!("{e:#}");
+            tracing::warn!("任务 {name} 本轮跳过: {m}");
+            Err(Skip::Fatal)
         }
     }
 }

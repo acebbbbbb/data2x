@@ -2437,7 +2437,9 @@ async fn schema_v3_indexes_upgrade_idempotent_and_failure_blocks_startup() {
     .unwrap();
     pool.close().await;
 
-    let pool = crate::db::open(&path_s).await.expect("v2 → 最新版本升级 open");
+    let pool = crate::db::open(&path_s)
+        .await
+        .expect("v2 → 最新版本升级 open");
     let ver: i64 = sqlx::query_scalar("SELECT MAX(version) FROM schema_migration")
         .fetch_one(&pool)
         .await
@@ -2479,7 +2481,11 @@ async fn schema_v3_indexes_upgrade_idempotent_and_failure_blocks_startup() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(rows, crate::db::SCHEMA_VERSION, "重复启动不能产生重复版本行");
+    assert_eq!(
+        rows,
+        crate::db::SCHEMA_VERSION,
+        "重复启动不能产生重复版本行"
+    );
     pool.close().await;
 
     // 迁移失败阻塞启动：v2 旧库 + 同名对象挡住 v3 的 CREATE INDEX。

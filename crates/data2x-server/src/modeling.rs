@@ -327,6 +327,48 @@ fn tighten_windows_acl(path: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// 删除临时文件；短暂重试（句柄刚释放 / 杀软扫描 / 过滤驱动拦截可能只是瞬态），
+/// 仍失败则返回带路径与系统原因的 anyhow 错误（不包含文件内容）。
+fn remove_tmp_file_retry(tmp: &Path) -> anyhow::Result<()> {
+    const ATTEMPTS: u32 = 3;
+    let mut last_err: Option<std::io::Error> = None;
+    for attempt in 1..=ATTEMPTS {
+        match std::fs::remove_file(tmp) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => {
+                last_err = Some(e);
+                if attempt < ATTEMPTS {
+                    std::thread::sleep(std::time::Duration::from_millis(25 * u64::from(attempt)));
+                }
+            }
+        }
+    }
+    let last = last_err.expect("至少应有一次 remove_file 失败记录");
+    Err(anyhow::anyhow!(
+        "临时文件清理失败（已重试 {ATTEMPTS} 次），请手工删除: {}（{last}）",
+        tmp.display()
+    ))
+}
+
+/// 写入/原子替换失败后的统一收尾：清理临时文件。
+///
+/// 清理失败不得静默吞掉：记录路径到 warn 日志（不打印文件内容），并把清理失败作为
+/// 上下文并入返回给调用方的错误，调用方能明确知道磁盘上可能残留含口令的临时副本。
+fn fail_with_tmp_cleanup(tmp: &Path, cause: anyhow::Error) -> anyhow::Error {
+    match remove_tmp_file_retry(tmp) {
+        Ok(()) => cause,
+        Err(cleanup_err) => {
+            tracing::warn!(
+                path = %tmp.display(),
+                error = %cleanup_err,
+                "敏感文件写入失败后临时文件清理也失败，磁盘上可能残留含口令的临时副本，请手工删除"
+            );
+            cause.context(format!("{cleanup_err:#}"))
+        }
+    }
+}
+
 /// 把敏感文件以「临时文件 + 收紧权限 + fsync + 原子 rename」写入：
 /// - POSIX：临时文件以 0600 创建（再显式 chmod 0600），目标文件永远不会以宽权限出现；
 /// - Windows：先建空临时文件 → `icacls` 去掉继承 ACL、只留当前用户+SYSTEM → 再写内容；
@@ -377,8 +419,8 @@ pub fn write_private_atomic(path: &Path, content: &str) -> anyhow::Result<()> {
         std::fs::rename(&tmp, path).with_context(|| format!("原子替换 {} 失败", path.display()))
     });
     if let Err(e) = replaced {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
+        // BE-11：清理失败不能 `let _ =` 吞掉——warn 路径并把清理失败并入返回错误。
+        return Err(fail_with_tmp_cleanup(&tmp, e));
     }
     #[cfg(unix)]
     {
@@ -1476,6 +1518,69 @@ mod tests {
         assert!(format!("{e:#}").contains("原子替换"), "{e:#}");
         assert!(bad_dir.join("profiles.yml").is_dir());
         assert!(tmp_leftovers(&bad_dir).is_empty(), "失败后不应残留临时文件");
+    }
+
+    /// BE-11：清理失败不得被 `let _ =` 吞掉——错误必须带「临时文件清理失败 + 路径」上下文。
+    /// 用同名目录让 `remove_file` 确定性失败（Windows/Unix 行为一致），且不涉及文件内容。
+    #[test]
+    fn tmp_cleanup_failure_is_reported_with_path_not_content() {
+        let root = tmp_root("cleanup-dir");
+        std::fs::create_dir_all(&root).unwrap();
+        let tmp = root.join(".profiles.yml.tmp-is-a-directory");
+        std::fs::create_dir_all(&tmp).unwrap();
+        let cause = anyhow::anyhow!("原子替换 {} 失败", root.join("profiles.yml").display());
+        let err = fail_with_tmp_cleanup(&tmp, cause);
+        let msg = format!("{err:#}");
+        assert!(msg.contains("原子替换"), "原始错误必须保留: {msg}");
+        assert!(
+            msg.contains("临时文件清理失败"),
+            "清理失败必须并入错误: {msg}"
+        );
+        assert!(
+            msg.contains(".profiles.yml.tmp-is-a-directory"),
+            "错误必须带临时文件路径: {msg}"
+        );
+        assert!(
+            tmp.is_dir(),
+            "清理失败时临时路径仍在（此处用目录模拟无法删除）"
+        );
+    }
+
+    /// BE-11：Windows 上未授予 FILE_SHARE_DELETE 的占用句柄会让 `remove_file` 失败；
+    /// 写入路径的收尾函数必须把清理失败显式返回，而不是假装已清理。
+    #[cfg(windows)]
+    #[test]
+    fn tmp_cleanup_failure_on_held_handle_is_not_swallowed() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = tmp_root("cleanup-held");
+        std::fs::create_dir_all(&root).unwrap();
+        let tmp = root.join(".profiles.yml.tmp-held");
+        std::fs::write(&tmp, "Dbt-Secret-Content-Marker").unwrap();
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&tmp)
+            .expect("以独占共享模式打开临时文件");
+        let cause = anyhow::anyhow!("原子替换 {} 失败", root.join("profiles.yml").display());
+        let err = fail_with_tmp_cleanup(&tmp, cause);
+        let msg = format!("{err:#}");
+        assert!(msg.contains("原子替换"), "{msg}");
+        assert!(
+            msg.contains("临时文件清理失败"),
+            "句柄占用导致清理失败必须显式返回: {msg}"
+        );
+        assert!(msg.contains(".profiles.yml.tmp-held"), "{msg}");
+        assert!(
+            !msg.contains("Dbt-Secret-Content-Marker"),
+            "错误上下文不得打印文件内容: {msg}"
+        );
+        assert!(
+            tmp.exists(),
+            "句柄仍被占用时临时文件确实残留（调用方已获知）"
+        );
+        drop(held);
+        remove_tmp_file_retry(&tmp).expect("释放句柄后（或重试）应能删除");
+        assert!(!tmp.exists());
     }
 
     #[tokio::test]

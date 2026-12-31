@@ -202,10 +202,14 @@ async fn reconcile_tx(conn: &mut SqliteConnection, now: i64) -> Result<Reconcile
         .await;
     }
 
-    // 过期租约 + 已不属于任何 RUNNING 运行的孤儿租约都清掉（后者是结束后 release 失败/崩溃的残留）。
+    // 过期租约 + 已不属于任何活动运行（RUNNING / STOPPED）的孤儿租约都清掉。
+    // BE-01：STOPPED 的运行可能仍在等底层 native 线程退出；它的资源租约必须保留到
+    // 自然过期（或 release_run 确认退出后主动删除），否则下一条同资源 PENDING 会被
+    // 提前派发、与仍在写盘的线程并发。正常结束的 run 会走 release_run 立刻删锁；
+    // 崩溃残留则等 lease_until 过期后由这里回收。
     let l = sqlx::query(
         "DELETE FROM resource_lease WHERE lease_until <= ? \
-         OR run_id NOT IN (SELECT id FROM run WHERE status = 'RUNNING')",
+         OR run_id NOT IN (SELECT id FROM run WHERE status IN ('RUNNING','STOPPED'))",
     )
     .bind(now)
     .execute(&mut *conn)
@@ -297,7 +301,10 @@ pub enum AcquireOutcome {
 #[derive(Debug)]
 pub enum StartOutcome {
     Started,
-    Busy { key: ResKey, holder: LeaseHolder },
+    Busy {
+        key: ResKey,
+        holder: LeaseHolder,
+    },
     /// 运行已不在 PENDING（被停止/被别处启动），本次不启动。
     NotPending,
 }
@@ -351,13 +358,16 @@ pub async fn acquire_and_start(
                 });
             }
         }
+        // BE-10：PENDING→RUNNING 时才写真实开始时间；入队时写的是 queued_at
+        // （started_at 在入队时也先填了入队时刻，以兼容旧版 NOT NULL 与旧读端）。
         let n = sqlx::query(
-            "UPDATE run SET status='RUNNING', owner=?, heartbeat_at=?, lease_until=? \
+            "UPDATE run SET status='RUNNING', owner=?, heartbeat_at=?, lease_until=?, started_at=? \
              WHERE id=? AND status='PENDING'",
         )
         .bind(owner)
         .bind(now)
         .bind(lease_until)
+        .bind(crate::db::now())
         .bind(run_id)
         .execute(&mut *conn)
         .await
@@ -552,6 +562,75 @@ pub async fn heartbeat_run(
     }
 }
 
+/// CR-004：用户已停止（`run.status='STOPPED'`）但底层 native 线程尚未确认退出时，
+/// 在等待循环中继续延长该 run 持有的 `resource_lease` 与 `run.lease_until`。
+///
+/// 普通心跳 [`heartbeat_run`] 只续 `RUNNING`，停止后会在下一次心跳返回 false；
+/// 若等待超过租约时长（默认 120s），reaper 的 `lease_until <= now` 会回收租约，
+/// 多执行器下同资源会被其他 executor 抢占。这里用同一 owner/run_id 刷新，
+/// 返回 `Ok(false)` 表示租约已不归本 run/owner 或数量不匹配（调用方应告警）。
+pub async fn refresh_stopped_lease(
+    pool: &SqlitePool,
+    run_id: i64,
+    owner: &str,
+    lease_ms: i64,
+    resource_count: usize,
+) -> Result<bool> {
+    let now = now_ms();
+    let until = now.saturating_add(lease_ms.max(1));
+    let mut conn = pool.acquire().await.context("获取 STOPPED 续租连接失败")?;
+    sqlx::query("BEGIN IMMEDIATE")
+        .execute(&mut *conn)
+        .await
+        .context("开始 STOPPED 续租事务失败")?;
+    let result: Result<bool> = async {
+        let n = sqlx::query(
+            "UPDATE run SET heartbeat_at=?, lease_until=? WHERE id=? AND owner=? AND status='STOPPED'",
+        )
+        .bind(now)
+        .bind(until)
+        .bind(run_id)
+        .bind(owner)
+        .execute(&mut *conn)
+        .await
+        .context("续租 STOPPED run lease 失败")?
+        .rows_affected();
+        if n == 0 {
+            return Ok(false);
+        }
+        let r = sqlx::query("UPDATE resource_lease SET lease_until=? WHERE run_id=? AND owner=?")
+            .bind(until)
+            .bind(run_id)
+            .bind(owner)
+            .execute(&mut *conn)
+            .await
+            .context("续租 STOPPED 资源租约失败")?
+            .rows_affected() as usize;
+        if resource_count > 0 && r != resource_count {
+            return Ok(false);
+        }
+        Ok(true)
+    }
+    .await;
+    match result {
+        Ok(true) => {
+            sqlx::query("COMMIT")
+                .execute(&mut *conn)
+                .await
+                .context("提交 STOPPED 续租事务失败")?;
+            Ok(true)
+        }
+        Ok(false) => {
+            let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+            Ok(false)
+        }
+        Err(e) => {
+            let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+            Err(e)
+        }
+    }
+}
+
 /// 释放本 run/owner 持有的全部资源租约（只删自己的，不误删新 owner 的锁）。
 /// 同时把 run.lease_until 置 0，表示该运行不再持有租约（不影响已写好的最终状态）。
 pub async fn release_run(pool: &SqlitePool, run_id: i64, owner: &str) -> Result<()> {
@@ -673,7 +752,9 @@ mod tests {
         let n = N.fetch_add(1, Ordering::SeqCst);
         // 测试进程的临时目录在不同 CI/宿主上可能尚未创建或受重定向影响；显式建一个
         // 专用子目录，避免 SQLite 报 "unable to open database file"。
-        let dir = std::env::temp_dir().join("d2x-lease-tests");
+        // 用工作区内的临时目录，避免受限环境中 TEMP 短路径导致 SQLite 打不开文件。
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../data/_testtmp/d2x-lease-tests");
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join(format!(
             "d2x-lease-test-{}-{}-{}.db",
@@ -958,5 +1039,118 @@ mod tests {
             .await
             .unwrap();
         assert!(msg.contains("旧版本"), "{msg}");
+    }
+
+    /// BE-01：STOPPED 运行可能仍在等底层 native 线程退出，其未过期的资源租约
+    /// 不能被 reconcile / acquire 的清理逻辑提前删除；过期后才由 reaper 兜底回收。
+    #[tokio::test]
+    async fn stopped_run_keeps_unexpired_lease_until_expiry() {
+        let p = mem().await;
+        let now = now_ms();
+        insert_run(&p, 1, "old-exec", "STOPPED", Some(now + 60_000)).await;
+        sqlx::query(
+            "INSERT INTO resource_lease (res_key, run_id, owner, lease_until, acquired_at) VALUES (?,?,?,?,?)",
+        )
+        .bind(KEY)
+        .bind(1i64)
+        .bind("old-exec")
+        .bind(now + 60_000)
+        .bind(now)
+        .execute(&p)
+        .await
+        .unwrap();
+
+        // 未过期：reconcile 不得删 STOPPED 的租约。
+        let r = reconcile_expired(&p).await.unwrap();
+        assert_eq!(r.leases, 0, "STOPPED 未过期租约必须保留: {r:?}");
+        assert!(
+            active_holder(&p, &key(), now).await.unwrap().is_some(),
+            "同资源仍应被视为占用"
+        );
+        // 其他 run 视其为 Busy，不能接管。
+        insert_run(&p, 2, "next-exec", "PENDING", None).await;
+        assert!(matches!(
+            acquire_resources(&p, &[key()], 2, "next-exec", 60_000)
+                .await
+                .unwrap(),
+            AcquireOutcome::Busy { .. }
+        ));
+
+        // 过期后：reconcile 正常回收租约。
+        sqlx::query("UPDATE resource_lease SET lease_until = ? WHERE res_key = ?")
+            .bind(now - 1)
+            .bind(KEY)
+            .execute(&p)
+            .await
+            .unwrap();
+        let r = reconcile_expired(&p).await.unwrap();
+        assert_eq!(r.leases, 1, "过期租约应被回收: {r:?}");
+        assert!(active_holder(&p, &key(), now).await.unwrap().is_none());
+
+        // 确认退出后的 release_run 仍能立即删除 STOPPED 租约。
+        insert_run(&p, 3, "old-exec", "STOPPED", Some(now + 60_000)).await;
+        sqlx::query(
+            "INSERT INTO resource_lease (res_key, run_id, owner, lease_until, acquired_at) VALUES (?,?,?,?,?)",
+        )
+        .bind(KEY)
+        .bind(3i64)
+        .bind("old-exec")
+        .bind(now + 60_000)
+        .bind(now)
+        .execute(&p)
+        .await
+        .unwrap();
+        release_run(&p, 3, "old-exec").await.unwrap();
+        assert!(active_holder(&p, &key(), now).await.unwrap().is_none());
+    }
+
+    /// CR-004：STOPPED 等待底层 native 线程退出期间，`refresh_stopped_lease` 必须把
+    /// 租约延长到原到期时刻之后，reaper 不会在原始到期点回收；非 owner / 锁数量不匹配
+    /// 返回 false 供调用方告警。
+    #[tokio::test]
+    async fn cr004_refresh_stopped_lease_extends_beyond_original_expiry() {
+        let p = mem().await;
+        let now = now_ms();
+        insert_run(&p, 1, "exec-a", "STOPPED", Some(now + 1_000)).await;
+        sqlx::query(
+            "INSERT INTO resource_lease (res_key, run_id, owner, lease_until, acquired_at) VALUES (?,?,?,?,?)",
+        )
+        .bind(KEY)
+        .bind(1i64)
+        .bind("exec-a")
+        .bind(now + 1_000)
+        .bind(now)
+        .execute(&p)
+        .await
+        .unwrap();
+
+        // 续租：租约延长到 60s 后；原始到期点之后的观察时刻仍在有效期内。
+        assert!(refresh_stopped_lease(&p, 1, "exec-a", 60_000, 1)
+            .await
+            .unwrap());
+        let h = active_holder(&p, &key(), now + 5_000)
+            .await
+            .unwrap()
+            .expect("续租后应覆盖原始到期时刻");
+        assert!(h.lease_until > now + 30_000, "{h:?}");
+        // reaper 不会把已续租的 STOPPED 租约当过期回收。
+        let r = reconcile_expired(&p).await.unwrap();
+        assert_eq!(
+            r.leases, 0,
+            "续租后的 STOPPED 租约不得被 reaper 回收: {r:?}"
+        );
+        // 其他 owner 不可续租。
+        assert!(!refresh_stopped_lease(&p, 1, "exec-b", 60_000, 1)
+            .await
+            .unwrap());
+        // 资源租约数量不匹配（被别处改了）→ false，调用方应告警。
+        sqlx::query("UPDATE resource_lease SET run_id = 999 WHERE res_key = ?")
+            .bind(KEY)
+            .execute(&p)
+            .await
+            .unwrap();
+        assert!(!refresh_stopped_lease(&p, 1, "exec-a", 60_000, 1)
+            .await
+            .unwrap());
     }
 }

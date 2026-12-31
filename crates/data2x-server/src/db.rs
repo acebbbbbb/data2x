@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS run (
     failed_tables INTEGER NOT NULL DEFAULT 0,
     params      TEXT,                        -- 本次运行的参数（json），WHERE 里的 :docs 用它渲染
     started_at  TEXT    NOT NULL,
+    queued_at   TEXT,                        -- 入队时间（PENDING 时写入；RUNNING 后 started_at 才是真实开始时间）
     finished_at TEXT,
     message     TEXT,
     priority    INTEGER NOT NULL DEFAULT 0,  -- 队列优先级：0 普通，100 维护/补数
@@ -578,6 +579,12 @@ CREATE INDEX IF NOT EXISTS idx_reconcile_job ON reconcile_log(job_id, ts);
 
 /// 当前程序认识的 schema 版本。历史版本按 `schema_migration` 逐级升级；
 /// 只允许前进，不允许静默跳过或降级。
+///
+/// DB-03 兼容约定：只有需要旧程序无法理解的**结构性**变更才提升本版本号；
+/// 纯加法可空列/索引（如 `run.queued_at`）在 [`run_migrations`] 末尾无条件幂等
+/// 补齐，不提升版本，从而让仍跑 `SCHEMA_VERSION=5` 的 0.13.0 服务在滚动
+/// 升级/回滚时不会被版本门禁拒绝启动。回滚到 0.12.9（`SCHEMA_VERSION=4`）
+/// 仍会被门禁拦截，受控步骤见 `docs/CHANGES_V0130.md`。
 pub const SCHEMA_VERSION: i64 = 5;
 
 /// 补列失败必须带表名/列名向上报错（SQLite 没有 ADD COLUMN IF NOT EXISTS）。
@@ -868,6 +875,18 @@ async fn run_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
             .await;
             v5.map_err(|e| anyhow::anyhow!("schema 迁移版本 5（资源队列）失败: {e:#}"))?;
         }
+
+        // ---- 0.13.x 兼容扩展（BE-10）：run.queued_at ----------------
+        // 纯加法可空列，**不提升 SCHEMA_VERSION**：已部署的 0.13.0 五服务
+        // （SCHEMA_VERSION=5）在滚动升级/回滚后仍能打开同一个库，不会被
+        // “数据库 schema 版本高于程序支持”门禁拦住（DB-03 的兼容窗口）。
+        // 新代码：入队写 queued_at，PENDING→RUNNING 时 started_at 覆盖为真实开始时间；
+        // 旧代码不认识该列也不受影响。已有记录把 queued_at 回填为 started_at（近似值）。
+        add_col!(conn, "run", "queued_at", "TEXT");
+        sqlx::query("UPDATE run SET queued_at = started_at WHERE queued_at IS NULL")
+            .execute(&mut *conn)
+            .await
+            .map_err(|e| anyhow::anyhow!("回填 run.queued_at 失败: {e}"))?;
         Ok(())
     }
     .await;
@@ -1024,7 +1043,9 @@ mod tests {
     }
 
     fn temp_db(tag: &str) -> String {
-        let dir = std::env::temp_dir().join(format!("data2x-db-test-{}", std::process::id()));
+        // 用工作区内的临时目录，避免受限环境中 TEMP 短路径导致 SQLite 打不开文件。
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../data/_testtmp/data2x-db-test");
         std::fs::create_dir_all(&dir).unwrap();
         // 线程名就是测试名（含 `::`），Windows 文件名不允许冒号；统一替换成下划线。
         let thread = std::thread::current()
@@ -1077,7 +1098,14 @@ mod tests {
         .unwrap();
         pool.close().await;
         let pool = open(&path).await.unwrap();
-        for col in ["params", "owner", "heartbeat_at", "lease_until", "priority", "tables"] {
+        for col in [
+            "params",
+            "owner",
+            "heartbeat_at",
+            "lease_until",
+            "priority",
+            "tables",
+        ] {
             let n: i64 = sqlx::query_scalar(&format!(
                 "SELECT COUNT(*) FROM pragma_table_info('run') WHERE name = '{col}'"
             ))
@@ -1203,6 +1231,81 @@ mod tests {
                 || msg.to_lowercase().contains("busy"),
             "错误应说明锁冲突，实际：{msg}"
         );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// BE-10 + DB-03：run.queued_at 是“不提升 SCHEMA_VERSION 的纯加法列”。
+    /// 已升到 v5 但还没有 queued_at 的 0.13.0 库，被新程序打开后自动补列并回填，
+    /// 版本仍停在 5（仍跑 v0.13.0 的其他服务/回滚实例不会被版本门禁拒绝启动）。
+    #[tokio::test]
+    async fn v5_additive_queued_at_keeps_schema_version_stable_for_rolling_upgrade() {
+        let path = temp_db("queued-at");
+        // 1) 先按新程序建库并插入一条旧式 run（started_at 有值、queued_at 为 NULL）。
+        let pool = open(&path).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO conn (id, name, kind, host, port, database, username, password, created_at, updated_at) \
+             VALUES (1, 's', 'hana', 'h', 1, 'T', 'u', '', 'x', 'x'), \
+                    (2, 'd', 'doris', 'h', 1, 'ODS', 'u', '', 'x', 'x'); \
+             INSERT INTO job (id, name, source_conn_id, target_conn_id, target_db, created_at, updated_at) \
+             VALUES (1, 'j-q', 1, 2, 'ODS', 'x', 'x');",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO run (job_id, trigger, status, total_tables, started_at, queued_at) \
+             VALUES (1, 'manual', 'RUNNING', 1, '2026-01-01T00:00:00+08:00', '2026-01-01T00:00:00+08:00')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let ver: i64 = sqlx::query_scalar("SELECT MAX(version) FROM schema_migration")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(ver, SCHEMA_VERSION, "纯加法列不应提升 schema 版本");
+        pool.close().await;
+
+        // 2) 模拟 0.13.0 旧库：没有 queued_at 列、schema_migration 最高 v5。
+        let raw = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(SqliteConnectOptions::new().filename(&path))
+            .await
+            .unwrap();
+        sqlx::raw_sql("ALTER TABLE run DROP COLUMN queued_at")
+            .execute(&raw)
+            .await
+            .expect("SQLite 需支持 DROP COLUMN 以模拟旧库");
+        raw.close().await;
+
+        // 3) 新程序打开旧库：补列成功、版本仍为 5、旧数据保留并回填 queued_at。
+        let pool = open(&path)
+            .await
+            .expect("纯加法扩展必须允许 0.13.0 v5 库直接打开");
+        let col: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pragma_table_info('run') WHERE name = 'queued_at'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(col, 1, "旧库应补上 run.queued_at");
+        let ver: i64 = sqlx::query_scalar("SELECT MAX(version) FROM schema_migration")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(ver, SCHEMA_VERSION, "补列后版本仍应是 5");
+        let (started, queued): (String, Option<String>) =
+            sqlx::query_as("SELECT started_at, queued_at FROM run WHERE id = 1")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(started, "2026-01-01T00:00:00+08:00");
+        assert_eq!(
+            queued.as_deref(),
+            Some("2026-01-01T00:00:00+08:00"),
+            "旧 run 的 queued_at 应回填为 started_at"
+        );
+        pool.close().await;
         let _ = std::fs::remove_file(&path);
     }
 }

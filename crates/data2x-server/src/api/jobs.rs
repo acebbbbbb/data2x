@@ -567,7 +567,7 @@ fn push_jobs_where(qb: &mut QueryBuilder<'_, Sqlite>, p: &JobsCursorQuery) {
         }
         JobStatusFilter::Running => {
             qb.push(
-                " AND (SELECT r.status FROM run r WHERE r.job_id = j.id ORDER BY r.id DESC LIMIT 1) = 'RUNNING'",
+                " AND (SELECT r.status FROM run r WHERE r.job_id = j.id ORDER BY r.id DESC LIMIT 1) IN ('RUNNING','PENDING')",
             );
         }
     }
@@ -1637,22 +1637,32 @@ pub(crate) async fn run_now(
     };
     let retry_params = params.clone();
     let retry_tables = tables.clone();
-    match crate::engine::remote::start_sync_priority(
-        &st,
-        id,
-        "manual",
-        tables,
-        params,
-        priority,
-    )
-    .await
+    match crate::engine::remote::start_sync_priority(&st, id, "manual", tables, params, priority)
+        .await
     {
         Ok(run_id) => Ok(Json(serde_json::json!({ "ok": true, "run_id": run_id }))),
         // 上一次刚跑完的那一瞬间还会有个尾巴：状态已经 SUCCEEDED，
         // 内存里的「在跑」标记晚一步才清。这里等它清干净再重试一次，
         // 免得界面 / 脚本 / 变更队列在同一秒里再点一次就被拒。
-        Err(e) if format!("{e:#}").contains("正在运行中") => {
-            crate::engine::runner::wait_idle(&st, 0, id).await;
+        // BE-04：按结构化错误（job_active）分支，wait_idle 查共享 DB + 本进程标记。
+        // CR-002：只有 existing 为 RUNNING（刚结束的尾部竞态）才做 ≤5s 短等待并重试；
+        // PENDING（可能排队数小时）直接返回 409 + existing_run_id，不阻塞 HTTP 请求。
+        Err(e) if crate::engine::queue::is_job_active(&e) => {
+            let se = crate::engine::queue::start_error(&e);
+            let existing = se.and_then(|s| s.existing_run_id).unwrap_or(0);
+            let status = se.and_then(|s| s.existing_status.as_deref()).unwrap_or("");
+            if status != "RUNNING" {
+                return Err(crate::engine::queue::start_error_to_api(e));
+            }
+            crate::engine::runner::wait_idle_for(
+                &st,
+                existing,
+                id,
+                std::time::Duration::from_secs(5),
+            )
+            .await;
+            // 重试一次：若原 RUNNING 仍未结束（长任务）或已有新活动运行，会立即再拿到
+            // 结构化 job_active（新鲜的 existing_run_id），映射为 409；不再进行等待。
             match crate::engine::remote::start_sync_priority(
                 &st,
                 id,
@@ -1664,10 +1674,10 @@ pub(crate) async fn run_now(
             .await
             {
                 Ok(run_id) => Ok(Json(serde_json::json!({ "ok": true, "run_id": run_id }))),
-                Err(e2) => Err(ApiError::bad_request(format!("{e2:#}"))),
+                Err(e2) => Err(crate::engine::queue::start_error_to_api(e2)),
             }
         }
-        Err(e) => Err(ApiError::bad_request(format!("{e:#}"))),
+        Err(e) => Err(crate::engine::queue::start_error_to_api(e)),
     }
 }
 
@@ -1831,7 +1841,9 @@ mod tests {
     /// 临时 SQLite + 最小 AppState：只插两条连接（id=1 hana 源、id=2 doris 目标），不碰用户 data2x.db。
     async fn test_state(tag: &str) -> (AppState, PathBuf) {
         let n = DB_SEQ.fetch_add(1, Ordering::SeqCst);
-        let path = std::env::temp_dir().join(format!(
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../data/_testtmp/jobs-tx");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join(format!(
             "data2x-jobs-tx-{}-{}-{}.db",
             std::process::id(),
             tag,
@@ -2809,6 +2821,106 @@ mod tests {
             .await
             .expect_err("总任务计数读取失败必须上报");
         assert_eq!(err.status, StatusCode::INTERNAL_SERVER_ERROR);
+        cleanup(&st, path).await;
+    }
+
+    /// CR-002：目标任务已有 PENDING 运行时，手动触发必须快速返回 409 + job_active +
+    /// existing_run_id，不得阻塞等待 60s。
+    #[tokio::test]
+    async fn cr002_run_now_pending_conflict_returns_409_without_blocking() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| std::env::set_var("DATA2X_PRECHECK", "off"));
+        let (st, path) = test_state("cr002-pending").await;
+        let j = create_ok(
+            &st,
+            job_in(
+                "cr002-pending",
+                vec![table("SAPHANADB", "VBAK", "dwd_vbak")],
+            ),
+        )
+        .await;
+        let ts = now();
+        let old = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO run (job_id, trigger, status, total_tables, started_at, queued_at, priority) \
+             VALUES (?, 'cron', 'PENDING', 1, ?, ?, 0) RETURNING id",
+        )
+        .bind(j.id)
+        .bind(&ts)
+        .bind(&ts)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+
+        let t0 = std::time::Instant::now();
+        let err = run_now(State(st.clone()), Path(j.id), Bytes::new())
+            .await
+            .expect_err("PENDING 应直接返回 409");
+        let elapsed = t0.elapsed();
+        assert_eq!(err.status, StatusCode::CONFLICT, "msg={}", err.message);
+        assert_eq!(err.code.as_deref(), Some("job_active"));
+        assert_eq!(err.existing_run_id, Some(old));
+        assert_eq!(err.existing_status.as_deref(), Some("PENDING"));
+        assert!(
+            elapsed < std::time::Duration::from_secs(2),
+            "PENDING 冲突不得阻塞等待（实测 {elapsed:?}）"
+        );
+        cleanup(&st, path).await;
+    }
+
+    /// CR-002：existing 为 RUNNING 的“刚结束尾巴”仍做 ≤5s 短等待并重试成功；
+    /// RUNNING 长任务则最多等短时间后返回 409，不出现 60s 阻塞。
+    #[tokio::test]
+    async fn cr002_run_now_running_tail_still_retries_and_succeeds() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| std::env::set_var("DATA2X_PRECHECK", "off"));
+        let (st, path) = test_state("cr002-running").await;
+        let j = create_ok(
+            &st,
+            job_in(
+                "cr002-running",
+                vec![table("SAPHANADB", "VBAK", "dwd_vbak")],
+            ),
+        )
+        .await;
+        let ts = now();
+        let old = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO run (job_id, trigger, status, total_tables, started_at, queued_at, priority) \
+             VALUES (?, 'cron', 'RUNNING', 1, ?, ?, 0) RETURNING id",
+        )
+        .bind(j.id)
+        .bind(&ts)
+        .bind(&ts)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        let db2 = st.db.clone();
+        let bg = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            sqlx::query("UPDATE run SET status='SUCCEEDED', finished_at=? WHERE id=?")
+                .bind(now())
+                .bind(old)
+                .execute(&db2)
+                .await
+                .unwrap();
+        });
+        let t0 = std::time::Instant::now();
+        let out = run_now(State(st.clone()), Path(j.id), Bytes::new())
+            .await
+            .expect("RUNNING 尾巴结束后应重试成功");
+        let elapsed = t0.elapsed();
+        bg.await.unwrap();
+        let new_id = out.0["run_id"].as_i64().expect("应返回新 run_id");
+        assert_ne!(new_id, old);
+        assert!(
+            elapsed < std::time::Duration::from_secs(5),
+            "RUNNING 尾部重试应很快成功（实测 {elapsed:?}）"
+        );
+        let st_new: String = sqlx::query_scalar("SELECT status FROM run WHERE id = ?")
+            .bind(new_id)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(st_new, "PENDING");
         cleanup(&st, path).await;
     }
 }

@@ -14,8 +14,8 @@
 use crate::error::{ApiError, ApiResult, ErrExt};
 use crate::state::AppState;
 use axum::extract::{Query, State};
-use axum::http::header;
-use axum::response::IntoResponse;
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
@@ -712,11 +712,76 @@ async fn delete_rule(
 
 // ────────────────────────────── Prometheus ──────────────────────────────
 
+/// 从请求头提取 `/metrics` 访问令牌：`Authorization: Bearer <token>` 或 `x-d2x-token: <token>`。
+/// 只从请求头读取，不接受 query（避免令牌进访问日志/Referer）。
+fn metrics_token_from_headers(headers: &HeaderMap) -> Option<String> {
+    if let Some(v) = headers.get("x-d2x-token").and_then(|v| v.to_str().ok()) {
+        let t = v.trim();
+        if !t.is_empty() {
+            return Some(t.to_string());
+        }
+    }
+    let v = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())?
+        .trim();
+    let rest = v
+        .strip_prefix("Bearer ")
+        .or_else(|| v.strip_prefix("bearer "))?
+        .trim();
+    if rest.is_empty() {
+        None
+    } else {
+        Some(rest.to_string())
+    }
+}
+
+/// 常量时间比较，避免按字节提前返回给令牌猜测留时间差。
+fn metrics_ct_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+/// 纯函数版鉴权，便于单测：`expected` 为空 = 未开启令牌保护（兼容默认 Prometheus 抓取）。
+fn metrics_authorized_with(expected: &str, headers: &HeaderMap) -> bool {
+    let expected = expected.trim();
+    if expected.is_empty() {
+        return true;
+    }
+    match metrics_token_from_headers(headers) {
+        Some(t) => metrics_ct_eq(&t, expected),
+        None => false,
+    }
+}
+
+/// 读取 `DATA2X_METRICS_TOKEN`（可选）。设置后匿名抓取 `/metrics` 返回 401，
+/// Prometheus 侧需用 `bearer_token` 或 `x-d2x-token` header 提供同一令牌；
+/// 未设置时保持原有公开抓取行为（建议同时在反向代理层限制来源网段）。
+fn metrics_authorized(headers: &HeaderMap) -> bool {
+    let expected = std::env::var("DATA2X_METRICS_TOKEN").unwrap_or_default();
+    metrics_authorized_with(&expected, headers)
+}
+
 /// `GET /metrics`：Prometheus 文本格式。
 ///
 /// 返回 `text/plain; version=0.0.4`。渲染逻辑在 `engine::stats::prometheus`
 /// （异步查库），这里只负责 HTTP 头，便于以后换成 `metrics` crate 也不用动路由。
-async fn metrics(State(st): State<AppState>) -> impl IntoResponse {
+/// 安全（SEC-01）：可通过 `DATA2X_METRICS_TOKEN` 开启令牌保护。
+async fn metrics(State(st): State<AppState>, headers: HeaderMap) -> Response {
+    if !metrics_authorized(&headers) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "metrics 需要访问令牌（DATA2X_METRICS_TOKEN）" })),
+        )
+            .into_response();
+    }
     let body = crate::engine::stats::prometheus(&st).await;
     (
         [(
@@ -725,11 +790,45 @@ async fn metrics(State(st): State<AppState>) -> impl IntoResponse {
         )],
         body,
     )
+        .into_response()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// SEC-01：`/metrics` 令牌保护（纯函数口径）：未设置令牌时兼容公开抓取；
+    /// 设置后必须 Bearer 或 x-d2x-token 完全一致，query/错误令牌一律拒绝。
+    #[test]
+    fn metrics_token_auth_is_optional_and_constant_time_compared() {
+        let empty = HeaderMap::new();
+        assert!(
+            metrics_authorized_with("", &empty),
+            "未设置令牌时应保持公开"
+        );
+        assert!(metrics_authorized_with("   ", &empty));
+
+        assert!(!metrics_authorized_with("s3cret", &empty));
+        let mut h = HeaderMap::new();
+        h.insert("x-d2x-token", "wrong".parse().unwrap());
+        assert!(!metrics_authorized_with("s3cret", &h));
+        h.insert("x-d2x-token", "s3cret".parse().unwrap());
+        assert!(metrics_authorized_with("s3cret", &h));
+
+        let mut h = HeaderMap::new();
+        h.insert(header::AUTHORIZATION, "Bearer s3cret".parse().unwrap());
+        assert!(metrics_authorized_with("s3cret", &h));
+        h.insert(
+            header::AUTHORIZATION,
+            "Bearer s3cret-longer".parse().unwrap(),
+        );
+        assert!(!metrics_authorized_with("s3cret", &h));
+        // 无 Bearer 前缀 / 空令牌一律拒绝
+        h.insert(header::AUTHORIZATION, "s3cret".parse().unwrap());
+        assert!(!metrics_authorized_with("s3cret", &h));
+        h.insert(header::AUTHORIZATION, "Bearer ".parse().unwrap());
+        assert!(!metrics_authorized_with("s3cret", &h));
+    }
 
     /// p95 与分桶降采样都是纯函数，最容易在重构时被悄悄改坏：
     /// p95 用最近秩法（10 个点 → 第 10 个），分桶按 step 对齐后取平均。

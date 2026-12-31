@@ -145,6 +145,9 @@ pub fn suggest(cols: &[ColumnInfo], pk: &[String], row_count: i64) -> Advice {
 }
 
 /// 连源库读元数据后给建议：表不存在返回 Err，行数取不到就按 0 处理（规则仍然成立）。
+///
+/// 先按连接类型（`conn.kind`）分支：HANA 源的元数据读取是同步驱动调用，必须放进
+/// `spawn_blocking`；MySQL/Doris 源走 MySQL 元数据接口，不再误发 HANA 目录 SQL。
 pub async fn analyze(
     state: &crate::state::AppState,
     conn_id: i64,
@@ -154,7 +157,20 @@ pub async fn analyze(
     let cfg = crate::api::connections::load_cfg(&state.db, conn_id)
         .await
         .map_err(|e| anyhow::anyhow!(e.message))?;
-    let (cols, pk) = crate::meta::hana::columns_with_pk(&cfg, schema, table)?;
+    let (cols, pk) = match crate::meta::kind_of(&cfg.kind) {
+        crate::meta::Kind::Hana => {
+            // 同步 HANA 驱动调用：放到 blocking 池，避免占住 tokio worker。
+            let (c, s, t) = (cfg.clone(), schema.to_string(), table.to_string());
+            tokio::task::spawn_blocking(move || crate::meta::hana::columns_with_pk(&c, &s, &t))
+                .await
+                .map_err(|e| anyhow::anyhow!("读取源表元数据任务异常终止：{e}"))??
+        }
+        _ => {
+            let cols = crate::meta::columns(&cfg, schema, table).await?;
+            let pk = crate::meta::primary_key(&cfg, schema, table).await?;
+            (cols, pk)
+        }
+    };
     if cols.is_empty() {
         anyhow::bail!("表 {schema}.{table} 不存在或没有列");
     }

@@ -25,9 +25,11 @@
 
 # syntax=docker/dockerfile:1.7
 
-# rust:1-bookworm 当前自带 rustc 1.100.0，与开发机 `rustc --version` 一致。
-# 不要用 rust-toolchain.toml 在这里 pin 版本：rustup 会把它当成另一套工具链重新下载。
-ARG RUST_VERSION=1
+# PT-05：精确到小版本，避免大版本浮动（1.101 → 1.102）让 clippy 新规则直接使构建飘红。
+# 固定为 1.101（rustc 1.101.0，与开发机 `rustc -V` 及 CI 工具链一致；更新工具链时三处同步）。
+# 不使用 rust-toolchain.toml 在此 pin 版本：rustup 可能当成另一套工具链重新下载；
+# 版本固定由本 ARG、CI 的 toolchain 与 Cargo.toml 的 rust-version 共同表达。
+ARG RUST_VERSION=1.101
 ARG CARGO_CHEF_VERSION=0.1.78
 ARG CARGO_BUILD_JOBS=6
 # 国内直连 PyPI 只有 400KB/s，dbt 依赖两百多兆，换清华源快一个数量级
@@ -137,6 +139,11 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharin
 FROM debian:bookworm-slim AS runtime
 
 ARG PIP_INDEX_URL
+# PT-01：镜像可追溯到构建时的 git commit。构建时传：
+#   docker build --build-arg GIT_REVISION=$(git rev-parse HEAD) -t data2x:ci .
+# 未传时为 unknown（不伪造 revision）。
+ARG GIT_REVISION=unknown
+LABEL org.opencontainers.image.revision="${GIT_REVISION}"
 
 # ca-certificates：rustls 要根证书才能访问 https（企业微信 / webhook）
 # tzdata：容器默认 UTC，不设会让调度时间偏 8 小时

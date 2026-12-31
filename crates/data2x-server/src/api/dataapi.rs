@@ -1682,7 +1682,7 @@ pub fn bind_params(sql: &str, map: &HashMap<String, String>) -> Result<String, S
                 }
                 let name: String = chars[i + 1..j].iter().collect();
                 if let Some(v) = map.get(&name) {
-                    out.push_str(&crate::sql_literal::mysql_literal(&v));
+                    out.push_str(&crate::sql_literal::mysql_literal(v));
                     i = j;
                     continue;
                 }

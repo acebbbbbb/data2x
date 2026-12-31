@@ -184,8 +184,25 @@ pub async fn init(role: &str, spawn_scheduler: bool) -> anyhow::Result<AppState>
 
     // 角色已在 Settings::from_env_with_role 内按「环境变量优先，其次 bin 传入」解析；
     // 内部令牌校验也已在该处完成（上面）。
-    // 首次建号：认证开启时用随机口令，避免默认 admin/admin；口令只在本次启动日志里出现一次。
-    crate::auth::ensure_admin(&pool, settings.auth_on).await?;
+    // BE-09：首次建号/弱口令字典体检只在会签发登录会话的角色（all/control）执行；
+    // executor/notify/dataapi/modeling 不提供登录，启动时不做无谓的 PBKDF2 扫描。
+    // 同时放到 spawn_blocking，避免 20 次 PBKDF2 校验阻塞 async 启动线程。
+    if matches!(settings.role.as_str(), "all" | "control") {
+        let admin_pool = pool.clone();
+        let admin_auth = settings.auth_on;
+        let rt = tokio::runtime::Handle::current();
+        match tokio::task::spawn_blocking(move || {
+            rt.block_on(crate::auth::ensure_admin(&admin_pool, admin_auth))
+        })
+        .await
+        {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => return Err(e),
+            Err(e) => anyhow::bail!("建号/弱口令体检后台任务失败: {e}"),
+        }
+    } else {
+        tracing::info!("[{role}] 非登录角色：跳过 ensure_admin 弱口令扫描（BE-09）");
+    }
     tracing::info!(
         "[{role}] 引擎={} 并发上限={} executor={} notify={}",
         settings.engine,
@@ -216,7 +233,7 @@ pub async fn init(role: &str, spawn_scheduler: bool) -> anyhow::Result<AppState>
     crate::engine::lease::spawn_reaper(state.db.clone(), &state.cfg.role);
     // 持久化资源队列派发器：只有真正执行运行的角色需要（单体 all / 执行器 executor）。
     #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
-    if matches!(state.cfg.role.as_str(), "all" | "executor") {
+    if crate::engine::runner::local_execution_allowed(&state) {
         crate::engine::runner::spawn_dispatcher(state.clone());
     }
     // 建模台自举：只属于 modeling（以及启用全部 feature 的单体 all）；

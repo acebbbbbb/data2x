@@ -101,6 +101,11 @@ pub(crate) async fn detail(
             "ok_tables": r.get::<i64, _>("ok_tables"),
             "failed_tables": r.get::<i64, _>("failed_tables"),
             "started_at": r.get::<String, _>("started_at"),
+            // BE-10：PENDING 时 started_at 暂等于入队时刻，queued_at 始终是入队时间；
+            // promote 为 RUNNING 后 started_at 才是真实开始时间。
+            "queued_at": r.get::<Option<String>, _>("queued_at"),
+            "priority": r.get::<Option<i64>, _>("priority"),
+            "tables": r.get::<Option<String>, _>("tables"),
             "finished_at": r.get::<Option<String>, _>("finished_at"),
             "message": r.get::<Option<String>, _>("message"),
         })),
@@ -156,7 +161,7 @@ async fn retry_failed(
     }
     match crate::engine::remote::start_sync(&st, job_id, "retry", Some(ids), params).await {
         Ok(run_id) => Ok(Json(serde_json::json!({ "ok": true, "run_id": run_id }))),
-        Err(e) => Err(crate::error::ApiError::bad_request(format!("{e:#}"))),
+        Err(e) => Err(crate::engine::queue::start_error_to_api(e)),
     }
 }
 
@@ -181,7 +186,7 @@ async fn retry_table(
         .map(crate::engine::params::from_json_str);
     match crate::engine::remote::start_sync(&st, job_id, "retry", Some(vec![jt]), params).await {
         Ok(run_id) => Ok(Json(serde_json::json!({ "ok": true, "run_id": run_id }))),
-        Err(e) => Err(crate::error::ApiError::bad_request(format!("{e:#}"))),
+        Err(e) => Err(crate::engine::queue::start_error_to_api(e)),
     }
 }
 
@@ -209,12 +214,31 @@ async fn stop(
         .rows_affected();
         if n == 1 {
             st.running.lock().await.remove(&job_id);
-            return Ok(Json(
-                serde_json::json!({ "ok": true, "stopped_jobs": 0 }),
-            ));
+            return Ok(Json(serde_json::json!({ "ok": true, "stopped_jobs": 0 })));
         }
     }
-    // 先标记，运行中会把 SeaTunnel 作业一起停掉
+    // BE-07：先一次性收集所有非终态 run_table 的 (id, st_job_id)（native_key = run_table.id），
+    // 再下发停止信号，最后统一 UPDATE。旧实现先把 run_table 改成 STOPPED、再按
+    // status='RUNNING' 查 st_job_id，导致 SeaTunnel 远端作业永远停不掉。
+    let rows = sqlx::query(
+        "SELECT id, st_job_id FROM run_table WHERE run_id = ? \
+         AND status NOT IN ('SUCCEEDED','FAILED','STOPPED') ORDER BY id",
+    )
+    .bind(id)
+    .fetch_all(&st.db)
+    .await
+    .api_err()?;
+    let pending_jobs: Vec<(i64, Option<String>)> = rows
+        .iter()
+        .map(|r| {
+            (
+                r.get::<i64, _>("id"),
+                r.get::<Option<String>, _>("st_job_id"),
+            )
+        })
+        .collect();
+
+    // 标记 run STOPPED，让执行循环尽快看到；实际资源释放由 runner 等底层线程退出后执行。
     sqlx::query("UPDATE run SET status='STOPPED', finished_at=? WHERE id=? AND status='RUNNING'")
         .bind(crate::db::now())
         .bind(id)
@@ -222,41 +246,34 @@ async fn stop(
         .await
         .api_err()?;
 
-    // 原生引擎：直接掐进程内的 reader/uploader（否则线程可能卡在通道上，
-    // 运行会一直挂着、源库 gate 一直被占，其它任务全被跳过）
-    let native_ids: Vec<i64> =
-        sqlx::query_scalar("SELECT id FROM run_table WHERE run_id = ? AND status = 'RUNNING'")
-            .bind(id)
-            .fetch_all(&st.db)
-            .await
-            .api_err()?;
-    let mut stopped = 0;
-    for rt_id in &native_ids {
-        st.native.cancel(*rt_id).await;
-        stopped += 1;
+    // 先发停止信号：原生引擎 cancel 进程内 reader/uploader；SeaTunnel 调远端 stop。
+    let mut stopped = 0i64;
+    for (rt_id, sid) in &pending_jobs {
+        match sid.as_deref().filter(|s| !s.trim().is_empty()) {
+            Some(sid) => match st.st.stop(sid).await {
+                Ok(()) => stopped += 1,
+                Err(e) => {
+                    tracing::warn!("run #{id}: 停止 SeaTunnel 作业 {sid} 失败: {e:#}");
+                }
+            },
+            None => {
+                st.native.cancel(*rt_id).await;
+                stopped += 1;
+            }
+        }
     }
-    if !native_ids.is_empty() {
+    // 再统一更新所有非终态表记录（含 PENDING / RUNNING）。
+    if !pending_jobs.is_empty() {
         sqlx::query(
-            "UPDATE run_table SET status='STOPPED', finished_at=?, message=COALESCE(NULLIF(message,''),'人工停止') WHERE run_id=? AND status='RUNNING'",
+            "UPDATE run_table SET status='STOPPED', finished_at=?, \
+             message=COALESCE(NULLIF(message,''),'人工停止') \
+             WHERE run_id=? AND status NOT IN ('SUCCEEDED','FAILED','STOPPED')",
         )
         .bind(crate::db::now())
         .bind(id)
         .execute(&st.db)
         .await
         .api_err()?;
-    }
-
-    let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT st_job_id FROM run_table WHERE run_id = ? AND status = 'RUNNING' AND st_job_id IS NOT NULL",
-    )
-    .bind(id)
-    .fetch_all(&st.db)
-    .await
-    .api_err()?;
-    for sid in ids {
-        if st.st.stop(&sid).await.is_ok() {
-            stopped += 1;
-        }
     }
     Ok(Json(
         serde_json::json!({ "ok": true, "stopped_jobs": stopped }),
@@ -1764,4 +1781,193 @@ pub fn routes() -> Router<AppState> {
         .route("/api/runs/{id}/stop", post(stop))
         .route("/api/runs/{id}/retry", post(retry_failed))
         .route("/api/runs/tables/{rt_id}/retry", post(retry_table))
+}
+
+#[cfg(all(test, feature = "svc_control", feature = "svc_dataapi"))]
+mod tests {
+    use super::*;
+    use crate::state::Settings;
+    use std::sync::{Arc, Mutex};
+
+    fn settings(st_url: String) -> Arc<Settings> {
+        Arc::new(Settings {
+            engine: "seatunnel".into(),
+            st_url,
+            work_dir: std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../data/_testtmp/be-queue-tests")
+                .join("work")
+                .to_string_lossy()
+                .to_string(),
+            retries: 0,
+            poll_ms: 100,
+            webhook: None,
+            webhook_kind: "dingtalk".into(),
+            webhook_on: "fail".into(),
+            max_runs: 2,
+            role: "all".into(),
+            internal_token: "test-token-0123456789abcdef0123456789abcdef".into(),
+            executor_url: None,
+            notify_url: None,
+            deps: vec![],
+            auth_on: false,
+            session_hours: 1,
+        })
+    }
+
+    async fn build_state(st_url: String, tag: &str) -> (AppState, String) {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../data/_testtmp/be-queue-tests");
+        std::fs::create_dir_all(&dir).ok();
+        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let path = dir.join(format!("runs-{tag}-{}-{}.db", std::process::id(), n));
+        let _ = std::fs::remove_file(&path);
+        let p = path.to_string_lossy().to_string();
+        let db = crate::db::open(&p).await.unwrap();
+        let state = AppState {
+            db,
+            st: crate::engine::seatunnel::StClient::new(st_url.clone()),
+            native: Arc::new(crate::engine::native::Hub::new()),
+            running: Default::default(),
+            sem: Arc::new(tokio::sync::Semaphore::new(2)),
+            gate: Arc::new(crate::engine::resource::Gate::new()),
+            limiter: Arc::new(crate::engine::ratelimit::Limiter::default()),
+            cfg: settings(st_url),
+        };
+        (state, p)
+    }
+
+    async fn seed_job(db: &sqlx::SqlitePool) -> i64 {
+        let ts = crate::db::now();
+        for (id, name, kind, host, port, database) in [
+            (1i64, "src-runs", "hana", "127.0.0.1", 1i64, "T"),
+            (2i64, "dst-runs", "doris", "127.0.0.1", 1i64, "ODS"),
+        ] {
+            sqlx::query(
+                "INSERT OR IGNORE INTO conn (id, name, kind, host, port, database, username, password, created_at, updated_at) \
+                 VALUES (?,?,?,?,?,?, 'u', '', ?, ?)",
+            )
+            .bind(id)
+            .bind(name)
+            .bind(kind)
+            .bind(host)
+            .bind(port)
+            .bind(database)
+            .bind(&ts)
+            .bind(&ts)
+            .execute(db)
+            .await
+            .unwrap();
+        }
+        sqlx::query_scalar(
+            "INSERT INTO job (name, source_conn_id, target_conn_id, target_db, created_at, updated_at) \
+             VALUES ('j-runs-stop', 1, 2, 'ODS', ?, ?) RETURNING id",
+        )
+        .bind(&ts)
+        .bind(&ts)
+        .fetch_one(db)
+        .await
+        .unwrap()
+    }
+
+    async fn spawn_mock_st() -> (String, Arc<Mutex<Vec<String>>>, tokio::task::JoinHandle<()>) {
+        let hits: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let h = hits.clone();
+        let app = axum::Router::new().route(
+            "/stop-job",
+            axum::routing::post(move |axum::Json(body): axum::Json<serde_json::Value>| {
+                let h = h.clone();
+                async move {
+                    if let Some(id) = body.get("jobId").and_then(|v| v.as_str()) {
+                        h.lock().unwrap().push(id.to_string());
+                    }
+                    axum::Json(serde_json::json!({"ok": true}))
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        (format!("http://{addr}"), hits, handle)
+    }
+
+    /// BE-07：先把所有非终态 run_table 的 st_job_id 收集起来再下发停止，
+    /// 每个 SeaTunnel 作业都真正收到 stop；stopped_jobs 按实际停止计数。
+    #[tokio::test]
+    async fn be07_stop_calls_seatunnel_stop_for_every_running_table_before_update() {
+        let (st_url, hits, server) = spawn_mock_st().await;
+        let (state, _path) = build_state(st_url, "be07").await;
+        let job = seed_job(&state.db).await;
+        let ts = "2026-01-01T00:00:00+08:00";
+        let run_id: i64 = sqlx::query_scalar(
+            "INSERT INTO run (job_id, trigger, status, total_tables, started_at, queued_at) \
+             VALUES (?, 'manual', 'RUNNING', 4, ?, ?) RETURNING id",
+        )
+        .bind(job)
+        .bind(ts)
+        .bind(ts)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+        for (id, status, sid) in [
+            (11i64, "RUNNING", Some("sid-1")),
+            (12i64, "RUNNING", Some("sid-2")),
+            (13i64, "RUNNING", None::<&str>),
+            (14i64, "SUCCEEDED", Some("sid-done")),
+        ] {
+            sqlx::query(
+                "INSERT INTO run_table (id, run_id, job_table_id, target_table, status, st_job_id) \
+                 VALUES (?, ?, ?, 'TT', ?, ?)",
+            )
+            .bind(id)
+            .bind(run_id)
+            .bind(id)
+            .bind(status)
+            .bind(sid)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        }
+
+        let out = stop(State(state.clone()), Path(run_id))
+            .await
+            .expect("stop handler 应成功");
+        let v = out.0;
+        assert_eq!(v["ok"], true);
+        assert_eq!(
+            v["stopped_jobs"], 3,
+            "2 个 SeaTunnel 作业 + 1 个原生任务都应计入实际停止"
+        );
+        let mut got = hits.lock().unwrap().clone();
+        got.sort();
+        assert_eq!(
+            got,
+            vec!["sid-1".to_string(), "sid-2".to_string()],
+            "每个 st_job_id 都必须调用 stop"
+        );
+        assert!(!got.contains(&"sid-done".to_string()), "已完成的不再 stop");
+
+        let rows: Vec<(i64, String)> =
+            sqlx::query_as("SELECT id, status FROM run_table WHERE run_id = ? ORDER BY id")
+                .bind(run_id)
+                .fetch_all(&state.db)
+                .await
+                .unwrap();
+        for (id, st) in &rows {
+            if *id == 14 {
+                assert_eq!(st, "SUCCEEDED", "终态行不得被改写");
+            } else {
+                assert_eq!(st, "STOPPED", "非终态行统一 STOPPED: {id}");
+            }
+        }
+        let run_st: String = sqlx::query_scalar("SELECT status FROM run WHERE id = ?")
+            .bind(run_id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        assert_eq!(run_st, "STOPPED");
+        server.abort();
+    }
 }

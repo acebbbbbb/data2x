@@ -76,6 +76,28 @@ pub async fn start_group(state: &AppState, parent_id: i64, trigger: &str) -> any
     Ok(v.get("children").and_then(|x| x.as_u64()).unwrap_or(0) as usize)
 }
 
+/// 唤醒执行器的队列派发循环（BE-02/BE-05）：控制面入队后不需要、也不应该在本进程
+/// 抢租约/执行，只通知 executor 立刻扫一次队列。执行器后台仍每秒轮询兜底。
+pub async fn wake_executor(state: &AppState) -> anyhow::Result<()> {
+    let Some(base) = state.cfg.executor_url.clone() else {
+        return Ok(());
+    };
+    let url = format!("{}/internal/sync/wake", base.trim_end_matches('/'));
+    let resp = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(3))
+        .build()?
+        .post(&url)
+        .header("x-d2x-token", &state.cfg.internal_token)
+        .json(&serde_json::json!({}))
+        .send()
+        .await
+        .map_err(|e| anyhow::anyhow!("连不上执行器 {url}：{e}"))?;
+    if !resp.status().is_success() {
+        anyhow::bail!("唤醒执行器失败：HTTP {}", resp.status());
+    }
+    Ok(())
+}
+
 async fn post(state: &AppState, base: &str, path: &str, body: Value) -> anyhow::Result<Value> {
     let url = format!("{}{}", base.trim_end_matches('/'), path);
     let resp = reqwest::Client::builder()
@@ -93,10 +115,34 @@ async fn post(state: &AppState, base: &str, path: &str, body: Value) -> anyhow::
     if !status.is_success() {
         // 执行器把拒绝原因放在 `{"error": "…"}` 里（排队中/并发上限/正在运行）。
         // 原样抛出去，控制面的 400 文案才和单体模式一致。
-        let msg = serde_json::from_str::<Value>(&text)
-            .ok()
+        let parsed = serde_json::from_str::<Value>(&text).ok();
+        let msg = parsed
+            .as_ref()
             .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(String::from))
             .unwrap_or_else(|| format!("{status}: {text}"));
+        // BE-03/BE-04：executor 的 409 + code=job_active 还原成结构化 StartError，
+        // 调用方（backfill / chain / run_now / 补数脚本）按类型/错误码等待或跳过，
+        // 不靠中文文案匹配。
+        let code = parsed
+            .as_ref()
+            .and_then(|v| v.get("code").and_then(|c| c.as_str()));
+        let existing_run = parsed
+            .as_ref()
+            .and_then(|v| v.get("existing_run_id").and_then(|x| x.as_i64()));
+        let existing_status = parsed
+            .as_ref()
+            .and_then(|v| v.get("existing_status").and_then(|x| x.as_str()))
+            .unwrap_or("UNKNOWN");
+        if let Some(run_id) = existing_run {
+            if code == Some(crate::engine::queue::ERR_JOB_ACTIVE) || status.as_u16() == 409 {
+                return Err(crate::engine::queue::StartError::job_active_message(
+                    run_id,
+                    existing_status,
+                    msg,
+                )
+                .into());
+            }
+        }
         anyhow::bail!("{msg}");
     }
     serde_json::from_str::<Value>(&text)

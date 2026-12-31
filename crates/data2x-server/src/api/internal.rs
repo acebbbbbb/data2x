@@ -42,6 +42,7 @@ pub fn routes() -> Router<AppState> {
     crate::api::internal_http::health_routes()
         .route("/internal/sync/start", post(sync_start))
         .route("/internal/sync/group", post(sync_group))
+        .route("/internal/sync/wake", post(sync_wake))
         .route("/internal/sync/status", get(sync_status))
 }
 
@@ -79,8 +80,20 @@ async fn sync_start(
         b.priority.unwrap_or(0),
     )
     .await
-    .map_err(|e| crate::error::ApiError::bad_request(format!("{e:#}")))?;
+    .map_err(crate::engine::queue::start_error_to_api)?;
     Ok(Json(json!({"ok": true, "run_id": run_id})))
+}
+
+/// 控制面入队后唤醒执行器的派发循环（BE-02/BE-05）。
+/// 只触发一次本地派发提醒，不启动运行、不抢租约；非执行角色收到时为空操作。
+async fn sync_wake(
+    State(st): State<AppState>,
+    _auth: InternalAuth,
+    h: HeaderMap,
+) -> crate::error::ApiResult<Json<Value>> {
+    guard!(st, h);
+    crate::engine::runner::wake_dispatch(&st).await;
+    Ok(Json(json!({"ok": true})))
 }
 
 #[derive(Debug, Deserialize)]
@@ -179,7 +192,10 @@ mod tests {
     }
 
     async fn state_with_token(token: &str) -> (AppState, std::path::PathBuf) {
-        let path = std::env::temp_dir().join(format!(
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../data/_testtmp/be-queue-tests");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join(format!(
             "d2x-internal-test-{}-{}.db",
             std::process::id(),
             std::time::SystemTime::now()
@@ -336,6 +352,99 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
+        cleanup(&path);
+    }
+
+    /// BE-03/BE-04 错误 JSON 契约：/internal/sync/start 撞已有 PENDING 时返回
+    /// 409 + `code:"job_active"` + `existing_run_id`，且不修改原 run、不新建 run。
+    #[tokio::test]
+    async fn sync_start_job_active_returns_409_structured_contract() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| std::env::set_var("DATA2X_PRECHECK", "off"));
+        let (st, path) = state_with_token(TOKEN).await;
+        let ts = crate::db::now();
+        for (id, name, kind, host, port, database) in [
+            (1i64, "src-int", "hana", "127.0.0.1", 1i64, "T"),
+            (2i64, "dst-int", "doris", "192.0.2.1", 3306i64, "ODS"),
+        ] {
+            sqlx::query(
+                "INSERT INTO conn (id, name, kind, host, port, database, username, password, created_at, updated_at) \
+                 VALUES (?,?,?,?,?,?, 'u', '', ?, ?)",
+            )
+            .bind(id)
+            .bind(name)
+            .bind(kind)
+            .bind(host)
+            .bind(port)
+            .bind(database)
+            .bind(&ts)
+            .bind(&ts)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        }
+        let job: i64 = sqlx::query_scalar(
+            "INSERT INTO job (name, source_conn_id, target_conn_id, target_db, created_at, updated_at) \
+             VALUES ('j-int-409', 1, 2, 'ODS', ?, ?) RETURNING id",
+        )
+        .bind(&ts)
+        .bind(&ts)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        let jt: i64 = sqlx::query_scalar(
+            "INSERT INTO job_table (job_id, source_schema, source_table, target_table, load_mode, created_at, updated_at) \
+             VALUES (?, 'S', 'T', 'TT', 'full', ?, ?) RETURNING id",
+        )
+        .bind(job)
+        .bind(&ts)
+        .bind(&ts)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        let old: i64 = sqlx::query_scalar(
+            "INSERT INTO run (job_id, trigger, status, total_tables, started_at, queued_at, priority) \
+             VALUES (?, 'cron', 'PENDING', 1, ?, ?, 0) RETURNING id",
+        )
+        .bind(job)
+        .bind(&ts)
+        .bind(&ts)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+
+        let body =
+            format!(r#"{{"job_id":{job},"trigger":"manual","tables":[{jt}],"priority":100}}"#);
+        let (status, resp) = call(
+            &st,
+            "POST",
+            "/internal/sync/start",
+            &[("x-d2x-token", TOKEN)],
+            &body,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "body={resp}");
+        let v: Value = serde_json::from_str(&resp).unwrap();
+        assert_eq!(v["code"], "job_active", "body={resp}");
+        assert_eq!(v["existing_run_id"], old, "body={resp}");
+        assert!(v["error"].as_str().is_some_and(|m| !m.is_empty()));
+
+        // 原 run 未被抬优先级/改写 tables；没有新增 run。
+        let (prio, tables, run_status): (i64, Option<String>, String) =
+            sqlx::query_as("SELECT priority, tables, status FROM run WHERE id = ?")
+                .bind(old)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        assert_eq!(prio, 0);
+        assert_eq!(tables, None);
+        assert_eq!(run_status, "PENDING");
+        let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM run WHERE job_id = ?")
+            .bind(job)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(total, 1);
         cleanup(&path);
     }
 }

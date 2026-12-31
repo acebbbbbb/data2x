@@ -79,7 +79,9 @@ fn prop_bool(map: &std::collections::HashMap<String, String>, key: &str, default
 }
 
 fn prop_i64(map: &std::collections::HashMap<String, String>, key: &str, default: i64) -> i64 {
-    map.get(key).and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(default)
+    map.get(key)
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .unwrap_or(default)
 }
 
 /// 从 `BUILD IMMEDIATE REFRESH AUTO ON SCHEDULE EVERY 1 HOUR STARTS ...` 取刷新方式。
@@ -104,7 +106,10 @@ fn refresh_method_of(info: &str) -> String {
 fn partition_type_of(raw: &str) -> String {
     if let Some(p) = raw.find("partitionType=") {
         let rest = &raw[p + "partitionType=".len()..];
-        let t: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        let t: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
         if !t.is_empty() {
             return t;
         }
@@ -381,7 +386,11 @@ async fn collect(st: &AppState, id: i64, db: &str, with_counts: bool) -> ApiResu
                 refresh_partition_num: prop_i64(&props, "refresh_partition_num", 1),
                 grace_period: prop_i64(&props, "grace_period", 0),
                 use_for_rewrite: prop_bool(&props, "use_for_rewrite", true),
-                enable_nondeterministic_function: prop_bool(&props, "enable_nondeterministic_function", false),
+                enable_nondeterministic_function: prop_bool(
+                    &props,
+                    "enable_nondeterministic_function",
+                    false,
+                ),
                 last_status: last
                     .map(|t| t.get(1).cloned().unwrap_or_default())
                     .unwrap_or_default(),
@@ -412,40 +421,6 @@ async fn collect(st: &AppState, id: i64, db: &str, with_counts: bool) -> ApiResu
         at: chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string(),
         views,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn db_name_must_be_plain_identifier() {
-        assert!(safe_ident("warehouses"));
-        assert!(safe_ident("d2x_dwd"));
-        assert!(!safe_ident("warehouses`; drop table x"));
-        assert!(!safe_ident(""));
-        assert!(!safe_ident("a-b"));
-    }
-
-    #[test]
-    fn mv_properties_and_refresh_info_parse_for_settings() {
-        let props = mv_property_map("{enable_nondeterministic_function=true, workload_group=wg_sync}");
-        assert_eq!(props.get("workload_group").map(String::as_str), Some("wg_sync"));
-        assert!(prop_bool(&props, "enable_nondeterministic_function", false));
-        assert!(prop_bool(&props, "use_for_rewrite", true));
-        assert_eq!(prop_i64(&props, "refresh_partition_num", 1), 1);
-        let info = "BUILD IMMEDIATE REFRESH AUTO ON SCHEDULE EVERY 1 HOUR STARTS \"2026-12-12 03:50:00\"";
-        assert_eq!(refresh_method_of(info), "AUTO");
-        assert_eq!(every_minutes_of(info), Some(60));
-        let complete = "BUILD IMMEDIATE REFRESH COMPLETE ON SCHEDULE EVERY 15 MINUTE";
-        assert_eq!(refresh_method_of(complete), "COMPLETE");
-        assert_eq!(every_minutes_of(complete), Some(15));
-        assert_eq!(
-            partition_type_of("MTMVPartitionInfo{partitionType=FOLLOW_BASE_TABLE, partitionCol='GJAHR'}"),
-            "FOLLOW_BASE_TABLE"
-        );
-        assert_eq!(partition_type_of("MTMVPartitionInfo{partitionType=SELF_MANAGE}"), "SELF_MANAGE");
-    }
 }
 
 /// 视图同步穿透：每张 MV 依赖哪些表，以及这些表有没有正在跑的表同步任务。
@@ -1067,7 +1042,10 @@ async fn update_settings(
     }
     if let Some(rw) = body.use_for_rewrite {
         if prop_bool(&cur_props, "use_for_rewrite", true) != rw {
-            sets.push(format!("\"use_for_rewrite\" = \"{}\"", if rw { "true" } else { "false" }));
+            sets.push(format!(
+                "\"use_for_rewrite\" = \"{}\"",
+                if rw { "true" } else { "false" }
+            ));
         }
     }
     if !sets.is_empty() {
@@ -1145,4 +1123,48 @@ async fn task_history(
         "ok": true, "name": name, "database": db, "hours": hours,
         "total": items.len(), "items": items,
     })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn db_name_must_be_plain_identifier() {
+        assert!(safe_ident("warehouses"));
+        assert!(safe_ident("d2x_dwd"));
+        assert!(!safe_ident("warehouses`; drop table x"));
+        assert!(!safe_ident(""));
+        assert!(!safe_ident("a-b"));
+    }
+
+    #[test]
+    fn mv_properties_and_refresh_info_parse_for_settings() {
+        let props =
+            mv_property_map("{enable_nondeterministic_function=true, workload_group=wg_sync}");
+        assert_eq!(
+            props.get("workload_group").map(String::as_str),
+            Some("wg_sync")
+        );
+        assert!(prop_bool(&props, "enable_nondeterministic_function", false));
+        assert!(prop_bool(&props, "use_for_rewrite", true));
+        assert_eq!(prop_i64(&props, "refresh_partition_num", 1), 1);
+        let info =
+            "BUILD IMMEDIATE REFRESH AUTO ON SCHEDULE EVERY 1 HOUR STARTS \"2026-12-12 03:50:00\"";
+        assert_eq!(refresh_method_of(info), "AUTO");
+        assert_eq!(every_minutes_of(info), Some(60));
+        let complete = "BUILD IMMEDIATE REFRESH COMPLETE ON SCHEDULE EVERY 15 MINUTE";
+        assert_eq!(refresh_method_of(complete), "COMPLETE");
+        assert_eq!(every_minutes_of(complete), Some(15));
+        assert_eq!(
+            partition_type_of(
+                "MTMVPartitionInfo{partitionType=FOLLOW_BASE_TABLE, partitionCol='GJAHR'}"
+            ),
+            "FOLLOW_BASE_TABLE"
+        );
+        assert_eq!(
+            partition_type_of("MTMVPartitionInfo{partitionType=SELF_MANAGE}"),
+            "SELF_MANAGE"
+        );
+    }
 }

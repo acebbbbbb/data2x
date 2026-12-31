@@ -144,6 +144,25 @@ pub fn verify_password(pw: &str, stored: &str) -> bool {
     ct_eq(&calc, &dk)
 }
 
+/// 在线程池中计算 PBKDF2 口令哈希。
+///
+/// 10 万次纯软件 HMAC-SHA256 在 debug 构建下单次可达 10–20 秒（release 约 30ms），
+/// 直接在 tokio worker 上跑会占住工作线程、拉高健康检查等 API 的尾延迟；
+/// 所有 async 调用点（登录/建用户/改密/重置/启动建号）都应走这里。
+pub async fn hash_password_async(pw: String) -> anyhow::Result<String> {
+    tokio::task::spawn_blocking(move || hash_password(&pw))
+        .await
+        .map_err(|e| anyhow::anyhow!("口令哈希任务异常终止：{e}"))
+}
+
+/// 在线程池中校验 PBKDF2 口令；`JoinError` 与「口令错误」严格区分，避免把任务
+/// 异常吞成 401。
+pub async fn verify_password_async(pw: String, stored: String) -> anyhow::Result<bool> {
+    tokio::task::spawn_blocking(move || verify_password(&pw, &stored))
+        .await
+        .map_err(|e| anyhow::anyhow!("口令校验任务异常终止：{e}"))
+}
+
 fn token() -> String {
     use rand::RngCore;
     let mut b = [0u8; 32];
@@ -324,11 +343,17 @@ async fn weak_admin_usernames(pool: &SqlitePool) -> anyhow::Result<Vec<String>> 
     )
     .fetch_all(pool)
     .await?;
-    Ok(admins
-        .into_iter()
-        .filter(|(_, hash)| is_default_weak_password(hash))
-        .map(|(name, _)| name)
-        .collect())
+    // 每个候选口令都要实算 PBKDF2（字典 20 条，多核并行）；放到 blocking 池，
+    // 不占用 tokio worker，避免多容器同时冷启动时拖慢健康检查。
+    tokio::task::spawn_blocking(move || {
+        admins
+            .into_iter()
+            .filter(|(_, hash)| is_default_weak_password(hash))
+            .map(|(name, _)| name)
+            .collect()
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!("弱口令体检任务异常终止：{e}"))
 }
 
 /// 已开启认证且库里存在默认/弱口令 admin：强制用 `DATA2X_ADMIN_PASSWORD` 重置，
@@ -357,7 +382,7 @@ async fn remediate_weak_admin_passwords(
             )
         })?;
     }
-    let h = hash_password(env_pw);
+    let h = hash_password_async(env_pw.to_string()).await?;
     let now = crate::db::now();
     for username in &weak {
         sqlx::query("UPDATE app_user SET password_hash = ?, updated_at = ? WHERE username = ?")
@@ -419,7 +444,7 @@ async fn ensure_admin_with_password(
     // 避免再出现「新环境默认 admin/admin」这种可枚举凭据。
     let (password, from_env, generated) = initial_admin_password(env_pw);
     let now = crate::db::now();
-    let h = hash_password(&password);
+    let h = hash_password_async(password.clone()).await?;
     // 第二轮复审：先 COUNT 再 INSERT 在「多进程同时首启」时会撞 UNIQUE。
     // 用 ON CONFLICT(username) DO NOTHING 把并发首启收敛成幂等；输掉竞态的一方
     // 不能打印自己生成的随机口令（它没有入库）。
@@ -580,7 +605,7 @@ pub async fn touch_login(pool: &SqlitePool, user_id: i64) {
 }
 
 pub async fn set_password(pool: &SqlitePool, user_id: i64, pw: &str) -> anyhow::Result<()> {
-    let h = hash_password(pw);
+    let h = hash_password_async(pw.to_string()).await?;
     sqlx::query("UPDATE app_user SET password_hash = ?, updated_at = ? WHERE id = ?")
         .bind(&h)
         .bind(crate::db::now())
