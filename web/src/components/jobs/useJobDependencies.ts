@@ -135,6 +135,10 @@ export function useJobDependencies(opts: UseJobDependenciesOptions) {
   const exists = reactive<Record<string, ExistInfo>>({})
   const rowCounts = reactive<Record<string, number | null | undefined>>({})
   const rowBusy = new Set<string>()
+  /** 每个字段映射 key 的在途请求序号：resetDataCaches 后旧请求不得写缓存或清掉新请求的 busy。 */
+  const mapSeq: Record<string, number> = {}
+  /** 每张表的「写入已有表」对齐请求序号：同一表 key 单调递增，旧响应不得覆盖新目标配置。 */
+  const applySeq: Record<string, number> = {}
 
   function mapKey(t: JobTableDraft): string {
     return mapKeyFor(draft.source_conn_id, t)
@@ -153,6 +157,9 @@ export function useJobDependencies(opts: UseJobDependenciesOptions) {
   }
 
   function resetDataCaches() {
+    // 已有表对齐 / 字段映射的在途响应一律作废：推进序号，使旧请求的 finally 不再清 busy。
+    for (const k of Object.keys(mapSeq)) mapSeq[k]++
+    for (const k of Object.keys(applySeq)) applySeq[k]++
     for (const k of Object.keys(maps)) delete maps[k]
     for (const k of Object.keys(mapBusy)) delete mapBusy[k]
     for (const k of Object.keys(mapErrs)) delete mapErrs[k]
@@ -178,50 +185,70 @@ export function useJobDependencies(opts: UseJobDependenciesOptions) {
     if (!connId || !t.source_table) return []
     if (!force && (maps[key]?.length || 0) > 0) return maps[key]
     if (mapBusy[key]) return maps[key] || []
+    const my = (mapSeq[key] || 0) + 1
+    mapSeq[key] = my
     mapBusy[key] = true
     delete mapErrs[key]
     try {
       const r = await api.jobs.columnMap(connId, t.source_schema, t.source_table)
-      if (opts.isDisposed()) return []
+      if (opts.isDisposed() || mapSeq[key] !== my) return maps[key] || []
       maps[key] = r.columns || []
       return maps[key]
     } catch (e) {
-      if (!opts.isDisposed()) mapErrs[key] = errMsg(e)
+      if (!opts.isDisposed() && mapSeq[key] === my) mapErrs[key] = errMsg(e)
       return maps[key] || []
     } finally {
-      mapBusy[key] = false
+      // 只有当前请求仍是该 key 的最新请求时才清 busy；resetDataCaches/新请求之后旧请求不得误清。
+      if (mapSeq[key] === my) mapBusy[key] = false
     }
   }
 
   /** 已有表：按列名（不区分大小写）把源列对齐到目标表列；对不上的源列跳过并明说。 */
   async function applyExisting(t: JobTableDraft) {
     const key = tKey(t)
+    const my = (applySeq[key] || 0) + 1
+    applySeq[key] = my
+    // 一次性快照本次对齐依赖的全部上下文：后续 await 返回后若序号或上下文任一项变化，本次结果作废。
+    // （旧实现只在入口快照了 tt，connId/db 在 await 后才读，会把旧请求拼到新目标配置上。）
+    const targetConnId = draft.target_conn_id
+    const targetDb = draft.target_db.trim()
     const tt = t.target_table.trim()
+    const sourceConnId = draft.source_conn_id
+    const sourceKey = mapKeyFor(sourceConnId, t)
+    const isStale = (): boolean =>
+      opts.isDisposed() ||
+      applySeq[key] !== my ||
+      draft.target_conn_id !== targetConnId ||
+      draft.target_db.trim() !== targetDb ||
+      draft.source_conn_id !== sourceConnId ||
+      t.target_table.trim() !== tt ||
+      mapKeyFor(draft.source_conn_id, t) !== sourceKey
     if (!tt) {
       t.columns = []
       t.all_columns = false
       delete exists[key]
       return
     }
-    if (!draft.target_conn_id || !draft.target_db.trim()) {
+    if (!targetConnId || !targetDb) {
       exists[key] = { matched: 0, total: 0, missing: [], error: '先选择目标连接与目标库，才能对齐目标表字段' }
       return
     }
-    const rows = mapOf(t).length ? mapOf(t) : await loadMap(t)
-    if (opts.isDisposed()) return
+    const cachedRows = maps[sourceKey]
+    const rows = cachedRows?.length ? cachedRows : await loadMap(t)
+    if (isStale()) return
     if (!rows.length) {
       exists[key] = { matched: 0, total: t.columns.length, missing: [], error: '源表字段没有读到，无法自动对齐；请点「刷新字段」重试' }
       return
     }
     try {
-      const tgt = await api.conns.columns(draft.target_conn_id, draft.target_db.trim(), tt)
-      if (opts.isDisposed()) return
+      const tgt = await api.conns.columns(targetConnId, targetDb, tt)
+      if (isStale()) return
       const { mapped, missing } = matchColumns(rows, tgt)
       t.columns = mapped
       t.all_columns = false
       exists[key] = { matched: mapped.length, total: rows.length, missing }
     } catch (e) {
-      if (opts.isDisposed()) return
+      if (isStale()) return
       exists[key] = { matched: 0, total: rows.length, missing: [], error: `读取目标表字段失败：${errMsg(e)}` }
     }
   }

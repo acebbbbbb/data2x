@@ -17,15 +17,24 @@
  *   accepted_values  {column, values:[...]}
  *   freshness        {column, max_lag_days}
  */
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { api, fmtTime, type QualityCheck, type QualityResult, type QualitySummary } from '../api'
 import { confirmDialog, toast, toastError } from '../lib/feedback'
+import { useFormDialogGuard, useFormSnapshot } from '../lib/useFormDialogGuard'
 
 const checks = ref<QualityCheck[]>([])
 const results = ref<QualityResult[]>([])
 const summary = ref<QualitySummary | null>(null)
-const loading = ref(false)
-const loadErr = ref('')
+// 四态（FE-15）：首次挂载即为 loading，避免首帧把 [] 当成「还没有检查项」；
+// checksErr/resultsErr/summaryErr 分开记录，某个接口失败时其余区块仍展示成功数据。
+const loading = ref(true)
+const initialLoaded = ref(false)
+const checksErr = ref('')
+const resultsErr = ref('')
+const summaryErr = ref('')
+const loadErr = computed(() => [checksErr.value, resultsErr.value, summaryErr.value].filter(Boolean).join('；'))
+/** 至少成功拿到过一次检查项：KPI 的 total/启用数才允许退回用 checks 计算，否则显示「—」而不是 0。 */
+const checksLoadedOnce = ref(false)
 const actionErr = ref('')
 const runningId = ref<number | null>(null)
 
@@ -64,27 +73,44 @@ const stats = computed(() => {
   const known = nOk + nBad
   const num = (v: unknown) => (typeof v === 'number' && !Number.isNaN(v) ? v : undefined)
   return {
-    total: num(s?.total) ?? (checks.value.length || arr.length),
+    total: num(s?.total) ?? (checksLoadedOnce.value ? (checks.value.length || arr.length) : undefined),
     failing: num(s?.failing) ?? num(s?.failed) ?? (arr.length ? nBad : undefined),
     passed: num(s?.passed) ?? num(s?.passing) ?? num(s?.ok) ?? (arr.length ? nOk : undefined),
     unrun: num(s?.unrun) ?? num(s?.unknown) ?? num(s?.not_run) ?? (arr.length ? arr.length - known : undefined),
   }
 })
+const kpiReady = computed(() => checksLoadedOnce.value || summary.value !== null)
+/** 汇总未就绪（加载中/失败且无旧数据）一律显示「—」，不把失败伪装成 0。 */
+function kpi(v: number | undefined): number | string {
+  return kpiReady.value && v !== undefined ? v : '—'
+}
 
 /* ---------- 列表 ---------- */
 async function load() {
   loading.value = true
-  loadErr.value = ''
-  const errs: string[] = []
-  const [c, r, s] = await Promise.allSettled([api.quality.checks(), api.quality.results(100), api.quality.summary()])
-  if (c.status === 'fulfilled') checks.value = c.value
-  else errs.push(`检查项：${errText(c.reason)}`)
-  if (r.status === 'fulfilled') results.value = r.value
-  else errs.push(`最近结果：${errText(r.reason)}`)
-  if (s.status === 'fulfilled') summary.value = s.value
-  else summary.value = null // summary 挂了不影响主表；顶部退化成从结果里推
-  loadErr.value = errs.join('；')
-  loading.value = false
+  checksErr.value = ''
+  resultsErr.value = ''
+  summaryErr.value = ''
+  try {
+    const [c, r, s] = await Promise.allSettled([api.quality.checks(), api.quality.results(100), api.quality.summary()])
+    if (c.status === 'fulfilled') {
+      checks.value = c.value
+      checksLoadedOnce.value = true
+    } else {
+      checksErr.value = `检查项：${errText(c.reason)}`
+    }
+    if (r.status === 'fulfilled') results.value = r.value
+    else resultsErr.value = `最近结果：${errText(r.reason)}`
+    if (s.status === 'fulfilled') {
+      summary.value = s.value
+    } else {
+      summary.value = null // summary 挂了不影响主表；KPI 显示「—」并在这里给出原因
+      summaryErr.value = `汇总：${errText(s.reason)}`
+    }
+  } finally {
+    initialLoaded.value = true
+    loading.value = false
+  }
 }
 
 function errText(e: any): string {
@@ -141,6 +167,24 @@ const form = reactive({
   intervalMins: 0,
 })
 
+/* ---------- 弹窗离开守卫（FE-04） ---------- */
+const formErrEl = ref<HTMLElement | null>(null)
+const snap = useFormSnapshot(() => ({ ...form }))
+const { requestClose, closingBlocked } = useFormDialogGuard({
+  open: () => editOpen.value,
+  busy: () => busy.value,
+  isDirty: () => snap.isDirty(),
+  label: () => (form.id ? '编辑检查项' : '新建检查项'),
+  onClose: () => {
+    editOpen.value = false
+    formErr.value = ''
+    snap.capture()
+  },
+})
+function focusFormErr() {
+  void nextTick(() => formErrEl.value?.focus())
+}
+
 function resetParams(kind: string) {
   form.column_name = ''
   form.uniqueColumns = ''
@@ -164,6 +208,7 @@ function openNew() {
   form.enabled = true
   form.intervalMins = 0
   resetParams('not_null')
+  snap.capture()
   editOpen.value = true
 }
 
@@ -183,6 +228,7 @@ function openEdit(c: QualityCheck) {
   form.maxLagDays = typeof o.max_lag_days === 'number' ? o.max_lag_days : 2
   form.minRows = typeof o.min === 'number' ? o.min : 0
   form.maxRows = typeof o.max === 'number' ? String(o.max) : ''
+  snap.capture()
   editOpen.value = true
 }
 
@@ -218,8 +264,14 @@ function validate(): string {
 }
 
 async function save() {
-  formErr.value = validate()
-  if (formErr.value) return
+  if (busy.value) return
+  formErr.value = ''
+  const invalid = validate()
+  if (invalid) {
+    formErr.value = invalid
+    focusFormErr()
+    return
+  }
   busy.value = true
   try {
     const body = {
@@ -237,10 +289,12 @@ async function save() {
     if (form.id) await api.quality.updateCheck(form.id, body)
     else await api.quality.createCheck(body)
     editOpen.value = false
+    snap.capture()
     await load()
     toast(form.id ? '检查项已更新' : '检查项已创建')
   } catch (e: any) {
     formErr.value = errText(e)
+    focusFormErr()
   } finally {
     busy.value = false
   }
@@ -302,23 +356,24 @@ onMounted(load)
       <div class="grid grid-3">
         <div class="stat">
           <div class="k">检查项</div>
-          <div class="v">{{ stats.total ?? '—' }}</div>
-          <div class="d">启用 {{ checks.filter(c => c.enabled).length }} 个</div>
+          <div class="v">{{ kpi(stats.total) }}</div>
+          <div class="d">启用 {{ checksLoadedOnce ? checks.filter(c => c.enabled).length : '—' }} 个</div>
         </div>
         <div class="stat">
           <div class="k">不通过</div>
-          <div class="v" :class="{ bad: (stats.failing || 0) > 0 }">{{ stats.failing ?? '—' }}</div>
+          <div class="v" :class="{ bad: kpiReady && (stats.failing || 0) > 0 }">{{ kpi(stats.failing) }}</div>
           <div class="d">按每个检查项最近一次结果算</div>
         </div>
         <div class="stat">
           <div class="k">通过 / 未跑</div>
-          <div class="v">{{ stats.passed ?? '—' }} <span class="muted small">/ {{ stats.unrun ?? '—' }}</span></div>
+          <div class="v">{{ kpi(stats.passed) }} <span class="muted small">/ {{ kpi(stats.unrun) }}</span></div>
           <div class="d">未跑 = 还没结果</div>
         </div>
       </div>
-      <div v-if="loadErr" class="notice-inline err" role="alert" style="margin-top: 12px">
+      <div v-if="loadErr" class="notice-inline err load-err" role="alert" style="margin-top: 12px">
         <span class="pill err"><span class="dot" />加载不全</span>
-        <span class="small">{{ loadErr }}</span>
+        <p class="error-detail small">{{ loadErr }}</p>
+        <button type="button" class="btn btn-sm" :disabled="loading" @click="load">{{ loading ? '重试中…' : '重试' }}</button>
       </div>
     </section>
 
@@ -339,7 +394,21 @@ onMounted(load)
         <button type="button" class="btn btn-sm btn-ghost" @click="actionErr = ''">知道了</button>
       </div>
 
-      <div v-if="!checks.length && !loading" class="empty">
+      <div v-if="checksErr && checks.length" class="notice-inline err stale-note" role="alert" style="margin-bottom: 12px">
+        <span class="pill err"><span class="dot" />刷新失败</span>
+        <p class="error-detail small">检查项刷新失败：{{ checksErr }}（以下为上次成功加载的检查项）</p>
+        <button type="button" class="btn btn-sm" :disabled="loading" @click="load">{{ loading ? '重试中…' : '重试' }}</button>
+      </div>
+
+      <div v-if="loading && !checks.length" class="empty" role="status">
+        <div class="small">正在读取检查项…</div>
+      </div>
+      <div v-else-if="checksErr && !checks.length" class="empty" role="alert">
+        <div class="big">检查项读取失败</div>
+        <p class="error-detail small">{{ checksErr }}</p>
+        <button type="button" class="btn btn-sm" :disabled="loading" @click="load">重试</button>
+      </div>
+      <div v-else-if="!checks.length" class="empty">
         <div class="big">还没有检查项</div>
         <div class="small">点「新建检查项」。最常用的三个：行数不为 0、主键非空、主键唯一。</div>
       </div>
@@ -390,7 +459,21 @@ onMounted(load)
         <div class="spacer" />
       </div>
 
-      <div v-if="!results.length && !loading" class="empty">
+      <div v-if="resultsErr && results.length" class="notice-inline err stale-note" role="alert" style="margin-bottom: 12px">
+        <span class="pill err"><span class="dot" />刷新失败</span>
+        <p class="error-detail small">最近结果刷新失败：{{ resultsErr }}（以下为上次成功加载的结果）</p>
+        <button type="button" class="btn btn-sm" :disabled="loading" @click="load">{{ loading ? '重试中…' : '重试' }}</button>
+      </div>
+
+      <div v-if="loading && !results.length" class="empty" role="status">
+        <div class="small">正在读取最近结果…</div>
+      </div>
+      <div v-else-if="resultsErr && !results.length" class="empty" role="alert">
+        <div class="big">最近结果读取失败</div>
+        <p class="error-detail small">{{ resultsErr }}</p>
+        <button type="button" class="btn btn-sm" :disabled="loading" @click="load">重试</button>
+      </div>
+      <div v-else-if="!results.length && initialLoaded" class="empty">
         <div class="big">还没有执行结果</div>
         <div class="small">点上面任意检查项的「立即执行」，结果会出现在这里。</div>
       </div>
@@ -420,7 +503,7 @@ onMounted(load)
     </section>
 
     <!-- 新建 / 编辑 -->
-    <div v-if="editOpen" class="overlay" v-sheet @click.self="editOpen = false">
+    <div v-if="editOpen" class="overlay" v-sheet="requestClose" @click.self="requestClose">
       <div class="sheet">
         <div class="sheet-head">
           <div>
@@ -428,10 +511,11 @@ onMounted(load)
             <p class="sub">表名按数据仓库里的物理名填（Doris 里通常是大写）；参数会以 JSON 存进 quality_check.params。</p>
           </div>
           <div class="spacer" />
-          <button class="btn btn-ghost btn-sm" @click="editOpen = false">关闭</button>
+          <button type="button" class="btn btn-ghost btn-sm" :disabled="closingBlocked()" @click="requestClose">关闭</button>
         </div>
 
         <div class="sheet-body">
+          <fieldset class="plain-fieldset" :disabled="busy">
           <div class="grid2">
             <label class="field"><span>名称</span>
               <input v-model="form.name" class="input" placeholder="DWD_SALES 行数不为 0" />
@@ -523,12 +607,13 @@ onMounted(load)
             <span class="mono">{{ JSON.stringify(buildParams()) }}</span>
           </div>
 
-          <div v-if="formErr" class="field-err">{{ formErr }}</div>
+          </fieldset>
+          <div v-if="formErr" ref="formErrEl" class="field-err form-err" role="alert" tabindex="-1">{{ formErr }}</div>
         </div>
 
         <div class="sheet-foot">
-          <button class="btn" @click="editOpen = false">取消</button>
-          <button class="btn btn-primary" :disabled="busy" @click="save">{{ busy ? '保存中…' : '保存' }}</button>
+          <button type="button" class="btn" :disabled="closingBlocked()" @click="requestClose">取消</button>
+          <button type="button" class="btn btn-primary" :disabled="busy" @click="save">{{ busy ? '保存中…' : '保存' }}</button>
         </div>
       </div>
     </div>
@@ -549,9 +634,23 @@ onMounted(load)
 .sw input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
 .sw input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .notice-inline {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap;
   padding: 10px 12px; border-radius: var(--r-md);
   background: var(--surface-2); border: 1px solid var(--line);
 }
 .notice-inline.err { border-color: rgba(220, 60, 60, 0.28); }
+.notice-inline .btn { flex: none; }
+.error-detail {
+  margin: 0; flex: 1 1 240px; min-width: 0;
+  overflow-wrap: anywhere; word-break: break-word; white-space: normal;
+  line-height: 1.55; color: var(--err-ink);
+}
+.empty .error-detail { flex: 0 1 auto; max-width: min(760px, 100%); text-align: center; }
+.plain-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.form-err {
+  align-items: flex-start; line-height: 1.5; overflow-wrap: anywhere;
+  white-space: normal; padding: 8px 10px; border-radius: 10px;
+  background: rgba(208, 59, 87, 0.07); border: 1px solid rgba(208, 59, 87, 0.2);
+}
+.form-err:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>

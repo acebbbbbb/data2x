@@ -25,6 +25,7 @@ import {
 import { copyText } from '../clipboard'
 import { confirmDialog, toast, toastError } from '../lib/feedback'
 import { customPlaceholders, guessColumns, guessType, scanPlaceholders } from '../lib/sqlmeta'
+import { useFormDialogGuard, useFormSnapshot } from '../lib/useFormDialogGuard'
 import {
   buildCurlExample,
   buildDataApiPayload,
@@ -273,7 +274,27 @@ const keyEditBusy = ref(false)
 const keyEditErr = ref('')
 const keyEditAttempted = ref(false)
 const keyEditNameInput = ref<HTMLInputElement | null>(null)
+const keyEditErrEl = ref<HTMLElement | null>(null)
 const keyEditNameErr = computed(() => (keyEditAttempted.value && !keyEdit.value.name.trim() ? '密钥名称不能为空' : ''))
+
+// FE-04：密钥编辑弹窗的脏状态 / 保存中守卫。Esc、遮罩、右上角关闭、取消都走 requestCloseKeyEdit。
+const keyEditSnap = useFormSnapshot(() => ({
+  name: keyEdit.value.name,
+  apis: keyEdit.value.apis,
+  per_minute: keyEdit.value.per_minute,
+  qps: keyEdit.value.qps,
+  quota_per_day: keyEdit.value.quota_per_day,
+  enabled: keyEdit.value.enabled,
+}))
+const { requestClose: requestCloseKeyEdit, closingBlocked: keyEditClosingBlocked } = useFormDialogGuard({
+  open: () => keyEdit.value.open,
+  busy: () => keyEditBusy.value,
+  isDirty: () => keyEditSnap.isDirty(),
+  label: () => `编辑密钥「${keyEdit.value.name.trim() || '未命名'}」`,
+  onClose: () => {
+    keyEdit.value.open = false
+  },
+})
 
 function openKeyEdit(k: DataApiKey) {
   keyEdit.value = {
@@ -286,14 +307,10 @@ function openKeyEdit(k: DataApiKey) {
     quota_per_day: k.quota_per_day ?? 0,
     enabled: !!k.enabled,
   }
+  keyEditSnap.capture()
   keyEditBusy.value = false
   keyEditErr.value = ''
   keyEditAttempted.value = false
-}
-
-function closeKeyEdit() {
-  if (keyEditBusy.value) return
-  keyEdit.value.open = false
 }
 
 async function saveKeyEdit() {
@@ -326,6 +343,9 @@ async function saveKeyEdit() {
   } catch (e: any) {
     keyEditErr.value = `保存密钥失败：${msgOf(e, '请稍后重试')}`
     toastError(e, '保存密钥失败')
+    // 失败时把焦点移进弹窗内的错误提示（role=alert），键盘/读屏用户能立即看到原因。
+    await nextTick()
+    keyEditErrEl.value?.focus()
   } finally {
     keyEditBusy.value = false
   }
@@ -378,7 +398,44 @@ const outCols = ref<string[]>([])
 const tryVals = ref<Record<string, string>>({})
 const missingTry = ref('')
 const runRes = ref<DataApiRun | null>(null)
-const busy = ref<'' | 'save' | 'check' | 'try' | 'del'>('')
+type BuilderOp = 'save' | 'check' | 'try' | 'del'
+/**
+ * 接口编排区的互斥忙碌标志（FE-09）：同一时刻只允许一个请求在途。
+ * - check 在途时 save / del / try / 新建 / 切换接口全部拦截；
+ * - save 在途时 check / try / del / 新建 / 切换接口全部拦截；
+ * - 忙碌标志由「占用令牌」释放：只有发起该次请求的操作才能清空，
+ *   过期请求 / resetBuilder / loadIntoForm 都不能直接把它置空。
+ */
+const busy = ref<'' | BuilderOp>('')
+let busyToken = 0
+function claimBusy(op: BuilderOp): number | null {
+  if (busy.value) return null
+  busy.value = op
+  return ++busyToken
+}
+function releaseBusy(token: number): void {
+  if (token === busyToken) busy.value = ''
+}
+function busyText(): string {
+  switch (busy.value) {
+    case 'save':
+      return '接口正在保存'
+    case 'check':
+      return 'SQL 正在检测'
+    case 'try':
+      return '正在试跑'
+    case 'del':
+      return '接口正在删除'
+    default:
+      return ''
+  }
+}
+/** 有请求在途时拦截新的操作并给出明确提示；返回 true 表示已被拦截。 */
+function blockIfBusy(action: string): boolean {
+  if (!busy.value) return false
+  toast(`${busyText()}，请稍候再${action}`, 'info')
+  return true
+}
 const builderErr = ref('')
 const tryErr = ref('')
 const tryNote = ref('')
@@ -503,14 +560,23 @@ const extrasErrShown = computed(() => (saveAttempted.value ? extrasErr.value : '
 function payload() {
   return buildDataApiPayload(form.value, paramPreview.value, outCols.value)
 }
-const dirty = computed(() => savedSnapshot.value !== '' && JSON.stringify(payload()) !== savedSnapshot.value)
+/**
+ * 草稿指纹 = 接口配置 payload + 输出列类型 colMeta。
+ * colMeta 不进入保存接口的 payload（只写本机 localStorage），若只比 payload，
+ * 仅改列类型时 dirty=false，刷新/离开会静默丢失类型修改（FE-09）。
+ */
+function draftFingerprint(): string {
+  return JSON.stringify({ payload: payload(), colMeta: colMeta.value })
+}
+const dirty = computed(() => savedSnapshot.value !== '' && draftFingerprint() !== savedSnapshot.value)
 function snapshotDraft() {
-  savedSnapshot.value = JSON.stringify(payload())
+  savedSnapshot.value = draftFingerprint()
 }
 
 function resetBuilder() {
   editGeneration++
-  busy.value = ''
+  // 注意：这里不直接清 busy —— 忙碌标志只能由持有令牌的请求在 finally 释放。
+  // 调用方（新建/切换/删除成功等）必须自行确认当前没有请求在途。
   cur.value = null
   form.value = freshForm()
   paramRows.value = []
@@ -531,9 +597,8 @@ function resetBuilder() {
 
 function loadIntoForm(d: DataApiDef) {
   editGeneration++
-  // Old check/try/delete requests will be ignored by generation; clear their
-  // shared busy marker now or the newly selected interface would be stuck.
-  busy.value = ''
+  // 注意：这里不直接清 busy —— 切换接口在前置守卫里已被 busy 拦截；
+  // 旧请求即使返回也只会因 generation 不匹配被丢弃，不会影响忙碌标志。
   cur.value = d
   runRes.value = null
   missingTry.value = ''
@@ -598,12 +663,25 @@ async function confirmDiscard(confirmText: string): Promise<boolean> {
   })
 }
 
+// 页面级 beforeunload：复用共享守卫，在「有未保存修改（含仅改输出列类型）或请求在途」时触发浏览器原生确认。
+useFormDialogGuard({
+  open: () => true,
+  busy: () => !!busy.value,
+  isDirty: () => dirty.value,
+  onClose: () => {},
+})
+
 onBeforeRouteLeave(async () => {
+  if (busy.value) {
+    toast(`${busyText()}，请稍候完成后再离开`, 'info')
+    return false
+  }
   if (!dirty.value) return true
   return await confirmDiscard('放弃并离开')
 })
 
 async function startNew() {
+  if (blockIfBusy('新建接口')) return
   if (!(await confirmDiscard('放弃并新建'))) return
   resetBuilder()
   setTab('builder')
@@ -617,6 +695,7 @@ async function open(d: DataApiDef) {
     setTab('builder')
     return
   }
+  if (blockIfBusy('切换接口')) return
   if (!(await confirmDiscard('放弃并打开'))) return
   loadIntoForm(d)
   setTab('builder')
@@ -627,6 +706,7 @@ async function open(d: DataApiDef) {
 
 async function resetDraft() {
   const d = cur.value
+  if (blockIfBusy(d ? '还原修改' : '清空草稿')) return
   if (dirty.value) {
     const ok = await confirmDialog({
       title: d ? '还原到上次保存的内容？' : '清空新接口草稿？',
@@ -661,6 +741,7 @@ function focusFirstInvalid() {
 
 async function save() {
   if (busy.value === 'save') return
+  if (blockIfBusy('保存接口')) return
   builderErr.value = ''
   saveAttempted.value = true
   await nextTick()
@@ -669,12 +750,16 @@ async function save() {
     focusFirstInvalid()
     return
   }
-  busy.value = 'save'
+  const token = claimBusy('save')
+  if (token === null) {
+    blockIfBusy('保存接口')
+    return
+  }
   const generation = editGeneration
   const targetId = cur.value?.id
   const body = payload()
-  const submittedSnapshot = JSON.stringify(body)
   const submittedColMeta = { ...colMeta.value }
+  const submittedSnapshot = JSON.stringify({ payload: body, colMeta: submittedColMeta })
   try {
     const d = targetId ? await api.dataapi.update(targetId, body) : await api.dataapi.create(body)
     if (generation !== editGeneration) {
@@ -694,13 +779,14 @@ async function save() {
     builderErr.value = `保存失败：${msgOf(e, '请稍后重试')}`
     toastError(e, '保存接口失败')
   } finally {
-    if (generation === editGeneration) busy.value = ''
+    releaseBusy(token)
   }
 }
 
 async function del() {
   const d = cur.value
   if (!d || busy.value === 'del') return
+  if (blockIfBusy('删除接口')) return
   const ok = await confirmDialog({
     title: `删除接口「${d.name}」？`,
     message: '删除后这个接口的公开地址会立即失效，调用方会收到 404；此操作不可撤销。',
@@ -710,8 +796,14 @@ async function del() {
     danger: true,
   })
   if (!ok) return
+  // 确认框打开期间上下文可能已被其它路径改变；仅在仍是同一个接口时继续删除。
+  if (!cur.value || cur.value.id !== d.id) return
+  const token = claimBusy('del')
+  if (token === null) {
+    blockIfBusy('删除接口')
+    return
+  }
   builderErr.value = ''
-  busy.value = 'del'
   const generation = editGeneration
   try {
     await api.dataapi.remove(d.id)
@@ -731,7 +823,7 @@ async function del() {
     builderErr.value = `删除失败：${msgOf(e, '请稍后重试')}`
     toastError(e, '删除接口失败')
   } finally {
-    if (generation === editGeneration) busy.value = ''
+    releaseBusy(token)
   }
 }
 
@@ -755,12 +847,17 @@ function validateTry(action: string): boolean {
 /** 存之前先真跑一遍：SQL 能不能跑、列名对不对、有没有数据 */
 async function checkSql() {
   if (busy.value === 'check') return
-  const generation = editGeneration
+  if (blockIfBusy('检测 SQL')) return
   builderErr.value = ''
   tryErr.value = ''
   tryNote.value = ''
   if (!validateTry('检测')) return
-  busy.value = 'check'
+  const token = claimBusy('check')
+  if (token === null) {
+    blockIfBusy('检测 SQL')
+    return
+  }
+  const generation = editGeneration
   try {
     const params: Record<string, string> = {}
     for (const p of paramPreview.value) {
@@ -789,18 +886,23 @@ async function checkSql() {
     runRes.value = null
     toastError(e, '检测 SQL 失败')
   } finally {
-    if (generation === editGeneration) busy.value = ''
+    releaseBusy(token)
   }
 }
 
 async function runTry() {
   if (!cur.value || busy.value === 'try') return
-  const generation = editGeneration
+  if (blockIfBusy('试跑')) return
   builderErr.value = ''
   tryErr.value = ''
   tryNote.value = ''
   if (!validateTry('试跑')) return
-  busy.value = 'try'
+  const token = claimBusy('try')
+  if (token === null) {
+    blockIfBusy('试跑')
+    return
+  }
+  const generation = editGeneration
   try {
     const r = await api.dataapi.tryRun(cur.value.id, { ...tryVals.value })
     if (generation !== editGeneration) return
@@ -812,7 +914,7 @@ async function runTry() {
     runRes.value = null
     toastError(e, '试跑失败')
   } finally {
-    if (generation === editGeneration) busy.value = ''
+    releaseBusy(token)
   }
 }
 
@@ -838,10 +940,12 @@ async function copyCurl() {
 
 // ───── 输出列弹层 ─────
 function openAddCol() {
+  if (blockIfBusy('编辑输出列')) return
   colDlg.value = { mode: 'add', name: '', type: 'string', existing: [...outCols.value] }
 }
 function openEditCol(c: string) {
   if (!outCols.value.includes(c)) return
+  if (blockIfBusy('编辑输出列')) return
   colDlg.value = {
     mode: 'edit',
     name: c,
@@ -873,6 +977,7 @@ function onColConfirm(v: { name: string; type: ColType }) {
   colDlg.value = null
 }
 function dropCol(c: string) {
+  if (blockIfBusy('编辑输出列')) return
   outCols.value = outCols.value.filter(x => x !== c)
   if (colMeta.value[c]) {
     const m = { ...colMeta.value }
@@ -882,6 +987,7 @@ function dropCol(c: string) {
   if (filterCol.value === c) filterCol.value = ''
 }
 function addExtra() {
+  if (blockIfBusy('添加参数')) return
   extraRows.value.push({ name: '', type: 'string', required: false, default: '', desc: '' })
   nextTick(() => {
     const inputs = extrasWrap.value?.querySelectorAll<HTMLInputElement>('.extra-name-input')
@@ -1003,7 +1109,7 @@ onMounted(async () => {
         </p>
       </div>
       <div class="dapi-head-actions">
-        <button type="button" class="btn btn-primary" @click="startNew">
+        <button type="button" class="btn btn-primary" :disabled="!!busy" @click="startNew">
           <AppIcon name="plus" :size="15" />
           新建接口
         </button>
@@ -1087,6 +1193,7 @@ onMounted(async () => {
                     type="button"
                     class="row-open"
                     :aria-label="`编辑接口 ${d.title || d.name}（${d.name}）`"
+                    :disabled="!!busy"
                     @click.stop="open(d)"
                   >{{ d.title || d.name }}</button>
                   <div class="mini mono muted row-name">{{ d.name }}</div>
@@ -1104,7 +1211,7 @@ onMounted(async () => {
                   </span>
                 </td>
                 <td class="num">
-                  <button type="button" class="btn btn-sm btn-ghost" @click.stop="open(d)">编辑</button>
+                  <button type="button" class="btn btn-sm btn-ghost" :disabled="!!busy" @click.stop="open(d)">编辑</button>
                 </td>
               </tr>
             </tbody>
@@ -1115,7 +1222,7 @@ onMounted(async () => {
           <p class="small empty-copy">
             把一条只读 SELECT / WITH 查询注册成 HTTP 接口，配好入参、输出列与密钥后，调用方就能通过 <code>/open/&lt;接口名&gt;</code> 访问。
           </p>
-          <button type="button" class="btn btn-primary" @click="startNew">
+          <button type="button" class="btn btn-primary" :disabled="!!busy" @click="startNew">
             <AppIcon name="plus" :size="15" />
             新建接口
           </button>
@@ -1276,7 +1383,7 @@ onMounted(async () => {
             <h4 class="subhead-title">其它参数（可选）</h4>
             <span class="mini muted">内置时间占位符的默认值、或额外的手写参数</span>
             <div class="spacer" />
-            <button type="button" class="btn btn-sm btn-ghost" @click="addExtra">加一个参数</button>
+            <button type="button" class="btn btn-sm btn-ghost" :disabled="!!busy" @click="addExtra">加一个参数</button>
           </div>
           <div v-if="extraRows.length" ref="extrasWrap" class="paramgrid has-del" role="group" aria-label="其它参数">
             <div class="prow phead" aria-hidden="true">
@@ -1321,6 +1428,7 @@ onMounted(async () => {
                   class="btn btn-sm btn-ghost extra-del"
                   :aria-label="`删除其它参数 ${p.name || '第 ' + (i + 1) + ' 行'}`"
                   title="删除这一行"
+                  :disabled="!!busy"
                   @click="extraRows.splice(i, 1)"
                 >
                   <AppIcon name="trash" :size="14" />
@@ -1348,15 +1456,16 @@ onMounted(async () => {
                 class="colname-btn mono"
                 :title="`${c} · 点击编辑列名或类型`"
                 :aria-label="`编辑输出列 ${c}（当前类型：${colTypeLabel(c)}）`"
+                :disabled="!!busy"
                 @click="openEditCol(c)"
               >{{ c }}</button>
-              <button type="button" class="colx" title="移除这一列" :aria-label="`移除输出列 ${c}`" @click="dropCol(c)">
+              <button type="button" class="colx" title="移除这一列" :aria-label="`移除输出列 ${c}`" :disabled="!!busy" @click="dropCol(c)">
                 <AppIcon name="close" :size="11" />
               </button>
             </span>
             <span v-if="!outCols.length" class="mini muted">还没识别出列：点下方「检测 SQL」跑一次，服务端会返回真实列名。</span>
           </div>
-          <button type="button" class="btn btn-sm" @click="openAddCol">
+          <button type="button" class="btn btn-sm" :disabled="!!busy" @click="openAddCol">
             <AppIcon name="plus" :size="13" />
             加一列
           </button>
@@ -1447,14 +1556,14 @@ onMounted(async () => {
         </div>
         <div class="trybox">
           <div class="row wrap try-actions">
-            <button type="button" class="btn btn-primary" :disabled="busy === 'check'" :aria-busy="busy === 'check'" @click="checkSql">
+            <button type="button" class="btn btn-primary" :disabled="!!busy" :aria-busy="busy === 'check'" @click="checkSql">
               {{ busy === 'check' ? '检测中…' : '检测 SQL' }}
             </button>
             <button
               v-if="cur"
               type="button"
               class="btn btn-sm"
-              :disabled="busy === 'try'"
+              :disabled="!!busy"
               :aria-busy="busy === 'try'"
               @click="runTry"
             >{{ busy === 'try' ? '试跑中…' : '用已保存的配置试跑' }}</button>
@@ -1528,13 +1637,13 @@ onMounted(async () => {
       </section>
 
       <div class="builder-foot">
-        <button v-if="cur" type="button" class="btn btn-danger" :disabled="busy === 'del'" :aria-busy="busy === 'del'" @click="del">
+        <button v-if="cur" type="button" class="btn btn-danger" :disabled="!!busy" :aria-busy="busy === 'del'" @click="del">
           {{ busy === 'del' ? '删除中…' : '删除接口' }}
         </button>
         <span v-if="cur" class="fhint foot-saved">上次保存：{{ fmtTime(cur.updated_at || cur.created_at) }}</span>
         <div class="spacer" />
         <button type="button" class="btn btn-ghost" :disabled="!!busy" @click="resetDraft">{{ cur ? '还原修改' : '清空草稿' }}</button>
-        <button type="button" class="btn btn-primary" :disabled="busy === 'save'" :aria-busy="busy === 'save'" @click="save">
+        <button type="button" class="btn btn-primary" :disabled="!!busy" :aria-busy="busy === 'save'" @click="save">
           {{ busy === 'save' ? '保存中…' : '保存接口' }}
         </button>
       </div>
@@ -1817,7 +1926,7 @@ onMounted(async () => {
     </section>
 
     <!-- ══════════════════════════ 编辑密钥弹层 ══════════════════════════ -->
-    <div v-if="keyEdit.open" class="overlay" v-sheet @click.self="closeKeyEdit">
+    <div v-if="keyEdit.open" class="overlay" v-sheet="requestCloseKeyEdit" @click.self="requestCloseKeyEdit">
       <form class="sheet key-sheet" novalidate @submit.prevent="saveKeyEdit">
         <div class="sheet-head">
           <div>
@@ -1825,15 +1934,16 @@ onMounted(async () => {
             <p class="sub">明文只在创建时显示一次；这里只能改名称、允许接口、配额与启停，不能重看 key。</p>
           </div>
           <div class="spacer" />
-          <button type="button" class="btn btn-sm btn-ghost btn-icon" aria-label="关闭编辑密钥" title="关闭" @click="closeKeyEdit">
+          <button type="button" class="btn btn-sm btn-ghost btn-icon" aria-label="关闭编辑密钥" title="关闭" :disabled="keyEditClosingBlocked()" @click="requestCloseKeyEdit">
             <AppIcon name="close" :size="14" />
           </button>
         </div>
         <div class="sheet-body">
-          <div v-if="keyEditErr" class="dapi-alert err" role="alert">
+          <div v-if="keyEditErr" ref="keyEditErrEl" class="dapi-alert err" role="alert" tabindex="-1">
             <AppIcon name="warning" :size="16" />
             <div class="grow">{{ keyEditErr }}</div>
           </div>
+          <fieldset class="dapi-fieldset" :disabled="keyEditBusy">
           <div class="fgrid fgrid-keyedit">
             <div class="field">
               <label for="dapi-key-edit-name">名称 <span class="req" aria-hidden="true">*</span></label>
@@ -1876,9 +1986,10 @@ onMounted(async () => {
             </div>
           </div>
           <p class="small muted keyedit-hint">日配额用完返回 429（带 Retry-After）；QPS 超限同样 429。改完对下一次调用立即生效。</p>
+          </fieldset>
         </div>
         <div class="sheet-foot">
-          <button type="button" class="btn" :disabled="keyEditBusy" @click="closeKeyEdit">取消</button>
+          <button type="button" class="btn" :disabled="keyEditClosingBlocked()" @click="requestCloseKeyEdit">取消</button>
           <button type="submit" class="btn btn-primary" :disabled="keyEditBusy" :aria-busy="keyEditBusy">
             {{ keyEditBusy ? '保存中…' : '保存' }}
           </button>
@@ -1945,9 +2056,22 @@ onMounted(async () => {
   gap: 8px 14px;
 }
 .dapi-tabs {
-  flex-wrap: wrap;
-  row-gap: 2px;
+  /* FE-21：中间视口（380–680）不允许自然 flex-wrap 出 3+1。
+     四项放不下时整条保持单行并横向滚动；≤420 由下方媒体查询切为明确的 2×2 网格。 */
+  flex-wrap: nowrap;
+  gap: 2px;
   max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.dapi-tabs::-webkit-scrollbar {
+  display: none;
+}
+.dapi-tabs .seg {
+  flex: 0 0 auto;
 }
 .dapi-dirty {
   display: inline-flex;
@@ -2914,6 +3038,12 @@ onMounted(async () => {
 .keyedit-hint {
   margin: 12px 0 0;
   line-height: 1.6;
+}
+.dapi-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
 }
 
 /* ───────────── 响应式：隐藏低优先级列＋表格自身横向滚动兜底 ───────────── */

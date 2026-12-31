@@ -21,6 +21,9 @@ function iconOf(kind: string): 'check' | 'warning' | 'info' | 'close' {
 </script>
 
 <template>
+  <!-- 整层 Teleport 到 body：v-sheet / JobsModal 会把 #app 设为 inert，
+       反馈层若留在 #app 内，确认框会点不动、toast 播报区也会被冻住。 -->
+  <Teleport to="body">
   <!-- 全局确认框：与业务弹层同一套 material + v-sheet 焦点/ESC 行为 -->
   <div
     v-if="confirm"
@@ -82,6 +85,7 @@ function iconOf(kind: string): 'check' | 'warning' | 'info' | 'close' {
       </div>
     </TransitionGroup>
   </div>
+  </Teleport>
 </template>
 
 <style scoped>

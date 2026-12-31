@@ -27,6 +27,10 @@ const props = withDefaults(
     busyToggleId?: number | null
     busyDdlId?: number | null
     busyCmpId?: number | null
+    /** FE-05：当前角色可否执行写操作（后端 PUT/POST/DELETE /api/jobs* 均为 Admin）；false 时禁用并给原因。 */
+    canManage?: boolean
+    /** 无权写操作时的 title / aria 说明。 */
+    manageDeniedReason?: string
   }>(),
   {
     variant: 'loose',
@@ -36,6 +40,8 @@ const props = withDefaults(
     busyToggleId: null,
     busyDdlId: null,
     busyCmpId: null,
+    canManage: true,
+    manageDeniedReason: '',
   },
 )
 const emit = defineEmits<{
@@ -55,6 +61,8 @@ const busyRun = computed(() => props.busyRunId === props.job.id)
 const busyToggle = computed(() => props.busyToggleId === props.job.id)
 const busyDdl = computed(() => props.busyDdlId === props.job.id)
 const busyCmp = computed(() => props.busyCmpId === props.job.id)
+const manageBlocked = computed(() => !props.canManage)
+const manageReason = computed(() => props.manageDeniedReason || '当前角色无权执行该写操作，请联系系统管理员授权')
 const hasMeta = computed(() => !!props.job.verify_rows || !!props.job.notify)
 const cronLabel = computed(() => cronText(props.job.cron))
 /** 与 Demo modeOfJob 同规则：任一表按列切片 → 按列切片；否则全量。 */
@@ -172,8 +180,9 @@ function onMenuAction(action: RowMenuAction): void {
         :aria-checked="job.enabled"
         :aria-label="`${job.enabled ? '暂停' : '启用'}调度：${job.name}`"
         :aria-busy="busyToggle ? 'true' : undefined"
-        :title="busyToggle ? '处理中…' : job.enabled ? '暂停调度' : '启用调度'"
-        :disabled="busyToggle"
+        :title="manageBlocked ? manageReason : busyToggle ? '处理中…' : job.enabled ? '暂停调度' : '启用调度'"
+        :disabled="busyToggle || manageBlocked"
+        :aria-disabled="manageBlocked ? 'true' : undefined"
         :data-toggle-job="job.id"
         @click="emit('toggle', job)"
       >
@@ -183,10 +192,11 @@ function onMenuAction(action: RowMenuAction): void {
       <button
         type="button"
         class="btn btn-sm btn-primary jr-run"
-        :disabled="busyRun"
+        :disabled="busyRun || manageBlocked"
         :aria-busy="busyRun ? 'true' : undefined"
         :aria-label="`运行 ${job.name}`"
-        :title="`运行 ${job.name}`"
+        :title="manageBlocked ? manageReason : `运行 ${job.name}`"
+        :aria-disabled="manageBlocked ? 'true' : undefined"
         :data-run-job="job.id"
         @click="emit('run', job)"
       >
@@ -225,6 +235,8 @@ function onMenuAction(action: RowMenuAction): void {
       :initial-focus="menuInitialFocus"
       :busy-ddl="busyDdl"
       :busy-cmp="busyCmp"
+      :can-manage="canManage"
+      :manage-denied-reason="manageDeniedReason"
       @action="onMenuAction"
       @close="closeMenu"
     />

@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import AppIcon from '../components/AppIcon.vue'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { api, type Connection } from '../api'
 import { confirmDialog, toast, toastError } from '../lib/feedback'
+import { useFormDialogGuard, useFormSnapshot } from '../lib/useFormDialogGuard'
 
 const list = ref<Connection[]>([])
-const err = ref('')
+// 四态（FE-15）：显式 loading / initialLoaded / loadErr；加载中与失败时都不渲染「还没有数据源」。
+const loading = ref(true)
+const initialLoaded = ref(false)
+const loadErr = ref('')
 const actionErr = ref('')
 const show = ref(false)
 const editing = ref<Connection | null>(null)
@@ -24,17 +28,55 @@ const blank = () => ({
 })
 const form = reactive(blank())
 
+/* ---------- 弹窗离开守卫（FE-04）：脏确认 + 保存中禁止关闭/编辑 + 失败错误聚焦 ---------- */
+const formErrEl = ref<HTMLElement | null>(null)
+const snap = useFormSnapshot(() => ({ ...form }))
+const { requestClose, closingBlocked } = useFormDialogGuard({
+  open: () => show.value,
+  busy: () => saving.value,
+  isDirty: () => snap.isDirty(),
+  label: () => (editing.value ? '编辑连接' : '新增连接'),
+  onClose: () => {
+    show.value = false
+    formErr.value = ''
+    snap.capture()
+  },
+})
+function focusFormErr() {
+  void nextTick(() => formErrEl.value?.focus())
+}
+
 const kindMeta: Record<string, { label: string; port: number; color: string }> = {
   hana: { label: 'SAP HANA', port: 30015, color: '#526f5d' },
   mysql: { label: 'MySQL', port: 3306, color: '#b87500' },
   doris: { label: 'Doris', port: 9030, color: '#0f9d68' },
 }
 
+let loadSeq = 0
+function errMsg(e: unknown, fallback: string): string {
+  if (e instanceof Error && e.message) return e.message
+  if (typeof e === 'string' && e) return e
+  if (e && typeof e === 'object' && 'message' in e) {
+    const m = (e as { message?: unknown }).message
+    if (typeof m === 'string' && m) return m
+  }
+  return fallback
+}
 async function load() {
+  const seq = ++loadSeq
+  loading.value = true
+  loadErr.value = ''
   try {
-    list.value = await api.conns.list()
-    err.value = ''
-  } catch (e: any) { err.value = e.message }
+    const rows = await api.conns.list()
+    if (seq !== loadSeq) return
+    list.value = rows
+    initialLoaded.value = true
+  } catch (e) {
+    if (seq !== loadSeq) return
+    loadErr.value = errMsg(e, '加载失败')
+  } finally {
+    if (seq === loadSeq) loading.value = false
+  }
 }
 onMounted(load)
 
@@ -42,6 +84,7 @@ function openNew() {
   editing.value = null
   Object.assign(form, blank())
   formErr.value = ''
+  snap.capture()
   show.value = true
 }
 function openEdit(c: Connection) {
@@ -58,6 +101,7 @@ function openEdit(c: Connection) {
     data_ro_username: c.data_ro_username ?? '',
     data_ro_password: '',
   })
+  snap.capture()
   show.value = true
 }
 function onKind() {
@@ -79,13 +123,16 @@ async function save() {
       // 空口令 = 不修改已保存口令；没有用户名时一并清空口令。
       data_ro_password: form.data_ro_username.trim() ? (form.data_ro_password || undefined) : '',
     }
+    const wasEdit = Boolean(editing.value)
     if (editing.value) await api.conns.update(editing.value.id, body)
     else await api.conns.create(body)
     show.value = false
+    snap.capture()
     await load()
-    toast(editing.value ? '连接已更新' : '连接已创建')
-  } catch (e: any) {
-    formErr.value = e?.message || '保存失败'
+    toast(wasEdit ? '连接已更新' : '连接已创建')
+  } catch (e) {
+    formErr.value = errMsg(e, '保存失败')
+    focusFormErr()
     toastError(e, '保存失败')
   } finally {
     saving.value = false
@@ -106,8 +153,8 @@ async function remove(c: Connection) {
     await api.conns.remove(c.id)
     await load()
     toast(`已删除连接「${c.name}」`)
-  } catch (e: any) {
-    actionErr.value = e?.message || '删除失败'
+  } catch (e) {
+    actionErr.value = errMsg(e, '删除失败')
     toastError(e, '删除失败')
   }
 }
@@ -117,8 +164,8 @@ async function test(c: Connection) {
   try {
     const r = await api.conns.test(c.id)
     testMsg.value[c.id] = { ok: r.ok, text: r.ok ? `${r.server} · ${r.elapsed_ms}ms` : r.message }
-  } catch (e: any) {
-    testMsg.value[c.id] = { ok: false, text: e.message }
+  } catch (e) {
+    testMsg.value[c.id] = { ok: false, text: errMsg(e, '测试失败') }
   } finally { testing.value = null }
 }
 async function browse(c: Connection) {
@@ -126,8 +173,8 @@ async function browse(c: Connection) {
   try {
     const names = await api.conns.schemas(c.id)
     schemas.value = { conn: c, names }
-  } catch (e: any) {
-    actionErr.value = e?.message || '读取 Schema 失败'
+  } catch (e) {
+    actionErr.value = errMsg(e, '读取 Schema 失败')
     toastError(e, '读取 Schema 失败')
   }
 }
@@ -147,7 +194,7 @@ const dorisRisk = computed(() => {
     <section class="card">
       <div class="card-head">
         <div>
-          <div class="card-title">数据源连接 · {{ count }}</div>
+          <div class="card-title">数据源连接 · {{ initialLoaded ? count : '—' }}</div>
           <div class="card-sub">HANA 与 MySQL 作为源端，Doris 作为目标端；密码仅存本机 SQLite</div>
         </div>
         <div class="spacer" />
@@ -159,13 +206,26 @@ const dorisRisk = computed(() => {
 
       <div v-if="actionErr" class="notice-inline err" role="alert">
         <span class="pill err"><span class="dot" />操作失败</span>
-        <span class="small">{{ actionErr }}</span>
+        <p class="error-detail small">{{ actionErr }}</p>
         <button type="button" class="btn btn-sm btn-ghost" @click="actionErr = ''">知道了</button>
       </div>
 
-      <div v-if="err" class="empty"><span class="pill err"><span class="dot" />{{ err }}</span></div>
+      <!-- 有旧数据时保留列表并标明「上次成功加载」，不把刷新失败伪装成空/新数据 -->
+      <div v-if="loadErr && list.length" class="notice-inline err" role="alert">
+        <span class="pill err"><span class="dot" />加载失败</span>
+        <p class="error-detail small">{{ loadErr }}（以下为上次成功加载的数据）</p>
+        <button type="button" class="btn btn-sm" :disabled="loading" @click="load">{{ loading ? '重试中…' : '重试' }}</button>
+      </div>
 
-      <div class="grid grid-3" v-else-if="list.length">
+      <div v-if="loadErr && !list.length" class="empty conn-error" role="alert">
+        <span class="pill err"><span class="dot" />加载失败</span>
+        <p class="error-detail">{{ loadErr }}</p>
+        <button type="button" class="btn btn-sm" :disabled="loading" @click="load">{{ loading ? '重试中…' : '重试' }}</button>
+      </div>
+      <div v-else-if="loading && !initialLoaded" class="empty" role="status">
+        <div class="small">正在读取数据源…</div>
+      </div>
+      <div v-else-if="list.length" class="grid grid-3">
         <div v-for="c in list" :key="c.id" class="card" style="padding:16px">
           <div class="row" style="gap:9px">
             <span class="dot-lg" aria-hidden="true" :style="{ background: kindMeta[c.kind]?.color }" />
@@ -195,7 +255,7 @@ const dorisRisk = computed(() => {
         </div>
       </div>
 
-      <div v-else class="empty">
+      <div v-else-if="initialLoaded && !loadErr" class="empty">
         <div class="big">还没有数据源</div>
         <div class="small">先添加一个 HANA 或 MySQL 连接，平台会自动读取 Schema / 表 / 字段</div>
         <button class="btn btn-primary btn-sm" style="margin-top:8px" @click="openNew">添加第一个连接</button>
@@ -203,7 +263,7 @@ const dorisRisk = computed(() => {
     </section>
 
     <!-- 新增 / 编辑 -->
-    <div v-if="show" class="overlay" v-sheet @click.self="show = false">
+    <div v-if="show" class="overlay" v-sheet="requestClose" @click.self="requestClose">
       <div class="sheet wide">
         <div class="sheet-head">
           <div>
@@ -211,9 +271,11 @@ const dorisRisk = computed(() => {
             <p class="sub">保存后会立刻读一次 Schema / 表 / 字段，读不到会告诉你缺什么</p>
           </div>
           <div class="spacer" />
-          <button class="btn btn-ghost btn-sm" @click="show = false">关闭</button>
+          <button type="button" class="btn btn-ghost btn-sm" :disabled="closingBlocked()" @click="requestClose">关闭</button>
         </div>
-        <div class="sheet-body">
+        <!-- FE-04：编辑区改成真 <form>，输入框按 Enter 也能保存；保存中整个 fieldset 禁用 -->
+        <form id="conn-form" class="sheet-body" novalidate @submit.prevent="save">
+        <fieldset class="plain-fieldset" :disabled="saving">
         <div class="grid grid-2">
           <label class="field"><span>名称</span><input class="input" v-model="form.name" placeholder="H4P 生产库" /></label>
           <label class="field"><span>类型</span>
@@ -270,11 +332,12 @@ const dorisRisk = computed(() => {
           <div v-if="dorisRisk" class="pill err" role="alert" style="height:auto; white-space:normal; border-radius:14px; padding:10px 12px; align-items:flex-start; line-height:1.5">{{ dorisRisk }}</div>
           <div v-else class="small muted">FE 返回的 307/308 Location 只允许跳到 FE 主机或上面显式列出的 BE 主机/IP；HTTPS 不会降级为 HTTP。Location 的 userinfo 仅在 URL 解码后与当前连接配置完全一致时才接受；跳转只取 Location 的主机和端口，实际 PUT 仍使用连接配置里的凭据。</div>
         </div>
-        <div v-if="formErr" class="field-err" role="alert" style="margin-top:12px">{{ formErr }}</div>
-        </div>
+        </fieldset>
+        <div v-if="formErr" ref="formErrEl" class="field-err form-err" role="alert" tabindex="-1" style="margin-top:12px">{{ formErr }}</div>
+        </form>
         <div class="sheet-foot">
-          <button class="btn" @click="show = false">取消</button>
-          <button class="btn btn-primary" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存' }}</button>
+          <button type="button" class="btn" :disabled="closingBlocked()" @click="requestClose">取消</button>
+          <button type="submit" form="conn-form" class="btn btn-primary" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
         </div>
       </div>
     </div>
@@ -301,9 +364,25 @@ const dorisRisk = computed(() => {
 <style scoped>
 .dot-lg { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 12px currentColor; flex: 0 0 auto; }
 .notice-inline {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap;
   padding: 10px 12px; border-radius: var(--r-md);
   background: var(--surface-2); border: 1px solid var(--line); margin-bottom: 12px;
 }
 .notice-inline.err { border-color: rgba(220, 60, 60, 0.28); }
+.notice-inline .btn { flex: none; }
+/* FE-14：错误原文不再塞进固定 22px / nowrap 的 .pill；胶囊只放「加载失败」这类短状态词，
+   详情用普通段落自然换行（长 URL / SQL 也能完整读到，不横向撑破 390 视口）。 */
+.error-detail {
+  margin: 0; flex: 1 1 240px; min-width: 0;
+  overflow-wrap: anywhere; word-break: break-word; white-space: normal;
+  line-height: 1.55; color: var(--err-ink);
+}
+.empty .error-detail { flex: 0 1 auto; max-width: min(760px, 100%); text-align: center; }
+.plain-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.form-err {
+  align-items: flex-start; line-height: 1.5; overflow-wrap: anywhere;
+  white-space: normal; padding: 8px 10px; border-radius: 10px;
+  background: rgba(208, 59, 87, 0.07); border: 1px solid rgba(208, 59, 87, 0.2);
+}
+.form-err:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>

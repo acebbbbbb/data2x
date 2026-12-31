@@ -1260,14 +1260,24 @@ onBeforeUnmount(() => {
 /* 分区 Tab */
 .dh-tabs {
   display: flex;
-  flex-wrap: wrap;
+  /* FE-21：中间视口（380–680）保持单行，放不下时横向滚动，不再自然 flex-wrap 出 3+1。
+     ≤380 由下方媒体查询切为明确的 2×2 网格；≤520 仍保留等宽撑满（放不下时自动转为滚动）。 */
+  flex-wrap: nowrap;
   align-items: center;
   gap: 4px;
   width: fit-content;
   max-width: 100%;
+  min-width: 0;
   padding: 4px;
   border-radius: var(--capsule);
   align-self: flex-start;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.dh-tabs::-webkit-scrollbar {
+  display: none;
 }
 .dh-tabs .seg {
   height: 34px;
@@ -1275,6 +1285,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   font-size: var(--fs-md);
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 .dh-tab-n {
   display: inline-flex;

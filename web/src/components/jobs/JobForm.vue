@@ -130,6 +130,20 @@ const validation = useJobValidation({
 })
 const { liveIssues, liveIssue, showIssues } = validation
 
+// FE-18：基于校验结果派生字段级错误映射。提交失败（showIssues=true）后，
+// 标红控件通过 aria-invalid / aria-describedby 关联到字段下方稳定 id 的错误文本节点。
+const fieldErrors = computed<Record<string, string>>(() => {
+  const out: Record<string, string> = {}
+  if (!showIssues.value) return out
+  for (const it of liveIssues.value) {
+    if (!(it.field in out)) out[it.field] = it.message
+  }
+  return out
+})
+function fieldErrId(field: string): string {
+  return `jf-err-${field.replace(/[^a-z0-9_-]/gi, '-')}`
+}
+
 // ── 依赖：连接 / 任务清单 / Schema / 字段映射 / 行数 / 上游依赖状态机 ────────────
 const deps = useJobDependencies({
   draft,
@@ -1055,7 +1069,9 @@ defineExpose({
                   ref="nameInput"
                   v-model="draft.name"
                   class="input"
-                  :class="{ bad: showIssues && liveIssues.some((i) => i.field === 'name') }"
+                  :class="{ bad: !!fieldErrors.name }"
+                  :aria-invalid="fieldErrors.name ? 'true' : undefined"
+                  :aria-describedby="fieldErrors.name ? fieldErrId('name') : undefined"
                   type="text"
                   maxlength="120"
                   placeholder="例如：VBAK 销售订单增量"
@@ -1064,6 +1080,7 @@ defineExpose({
                   @input="saveErr = ''"
                 />
                 <span class="jf-hint">列表、运行记录与告警里都用这个名字；复制 / 编辑时保持可辨识</span>
+                <span v-if="fieldErrors.name" :id="fieldErrId('name')" class="jf-field-err" role="alert">{{ fieldErrors.name }}</span>
               </label>
 
               <label class="jf-f">
@@ -1072,7 +1089,9 @@ defineExpose({
                   ref="srcSel"
                   class="select"
                   :title="sourceConns.find((c) => c.id === draft.source_conn_id)?.name || '选择源连接'"
-                  :class="{ bad: showIssues && liveIssues.some((i) => i.field === 'source_conn_id') }"
+                  :class="{ bad: !!fieldErrors.source_conn_id }"
+                  :aria-invalid="fieldErrors.source_conn_id ? 'true' : undefined"
+                  :aria-describedby="fieldErrors.source_conn_id ? fieldErrId('source_conn_id') : undefined"
                   :value="draft.source_conn_id"
                   :disabled="formLocked"
                   @change="onSourceChange"
@@ -1085,6 +1104,7 @@ defineExpose({
                 </select>
                 <span v-if="connsErr" class="jf-hint jf-warn">{{ connsErr }}</span>
                 <span v-else class="jf-hint">切换源连接会清空已选表（会先确认）</span>
+                <span v-if="fieldErrors.source_conn_id" :id="fieldErrId('source_conn_id')" class="jf-field-err" role="alert">{{ fieldErrors.source_conn_id }}</span>
               </label>
 
               <label class="jf-f">
@@ -1115,7 +1135,9 @@ defineExpose({
                   ref="dstSel"
                   class="select"
                   :title="targetConn ? `${targetConn.name}${targetConn.database ? ` · ${targetConn.database}` : ''}` : '选择目标 Doris 连接'"
-                  :class="{ bad: showIssues && liveIssues.some((i) => i.field === 'target_conn_id') }"
+                  :class="{ bad: !!fieldErrors.target_conn_id }"
+                  :aria-invalid="fieldErrors.target_conn_id ? 'true' : undefined"
+                  :aria-describedby="fieldErrors.target_conn_id ? fieldErrId('target_conn_id') : undefined"
                   :value="draft.target_conn_id"
                   :disabled="formLocked"
                   @change="onTargetChange"
@@ -1127,6 +1149,7 @@ defineExpose({
                   </option>
                 </select>
                 <span class="jf-hint">每张表最终写入这里选中的 Doris</span>
+                <span v-if="fieldErrors.target_conn_id" :id="fieldErrId('target_conn_id')" class="jf-field-err" role="alert">{{ fieldErrors.target_conn_id }}</span>
               </label>
 
               <label class="jf-f">
@@ -1135,7 +1158,9 @@ defineExpose({
                   ref="targetDbInput"
                   v-model="draft.target_db"
                   class="input mono"
-                  :class="{ bad: showIssues && liveIssues.some((i) => i.field === 'target_db') }"
+                  :class="{ bad: !!fieldErrors.target_db }"
+                  :aria-invalid="fieldErrors.target_db ? 'true' : undefined"
+                  :aria-describedby="fieldErrors.target_db ? fieldErrId('target_db') : undefined"
                   type="text"
                   placeholder="例如 SAPDATA"
                   autocomplete="off"
@@ -1143,6 +1168,7 @@ defineExpose({
                   :disabled="formLocked"
                 />
                 <span class="jf-hint">Doris 里的数据库名；留空会回落到目标连接的默认库</span>
+                <span v-if="fieldErrors.target_db" :id="fieldErrId('target_db')" class="jf-field-err" role="alert">{{ fieldErrors.target_db }}</span>
               </label>
             </div>
           </section>
@@ -1390,7 +1416,9 @@ defineExpose({
                   ref="parallelInput"
                   v-model.number="draft.parallelism"
                   class="input mono"
-                  :class="{ bad: showIssues && liveIssues.some((i) => i.field === 'parallelism') }"
+                  :class="{ bad: !!fieldErrors.parallelism }"
+                  :aria-invalid="fieldErrors.parallelism ? 'true' : undefined"
+                  :aria-describedby="fieldErrors.parallelism ? fieldErrId('parallelism') : undefined"
                   type="number"
                   :min="PARALLELISM_MIN"
                   :max="PARALLELISM_MAX"
@@ -1398,6 +1426,7 @@ defineExpose({
                   :disabled="formLocked"
                 />
                 <span class="jf-hint">同一任务内并发写入表的数量（{{ PARALLELISM_MIN }}–{{ PARALLELISM_MAX }}）</span>
+                <span v-if="fieldErrors.parallelism" :id="fieldErrId('parallelism')" class="jf-field-err" role="alert">{{ fieldErrors.parallelism }}</span>
               </label>
               <label class="jf-f">
                 <span class="jf-l">推送策略</span>
@@ -1412,13 +1441,16 @@ defineExpose({
                   ref="slaInput"
                   v-model.number="draft.sla_minutes"
                   class="input mono"
-                  :class="{ bad: showIssues && liveIssues.some((i) => i.field === 'sla_minutes') }"
+                  :class="{ bad: !!fieldErrors.sla_minutes }"
+                  :aria-invalid="fieldErrors.sla_minutes ? 'true' : undefined"
+                  :aria-describedby="fieldErrors.sla_minutes ? fieldErrId('sla_minutes') : undefined"
                   type="number"
                   min="0"
                   step="5"
                   :disabled="formLocked"
                 />
                 <span class="jf-hint">超过这个时长还没跑完就告警</span>
+                <span v-if="fieldErrors.sla_minutes" :id="fieldErrId('sla_minutes')" class="jf-field-err" role="alert">{{ fieldErrors.sla_minutes }}</span>
               </label>
               <label class="jf-f">
                 <span class="jf-l">连续失败告警次数</span>
@@ -1426,7 +1458,9 @@ defineExpose({
                   ref="alertInput"
                   v-model.number="draft.alert_after_fails"
                   class="input mono"
-                  :class="{ bad: showIssues && liveIssues.some((i) => i.field === 'alert_after_fails') }"
+                  :class="{ bad: !!fieldErrors.alert_after_fails }"
+                  :aria-invalid="fieldErrors.alert_after_fails ? 'true' : undefined"
+                  :aria-describedby="fieldErrors.alert_after_fails ? fieldErrId('alert_after_fails') : undefined"
                   type="number"
                   min="1"
                   max="99"
@@ -1434,6 +1468,7 @@ defineExpose({
                   :disabled="formLocked"
                 />
                 <span class="jf-hint">连续失败达到这个次数才推送，默认 3</span>
+                <span v-if="fieldErrors.alert_after_fails" :id="fieldErrId('alert_after_fails')" class="jf-field-err" role="alert">{{ fieldErrors.alert_after_fails }}</span>
               </label>
             </div>
             <label class="jf-check jf-gap">

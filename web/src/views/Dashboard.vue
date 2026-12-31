@@ -191,7 +191,10 @@ onUnmounted(() => {
 </script>
 <template>
   <div class="col">
-    <div v-if="err" class="card"><span class="pill err"><span class="dot" />后端未连接：{{ err }}</span></div>
+    <div v-if="err" class="card notice-card" role="alert">
+      <span class="pill err"><span class="dot" />后端未连接</span>
+      <p class="error-detail">{{ err }}</p>
+    </div>
 
     <div class="row wrap" style="gap:8px" v-if="data">
       <span class="pill" :class="data.st_ok ? 'ok' : 'err'">
@@ -211,8 +214,9 @@ onUnmounted(() => {
     </nav>
 
     <!-- ==================== v0.9.0 巡检指标 ==================== -->
-    <div v-if="stErr" class="card notice-card">
-      <span class="pill warn"><span class="dot" />巡检接口未就绪：{{ stErr }}</span>
+    <div v-if="stErr" class="card notice-card" role="alert">
+      <span class="pill warn"><span class="dot" />巡检接口未就绪</span>
+      <p class="error-detail warn">{{ stErr }}</p>
     </div>
 
     <div class="grid grid-4">
@@ -392,17 +396,30 @@ onUnmounted(() => {
 <style scoped>
 /* 只补本页布局；卡片/表格/按钮一律用 styles/glass.css 的全局类（surface 不模糊） */
 .notice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
   padding: 12px 16px;
   min-width: 0;
-  overflow: hidden;
 }
-/* 错误说明可能很长（含 URL），必须允许换行，否则整页出现横向滚动条 */
+/* FE-14：胶囊只放「后端未连接 / 巡检接口未就绪」这类短状态词（固定 22px 自然适配）；
+   任意长度的错误原文（含 URL / SQL）放到普通段落里自然换行，可完整阅读与复制。 */
 .notice-card .pill {
-  max-width: 100%;
-  white-space: normal;
+  flex: none;
+}
+.error-detail {
+  margin: 0;
+  flex: 1 1 240px;
+  min-width: 0;
   overflow-wrap: anywhere;
-  text-align: left;
-  line-height: 1.5;
+  word-break: break-word;
+  white-space: normal;
+  line-height: 1.55;
+  color: var(--err-ink);
+}
+.error-detail.warn {
+  color: var(--warn-ink);
 }
 .dash-quick {
   display: flex;

@@ -16,6 +16,12 @@ import {
 } from '../lib/runs'
 import { useRunsHistory } from './useRunsHistory'
 import type { RunsHistoryVirtualEntry } from '../lib/runsHistoryView'
+import { session } from '../lib/auth'
+import { can, denyReason } from '../lib/authz'
+
+/* FE-05：editor 可只读进入本页；重跑 / 停止 / 重跑表等写操作（runs.write = Admin）页内禁用并说明原因。 */
+const canWriteRuns = computed(() => can('runs.write', session.value))
+const runsWriteDeny = computed(() => (canWriteRuns.value ? '' : denyReason('runs.write', session.value)))
 
 /* ============================== 顶部概览 ============================== */
 // 今日表同步直接从前 100 条运行里数（/api/runs 没有日期筛选，也没有总数）；
@@ -205,6 +211,25 @@ const busy = ref('')
 const stoppingId = ref<number | null>(null)
 const cmpRun = ref<RunRow | null>(null)
 let detailSeq = 0
+
+/* FE-19：运行详情 tablist 的 roving tabindex + ←→/Home/End（与 DataApi 分区 tabs 同一交互约定）。 */
+function onRunTabKey(e: KeyboardEvent) {
+  const key = e.key
+  if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return
+  const current = e.currentTarget as HTMLElement | null
+  if (!current) return
+  const btns = Array.from(current.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') || [])
+  const idx = btns.indexOf(current as HTMLButtonElement)
+  if (idx < 0 || !btns.length) return
+  let next = idx
+  if (key === 'ArrowRight') next = (idx + 1) % btns.length
+  else if (key === 'ArrowLeft') next = (idx - 1 + btns.length) % btns.length
+  else if (key === 'Home') next = 0
+  else if (key === 'End') next = btns.length - 1
+  e.preventDefault()
+  tab.value = next === 0 ? 'tables' : 'log'
+  btns[next]?.focus()
+}
 
 const failedCount = computed(() =>
   detail.value ? detail.value.tables.filter((t: any) => t.status === 'FAILED' || t.status === 'STOPPED').length : 0,
@@ -410,6 +435,10 @@ async function refreshDetail() {
 }
 
 async function stop(r: Partial<RunRow> & { id: number }) {
+  if (!canWriteRuns.value) {
+    toast(runsWriteDeny.value, 'warning')
+    return
+  }
   if (stoppingId.value != null) return
   const ok = await confirmDialog({
     title: `停止运行 #${r.id}？`,
@@ -443,6 +472,10 @@ async function stop(r: Partial<RunRow> & { id: number }) {
 async function retryAll() {
   const r = detailRow.value
   if (!r || busy.value) return
+  if (!canWriteRuns.value) {
+    toast(runsWriteDeny.value, 'warning')
+    return
+  }
   const n = failedCount.value
   const ok = await confirmDialog({
     title: '重跑失败的表？',
@@ -467,6 +500,10 @@ async function retryAll() {
 }
 async function retryOne(t: any) {
   if (busy.value) return
+  if (!canWriteRuns.value) {
+    toast(runsWriteDeny.value, 'warning')
+    return
+  }
   busy.value = 'retry-' + t.id
   sheetErr.value = ''
   try {
@@ -958,7 +995,8 @@ const today = computed(() => {
                   v-if="r.status === 'RUNNING'"
                   type="button"
                   class="btn btn-sm btn-danger"
-                  :disabled="stoppingId === r.id"
+                  :disabled="stoppingId === r.id || !canWriteRuns"
+                  :title="runsWriteDeny"
                   @click.stop="stop(r)"
                 >{{ stoppingId === r.id ? '停止中…' : '停止' }}</button>
                 <button v-else type="button" class="btn btn-sm btn-ghost" @click.stop="cmpRun = r">对账</button>
@@ -992,14 +1030,16 @@ const today = computed(() => {
             v-if="failedCount"
             type="button"
             class="btn btn-sm"
-            :disabled="!!busy || stoppingId != null"
+            :disabled="!!busy || stoppingId != null || !canWriteRuns"
+            :title="runsWriteDeny"
             @click="retryAll"
           >{{ busy === 'retry' ? '提交中…' : `重跑失败表（${failedCount}）` }}</button>
           <button
             v-if="runIsRunning"
             type="button"
             class="btn btn-sm btn-danger"
-            :disabled="stoppingId != null"
+            :disabled="stoppingId != null || !canWriteRuns"
+            :title="runsWriteDeny"
             @click="detailRow && stop(detailRow)"
           >{{ stoppingId != null ? '停止中…' : '停止' }}</button>
           <button type="button" class="btn btn-ghost btn-sm" @click="close">关闭</button>
@@ -1035,11 +1075,33 @@ const today = computed(() => {
             </div>
 
             <div class="tabs" role="tablist" aria-label="运行详情视图">
-              <button type="button" role="tab" :aria-selected="tab === 'tables'" class="tab" :class="{ on: tab === 'tables' }" @click="tab = 'tables'">表明细 · {{ detail.tables?.length || 0 }}</button>
-              <button type="button" role="tab" :aria-selected="tab === 'log'" class="tab" :class="{ on: tab === 'log' }" @click="tab = 'log'">过程日志 · {{ detail.events?.length || 0 }}</button>
+              <button
+                id="run-tab-tables"
+                type="button"
+                role="tab"
+                :aria-selected="tab === 'tables'"
+                aria-controls="run-panel-tables"
+                :tabindex="tab === 'tables' ? 0 : -1"
+                class="tab"
+                :class="{ on: tab === 'tables' }"
+                @click="tab = 'tables'"
+                @keydown="onRunTabKey"
+              >表明细 · {{ detail.tables?.length || 0 }}</button>
+              <button
+                id="run-tab-log"
+                type="button"
+                role="tab"
+                :aria-selected="tab === 'log'"
+                aria-controls="run-panel-log"
+                :tabindex="tab === 'log' ? 0 : -1"
+                class="tab"
+                :class="{ on: tab === 'log' }"
+                @click="tab = 'log'"
+                @keydown="onRunTabKey"
+              >过程日志 · {{ detail.events?.length || 0 }}</button>
             </div>
 
-            <div v-if="tab === 'tables'" role="tabpanel" aria-label="表明细">
+            <div v-if="tab === 'tables'" id="run-panel-tables" role="tabpanel" aria-labelledby="run-tab-tables">
               <div v-if="detail.tables?.length" class="tbl-wrap" role="region" aria-label="表明细，可横向滚动" tabindex="0">
                 <table class="tbl run-tables">
                   <thead>
@@ -1075,7 +1137,8 @@ const today = computed(() => {
                           v-if="detail.run.status !== 'RUNNING' && (t.status === 'FAILED' || t.status === 'STOPPED')"
                           type="button"
                           class="btn btn-sm"
-                          :disabled="busy === 'retry-' + t.id || busy === 'retry'"
+                          :disabled="busy === 'retry-' + t.id || busy === 'retry' || !canWriteRuns"
+                          :title="runsWriteDeny"
                           @click="retryOne(t)"
                         >{{ busy === 'retry-' + t.id ? '提交中…' : '重跑' }}</button>
                       </td>
@@ -1086,7 +1149,7 @@ const today = computed(() => {
               <div v-else class="rdnone">这次运行没有表级明细（旧版本产生的记录）。</div>
             </div>
 
-            <div v-else role="tabpanel" aria-label="过程日志">
+            <div v-else id="run-panel-log" role="tabpanel" aria-labelledby="run-tab-log">
               <div v-if="detail.events?.length" class="log-box run-log" role="region" aria-label="过程日志" tabindex="0">
                 <div v-for="(e, i) in detail.events" :key="i" class="log-row">
                   <span class="log-ts mono">{{ (e.ts || '').slice(11, 19) }}</span>
@@ -1512,14 +1575,17 @@ const today = computed(() => {
   /* 触屏/平板：快捷时间与状态 chip 至少 34px 高；桌面保持紧凑。 */
   .chip { min-height: 34px; }
 }
+/* FE-21：680px 以下明确排成 2×2 网格。原来只在 ≤520px 才切 2×2，
+   521–680 之间 4 个分段（含计数徽标）装不下时会自然折成 3+1 孤立掉行。 */
+@media (max-width: 680px) {
+  .hseg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; border-radius: var(--r-grid, 18px); }
+  .hseg .seg { justify-content: center; padding: 0 8px; height: 36px; }
+}
 @media (max-width: 520px) {
   .ovrow { gap: 10px 16px; }
   .ovnum { font-size: var(--fs-lg); }
   .ovitem.grow { flex-basis: 100%; }
   .ovbtn { margin-left: auto; }
-  /* 四段类型控件在窄屏排成 2×2，避免换行成参差的胶囊 */
-  .hseg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; border-radius: var(--r-grid, 18px); }
-  .hseg .seg { justify-content: center; padding: 0 8px; height: 36px; }
   .chip { min-height: 34px; }
   .hgroup-h { padding: 7px 8px 6px; }
   .hrow { padding: 9px 1px 9px 8px; gap: 4px 8px; grid-template-columns: 28px minmax(0, 1fr) auto; }
@@ -1548,29 +1614,11 @@ const today = computed(() => {
   .chip { min-height: 44px; }
   .btn-more { min-height: 44px; }
   .hseg .seg { height: 44px; }
+  /* FE-16：Runs 日期输入在触屏/窄屏下同样是 44px 触控目标。 */
+  .date { height: 44px; }
 }
-@media (prefers-color-scheme: dark) {
-  .chip { background: rgba(255, 255, 255, .07); border-color: var(--line); }
-  .chip:hover { background: rgba(255, 255, 255, .13); color: var(--ink); box-shadow: 0 2px 8px -4px rgba(0, 0, 0, .6); }
-  .chip.on { color: var(--run-ink); border-color: rgba(82, 111, 93, .38); background: rgba(82, 111, 93, .18); }
-  .hsearch { background: rgba(255, 255, 255, .06); border-color: var(--line); }
-  .hsearch:hover { background: rgba(255, 255, 255, .09); }
-  .hsearch:focus-within { background: #0e172b; }
-  .hgroup-sticky, .hgroup-h { background: var(--surface-2); }
-  .hrow-wrap.is-active .hrow { background: rgba(82, 111, 93, .16); }
-  .hrow-wrap.is-expanded .hrow { background: rgba(82, 111, 93, .10); }
-  .hexpand { background: rgba(255, 255, 255, .05); border-color: var(--line); }
-  .tabs {
-    background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35), inset 0 -1px 0 rgba(255, 255, 255, .08);
-  }
-  .tab.on {
-    background: linear-gradient(180deg, #334361, #26344f);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 -1px 0 rgba(0, 0, 0, .20), 0 2px 6px -3px rgba(0, 0, 0, .60);
-  }
-  .rspin { border-color: rgba(255, 255, 255, .14); border-top-color: var(--accent); }
-  .rdnone { background: rgba(255, 255, 255, .04); }
-}
+/* FE-01：LGD 恒浅色，不再保留 @media (prefers-color-scheme: dark) 深色背景/深色 tab 覆盖；
+   深色系统偏好下沿用上面的浅色基础样式，避免深底深字与低对比度。 */
 
 /* 降级：减少动态效果时去掉过渡与按压位移 */
 @media (prefers-reduced-motion: reduce) {

@@ -17,7 +17,7 @@ const selected = ref<string | null>(null)
 
 /* ---------- 常量：节点尺寸 / 间距（改这里就够，别在模板里散落数字） ---------- */
 const W = 158
-const H = 38
+const H = 48
 const GX = 78
 const GY = 16
 const PAD = 20
@@ -25,14 +25,15 @@ const PAD = 20
 const KIND: Record<string, { label: string; cls: string }> = {
   source: { label: '源表', cls: 'k-source' },
   model: { label: '模型', cls: 'k-model' },
-  mv: { label: '物化视图', cls: 'k-mv' },
+  mv: { label: '视图', cls: 'k-mv' },
   metric: { label: '指标', cls: 'k-metric' },
+  other: { label: '其它', cls: 'k-other' },
 }
 function kindCls(k: string) {
   return KIND[k]?.cls || 'k-other'
 }
 function kindLabel(k: string) {
-  return KIND[k]?.label || k
+  return KIND[k]?.label || '其它'
 }
 const presentKinds = computed(() => {
   const set = new Set((data.value?.nodes || []).map(n => n.kind))
@@ -269,8 +270,11 @@ onMounted(load)
               @keydown.space.prevent="toggle(n.id)"
             >
               <title>{{ n.name }}（{{ kindLabel(n.kind) }}）</title>
+              <!-- FE-17：键盘焦点环用独立外扩层，避免和 .sel 的选中单环混淆；画布四周 PAD=20 不会裁切 -->
+              <rect class="focus-ring" x="-5" y="-5" :width="W + 10" :height="H + 10" rx="18" />
               <rect class="box" :width="W" :height="H" rx="13" />
-              <text class="label" :x="W / 2" :y="H / 2 + 4" text-anchor="middle">{{ shortName(n.name) }}</text>
+              <text class="label" :x="W / 2" :y="H / 2 - 4" text-anchor="middle">{{ shortName(n.name) }}</text>
+              <text class="kind-tag" :x="W / 2" :y="H / 2 + 13" text-anchor="middle">{{ kindLabel(n.kind) }}</text>
             </g>
           </svg>
         </div>
@@ -298,11 +302,11 @@ onMounted(load)
 .legend { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 2px 0 10px; font-size: var(--fs-sm); color: var(--ink-2); }
 .lg { display: inline-flex; align-items: center; gap: 7px; }
 .swatch { width: 11px; height: 11px; border-radius: 4px; display: inline-block; }
-.swatch.k-source { background: #12b48a; }
+.swatch.k-source { background: #0e7a5e; }
 .swatch.k-model { background: #526f5d; }
-.swatch.k-mv { background: #6f7f68; }
-.swatch.k-metric { background: #f0a020; }
-.swatch.k-other { background: #8a93a8; }
+.swatch.k-mv { background: #5a6b52; }
+.swatch.k-metric { background: #9a6410; }
+.swatch.k-other { background: #57617a; }
 
 .dagwrap {
   overflow: auto;
@@ -325,12 +329,17 @@ onMounted(load)
   filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.14));
 }
 .node .label { fill: #fff; font-size: 12px; font-weight: 600; letter-spacing: 0.2px; pointer-events: none; }
+/* FE-17：类型副行用文字标识（源表/模型/视图/指标/其它），不只靠填充色区分。 */
+.node .kind-tag { fill: #fff; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; pointer-events: none; }
+/* 焦点外扩环平时不画，仅 :focus-visible 显示；不参与命中区域。 */
+.node .focus-ring { fill: none; stroke: transparent; stroke-width: 0; pointer-events: none; }
 
-.node.k-source .box { fill: #12b48a; }
+/* FE-17：5 类节点填充色压深，白字对比度全部 ≥ 4.5:1（实测见 FE-17 证据）。 */
+.node.k-source .box { fill: #0e7a5e; }
 .node.k-model .box { fill: #526f5d; }
-.node.k-mv .box { fill: #6f7f68; }
-.node.k-metric .box { fill: #f0a020; }
-.node.k-other .box { fill: #8a93a8; }
+.node.k-mv .box { fill: #5a6b52; }
+.node.k-metric .box { fill: #9a6410; }
+.node.k-other .box { fill: #57617a; }
 
 .node.rel .box { stroke: #0f172a; stroke-width: 1.6; }
 .node.sel .box {
@@ -339,6 +348,8 @@ onMounted(load)
   filter: drop-shadow(0 8px 18px rgba(15, 23, 42, 0.3));
 }
 .node.dim { opacity: 0.32; }
+/* FE-17：键盘焦点 = 外扩 --focus 粗环 + 节点内白环；选中态保持上面的深色单环，两者可同时存在且可分辨。 */
 .node:focus-visible { outline: none; }
-.node:focus-visible .box { stroke: #0f172a; stroke-width: 2.4; }
+.node:focus-visible .box { stroke: #fff; stroke-width: 2; }
+.node:focus-visible .focus-ring { stroke: var(--focus); stroke-width: 3; }
 </style>

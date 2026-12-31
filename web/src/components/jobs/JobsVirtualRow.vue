@@ -40,7 +40,9 @@ defineProps<{
         <button
           type="button"
           class="btn btn-sm btn-primary"
-          :disabled="ctx.runningGroup === row.job.id || ctx.busyRun != null"
+          :disabled="!ctx.canManage || ctx.runningGroup === row.job.id || ctx.busyRun != null"
+          :title="ctx.canManage ? '按顺序启动全部子任务' : ctx.manageDeniedReason"
+          :aria-disabled="ctx.canManage ? undefined : 'true'"
           @click="ctx.runGroup(row.job)"
         >
           {{ ctx.runningGroup === row.job.id ? '启动中…' : '运行全部' }}
@@ -48,13 +50,29 @@ defineProps<{
         <button
           type="button"
           class="btn btn-sm btn-ghost"
-          :disabled="ctx.busyToggle === row.job.id"
+          :disabled="!ctx.canManage || ctx.busyToggle === row.job.id"
+          :title="ctx.canManage ? (ctx.anyEnabled(row.job) ? '停用全部子任务' : '启用全部子任务') : ctx.manageDeniedReason"
+          :aria-disabled="ctx.canManage ? undefined : 'true'"
           @click="ctx.toggleGroup(row.job)"
         >
           {{ ctx.anyEnabled(row.job) ? '全部停用' : '全部启用' }}
         </button>
-        <button type="button" class="btn btn-sm btn-ghost" @click="ctx.openGroup(row.job)">管理子任务</button>
-        <button type="button" class="btn btn-sm btn-ghost gdanger" @click="ctx.removeGroup(row.job)">解散</button>
+        <button
+          type="button"
+          class="btn btn-sm btn-ghost"
+          :disabled="!ctx.canManage"
+          :title="ctx.canManage ? '调整总任务包含哪些子任务' : ctx.manageDeniedReason"
+          :aria-disabled="ctx.canManage ? undefined : 'true'"
+          @click="ctx.openGroup(row.job)"
+        >管理子任务</button>
+        <button
+          type="button"
+          class="btn btn-sm btn-ghost gdanger"
+          :disabled="!ctx.canManage"
+          :title="ctx.canManage ? '解散总任务（子任务保留）' : ctx.manageDeniedReason"
+          :aria-disabled="ctx.canManage ? undefined : 'true'"
+          @click="ctx.removeGroup(row.job)"
+        >解散</button>
       </div>
     </header>
   </article>
@@ -69,6 +87,8 @@ defineProps<{
       <JobsRow
         :job="row.job"
         variant="group"
+        :can-manage="ctx.canManage"
+        :manage-denied-reason="ctx.manageDeniedReason"
         :last-state="ctx.lastState[row.job.id] || ''"
         :upstream="ctx.upstreamCount[row.job.id] || 0"
         :busy-run-id="ctx.busyRun"
@@ -89,6 +109,8 @@ defineProps<{
     <JobsRow
       :job="row.job"
       variant="loose"
+      :can-manage="ctx.canManage"
+      :manage-denied-reason="ctx.manageDeniedReason"
       :last-state="ctx.lastState[row.job.id] || ''"
       :upstream="ctx.upstreamCount[row.job.id] || 0"
       :busy-run-id="ctx.busyRun"

@@ -6,9 +6,10 @@
  * （<html data-ui="lgd"> 由 App.vue 设置）。左侧是品牌/能力说明，右侧是一张不透明的
  * surface 卡片：内容层不用 backdrop-filter，层次来自环境底色、发丝线与高光边。
  */
-import { ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { login } from '../lib/auth'
+import { isAuthNetworkError, login, requireLogin, session } from '../lib/auth'
+import { landingPath } from '../lib/authz'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,10 +19,88 @@ const password = ref('')
 const err = ref('')
 const busy = ref(false)
 
+/**
+ * FE-06：冷启动时若 /api/auth/me 网络不可达，路由守卫会把未确认的会话送到本页。
+ * 本页挂载时重新探测（不等用户手动刷新）；仍失败则显示「连不上后端，正在重试连接…」
+ * 并按 1.2s→2.4s→4.8s 有限退避自动重试（最多 3 次），恢复后直接进入 ?next= 或角色落地页。
+ * 明确 401（账号未登录/退出后）不会进入重试循环，正常展示账号口令表单。
+ */
+const netBanner = ref('')
+const retryNote = ref('')
+const netDetail = computed(() => session.value.netErrorText || '')
+const recovering = ref(false)
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+let retryAttempts = 0
+const MAX_AUTO_RETRIES = 3
+const RETRY_DELAYS = [1200, 2400, 4800]
+
+function clearRetry(): void {
+  if (retryTimer) {
+    clearTimeout(retryTimer)
+    retryTimer = null
+  }
+}
+
 function nextPath(): string {
   const n = route.query.next
-  if (typeof n !== 'string' || !n.startsWith('/') || n.startsWith('//') || n.startsWith('/login')) return '/'
+  if (typeof n !== 'string' || !n.startsWith('/') || n.startsWith('//') || n.startsWith('/login')) {
+    // 没有 next 时按角色落地：viewer 只能看指标，避免默认跳「/」撞 403 卡片
+    return landingPath(session.value)
+  }
   return n
+}
+
+function scheduleRetry(): void {
+  clearRetry()
+  if (retryAttempts >= MAX_AUTO_RETRIES) {
+    retryNote.value = '自动重试已暂停；请确认后端服务恢复后刷新页面或重新登录。'
+    return
+  }
+  const delay = RETRY_DELAYS[Math.min(retryAttempts, RETRY_DELAYS.length - 1)]
+  retryAttempts += 1
+  retryTimer = setTimeout(() => {
+    retryTimer = null
+    void recoverSession(true)
+  }, delay)
+}
+
+async function recoverSession(force = false): Promise<void> {
+  if (recovering.value) return
+  const s = session.value
+  // 已有明确结论（200 用户 / 401 未登录 / AUTH=off）：不重复探测
+  if (s.checked && !s.netError) {
+    if (s.user || s.mode === 'off') await router.replace(nextPath())
+    return
+  }
+  recovering.value = true
+  try {
+    const ok = await requireLogin({ force })
+    if (ok) {
+      clearRetry()
+      retryAttempts = 0
+      netBanner.value = ''
+      retryNote.value = ''
+      await router.replace(nextPath())
+      return
+    }
+    if (!session.value.checked) {
+      // 网络不可达 / 服务端暂时错误：保留可恢复状态并有限退避重试
+      netBanner.value = session.value.netError
+        ? '连不上后端，正在重试连接…'
+        : '后端暂时不可用，正在重试连接…'
+      scheduleRetry()
+    } else {
+      // 明确 401：正常展示账号口令表单（不是网络错误，不重试）
+      netBanner.value = ''
+      retryNote.value = ''
+    }
+  } catch {
+    // requireLogin 内部已兜底为 false；这里仅防御性收尾
+    netBanner.value = '连不上后端，正在重试连接…'
+    scheduleRetry()
+  } finally {
+    recovering.value = false
+  }
 }
 
 async function submit() {
@@ -35,14 +114,24 @@ async function submit() {
   try {
     await login(username.value, password.value)
     await router.replace(nextPath())
-  } catch (e: any) {
-    // 直接用后端 {"error": "..."} 里的原文：账号或口令不正确 / 账号被禁用 / 会话太多…
-    err.value = e?.message || '登录失败'
+  } catch (e: unknown) {
+    // 区分「连不上后端」与「账号密码/账号状态错误」：后者直接用后端 {"error": "..."} 原文
+    if (isAuthNetworkError(e)) {
+      err.value = '连不上后端，无法完成登录；请确认后端服务已启动后重试。'
+    } else {
+      // 账号或口令不正确 / 账号被禁用 / 会话太多…
+      err.value = e instanceof Error && e.message ? e.message : '登录失败'
+    }
     password.value = ''
   } finally {
     busy.value = false
   }
 }
+
+onMounted(() => {
+  void recoverSession(true)
+})
+onBeforeUnmount(clearRetry)
 </script>
 
 <template>
@@ -78,6 +167,21 @@ async function submit() {
           <p class="login-kicker">账号登录</p>
           <h2 id="login-title">欢迎回来</h2>
           <p>使用部署方提供的账号与口令继续。</p>
+        </div>
+
+        <div
+          v-if="netBanner"
+          class="login-net-banner"
+          role="status"
+          aria-live="polite"
+          data-login-net-banner="1"
+        >
+          <span class="login-net-pulse" aria-hidden="true" />
+          <div class="login-net-txt">
+            <strong>{{ netBanner }}</strong>
+            <p v-if="netDetail" class="login-net-detail">{{ netDetail }}</p>
+            <p v-if="retryNote" class="login-net-detail">{{ retryNote }}</p>
+          </div>
         </div>
 
         <form class="login-form" :aria-busy="busy" @submit.prevent="submit">
@@ -303,6 +407,46 @@ async function submit() {
   flex-direction: column;
   gap: 14px;
 }
+.login-net-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid rgba(168, 122, 36, 0.26);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 246, 224, 0.96), rgba(255, 241, 212, 0.9));
+  color: #6b4d12;
+  font-size: 12.5px;
+  line-height: 1.55;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.login-net-pulse {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: #b07a1e;
+  box-shadow: 0 0 0 4px rgba(176, 122, 30, 0.14);
+  animation: login-net-pulse 1.4s ease-in-out infinite;
+}
+.login-net-txt {
+  min-width: 0;
+}
+.login-net-txt strong {
+  font-weight: 640;
+}
+.login-net-detail {
+  margin: 2px 0 0;
+  color: #7c5e24;
+  font-size: 11.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+@keyframes login-net-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1); }
+}
 .login-form .login-field {
   gap: 7px;
   color: var(--ink-2);
@@ -524,6 +668,9 @@ async function submit() {
 @media (prefers-reduced-motion: reduce) {
   .login-intro,
   .login-main .login-card {
+    animation: none;
+  }
+  .login-net-pulse {
     animation: none;
   }
   .login-spinner {

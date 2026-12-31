@@ -39,7 +39,25 @@ export interface UseJobFormDraftOptions {
 
 export type JobFormDraftController = ReturnType<typeof useJobFormDraft>
 
-type DraftDiagWindow = Window & { __D2X_DRAFT_DIAG__?: { snapshot: () => Record<string, unknown> } }
+type DraftDiagSnapshot = () => Record<string, unknown>
+/**
+ * 诊断注册表：按实例 key 存放 `{ snapshot }`，同时保留旧版顶层 `snapshot()` 读取入口
+ * （单实例页面 / 既有 frontend_draft_concurrency 脚本仍可读到当前活跃实例）。
+ */
+interface DraftDiagEntry {
+  snapshot: DraftDiagSnapshot
+}
+type DraftDiagRegistry = Record<string, unknown> & {
+  snapshot?: DraftDiagSnapshot
+}
+type DraftDiagWindow = Window & { __D2X_DRAFT_DIAG__?: DraftDiagRegistry }
+
+interface ActiveDraftDiag {
+  key: string
+  entry: DraftDiagEntry
+}
+/** 当前存活实例的诊断登记（按挂载顺序）；卸载时只移除自己这一项。 */
+const activeDraftDiags = new Map<symbol, ActiveDraftDiag>()
 
 export function useJobFormDraft(opts: UseJobFormDraftOptions) {
   const { draft } = opts
@@ -219,24 +237,55 @@ export function useJobFormDraft(opts: UseJobFormDraftOptions) {
     await opts.requestClose()
   }
 
-  // 诊断对象：仅暴露随机 tabId / 状态 / 计数，不含草稿正文或凭证；卸载时移除。
+  // 诊断对象：仅暴露随机 tabId / 状态 / 计数，不含草稿正文或凭证；按实例 key 隔离，卸载只删自己的 key。
+  const diagToken = Symbol('draft-diag')
+  function draftDiagBaseKey(): string {
+    return String(draftTabId.value || draftKeyRef.value || 'instance')
+  }
   function installDraftDiagnostics(): void {
     try {
-      ;(window as DraftDiagWindow).__D2X_DRAFT_DIAG__ = {
+      const w = window as DraftDiagWindow
+      const reg: DraftDiagRegistry =
+        w.__D2X_DRAFT_DIAG__ && typeof w.__D2X_DRAFT_DIAG__ === 'object' ? w.__D2X_DRAFT_DIAG__ : {}
+      w.__D2X_DRAFT_DIAG__ = reg
+      // 同一 key 已被另一个仍存活的实例占用时追加序号，避免同名实例互相覆盖。
+      const base = draftDiagBaseKey()
+      let key = base
+      let n = 2
+      while (Array.from(activeDraftDiags.values()).some((d) => d.key === key)) key = `${base}#${n++}`
+      const entry: DraftDiagEntry = {
         snapshot: () => ({
           ...draftLockDiagnostics(),
           dirty: opts.isDirty(),
           persisted: draftPersisted.value,
         }),
       }
+      activeDraftDiags.set(diagToken, { key, entry })
+      reg[key] = entry
+      // 旧字段兼容：顶层 snapshot() 指向最近安装且仍存活的实例。
+      reg.snapshot = entry.snapshot
     } catch {
       /* ignore */
     }
   }
   function removeDraftDiagnostics(): void {
     try {
+      const own = activeDraftDiags.get(diagToken)
+      if (!own) return
+      activeDraftDiags.delete(diagToken)
       const w = window as DraftDiagWindow
-      if (w.__D2X_DRAFT_DIAG__) delete w.__D2X_DRAFT_DIAG__
+      const reg = w.__D2X_DRAFT_DIAG__
+      if (!reg || typeof reg !== 'object') return
+      // 只删自己登记的 key（且值仍是自己安装的对象），绝不误删其他实例。
+      if (reg[own.key] === own.entry) delete reg[own.key]
+      const remaining = Array.from(activeDraftDiags.values())
+      if (remaining.length) {
+        const latest = remaining[remaining.length - 1]
+        if (reg.snapshot === own.entry.snapshot || !reg.snapshot) reg.snapshot = latest.entry.snapshot
+      } else {
+        if (reg.snapshot === own.entry.snapshot) delete reg.snapshot
+        if (Object.keys(reg).length === 0) delete w.__D2X_DRAFT_DIAG__
+      }
     } catch {
       /* ignore */
     }

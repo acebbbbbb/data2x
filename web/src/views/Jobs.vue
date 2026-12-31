@@ -23,6 +23,17 @@ import JobsSearchBox from '../components/jobs/JobsSearchBox.vue'
 import type { JobsRowContext } from '../components/jobs/jobsRowContext'
 import { api, type ChainOut, type Connection, type DdlItem, type Job } from '../api'
 import { copyText as copy } from '../clipboard'
+import { me, session } from '../lib/auth'
+import {
+  can,
+  denyReason,
+  isForbiddenText,
+  requiredRolesText,
+  roleOf,
+  roleText,
+  rolesFor,
+  type Action,
+} from '../lib/authz'
 import { confirmDialog, toast, toastError } from '../lib/feedback'
 import { chainState, cronText, everyText, groupState } from '../lib/jobs'
 import { announce } from '../lib/live'
@@ -87,10 +98,44 @@ const {
 })
 
 function errText(e: unknown): string {
+  const msg = e instanceof Error ? e.message : typeof e === 'string' ? e : String((e as { message?: unknown } | null)?.message ?? '')
+  // 网络不可达（fetch reject）不要伪装成业务拒绝；与 403/4xx 区分
+  if (e instanceof TypeError || /failed to fetch|networkerror|load failed|network error|连不上后端/i.test(msg)) {
+    return '连不上后端，请确认后端服务正在运行后重试'
+  }
   if (e instanceof Error) return e.message || '未知错误'
   if (typeof e === 'string') return e || '未知错误'
   const m = (e as { message?: unknown } | null)?.message
   return m ? String(m) : '未知错误'
+}
+
+/* ------------------------------ 角色能力（FE-05） ------------------------------ */
+// 后端 policy.rs：同步任务读 = Editor（admin/editor）；所有写/触发/对账/归组 = Admin。
+// 服务端仍强制校验；前端负责禁用无权按钮并解释原因，绝不把 403 包装成「检查筛选条件」。
+const roleNow = computed(() => roleOf(session.value))
+/** 同步任务的全部写操作（新建/编辑/删除/运行/启停/归组/对账）后端都要求 admin。 */
+const canManageJobs = computed(() => can('jobs.create', session.value))
+const manageDenied = computed(() => denyReason('jobs.create', session.value))
+const canRunChains = computed(() => can('chains.write', session.value))
+const chainDenied = computed(() => denyReason('chains.write', session.value))
+/**
+ * 首屏列表错误是否为「无访问权限」：优先看后端 403 文案（reasonOf(403) 固定输出 `没有权限（…）`），
+ * 其次看当前角色是否连读权限都没有（jobs.read 仅 admin/editor）。不能把 403 当成筛选/网络故障。
+ */
+const loadForbidden = computed(() => {
+  if (!loadErr.value) return false
+  if (!can('jobs.read', session.value)) return true
+  return isForbiddenText(loadErr.value)
+})
+
+/** 写操作统一守卫：即使按钮被绕过/角色在会话中被改动，也在前端给出明确 403 说明（服务端仍强制）。 */
+function requireWrite(action: Action, what: string): boolean {
+  if (can(action, session.value)) return true
+  showErr(
+    `无访问权限（当前角色 ${roleNow.value}）`,
+    `当前角色 ${roleText(roleNow.value)} 无权${what}，需要 ${requiredRolesText(rolesFor(action))} 角色；如需权限请联系系统管理员开通。`,
+  )
+  return false
 }
 
 /** Round 6 JOBS-INP：搜索输入仅在轻量子组件内更新；这里只把原始文本写进 qInput 供既有 240ms debounce。 */
@@ -99,6 +144,9 @@ function onSearchInput(v: string): void {
 }
 
 function whyHint(detail: string): string {
+  if (isForbiddenText(detail) || detail.includes('角色不足')) {
+    return '权限由管理员分配；当前角色不足时重试不会改变结果，请联系系统管理员开通所需角色。'
+  }
   if (detail.includes('排队中')) return '同一个源库同时只允许一个同步在跑：等那次跑完再点，或把调度错开。'
   if (detail.includes('不存在')) return '刷新一下列表，确认任务还在。'
   if (detail.includes('正在运行中')) return '这个任务上一轮还没结束，等它跑完再试。'
@@ -106,6 +154,16 @@ function whyHint(detail: string): string {
 }
 
 function showErr(title: string, detail: string) {
+  // 403（或后端返回的权限文案）统一升级为专属权限提示：不提示「检查筛选条件/重试」这类无效排障
+  if (isForbiddenText(detail)) {
+    const forbiddenTitle = `无访问权限（当前角色 ${roleNow.value}）`
+    actionErr.value = {
+      title: forbiddenTitle,
+      detail: `${detail} 如需该操作权限，请联系系统管理员为你的账号开通所需角色。`,
+    }
+    toastError(`${forbiddenTitle}：${detail}`)
+    return
+  }
   actionErr.value = { title, detail }
   toastError(`${title}：${detail}`)
 }
@@ -136,7 +194,13 @@ async function load(silent = false, opts: { resetPage?: boolean } = {}) {
     // reloadJobs 自身会捕获错误并写入 loadErr；这里仅兜底异常 reject。
     if (!loadErr.value) loadErr.value = errText(j.reason)
   }
-  if (loadErr.value && !silent) toastError(loadErr.value, '任务列表加载失败')
+  if (loadErr.value && !silent) {
+    if (loadForbidden.value) {
+      toastError(`无访问权限（当前角色 ${roleNow.value}）：${loadErr.value}`, '任务列表读取失败')
+    } else {
+      toastError(loadErr.value, '任务列表加载失败')
+    }
+  }
   if (c.status === 'fulfilled') chains.value = c.value
   if (r.status === 'fulfilled') {
     const m: Record<number, string> = {}
@@ -157,6 +221,20 @@ async function refresh() {
   refreshing.value = true
   await load(true)
   refreshing.value = false
+}
+
+/** 403 卡片上的「重新检测权限」：角色可能刚被管理员调整，先 me() 刷新会话再按新角色加载。 */
+async function retryAfterRoleRefresh() {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    await me()
+  } catch {
+    /* 网络仍不可用：保留当前 403/错误提示，由用户稍后再试 */
+  } finally {
+    refreshing.value = false
+  }
+  if (can('jobs.read', session.value)) await load()
 }
 
 onMounted(() => {
@@ -183,6 +261,7 @@ const runningGroup = ref<number | null>(null)
 let chainTimer: ReturnType<typeof setTimeout> | null = null
 
 async function removeJob(j: Job) {
+  if (!requireWrite('jobs.delete', `删除任务「${j.name}」`)) return
   const ok = await confirmDialog({
     title: `删除任务「${j.name}」？`,
     message: '删除后不可恢复，该任务将不再出现在同步任务列表里。',
@@ -207,6 +286,7 @@ function cancelGroupRunIfNeeded() {
   if (runningGroup.value != null && !getJob(runningGroup.value)) runningGroup.value = null
 }
 async function removeGroup(g: Job) {
+  if (!requireWrite('jobs.delete', `解散总任务「${g.name}」`)) return
   const ok = await confirmDialog({
     title: `解散总任务「${g.name}」？`,
     message: '子任务不会删除，只是回到「单独任务」。',
@@ -228,6 +308,7 @@ async function removeGroup(g: Job) {
 }
 
 async function runNow(j: Job) {
+  if (!requireWrite('jobs.run', `运行任务「${j.name}」`)) return
   if (busyRun.value != null || runningGroup.value != null) return
   busyRun.value = j.id
   try {
@@ -242,6 +323,7 @@ async function runNow(j: Job) {
 }
 
 async function toggleEnabled(j: Job) {
+  if (!requireWrite('jobs.update', `${j.enabled ? '暂停' : '启用'}任务「${j.name}」`)) return
   if (busyToggle.value != null) return
   busyToggle.value = j.id
   try {
@@ -258,6 +340,7 @@ async function toggleEnabled(j: Job) {
 }
 
 async function runGroup(g: Job) {
+  if (!requireWrite('jobs.run', `运行总任务「${g.name}」`)) return
   if (runningGroup.value != null || busyRun.value != null) return
   runningGroup.value = g.id
   try {
@@ -275,6 +358,7 @@ async function runGroup(g: Job) {
 }
 
 async function toggleGroup(g: Job) {
+  if (!requireWrite('jobs.update', `${anyEnabled(g) ? '停用' : '启用'}总任务「${g.name}」`)) return
   if (busyToggle.value != null) return
   const on = !anyEnabled(g)
   busyToggle.value = g.id
@@ -293,6 +377,7 @@ async function toggleGroup(g: Job) {
 }
 
 async function runChain(c: ChainOut) {
+  if (!requireWrite('chains.write', `启动变更队列「${c.name}」`)) return
   if (busyChain.value != null) return
   busyChain.value = c.id
   try {
@@ -313,6 +398,7 @@ async function runChain(c: ChainOut) {
 }
 
 async function toggleChain(c: ChainOut) {
+  if (!requireWrite('chains.write', `${c.enabled ? '暂停' : '启用'}变更队列「${c.name}」`)) return
   if (busyChain.value != null) return
   busyChain.value = c.id
   try {
@@ -333,6 +419,10 @@ const ddls = ref<DdlItem[]>([])
 const ddlFor = ref('')
 const ddlOpen = ref(false)
 async function showDdl(j: Job) {
+  if (!can('jobs.ddl', session.value)) {
+    showErr(`无访问权限（当前角色 ${roleNow.value}）`, `当前角色 ${roleText(roleNow.value)} 无权查看建表语句，需要 ${requiredRolesText(rolesFor('jobs.ddl'))} 角色。`)
+    return
+  }
   if (busyDdl.value != null) return
   busyDdl.value = j.id
   try {
@@ -363,6 +453,7 @@ function copyAllDdl() {
 const cmpJob = ref<Job | null>(null)
 const cmpRun = ref<number | null>(null)
 async function compare(j: Job) {
+  if (!requireWrite('jobs.compare', `对账任务「${j.name}」`)) return
   if (busyCmp.value != null) return
   busyCmp.value = j.id
   try {
@@ -439,6 +530,7 @@ const pickerCandidates = computed(() => {
   return pool.filter((x) => x.id !== p.id && !parents.has(x.id))
 })
 function openGroup(g?: Job, preselect?: number) {
+  if (!requireWrite('jobs.group', g ? `管理总任务「${g.name}」的子任务` : '新建总任务')) return
   pickerErr.value = ''
   picker.value = {
     id: g?.id ?? null,
@@ -460,6 +552,7 @@ function togglePick(id: number) {
   pickerErr.value = ''
 }
 async function savePicker() {
+  if (!requireWrite('jobs.group', '保存总任务')) return
   const p = picker.value
   if (!p || pickerBusy.value) return
   pickerErr.value = ''
@@ -499,16 +592,19 @@ const jobOpen = ref(false)
 const editingJob = ref<Job | null>(null)
 const copyFromJob = ref<Job | null>(null)
 function openNew() {
+  if (!requireWrite('jobs.create', '新建任务')) return
   editingJob.value = null
   copyFromJob.value = null
   jobOpen.value = true
 }
 function openEdit(j: Job) {
+  if (!requireWrite('jobs.update', `编辑任务「${j.name}」`)) return
   editingJob.value = j
   copyFromJob.value = null
   jobOpen.value = true
 }
 function openCopy(j: Job) {
+  if (!requireWrite('jobs.create', `复制任务「${j.name}」`)) return
   editingJob.value = null
   copyFromJob.value = j
   jobOpen.value = true
@@ -533,6 +629,12 @@ async function onSaved(j: Job) {
  * - 函数引用复用 setup 中既有实现，行为与 Round5 完全一致。
  */
 const rowCtx: JobsRowContext = {
+  get canManage() {
+    return canManageJobs.value
+  },
+  get manageDeniedReason() {
+    return manageDenied.value
+  },
   get lastState() {
     return lastState.value
   },
@@ -629,17 +731,39 @@ onBeforeUnmount(() => {
         <div class="jobs-toolbar-lead">
           <span class="jobs-toolbar-title">同步任务</span>
           <span class="jobs-toolbar-count">{{ dirty ? `命中 ${matchedTasks} 个任务` : `共 ${stats.tasks} 个任务` }}</span>
+          <span
+            v-if="!canManageJobs"
+            class="pill idle jobs-role-pill"
+            :title="manageDenied"
+            data-jobs-readonly="1"
+          >只读 · {{ roleNow }}</span>
         </div>
         <div class="jobs-toolbar-actions">
           <button type="button" class="btn btn-ghost jobs-refresh-btn" :disabled="refreshing || loading" aria-label="刷新任务列表" @click="refresh">
             <span class="spin" :class="{ on: refreshing }" aria-hidden="true" />
             {{ refreshing ? '刷新中…' : '刷新' }}
           </button>
-          <button type="button" class="btn" @click="openGroup()">
+          <button
+            type="button"
+            class="btn"
+            :disabled="!canManageJobs"
+            :title="canManageJobs ? '把若干任务收进一个总任务统管' : manageDenied"
+            :aria-disabled="canManageJobs ? undefined : 'true'"
+            data-jobs-new-group="1"
+            @click="openGroup()"
+          >
             <AppIcon name="plus" :size="14" />
             新建总任务
           </button>
-          <button type="button" class="btn btn-primary jobs-new-primary" @click="openNew()">
+          <button
+            type="button"
+            class="btn btn-primary jobs-new-primary"
+            :disabled="!canManageJobs"
+            :title="canManageJobs ? '新建一个同步任务' : manageDenied"
+            :aria-disabled="canManageJobs ? undefined : 'true'"
+            data-jobs-new="1"
+            @click="openNew()"
+          >
             <AppIcon name="plus" :size="14" />
             新建任务
           </button>
@@ -698,22 +822,55 @@ onBeforeUnmount(() => {
     </section>
 
     <!-- 加载失败 -->
-    <section v-if="loadErr && !loadedEntries" class="card state-card" role="alert" data-jobs-error="load">
-      <div class="state-ico err"><AppIcon name="warning" :size="20" /></div>
-      <div class="state-txt">
-        <strong>任务列表读取失败</strong>
-        <p>{{ loadErr }}</p>
-        <p class="small muted">没有显示任何旧数据；请检查筛选条件或稍后重试。</p>
-      </div>
-      <button type="button" class="btn btn-primary btn-sm" :disabled="loading" @click="load()">{{ loading ? '重试中…' : '重试' }}</button>
+    <section
+      v-if="loadErr && !loadedEntries"
+      class="card state-card"
+      role="alert"
+      data-jobs-error="load"
+      :data-jobs-forbidden="loadForbidden ? '1' : undefined"
+    >
+      <!-- FE-05：403 走专属无权限卡片（当前角色 / 所需角色 / 联系管理员），不提示「检查筛选条件或重试」 -->
+      <template v-if="loadForbidden">
+        <div class="state-ico err"><AppIcon name="warning" :size="20" /></div>
+        <div class="state-txt">
+          <strong data-jobs-forbidden-title="1">无访问权限（当前角色 {{ roleNow }}）</strong>
+          <p>{{ loadErr }}</p>
+          <p class="small muted">
+            当前账号无权访问同步任务（需要 {{ requiredRolesText(rolesFor('jobs.read')) }} 角色）。
+            权限由系统管理员分配；如需访问，请联系系统管理员为你的账号开通相应角色。
+          </p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          :disabled="refreshing"
+          data-jobs-forbidden-recheck="1"
+          @click="retryAfterRoleRefresh"
+        >{{ refreshing ? '检测中…' : '重新检测权限' }}</button>
+      </template>
+      <template v-else>
+        <div class="state-ico err"><AppIcon name="warning" :size="20" /></div>
+        <div class="state-txt">
+          <strong>任务列表读取失败</strong>
+          <p>{{ loadErr }}</p>
+          <p class="small muted">没有显示任何旧数据；请确认后端/网络状态后重试。</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" :disabled="loading" @click="load()">{{ loading ? '重试中…' : '重试' }}</button>
+      </template>
     </section>
 
     <!-- 列表 -->
     <section v-else ref="listRef" class="jobs-list" aria-label="同步任务列表">
       <div v-if="loadErr && loadedEntries" class="inline-warn" role="alert" data-jobs-error="refresh">
         <AppIcon name="warning" :size="14" />
-        <span>刷新失败：{{ loadErr }}（当前显示的是上一次的数据）</span>
-        <button type="button" class="btn btn-sm btn-ghost" @click="refresh">重试</button>
+        <template v-if="loadForbidden">
+          <span>无访问权限（当前角色 {{ roleNow }}）：{{ loadErr }}（当前显示的是上一次的数据；如权限刚被调整可重新检测）</span>
+          <button type="button" class="btn btn-sm btn-ghost" :disabled="refreshing" @click="retryAfterRoleRefresh">{{ refreshing ? '检测中…' : '重新检测权限' }}</button>
+        </template>
+        <template v-else>
+          <span>刷新失败：{{ loadErr }}（当前显示的是上一次的数据）</span>
+          <button type="button" class="btn btn-sm btn-ghost" @click="refresh">重试</button>
+        </template>
       </div>
 
       <div v-if="notice" class="inline-warn jobs-notice" role="status" data-jobs-notice="1">
@@ -736,8 +893,18 @@ onBeforeUnmount(() => {
         <div class="state-txt">
           <strong>还没有同步任务</strong>
           <p>新建任务后选择源连接与表，平台会自动生成同步配置；也可以把几个已有任务收进「总任务」。</p>
+          <p v-if="!canManageJobs" class="small muted" data-jobs-empty-readonly="1">
+            当前角色 {{ roleNow }} 为只读，新建任务需要 {{ requiredRolesText(rolesFor('jobs.create')) }} 角色；请联系系统管理员授权。
+          </p>
         </div>
-        <button type="button" class="btn btn-primary" @click="openNew()">
+        <button
+          type="button"
+          class="btn btn-primary"
+          :disabled="!canManageJobs"
+          :title="canManageJobs ? '新建第一个同步任务' : manageDenied"
+          :aria-disabled="canManageJobs ? undefined : 'true'"
+          @click="openNew()"
+        >
           <AppIcon name="plus" :size="14" />
           新建第一个任务
         </button>
@@ -852,10 +1019,24 @@ onBeforeUnmount(() => {
               <span v-if="c.last_message" class="chain-msg">{{ c.last_message }}</span>
             </div>
             <div class="chain-acts">
-              <button type="button" class="btn btn-sm btn-primary" :disabled="busyChain === c.id" @click="runChain(c)">
+              <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                :disabled="busyChain === c.id || !canRunChains"
+                :title="canRunChains ? '立即提交一轮变更队列' : chainDenied"
+                :aria-disabled="canRunChains ? undefined : 'true'"
+                @click="runChain(c)"
+              >
                 {{ busyChain === c.id ? '提交中…' : '立即跑一轮' }}
               </button>
-              <button type="button" class="btn btn-sm btn-ghost" :disabled="busyChain === c.id" @click="toggleChain(c)">
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost"
+                :disabled="busyChain === c.id || !canRunChains"
+                :title="canRunChains ? (c.enabled ? '暂停变更队列' : '启用变更队列') : chainDenied"
+                :aria-disabled="canRunChains ? undefined : 'true'"
+                @click="toggleChain(c)"
+              >
                 {{ c.enabled ? '暂停' : '启用' }}
               </button>
             </div>
@@ -942,7 +1123,14 @@ onBeforeUnmount(() => {
           <span class="small muted">名称与勾选均为必填</span>
           <div class="spacer" />
           <button type="button" class="btn" :disabled="pickerBusy" @click="closePicker">取消</button>
-          <button type="button" class="btn btn-primary" :disabled="pickerBusy || pickerLoading" @click="savePicker">
+          <button
+            type="button"
+            class="btn btn-primary"
+            :disabled="pickerBusy || pickerLoading || !canManageJobs"
+            :title="canManageJobs ? undefined : manageDenied"
+            :aria-disabled="canManageJobs ? undefined : 'true'"
+            @click="savePicker"
+          >
             {{ pickerBusy ? '保存中…' : picker.id ? '保存子任务' : '创建总任务' }}
           </button>
         </div>
@@ -1047,6 +1235,13 @@ onBeforeUnmount(() => {
 }
 
 /* ---------- 操作失败条 ---------- */
+.jobs-role-pill {
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
 .action-err {
   display: flex;
   align-items: flex-start;

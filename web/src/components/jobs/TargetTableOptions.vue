@@ -68,9 +68,11 @@ const emit = defineEmits<{
             class="tt-row"
             :class="{ on: i === props.activeIndex, selected: isSelectedTable(props.modelValue, row.name) }"
             role="option"
+            tabindex="-1"
             :aria-selected="isSelectedTable(props.modelValue, row.name)"
             :data-table-name="row.name"
             :disabled="props.locked"
+            @mousedown.prevent
             @click="emit('select', row)"
             @mousemove="emit('activate', i)"
           >
@@ -81,7 +83,7 @@ const emit = defineEmits<{
             </span>
           </button>
         </li>
-        <li v-if="!props.items.length" class="tt-empty" data-tt-empty>
+        <li v-if="!props.items.length" class="tt-empty" role="none" data-tt-empty>
           <template v-if="props.listQuery">没有匹配「{{ props.listQuery }}」的表</template>
           <template v-else>目标库「{{ props.dbName }}」下还没有表</template>
           <span class="tt-empty-sub">{{

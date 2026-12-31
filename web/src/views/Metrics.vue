@@ -9,13 +9,21 @@
  *   POST /api/metrics/{id}/query          {dims, from:"YYYYMMDD", to:"YYYYMMDD", filters}
  *                                          → {sql, columns, rows, ms}
  */
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { api, metricDims, type Metric, type MetricQueryOut } from '../api'
 import { confirmDialog, toast, toastError } from '../lib/feedback'
+import { useFormDialogGuard, useFormSnapshot } from '../lib/useFormDialogGuard'
+import { session } from '../lib/auth'
+import { can, denyReason } from '../lib/authz'
 
 const metrics = ref<Metric[]>([])
 const loading = ref(false)
 const loadErr = ref('')
+
+// FE-05：指标页是 viewer 唯一可读业务页；写操作（POST/PUT/DELETE /api/metrics 与 /preview）为 Admin-only。
+// 试算/查询（POST /api/metrics/{id}/query、GET /api/metrics/{id}/sql）是 Member，viewer 仍可用，不在此禁用。
+const canWriteMetrics = computed(() => can('metrics.write', session.value))
+const metricsWriteDeny = computed(() => (canWriteMetrics.value ? '' : denyReason('metrics.write', session.value)))
 
 const trialId = ref<number | null>(null)
 const trialMetric = computed(() => metrics.value.find(m => m.id === trialId.value) || null)
@@ -45,6 +53,28 @@ const editing = reactive({
   filters: null as Record<string, string> | null,
 })
 
+/* ---------- 弹窗离开守卫（FE-04）：脏确认 + 保存中禁止关闭/编辑 + 失败错误聚焦 ---------- */
+const formErrEl = ref<HTMLElement | null>(null)
+const snap = useFormSnapshot(() => ({ ...editing }))
+const { requestClose, closingBlocked } = useFormDialogGuard({
+  open: () => editOpen.value,
+  busy: () => busy.value,
+  isDirty: () => snap.isDirty(),
+  label: () => (editing.id ? '编辑指标' : '新建指标'),
+  onClose: () => {
+    editOpen.value = false
+    formErr.value = ''
+    snap.capture()
+  },
+})
+function focusFormErr() {
+  void nextTick(() => formErrEl.value?.focus())
+}
+function failForm(msg: string) {
+  formErr.value = msg
+  focusFormErr()
+}
+
 /* ---------- 日期 ---------- */
 function ymd(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0')
@@ -68,7 +98,7 @@ async function load() {
     metrics.value = await api.metrics.list()
     if (trialId.value && !metrics.value.some(m => m.id === trialId.value)) trialId.value = null
     if (!trialId.value && metrics.value.length) pick(metrics.value[0])
-  } catch (e: any) {
+  } catch (e) {
     metrics.value = []
     loadErr.value = errText(e)
   } finally {
@@ -76,8 +106,9 @@ async function load() {
   }
 }
 
-function errText(e: any): string {
-  const m = String(e?.message || e || '未知错误')
+function errText(e: unknown): string {
+  const raw = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? (e as { message?: unknown }).message : e
+  const m = String(raw || '未知错误')
   if (m.includes('404')) return `接口不存在（HTTP 404）：后端 v0.8.0 的 /api/metrics 可能还没实现`
   return m
 }
@@ -94,6 +125,7 @@ function pick(m: Metric) {
 
 /* ---------- 新建 / 编辑 ---------- */
 function openNew() {
+  if (!canWriteMetrics.value) return
   formErr.value = ''
   editing.id = 0
   editing.name = ''
@@ -106,9 +138,11 @@ function openNew() {
   editing.remark = ''
   editing.enabled = true
   editing.filters = null
+  snap.capture()
   editOpen.value = true
 }
 function openEdit(m: Metric) {
+  if (!canWriteMetrics.value) return
   formErr.value = ''
   editing.id = m.id
   editing.name = m.name
@@ -121,18 +155,24 @@ function openEdit(m: Metric) {
   editing.remark = m.remark || ''
   editing.enabled = m.enabled
   editing.filters = m.filters && typeof m.filters === 'object' ? m.filters : null
+  snap.capture()
   editOpen.value = true
 }
 
 async function save() {
+  if (busy.value) return
+  if (!canWriteMetrics.value) {
+    failForm(metricsWriteDeny.value)
+    return
+  }
   formErr.value = ''
   const name = editing.name.trim()
   const model = editing.model.trim()
   const expr = editing.expr.trim()
-  if (!name) return (formErr.value = '名称必填（接口里用它引用这个指标）')
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return (formErr.value = '名称只能字母/数字/下划线，且不能以数字开头（会拼进 SQL 的 AS 别名）')
-  if (!model) return (formErr.value = '模型必填（表名或视图名）')
-  if (!expr) return (formErr.value = '表达式必填，例如 SUM(NETWR)')
+  if (!name) return failForm('名称必填（接口里用它引用这个指标）')
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return failForm('名称只能字母/数字/下划线，且不能以数字开头（会拼进 SQL 的 AS 别名）')
+  if (!model) return failForm('模型必填（表名或视图名）')
+  if (!expr) return failForm('表达式必填，例如 SUM(NETWR)')
   const dims = editing.dimsText.split(',').map(s => s.trim()).filter(Boolean)
   busy.value = true
   try {
@@ -153,16 +193,18 @@ async function save() {
     if (editing.id) await api.metrics.update(editing.id, body)
     else await api.metrics.create(body)
     editOpen.value = false
+    snap.capture()
     await load()
     toast(editing.id ? '指标已更新' : '指标已创建')
-  } catch (e: any) {
-    formErr.value = errText(e)
+  } catch (e) {
+    failForm(errText(e))
   } finally {
     busy.value = false
   }
 }
 
 async function remove(m: Metric) {
+  if (!canWriteMetrics.value) return
   const ok = await confirmDialog({
     title: `删除指标「${m.title || m.name}」？`,
     message: '删除后，Data API、问数等下游将无法再引用这个指标；此操作不可撤销。',
@@ -180,7 +222,7 @@ async function remove(m: Metric) {
     }
     await load()
     toast('指标已删除')
-  } catch (e: any) {
+  } catch (e) {
     actionErr.value = errText(e)
     toastError(e, '删除失败')
   }
@@ -211,7 +253,7 @@ async function probe() {
     })
     if (generation !== probeGeneration) return
     result.value = r
-  } catch (e: any) {
+  } catch (e) {
     if (generation !== probeGeneration) return
     probeErr.value = errText(e)
   } finally {
@@ -252,7 +294,7 @@ onMounted(load)
           </div>
           <div class="spacer" />
           <button class="btn btn-sm" :disabled="loading" @click="load">{{ loading ? '加载中…' : '刷新' }}</button>
-          <button class="btn btn-primary btn-sm" @click="openNew">新建指标</button>
+          <button type="button" class="btn btn-primary btn-sm" :disabled="!canWriteMetrics" :title="metricsWriteDeny" @click="openNew">新建指标</button>
         </div>
 
         <div v-if="actionErr" class="notice-inline err" role="alert">
@@ -288,14 +330,18 @@ onMounted(load)
               :key="m.id"
               class="pickrow"
               :class="{ on: trialId === m.id }"
-              tabindex="0"
-              role="button"
-              :aria-pressed="trialId === m.id"
               @click="pick(m)"
-              @keydown.enter.prevent="pick(m)"
-              @keydown.space.prevent="pick(m)"
             >
-              <td class="mono">{{ m.name }}</td>
+              <td class="mono">
+                <!-- FE-03：行不再 role=button/tabindex/keydown；名称是真正的按钮，Enter/Space 由原生按钮触发，
+                     不会吞掉同行「编辑/删除」按钮的键盘激活，也保留表格行/列语义。 -->
+                <button
+                  type="button"
+                  class="metric-name-btn"
+                  :aria-pressed="trialId === m.id"
+                  @click.stop="pick(m)"
+                >{{ m.name }}</button>
+              </td>
               <td>{{ m.title || '—' }}</td>
               <td class="mono">{{ m.model }}</td>
               <td class="mono"><div class="ellip" :title="m.expr">{{ m.expr }}</div></td>
@@ -309,8 +355,8 @@ onMounted(load)
                 <span class="pill" :class="m.enabled ? 'ok' : 'idle'"><span class="dot" />{{ m.enabled ? '启用' : '停用' }}</span>
               </td>
               <td class="num nowrap" @click.stop>
-                <button class="btn btn-sm btn-ghost" @click="openEdit(m)">编辑</button>
-                <button class="btn btn-sm btn-danger" @click="remove(m)">删除</button>
+                <button type="button" class="btn btn-sm btn-ghost" :disabled="!canWriteMetrics" :title="metricsWriteDeny" @click.stop="openEdit(m)">编辑</button>
+                <button type="button" class="btn btn-sm btn-danger" :disabled="!canWriteMetrics" :title="metricsWriteDeny" @click.stop="remove(m)">删除</button>
               </td>
             </tr>
           </tbody>
@@ -394,7 +440,7 @@ onMounted(load)
     </div>
 
     <!-- 新建 / 编辑 -->
-    <div v-if="editOpen" class="overlay" v-sheet @click.self="editOpen = false">
+    <div v-if="editOpen" class="overlay" v-sheet="requestClose" @click.self="requestClose">
       <div class="sheet">
         <div class="sheet-head">
           <div>
@@ -402,10 +448,11 @@ onMounted(load)
             <p class="sub">name 是给下游引用用的稳定标识，建好后尽量别改；口径改在 expr 里。</p>
           </div>
           <div class="spacer" />
-          <button class="btn btn-ghost btn-sm" @click="editOpen = false">关闭</button>
+          <button type="button" class="btn btn-ghost btn-sm" :disabled="closingBlocked()" @click="requestClose">关闭</button>
         </div>
 
         <div class="sheet-body">
+          <fieldset class="plain-fieldset" :disabled="busy">
           <div class="grid2">
             <label class="field"><span>名称 name</span>
               <input v-model="editing.name" class="input mono" placeholder="sales_amount" spellcheck="false" />
@@ -442,12 +489,13 @@ onMounted(load)
 
           <label class="sw"><input v-model="editing.enabled" type="checkbox" /><span>启用这个指标</span></label>
 
-          <div v-if="formErr" class="field-err">{{ formErr }}</div>
+          </fieldset>
+          <div v-if="formErr" ref="formErrEl" class="field-err form-err" role="alert" tabindex="-1">{{ formErr }}</div>
         </div>
 
         <div class="sheet-foot">
-          <button class="btn" @click="editOpen = false">取消</button>
-          <button class="btn btn-primary" :disabled="busy" @click="save">{{ busy ? '保存中…' : '保存' }}</button>
+          <button type="button" class="btn" :disabled="closingBlocked()" @click="requestClose">取消</button>
+          <button type="button" class="btn btn-primary" :disabled="busy" @click="save">{{ busy ? '保存中…' : '保存' }}</button>
         </div>
       </div>
     </div>
@@ -471,7 +519,23 @@ onMounted(load)
 .pickrow { cursor: pointer; }
 .pickrow:hover td { background: var(--hover); }
 .pickrow.on td { background: rgba(82, 111, 93, 0.07); }
-.pickrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.metric-name-btn {
+  max-width: 100%; padding: 2px 4px; margin: -2px -4px;
+  border: 0; border-radius: 6px; background: transparent;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.metric-name-btn:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.metric-name-btn:active { opacity: .72; }
+.metric-name-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.metric-name-btn[aria-pressed="true"] { font-weight: 640; }
+.plain-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.form-err {
+  align-items: flex-start; line-height: 1.5; overflow-wrap: anywhere;
+  white-space: normal; padding: 8px 10px; border-radius: 10px;
+  background: rgba(208, 59, 87, 0.07); border: 1px solid rgba(208, 59, 87, 0.2);
+}
+.form-err:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .nowrap { white-space: nowrap; }
 .nowrap .btn + .btn { margin-left: 6px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

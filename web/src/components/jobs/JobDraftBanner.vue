@@ -377,33 +377,11 @@ const timeText = computed(() => {
     min-height: 44px;
   }
 }
-@media (prefers-color-scheme: dark) {
-  /* 这里原先是浅色渐变：浅色字放在浅奶油底上，在 JobDialog 深色模式下几乎不可读
-     （2026-12-18 用户截图暴露）。按同一语义分别给 info / warn / ok 的暗色实底。 */
-  .jdb {
-    border-color: rgba(82, 111, 93, 0.30);
-    background: linear-gradient(180deg, rgba(28, 45, 82, 0.94), rgba(22, 36, 66, 0.90));
-    color: var(--ink);
-  }
-  .jdb--conflict,
-  .jdb--warning,
-  .jdb--coord {
-    border-color: rgba(228, 167, 60, 0.36);
-    background: linear-gradient(180deg, rgba(67, 52, 24, 0.94), rgba(48, 38, 18, 0.90));
-  }
-  .jdb--restored {
-    border-color: rgba(48, 199, 145, 0.30);
-    background: linear-gradient(180deg, rgba(24, 53, 46, 0.94), rgba(18, 44, 38, 0.90));
-  }
-  .jdb--lock-takeover {
-    border-color: rgba(82, 111, 93, 0.30);
-    background: linear-gradient(180deg, rgba(28, 45, 82, 0.94), rgba(22, 36, 66, 0.90));
-  }
-  .jdb-title { color: var(--ink); }
-  .jdb-msg { color: var(--ink-2); }
-  .jdb-coord-note { color: var(--ink-2); }
-  .jdb-details, .jdb-time { color: var(--muted); }
-}
+/*
+ * LGD 全站 light-only（html[data-ui="lgd"] 已锁浅色文字 token 与 color-scheme: light）。
+ * 这里不再保留 prefers-color-scheme: dark 的深色横幅背景：深色系统偏好下必须沿用上面的浅色底，
+ * 否则会形成“深底深字”（FE-01）。降低对比度/减少动态效果的降级规则仍保留在下方。
+ */
 @media (prefers-contrast: more) {
   .jdb {
     border-color: var(--ink);

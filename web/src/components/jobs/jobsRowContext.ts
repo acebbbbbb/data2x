@@ -6,6 +6,10 @@ import type { Job } from '../../api'
  * 同一对象引用，传给 slot 行组件，因此 loadingMore/filters/qInput 等父级状态变化不会重建每行子树。
  */
 export interface JobsRowContext {
+  /** FE-05：当前角色能否执行同步任务写操作（新建/编辑/删除/运行/启停/归组/对账；后端均为 Admin）。 */
+  readonly canManage: boolean
+  /** 无权写操作的说明（按钮禁用时的 title / aria 原因）。 */
+  readonly manageDeniedReason: string
   readonly lastState: Record<number, string>
   readonly upstreamCount: Record<number, number>
   readonly busyRun: number | null

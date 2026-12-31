@@ -51,6 +51,8 @@ export default tseslint.config(
     files: ['**/*.{ts,vue}'],
     rules: {
       // 历史代码里存在显式 any：降级为 warning 以便逐步清理，但仍在 lint 输出中可见。
+      // 门禁：package.json 的 `lint` 用 `--max-warnings=206`（审计基线）阻断警告净增；
+      // 不要为了压数字把 error 规则降级或加 ignore（Mv.vue 等存量 any 由各视图逐步清理）。
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-unused-vars': [
         'error',

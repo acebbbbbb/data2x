@@ -1,7 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { confirmDialog, toast, toastError } from '../lib/feedback'
 import { session } from '../lib/auth'
+import { shouldGuardBeforeUnload } from '../lib/jobDraft'
+import { useFormDialogGuard, useFormSnapshot } from '../lib/useFormDialogGuard'
+import {
+  reloadUserDisposition,
+  settingsLeaveNeedsConfirm,
+  settingsLeaveParts,
+  settingsSavingBusy,
+} from '../lib/settingsGuards'
 import {
   api,
   type AlertRule,
@@ -124,25 +133,45 @@ const ruleDlg = reactive({ open: false, editId: 0 })
 const ruleForm = ref<AlertRule>(blankRule())
 const ruleErr = ref('')
 const ruleSaving = ref(false)
+const ruleErrEl = ref<HTMLElement | null>(null)
 
 function blankRule(): AlertRule {
   return { name: '', metric: 'proc.rss_mb', op: 'gt', threshold: 0, for_secs: 300, cooldown: 900, channels: '', message: '', enabled: true }
 }
+// FE-04：规则弹窗的脏状态 / 保存中守卫；Esc、遮罩、取消都走 requestCloseRule。
+const ruleSnap = useFormSnapshot(() => ({ ...ruleForm.value }))
+const ruleDirty = computed(() => {
+  if (!ruleDlg.open) return false
+  return ruleSnap.isDirty()
+})
+const { requestClose: requestCloseRule, closingBlocked: ruleClosingBlocked } = useFormDialogGuard({
+  open: () => ruleDlg.open,
+  busy: () => ruleSaving.value,
+  isDirty: () => ruleSnap.isDirty(),
+  label: () => (ruleDlg.editId ? '编辑告警规则' : '新建告警规则'),
+  onClose: () => {
+    ruleDlg.open = false
+  },
+})
 function openRule(r?: AlertRule) {
   ruleErr.value = ''
   ruleDlg.editId = r?.id ?? 0
   ruleForm.value = r ? { ...r } : blankRule()
+  ruleSnap.capture()
   ruleDlg.open = true
 }
-function closeRule() {
-  if (!ruleSaving.value) ruleDlg.open = false
+/** 校验/保存失败时把错误写进弹窗内 role=alert 并把焦点移过去，保证键盘与读屏用户看得到。 */
+async function showRuleErr(msg: string) {
+  ruleErr.value = msg
+  await nextTick()
+  ruleErrEl.value?.focus()
 }
 async function saveRule() {
   if (ruleSaving.value) return
   const f = ruleForm.value
-  if (!f.name.trim()) { ruleErr.value = '规则名称不能为空'; return }
+  if (!f.name.trim()) { await showRuleErr('规则名称不能为空'); return }
   if (String(f.threshold ?? '').trim() === '' || !Number.isFinite(Number(f.threshold))) {
-    ruleErr.value = '阈值不能为空，且必须是数字'
+    await showRuleErr('阈值不能为空，且必须是数字')
     return
   }
   const editId = ruleDlg.editId
@@ -165,7 +194,7 @@ async function saveRule() {
     toast(editId ? '规则已更新' : '规则已创建')
     await loadRules()
   } catch (e: any) {
-    ruleErr.value = errText(e)
+    await showRuleErr(errText(e))
     toastError(e, '保存规则失败')
   } finally {
     ruleSaving.value = false
@@ -310,7 +339,7 @@ const permUserLabel = computed(() => users.value.find((u) => u.id === permUser.v
 
 /** 用户、连接、当前账号角色：三者互相独立，任何一个失败不阻塞权限编辑（用户列表失败可手填 ID）。 */
 async function loadPermsBase() {
-  if (permsBaseBusy.value) return
+  if (permsBaseBusy.value || permsSaving.value) return
   permsBaseBusy.value = true
   if (authOffMode.value) {
     // 不请求必然 401 的接口；连接列表仍可用，保留给只读展示/后续开启认证后的重试。
@@ -348,21 +377,46 @@ async function loadPermsBase() {
     } else {
       me.value = null
     }
-    // 刷新后当前选中用户已不在列表里：清空，避免误把旧清单保存到不存在的用户上
-    if (users.value.length && permUser.value && !users.value.some((u) => u.id === permUser.value)) {
-      permUser.value = 0
-      grants.value = []
-      masks.value = []
-      permLoaded.value = false
-      permSnapshot.value = permsFingerprint()
+    // 刷新后当前选中用户已不在列表里（FE-10）：
+    // 未保存修改为空时直接清空，避免误把旧清单保存到不存在的用户上；
+    // 有未保存修改（权限保存是整体替换语义）时必须先确认，取消则保留选中用户与草稿。
+    const disposition = reloadUserDisposition({
+      users: users.value,
+      permUser: permUser.value,
+      permDirty: permDirty.value,
+    })
+    if (disposition === 'clear') {
+      clearPermSelection()
+    } else if (disposition === 'confirm') {
+      const ok = await confirmDialog({
+        title: '重新加载后当前用户不在列表中',
+        message: `用户 #${permUser.value} 已不在最新的用户列表里；继续会清空尚未保存的权限修改。`,
+        detail: '想保留修改，请点「留在此处」：当前选中用户与编辑内容都会保留，可先保存或复制后再切换。',
+        confirmText: '放弃修改并清空',
+        cancelText: '留在此处',
+        danger: true,
+      })
+      if (ok) clearPermSelection()
     }
   } finally {
     permsBaseLoaded.value = true
     permsBaseBusy.value = false
   }
 }
+/** 清空当前选中用户与权限草稿（重新加载用户列表后用户消失时使用）。 */
+function clearPermSelection() {
+  permUser.value = 0
+  grants.value = []
+  masks.value = []
+  permLoaded.value = false
+  permSnapshot.value = permsFingerprint()
+}
 async function reloadPermsBase() {
-  if (permsBaseBusy.value) return
+  if (permsBaseBusy.value || permsLoading.value) return
+  if (permsSaving.value) {
+    toast('权限正在保存，请稍候再重新加载', 'info')
+    return
+  }
   permsBaseLoaded.value = false
   await loadPermsBase()
 }
@@ -601,9 +655,14 @@ async function savePerms() {
   if (!permUser.value || !permLoaded.value || permsSaving.value) return
   permsSaving.value = true
   permsErr.value = ''
+  // 整体替换语义：以提交那一刻的清单指纹作为“已保存”基线，而不是 await 回来后的实时数组；
+  // 保存期间编辑区已被 fieldset[disabled] 锁定、用户切换也被禁用，这里再加一层防御。
+  const submittedUser = permUser.value
+  const submittedFingerprint = permsFingerprint()
   try {
-    const r = await api.perms.put(permUser.value, { tables: grants.value, masks: masks.value })
-    permSnapshot.value = permsFingerprint()
+    const r = await api.perms.put(submittedUser, { tables: grants.value, masks: masks.value })
+    if (permUser.value !== submittedUser) return
+    permSnapshot.value = submittedFingerprint
     toast(`权限已保存：表授权 ${r.tables} 条，列脱敏 ${r.masks} 条`)
   } catch (e: any) {
     permsErr.value = errText(e)
@@ -613,10 +672,53 @@ async function savePerms() {
   }
 }
 
+// ───────────── 页面级离开保护（FE-10）：路由离开 / 浏览器刷新都确认 ─────────────
+const settingsBusy = computed(() =>
+  settingsSavingBusy({ permsSaving: permsSaving.value, ruleSaving: ruleSaving.value }),
+)
+const settingsDirty = computed(() =>
+  settingsLeaveNeedsConfirm({ permDirty: permDirty.value, ruleDirty: ruleDirty.value }),
+)
+
+function settingsLeaveMessage(): string {
+  const parts = settingsLeaveParts({ permDirty: permDirty.value, ruleDirty: ruleDirty.value })
+  if (parts.length > 1) return '用户权限与告警规则都有尚未保存的修改，离开后会丢失。'
+  if (parts.includes('perms')) return '当前用户的权限修改尚未保存；权限保存会整体替换该用户的配置。'
+  return '告警规则还有尚未保存的修改。'
+}
+
+async function confirmLeaveSettings(): Promise<boolean> {
+  if (!settingsDirty.value) return true
+  return await confirmDialog({
+    title: '离开设置页？',
+    message: settingsLeaveMessage(),
+    detail: '想保留修改，请点「留在此页」：切回对应分区即可继续编辑与保存。',
+    confirmText: '放弃修改并离开',
+    cancelText: '留在此页',
+    danger: true,
+  })
+}
+
+onBeforeRouteLeave(async () => {
+  if (settingsBusy.value) {
+    toast(permsSaving.value ? '权限正在保存，请稍候再离开' : '告警规则正在保存，请稍候再离开', 'info')
+    return false
+  }
+  return await confirmLeaveSettings()
+})
+
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!shouldGuardBeforeUnload({ dirty: settingsDirty.value, busy: settingsBusy.value, hasLeaveAllowance: false })) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+
 onMounted(() => {
+  window.addEventListener('beforeunload', onBeforeUnload)
   // 只加载首屏可见的告警规则；备份 / 权限首次切换过去时才加载。
   void loadRules()
 })
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
 </script>
 
 <template>
@@ -641,6 +743,12 @@ onMounted(() => {
         </button>
       </div>
       <p class="small muted settings-note">告警规则、备份与用户权限分区管理。分区按需加载，切换分区不会丢失当前输入或已加载的数据。</p>
+    </div>
+    <!-- FE-10：权限脏标识横幅放在分区之外，切到告警规则 / 备份 Tab 时仍然可见。 -->
+    <div v-if="permDirty" class="banner warn settings-dirty" role="status">
+      <span class="dot" aria-hidden="true" />
+      <span class="settings-dirty-text">用户权限有未保存的修改；切换分区不会丢失，离开本页前会先确认。</span>
+      <button v-if="tab !== 'perms'" type="button" class="btn btn-sm" @click="selectTab('perms')">回到权限</button>
     </div>
 
     <!-- ============================ 告警规则 ============================ -->
@@ -828,9 +936,10 @@ onMounted(() => {
             <span class="small muted" role="status">正在加载用户与连接…</span>
           </template>
           <template v-else>
-            <button v-if="usersFail || connsFail" type="button" class="btn btn-sm btn-ghost" :disabled="permsBaseBusy" :aria-busy="permsBaseBusy" @click="reloadPermsBase">{{ permsBaseBusy ? '加载中…' : '重试加载用户与连接' }}</button>
+            <button v-if="usersFail || connsFail" type="button" class="btn btn-sm btn-ghost" :disabled="permsBaseBusy || permsBusy" :aria-busy="permsBaseBusy" @click="reloadPermsBase">{{ permsBaseBusy ? '加载中…' : '重试加载用户与连接' }}</button>
             <select v-if="users.length" :value="permUser" class="select user-pick" aria-label="选择用户" :disabled="permsBusy" @change="onUserPick">
               <option :value="0">选择用户…</option>
+              <option v-if="permUser && !users.some(u => u.id === permUser)" :value="permUser">用户 #{{ permUser }}（不在当前列表）</option>
               <option v-for="u in users" :key="u.id" :value="u.id">{{ u.username }}（{{ u.role }}）</option>
             </select>
             <template v-else>
@@ -889,7 +998,7 @@ onMounted(() => {
             </div>
             <div v-if="connsFail" class="small hint-warn">
               连接列表暂时不可用，无法选择新表；已有授权仍可编辑和保存。
-              <button type="button" class="btn btn-sm btn-ghost" :disabled="permsBaseBusy" @click="reloadPermsBase">重新加载连接</button>
+              <button type="button" class="btn btn-sm btn-ghost" :disabled="permsBaseBusy || permsBusy" @click="reloadPermsBase">重新加载连接</button>
             </div>
             <div class="pick-toolbar">
               <button type="button" class="btn btn-sm btn-ghost" :disabled="!gpFiltered.length" @click="gpAll">全选筛选结果</button>
@@ -1008,7 +1117,7 @@ onMounted(() => {
     </section>
 
     <!-- 规则弹窗：chrome 玻璃壳 + 内部 surface 表单（沿用全局 v-sheet：焦点捕获 / Esc / 焦点归还） -->
-    <div v-if="ruleDlg.open" class="overlay" v-sheet @click.self="closeRule">
+    <div v-if="ruleDlg.open" class="overlay" v-sheet="requestCloseRule" @click.self="requestCloseRule">
       <div class="sheet">
         <div class="sheet-head">
           <div>
@@ -1017,7 +1126,8 @@ onMounted(() => {
           </div>
         </div>
         <div class="sheet-body">
-          <div v-if="ruleErr" class="field-err" role="alert">{{ ruleErr }}</div>
+          <div v-if="ruleErr" ref="ruleErrEl" class="field-err rule-err" role="alert" tabindex="-1">{{ ruleErr }}</div>
+          <fieldset class="plain-fieldset" :disabled="ruleSaving">
           <div class="grid2">
             <label class="field"><span>规则名称</span>
               <input v-model="ruleForm.name" class="input" placeholder="例如 进程内存过高" />
@@ -1053,9 +1163,10 @@ onMounted(() => {
             <input v-model="ruleForm.enabled" type="checkbox" />
             <span>创建后立即启用</span>
           </label>
+          </fieldset>
         </div>
         <div class="sheet-foot">
-          <button type="button" class="btn" :disabled="ruleSaving" @click="closeRule">取消</button>
+          <button type="button" class="btn" :disabled="ruleClosingBlocked()" @click="requestCloseRule">取消</button>
           <button type="button" class="btn btn-primary" :disabled="ruleSaving" :aria-busy="ruleSaving" @click="saveRule">{{ ruleSaving ? '保存中…' : '保存' }}</button>
         </div>
       </div>
@@ -1080,6 +1191,10 @@ onMounted(() => {
   color: var(--ink-2);
 }
 .banner.err { background: rgba(163, 36, 58, .07); border-color: rgba(163, 36, 58, .22); color: var(--err-ink, #a3243a); }
+.banner.warn { background: rgba(184, 117, 0, .10); border-color: rgba(184, 117, 0, .22); color: var(--warn-ink, #7d5100); }
+.settings-dirty { margin: 0; padding: 8px 12px; line-height: 1.55; }
+.settings-dirty .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.settings-dirty-text { flex: 1 1 220px; min-width: 0; }
 .sect-banner { margin: 10px 14px 0; line-height: 1.55; }
 
 /* 内容卡：沿用全局 .card（surface 实色渐变），这里只负责去掉卡片内边距并管理内部结构。
@@ -1238,6 +1353,8 @@ onMounted(() => {
 .sw input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
 .sw input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sub { margin: 4px 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.rule-err { margin: 0 0 10px; padding: 8px 10px; border-radius: var(--r-sm, 10px); background: rgba(163, 36, 58, .07); border: 1px solid rgba(163, 36, 58, .2); }
+.rule-err:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 @media (max-width: 860px) {
   .split2 { grid-template-columns: minmax(0, 1fr); }

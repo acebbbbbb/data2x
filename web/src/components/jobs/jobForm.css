@@ -270,6 +270,15 @@
   color: var(--ink-2);
   font-weight: 600;
 }
+.jf-field-err {
+  display: block;
+  margin-top: -1px;
+  font-size: var(--fs-xs);
+  font-weight: 560;
+  line-height: 1.45;
+  color: var(--err-ink);
+  overflow-wrap: anywhere;
+}
 .jf-warn {
   color: var(--warn-ink);
 }
@@ -884,20 +893,11 @@
 @media (pointer: coarse), (max-width: 640px) {
   .jf-cronseg .seg { height: 44px; }
 }
-@media (prefers-color-scheme: dark) {
-  /* 底部操作条是内容面吸底（不是玻璃）；玻璃/白底都改成不透明暗 surface。 */
-  .jf-actionbar {
-    background: linear-gradient(180deg, #1b2742, #141e35);
-    box-shadow: 0 -14px 28px -24px rgba(0, 0, 0, 0.65), var(--shadow-content);
-  }
-  .jf-persist { background: linear-gradient(180deg, rgba(24, 53, 46, 0.92), rgba(18, 44, 38, 0.88)); border-color: rgba(48, 199, 145, 0.28); }
-  .jf-persist--dirty { background: linear-gradient(180deg, rgba(67, 52, 24, 0.92), rgba(50, 39, 18, 0.88)); border-color: rgba(228, 167, 60, 0.32); }
-  .jf-persist--saving-local { background: linear-gradient(180deg, rgba(28, 45, 82, 0.92), rgba(22, 36, 66, 0.88)); border-color: rgba(125, 162, 255, 0.32); }
-  .jf-persist--storage-error { background: linear-gradient(180deg, rgba(74, 28, 38, 0.92), rgba(56, 22, 31, 0.88)); border-color: rgba(255, 112, 136, 0.32); }
-  .jf-banner { background: linear-gradient(180deg, rgba(67, 52, 24, 0.92), rgba(48, 38, 18, 0.88)); border-color: rgba(228, 167, 60, 0.35); }
-  .jf-banner.err { background: linear-gradient(180deg, rgba(74, 28, 38, 0.92), rgba(54, 22, 30, 0.88)); border-color: rgba(255, 112, 136, 0.35); }
-  .jf-wide { background: linear-gradient(180deg, rgba(67, 52, 24, 0.9), rgba(48, 38, 18, 0.8)); border-color: rgba(228, 167, 60, 0.32); }
-}
+/*
+ * LGD 全站 light-only（html[data-ui="lgd"] 锁浅色文字 token）：不再按系统深色偏好改写
+ * 操作条 / 持久化条 / 错误横幅 / 宽表提示的背景，避免“深底深字”（FE-01）。
+ * 对比度与减少动态效果的降级规则保留在下方。
+ */
 @media (prefers-contrast: more) {
   .jf-persist {
     border-color: var(--ink);
@@ -1743,4 +1743,3 @@ html.lite .jf.jf--page .jf-actionbar {
   backdrop-filter: none;
   box-shadow: 0 -14px 28px -24px rgba(28, 40, 39, 0.3), var(--shadow-content);
 }
-

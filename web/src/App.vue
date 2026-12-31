@@ -6,6 +6,7 @@ import FeedbackHost from './components/FeedbackHost.vue'
 import { attachLens } from './lib/lens'
 import { GlassRenderer, type LgdGlassStatus } from './glass/renderer'
 import { logout, me, session } from './lib/auth'
+import { canAccessPath, roleOf } from './lib/authz'
 import { appVersion, loadVersion } from './lib/version'
 
 const route = useRoute()
@@ -15,6 +16,8 @@ const title = computed(() => (route.meta.title as string) || '概览')
 const bare = computed(() => Boolean(route.meta.bare))
 const user = computed(() => session.value.user)
 const authOff = computed(() => session.value.mode === 'off')
+/** 当前有效角色：AUTH=off 视为 admin；未知角色按最小可见面展示（can 仍全部拒绝）。 */
+const role = computed(() => roleOf(session.value))
 
 type NavIcon =
   | 'overview' | 'connections' | 'jobs' | 'metrics' | 'lineage' | 'quality'
@@ -23,10 +26,14 @@ interface NavItem { to: string; label: string; icon: NavIcon; hint: string }
 interface NavGroup { id: string; label: string; items: NavItem[] }
 
 /**
- * 导航信息架构：按业务域分组，但 14 个入口一个不少。
+ * 导航信息架构：按业务域分组的完整 14 个入口（角色过滤前的静态定义）。
  * 分组是可折叠的 <button>；窄屏下整栏变成抽屉，组内导航本身独立滚动。
+ *
+ * FE-05：实际渲染的是下面的 `groups` computed —— 按 canAccessPath（对照后端 policy.rs）
+ * 过滤掉当前角色无权访问的入口；被隐藏的数量/原因在侧栏底部说明与 title 中给出。
+ * 不把 viewer/editor 放进会大面积 403 的页面，直达无权 URL 由路由守卫落到 403 卡片。
  */
-const groups: NavGroup[] = [
+const NAV_GROUPS: NavGroup[] = [
   {
     id: 'workspace', label: '工作台',
     items: [{ to: '/', label: '概览', icon: 'overview', hint: '同步、质量与异常的今日总览' }],
@@ -66,13 +73,28 @@ const groups: NavGroup[] = [
   },
 ]
 
+const groups = computed<NavGroup[]>(() =>
+  NAV_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((n) => canAccessPath(n.to, session.value)),
+  })).filter((g) => g.items.length > 0),
+)
+const totalNavCount = NAV_GROUPS.reduce((n, g) => n + g.items.length, 0)
+const visibleNavCount = computed(() => groups.value.reduce((n, g) => n + g.items.length, 0))
+const hiddenNavCount = computed(() => totalNavCount - visibleNavCount.value)
+const roleNavNote = computed(() => {
+  const base = `当前角色 ${role.value}：仅显示有权限的入口`
+  if (!hiddenNavCount.value) return base
+  return `${base}；另有 ${hiddenNavCount.value} 个入口需要更高角色，已隐藏。如需访问请联系系统管理员授权。`
+})
+
 function routeMatches(to: string): boolean {
   if (to === '/') return route.path === '/'
   return route.path === to || route.path.startsWith(to + '/')
 }
 
 function groupOfPath(path: string): string | null {
-  const hit = groups.find((g) => g.items.some((n) => (n.to === '/' ? path === '/' : path === n.to || path.startsWith(n.to + '/'))))
+  const hit = NAV_GROUPS.find((g) => g.items.some((n) => (n.to === '/' ? path === '/' : path === n.to || path.startsWith(n.to + '/'))))
   return hit?.id ?? null
 }
 
@@ -262,7 +284,9 @@ let detach: Array<() => void> = []
 // 软件渲染、4K 自动 lite/flat、用户 ?flat=1 时继续走正式仓原有 CSS + SVG lens 兜底。
 let glassRenderer: GlassRenderer | null = null
 let glassRendererActive = false
-const LGD_ENV_URL = '/assets/lgd-environment.png'
+// 环境底图：优先用 13KB 的 WebP（原 PNG 191KB）；旧浏览器不支持时仍由 CSS 兜底。
+// fe-css 已生成 webp 并保留 png 回退资源，WebGL 纹理/图片请求统一走 webp。
+const LGD_ENV_URL = '/assets/lgd-environment.webp'
 let mq: MediaQueryList | null = null
 function syncNarrow(e?: MediaQueryListEvent) {
   const next = e ? e.matches : Boolean(mq?.matches)
@@ -409,6 +433,7 @@ onBeforeUnmount(() => {
     v-else
     class="shell"
     :class="{ 'rail-collapsed': railCollapsed, narrow: isNarrow, 'drawer-open': mobileOpen }"
+    :data-role="role"
     @keydown="onShellKeydown"
   >
     <canvas ref="glassCanvas" class="lgd-glass-canvas" aria-hidden="true" />
@@ -469,7 +494,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="rail-scroll">
-        <nav id="app-nav" class="nav" aria-label="主导航">
+        <nav id="app-nav" class="nav" aria-label="主导航" :data-nav-role="role">
           <section v-for="g in groups" :key="g.id" class="nav-group" :aria-labelledby="`nav-g-${g.id}`">
             <button
               v-if="!railCollapsed"
@@ -494,7 +519,7 @@ onBeforeUnmount(() => {
                 v-for="n in g.items"
                 :key="n.to"
                 :to="n.to"
-                :title="railCollapsed ? `${n.label} — ${n.hint}` : n.hint"
+                :title="railCollapsed ? `${n.label} — ${n.hint}（当前角色 ${role} 可访问）` : `${n.hint}（当前角色 ${role} 可访问）`"
                 :exact-active-class="n.to === '/' ? 'router-link-active' : ''"
                 :aria-current="routeMatches(n.to) ? 'page' : undefined"
                 @click="onNavClick($event, n.to)"
@@ -505,12 +530,23 @@ onBeforeUnmount(() => {
               </RouterLink>
             </div>
           </section>
+          <p
+            v-if="hiddenNavCount > 0"
+            class="nav-role-note"
+            :title="roleNavNote"
+            data-nav-hidden-count
+          >
+            <AppIcon name="warning" :size="13" />
+            <span v-if="!railCollapsed">另有 {{ hiddenNavCount }} 个入口需更高角色</span>
+            <span v-else class="sr-only">另有 {{ hiddenNavCount }} 个入口需要更高角色，已隐藏</span>
+          </p>
         </nav>
       </div>
 
       <div class="rail-foot">
         <span class="pill ok rail-status" :title="'后端进程在本地运行'"><span class="dot" />本地运行</span>
-        <span v-if="!railCollapsed" class="rail-foot-note">工作台</span>
+        <span v-if="!railCollapsed" class="rail-foot-note" :title="roleNavNote" data-rail-role="1">{{ role }}</span>
+        <span v-else class="sr-only">当前角色 {{ role }}</span>
       </div>
     </aside>
 
@@ -537,6 +573,7 @@ onBeforeUnmount(() => {
           <span class="dot" /><span class="user-name">{{ user.username }}</span>
         </span>
         <span v-else-if="authOff" class="pill idle" title="后端 DATA2X_AUTH=off，没有登录态">本地模式</span>
+        <span v-if="user" class="pill idle role-pill" :title="`当前角色：${role}（AUTH=off 时视为 admin）`" data-topbar-role="1">{{ role }}</span>
         <button v-if="user" class="btn btn-sm btn-ghost logout-btn" type="button" :title="`退出 ${user.username}`" @click="doLogout">退出</button>
         <span class="pill idle version-pill" :title="`服务版本 ${appVersion || '读取中…'}`" aria-live="polite">{{ appVersion || '…' }}</span>
       </header>
@@ -657,11 +694,25 @@ onBeforeUnmount(() => {
 
 .rail-foot-note { margin-left: auto; font-size: var(--fs-sm); color: var(--muted); letter-spacing: 0.04em; }
 
+.nav-role-note {
+  display: flex; align-items: flex-start; gap: 6px;
+  margin: 10px 2px 0; padding: 7px 9px;
+  border-radius: 11px;
+  border: 1px solid var(--hair, rgba(38, 51, 42, 0.08));
+  background: var(--surface-2, rgba(245, 246, 242, 0.75));
+  color: var(--muted);
+  font-size: 11px; line-height: 1.5;
+}
+.nav-role-note .app-ico { flex: none; margin-top: 1px; }
+.rail-collapsed .nav-role-note { justify-content: center; padding: 7px 0; margin-left: 4px; margin-right: 4px; }
+.rail-collapsed .nav-role-note .app-ico { margin-top: 0; }
+
 .topbar { min-width: 0; }
 .topbar h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar .crumb { flex: none; white-space: nowrap; }
 .user-pill { flex: none; max-width: 150px; }
 .user-name { overflow: hidden; text-overflow: ellipsis; }
+.role-pill { flex: none; }
 .menu-btn { display: none; flex: none; }
 
 .drawer-scrim {
@@ -698,6 +749,7 @@ onBeforeUnmount(() => {
   .menu-btn { width: 40px; height: 40px; }
   .topbar .crumb { display: none; }
   .user-pill { display: none; }
+  .role-pill { padding: 0 8px; }
   .logout-btn { padding: 0 10px; }
   .version-pill { padding: 0 8px; }
 }
@@ -707,27 +759,8 @@ onBeforeUnmount(() => {
   .menu-btn { width: 44px; height: 44px; }
   .nav-group-head { min-height: 44px; align-items: center; padding-top: 8px; padding-bottom: 8px; }
 }
-@media (prefers-color-scheme: dark) {
-  /* 这里的 [aria-current] 选择器比 glass.css 的暗色 .router-link-active 更具体，必须同层覆盖。 */
-  .nav a[aria-current="page"] {
-    background: linear-gradient(180deg, rgba(46, 62, 94, 0.92), rgba(28, 41, 67, 0.82));
-    border-color: rgba(255, 255, 255, 0.16); color: var(--ink);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.18),
-      0 10px 24px -18px rgba(0, 0, 0, 0.80),
-      0 1px 2px rgba(0, 0, 0, 0.30);
-  }
-  .nav a[aria-current="page"]:active {
-    box-shadow:
-      inset 0 2px 5px rgba(0, 0, 0, 0.40),
-      inset 0 1px 0 rgba(255, 255, 255, 0.12),
-      0 1px 2px rgba(0, 0, 0, 0.30);
-  }
-  .nav a:hover { background: rgba(255, 255, 255, 0.08); }
-  .nav-group-head:hover { background: rgba(255, 255, 255, 0.07); }
-  .nav a:active { background: rgba(255, 255, 255, 0.10); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.35); }
-  .nav-group-head:active { background: rgba(255, 255, 255, 0.10); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.35); }
-}
+/* LGD 恒浅色：原先这里有一整段 @media (prefers-color-scheme: dark) 导航覆盖（深色底 + 浅色
+   token 错配），与 LGD token 冲突，已删除（FE-01 / FE-05）。 */
 @media (prefers-reduced-motion: reduce) {
   .rail, .nav-chev, .rail-icon-btn, .skip-link { transition-duration: 0.001ms; }
 }

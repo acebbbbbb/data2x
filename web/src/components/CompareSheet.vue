@@ -46,7 +46,10 @@ function verdictPill(v: string): { cls: string; text: string } {
         <button class="btn btn-ghost btn-sm" @click="emit('close')">关闭</button>
       </div>
 
-      <div v-if="err" class="empty"><span class="pill err"><span class="dot" />{{ err }}</span></div>
+      <div v-if="err" class="empty cmp-err" role="alert">
+        <span class="pill err"><span class="dot" />对账失败</span>
+        <p class="error-detail">{{ err }}</p>
+      </div>
       <div v-else-if="!cmp" class="empty"><div class="small muted">正在比对，表的数量和大小决定耗时…</div></div>
 
       <div v-else class="sheet-body">
@@ -109,3 +112,20 @@ function verdictPill(v: string): { cls: string; text: string } {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* FE-14：长错误原文不再塞进固定 22px / nowrap 的 .pill；短胶囊 + 可换行详情段落，
+   长 URL / SQL 在 390 视口也能完整读到并可复制，不做硬裁切。 */
+.cmp-err .error-detail {
+  margin: 0;
+  max-width: min(760px, 100%);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: pre-wrap;
+  line-height: 1.55;
+  color: var(--err-ink);
+  text-align: left;
+  user-select: text;
+}
+</style>

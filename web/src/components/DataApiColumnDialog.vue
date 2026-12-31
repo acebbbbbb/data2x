@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
  * 输出列弹层（添加 / 编辑）：替代原生 prompt。
- * 列名 + 类型 + 行内校验；Esc / 取消 / 点遮罩都能关闭。
+ * 列名 + 类型 + 行内校验；Esc / 取消 / 点遮罩都走同一脏守卫（改了列名或类型先确认再关闭）。
  * v-sheet 负责 aria-modal、焦点陷阱与关闭后把焦点还给「加一列 / 列名」按钮。
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
+import { useFormDialogGuard, useFormSnapshot } from '../lib/useFormDialogGuard'
 
 type ColType = 'string' | 'number' | 'date'
 
@@ -33,6 +34,15 @@ const touched = ref(false)
 const attempted = ref(false)
 const nameEl = ref<HTMLInputElement | null>(null)
 
+// FE-04：列名 / 类型改动后，Esc、点遮罩、取消、右上角关闭统一走脏确认；取消后输入值保留。
+const snap = useFormSnapshot(() => ({ name: name.value, type: type.value }))
+const { requestClose } = useFormDialogGuard({
+  open: () => true,
+  isDirty: () => snap.isDirty(),
+  label: () => (props.mode === 'edit' ? '编辑输出列' : '添加输出列'),
+  onClose: () => emit('cancel'),
+})
+
 /** 是否含 ASCII 控制字符（\u0000-\u001f 与 \u007f）；用字符码扫描，避免把控制字符写进正则字面量。 */
 function hasControlChar(s: string): boolean {
   for (let i = 0; i < s.length; i++) {
@@ -52,10 +62,6 @@ const nameError = computed(() => {
   if (props.existing.includes(v)) return `已经有名为「${v}」的输出列了，换一个名字，或直接编辑已有列`
   return ''
 })
-
-function cancel() {
-  emit('cancel')
-}
 
 async function submit() {
   attempted.value = true
@@ -80,7 +86,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="overlay" v-sheet @click.self="cancel">
+  <div class="overlay" v-sheet="requestClose" @click.self="requestClose">
     <form class="sheet col-sheet" novalidate @submit.prevent="submit">
       <div class="sheet-head">
         <div>
@@ -88,7 +94,7 @@ onMounted(() => {
           <p class="sub">输出列是响应体 JSON 里的列名提示，也是「按列过滤」的候选。</p>
         </div>
         <div class="spacer" />
-        <button type="button" class="btn btn-sm btn-ghost btn-icon" aria-label="关闭" title="关闭" @click="cancel">
+        <button type="button" class="btn btn-sm btn-ghost btn-icon" aria-label="关闭" title="关闭" @click="requestClose">
           <AppIcon name="close" :size="14" />
         </button>
       </div>
@@ -134,7 +140,7 @@ onMounted(() => {
       </div>
 
       <div class="sheet-foot">
-        <button type="button" class="btn" @click="cancel">取消</button>
+        <button type="button" class="btn" @click="requestClose">取消</button>
         <button type="submit" class="btn btn-primary">{{ mode === 'add' ? '添加输出列' : '保存修改' }}</button>
       </div>
     </form>

@@ -201,6 +201,8 @@ function trapDialogTab(e: KeyboardEvent) {
 function onWinKeydown(e: KeyboardEvent) {
   if (!open.value || !rootEl.value || !isTopModal(onWinKeydown)) return
   if (e.key === 'Tab') {
+    // combobox 模式：Tab 关闭下拉，焦点按原生顺序直接到下一个字段（option 均 tabindex=-1，不穿列表）。
+    closeDropdown()
     trapDialogTab(e)
     return
   }
@@ -254,7 +256,8 @@ function showDropdown() {
   if (props.locked || disposed) return
   open.value = true
   if (!modalRegistered) {
-    window.addEventListener('keydown', onWinKeydown, true)
+    // 统一栈（modalStack）已经装了全站唯一的 window 捕获监听；这里只登记处理函数，
+    // 不能再自挂 window 监听，否则同一个 Esc/Tab/方向键会被处理两次（FE-02）。
     pushModal(onWinKeydown)
     modalRegistered = true
   }
@@ -277,7 +280,6 @@ function closeDropdown() {
   activeIndex.value = -1
   inputSearchActive.value = false
   if (modalRegistered) {
-    window.removeEventListener('keydown', onWinKeydown, true)
     popModal(onWinKeydown)
     modalRegistered = false
   }

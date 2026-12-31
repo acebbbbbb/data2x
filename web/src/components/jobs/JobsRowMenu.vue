@@ -28,8 +28,12 @@ const props = withDefaults(
     initialFocus?: 'first' | 'last'
     busyDdl?: boolean
     busyCmp?: boolean
+    /** FE-05：当前角色可否执行写操作；false 时除只读「建表语句」外菜单项禁用并附原因。 */
+    canManage?: boolean
+    /** 无权操作的原因（禁用项 title / 菜单底部说明）。 */
+    manageDeniedReason?: string
   }>(),
-  { variant: 'loose', initialFocus: 'first', busyDdl: false, busyCmp: false },
+  { variant: 'loose', initialFocus: 'first', busyDdl: false, busyCmp: false, canManage: true, manageDeniedReason: '' },
 )
 const emit = defineEmits<{
   (e: 'action', action: MenuAction): void
@@ -164,11 +168,23 @@ function onKeydown(ev: KeyboardEvent): void {
 }
 
 function choose(action: MenuAction): void {
+  // 禁用项（无权限）即便被程序化触发也不上报，避免绕过禁用态
+  if (deniedOf(action)) return
   // 先把焦点还给触发按钮：稍后挂载的弹层会记录它作为 prevFocus，关闭弹层后焦点可回到本行。
   const anchor = props.anchor
   if (anchor && anchor.isConnected) anchor.focus({ preventScroll: true })
   emit('action', action)
   emit('close', 'auto')
+}
+
+/**
+ * FE-05：当前角色对该菜单项是否无权（返回原因，空串=可用）。
+ * 只有「建表语句」是只读接口（GET /api/jobs/{id}/ddl = Editor），editor 仍可用；
+ * 对账（POST /api/compare/job）、归组、复制、编辑、删除后端都要求 Admin。
+ */
+function deniedOf(action: MenuAction): string {
+  if (props.canManage || action === 'ddl') return ''
+  return props.manageDeniedReason || '当前角色无权执行该操作，请联系系统管理员授权'
 }
 
 /* ------------------------------ 全局关闭（仅挂载期间） ------------------------------ */
@@ -258,8 +274,10 @@ onBeforeUnmount(() => {
             role="menuitem"
             class="row-menu-item"
             :class="{ 'row-menu-item--danger': !!item.danger, 'is-busy': !!item.busy }"
-            :disabled="!!item.busy"
+            :disabled="!!item.busy || !!deniedOf(item.action)"
             :aria-busy="item.busy ? 'true' : undefined"
+            :aria-disabled="deniedOf(item.action) ? 'true' : undefined"
+            :title="deniedOf(item.action) || undefined"
             :data-menu-action="item.action"
             tabindex="-1"
             @click="choose(item.action)"
@@ -297,6 +315,9 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
+      <div v-if="!canManage" class="row-menu-note" data-row-menu-denied="1">
+        {{ manageDeniedReason || '当前角色为只读：写操作需要管理员（admin）授权。' }}
+      </div>
       <div class="row-menu-foot" aria-hidden="true">↑↓ 选择 · Esc 关闭</div>
     </div>
   </Teleport>
@@ -460,6 +481,10 @@ onBeforeUnmount(() => {
   cursor: progress;
   opacity: 0.62;
 }
+/* FE-05：因角色不足而禁用（非请求中）——给 not-allowed 而非 progress */
+.row-menu-item[aria-disabled="true"]:not(.is-busy) {
+  cursor: not-allowed;
+}
 .row-menu-item--danger {
   color: var(--err-ink, #9a3f40);
 }
@@ -481,6 +506,17 @@ onBeforeUnmount(() => {
   height: 1px;
   margin: 5px 8px;
   background: var(--line-soft, rgba(38, 51, 42, 0.065));
+}
+.row-menu-note {
+  margin: 5px 6px 0;
+  padding: 7px 9px;
+  border-radius: 11px;
+  border: 1px solid var(--line-soft, rgba(38, 51, 42, 0.065));
+  background: var(--surface-2, #f5f6f2);
+  color: var(--muted, #4c584f);
+  font-size: 10.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 .row-menu-foot {
   margin-top: 5px;

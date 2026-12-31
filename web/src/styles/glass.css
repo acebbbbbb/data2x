@@ -771,175 +771,15 @@ pre.code {
    弹层的 inset:0 会退化成「页面内容框」，高度不足时居中溢出、顶到顶栏上。 */
 
 /* ============================================================
-   深色模式：同一套语义 token 的第二套值 + chrome/surface 的暗色材质。
-   亮色由 `color-scheme: light`（默认）和上面的 :root 提供；暗色只改 token 与
-   组件里写死的浅色字形，不用 data-theme 开关，跟系统设置自动跟随。
+   FE-01 / FE-22：单一浅色主题。
+   这里原来有一整段 @media (prefers-color-scheme: dark)（:root 暗色 token + .glass/.card/.btn/
+   .input/.pill/.segmented/.nav 等暗色材质）。但 index.html 在首帧前就静态声明
+   data-ui="lgd"，liquid-glass.css（后加载、特异性更高）把全站锁为 light-only，这段暗色规则
+   实际永远不会生效，只会在系统暗色下被组件 scoped 的 @media dark 规则误以为“有暗色主题”
+   而继续写深色底，造成“深底深字”错配（FE-01）与双主题维护负担（FE-22）。
+   现删除整段暗色 token/材质与末尾 .app-select-menu 的暗色阴影分支，只保留单一浅色来源；
+   flat/lite / reduced-transparency / forced-colors 等显式降级规则保持不变。
    ============================================================ */
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #070c18;
-    --bg-grad:
-      radial-gradient(58% 46% at 4% 0%, rgba(64, 112, 255, 0.40), transparent 62%),
-      radial-gradient(50% 44% at 96% 2%, rgba(40, 186, 255, 0.28), transparent 60%),
-      radial-gradient(60% 52% at 82% 96%, rgba(20, 205, 160, 0.20), transparent 62%),
-      radial-gradient(48% 44% at 18% 90%, rgba(142, 112, 255, 0.26), transparent 61%),
-      linear-gradient(158deg, #080e1d 0%, #0c1428 46%, #08191b 100%);
-    --ink: #eef3ff;
-    --ink-2: #c6d1e7;
-    --muted: #a3b1cf;
-    --hairline: rgba(255, 255, 255, 0.16);
-    --line: rgba(255, 255, 255, 0.11);
-    --line-strong: rgba(255, 255, 255, 0.22);
-    --line-soft: rgba(255, 255, 255, 0.06);
-    --chrome-hi: rgba(37, 49, 81, 0.76);
-    --chrome-lo: rgba(15, 23, 46, 0.60);
-    --surface: #131c31;
-    --surface-2: #1b2742;
-    --surface-tint: linear-gradient(180deg, #17223b 0%, #111a2f 100%);
-    --hover: rgba(255, 255, 255, 0.06);
-    --sunken: rgba(255, 255, 255, 0.05);
-    --sunken-strong: rgba(255, 255, 255, 0.10);
-    --accent: #8cafff;
-    --accent-2: #38d3af;
-    --accent-soft: rgba(104, 148, 255, 0.20);
-    --selected: rgba(104, 148, 255, 0.22);
-    --focus: #a9c3ff;
-    --disabled-ink: #8793ad;
-    --ok: #30c791;
-    --warn: #e4a73c;
-    --err: #ff7088;
-    --warn-bg: rgba(228, 167, 60, 0.14);
-    --ok-ink: #7ce3bd;
-    --err-ink: #ff9aac;
-    --warn-ink: #ffd180;
-    --run-ink: #a6c2ff;
-    --shadow-chrome: 0 30px 70px -38px rgba(0, 0, 0, 0.75), 0 3px 10px rgba(0, 0, 0, 0.35);
-    --shadow-content: 0 18px 40px -32px rgba(0, 0, 0, 0.8), 0 1px 2px rgba(0, 0, 0, 0.3);
-    --shadow-float: 0 50px 110px -50px rgba(0, 0, 0, 0.85), 0 12px 32px -22px rgba(0, 0, 0, 0.5);
-    --edge: 0 0 0 1px rgba(255, 255, 255, 0.07);
-    --inner-hi: inset 0 1px 0 rgba(255, 255, 255, 0.10);
-    --inner-lo: inset 0 -1px 0 rgba(255, 255, 255, 0.04);
-    --glass-solid: #182139;
-    --code-bg: #0b1222;
-    --code-ink: #d7e1f5;
-    --overlay-bg: rgba(2, 6, 16, 0.68);
-  }
-  body::before {
-    background:
-      radial-gradient(36% 38% at 12% 14%, rgba(90, 140, 255, 0.26), transparent 64%),
-      radial-gradient(32% 34% at 86% 10%, rgba(120, 200, 235, 0.18), transparent 64%),
-      radial-gradient(46% 44% at 74% 90%, rgba(60, 214, 176, 0.14), transparent 64%),
-      radial-gradient(30% 30% at 30% 82%, rgba(170, 150, 255, 0.16), transparent 64%);
-  }
-  body::after {
-    background-image:
-      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.055) 0 1px, transparent 1px 32px),
-      repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 32px),
-      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.075) 0 1px, transparent 1px 160px),
-      repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 160px);
-  }
-  .glass {
-    background:
-      radial-gradient(120% 80% at 6% -10%, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0) 58%),
-      linear-gradient(180deg, var(--chrome-hi), var(--chrome-lo));
-    border-color: var(--hairline);
-    box-shadow:
-      var(--shadow-chrome),
-      inset 0 1px 0 rgba(255, 255, 255, 0.20),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-      0 0 0 1px rgba(0, 0, 0, 0.35);
-  }
-  .glass::after { background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 42%); opacity: 0.7; }
-  .sheet {
-    background: linear-gradient(180deg, rgba(24, 35, 58, 0.94), rgba(15, 24, 43, 0.92));
-    border-color: rgba(255, 255, 255, 0.18);
-    box-shadow:
-      var(--shadow-float),
-      inset 0 1px 0 rgba(255, 255, 255, 0.20),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-  }
-  .sheet::after { background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 40%); opacity: 0.7; }
-  .card {
-    background: var(--surface-tint);
-    box-shadow:
-      var(--shadow-content),
-      inset 0 1px 0 rgba(255, 255, 255, 0.10),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.03),
-      0 0 0 1px rgba(0, 0, 0, 0.35);
-  }
-  .stat { background: linear-gradient(180deg, #17223b 0%, #101b31 100%); }
-  .btn {
-    border-color: rgba(255, 255, 255, 0.16);
-    background: linear-gradient(180deg, rgba(44, 58, 90, 0.94), rgba(26, 38, 63, 0.90));
-    color: var(--ink);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.16),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.22),
-      0 1px 1.5px rgba(0, 0, 0, 0.30),
-      0 8px 20px -16px rgba(0, 0, 0, 0.70);
-  }
-  .btn:hover {
-    background: linear-gradient(180deg, rgba(57, 73, 110, 0.98), rgba(35, 50, 82, 0.94));
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.20),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.22),
-      0 2px 3px rgba(0, 0, 0, 0.30),
-      0 12px 24px -18px rgba(0, 0, 0, 0.75);
-  }
-  .btn:active {
-    box-shadow:
-      inset 0 2px 5px rgba(0, 0, 0, 0.40),
-      inset 0 1px 0 rgba(255, 255, 255, 0.12),
-      0 1px 1px rgba(0, 0, 0, 0.35);
-  }
-  .btn:disabled, .btn:disabled:hover, .btn:disabled:active {
-    background: #1b2438; color: var(--disabled-ink); border-color: var(--line);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  }
-  .btn-primary { border-color: rgba(255, 255, 255, 0.24); background: linear-gradient(180deg, #3b70ff, #2453df); color: #fff; }
-  .btn-primary:hover { background: linear-gradient(180deg, #4a7eFF, #2c5ce8); }
-  .btn-danger { color: var(--err-ink); border-color: rgba(255, 255, 255, 0.14); background: linear-gradient(180deg, rgba(52, 63, 95, 0.94), rgba(118, 44, 64, 0.52)); }
-  .btn-danger:hover { background: linear-gradient(180deg, rgba(63, 76, 112, 0.96), rgba(138, 50, 74, 0.60)); }
-  .btn-ghost { background: transparent; border-color: transparent; color: var(--ink-2); box-shadow: none; }
-  .btn-ghost:hover { background: rgba(255, 255, 255, 0.08); color: var(--ink); }
-  .input, .select, .textarea {
-    background: #0e172b; color: var(--ink); border-color: rgba(255, 255, 255, 0.14);
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 1px 2px rgba(0, 0, 0, 0.30), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
-  }
-  .input:focus, .select:focus, .textarea:focus {
-    background: #111b32; border-color: rgba(125, 162, 255, 0.80);
-    box-shadow: 0 0 0 1px rgba(125, 162, 255, 0.50), 0 0 0 4px rgba(125, 162, 255, 0.18), inset 0 1px 2px rgba(0, 0, 0, 0.25);
-  }
-  .input.bad, .select.bad, .textarea.bad { background: #241521; }
-  .input::placeholder, .textarea::placeholder { color: var(--muted); }
-  .pill { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14); }
-  .pill.idle { background: rgba(255, 255, 255, 0.08); }
-  .segmented {
-    background: rgba(255, 255, 255, 0.07);
-    border-color: rgba(255, 255, 255, 0.12);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
-  }
-  .seg.on {
-    background: linear-gradient(180deg, #334361, #26344f); color: var(--ink);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), inset 0 -1px 0 rgba(0, 0, 0, 0.20), 0 2px 6px -3px rgba(0, 0, 0, 0.60);
-  }
-  .seg.on .seg-n { color: var(--accent); }
-  .tag { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.14); }
-  .nav a:hover { background: rgba(255, 255, 255, 0.08); }
-  .nav a.router-link-active {
-    background: linear-gradient(180deg, rgba(46, 62, 94, 0.92), rgba(28, 41, 67, 0.82));
-    border-color: rgba(255, 255, 255, 0.16); color: var(--ink);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 24px -18px rgba(0, 0, 0, 0.80), 0 1px 2px rgba(0, 0, 0, 0.30);
-  }
-  .nav-group-head:hover { background: rgba(255, 255, 255, 0.07); }
-  .skip-link { background: var(--surface); color: var(--ink); }
-  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); background-clip: content-box; }
-  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); background-clip: content-box; }
-  .view { scrollbar-color: rgba(190, 205, 240, 0.32) transparent; }
-  .view::-webkit-scrollbar-thumb { background: rgba(190, 205, 240, 0.28); border: 3px solid transparent; background-clip: content-box; }
-}
 
 /* 键盘焦点：全站统一。玻璃控件没有焦点环在浅色底上几乎看不出来，
    HIG 要求所有可交互元素都有可见焦点。 */
@@ -1240,14 +1080,6 @@ select[data-select-open] {
 }
 @media (pointer: coarse), (max-width: 640px) {
   .app-select-opt { min-height: 44px; padding: 10px 12px; }
-}
-@media (prefers-color-scheme: dark) {
-  .app-select-menu {
-    box-shadow:
-      0 28px 60px -24px rgba(0, 0, 0, 0.72),
-      0 8px 20px -10px rgba(0, 0, 0, 0.5),
-      inset 0 1px 0 rgba(255, 255, 255, 0.10);
-  }
 }
 @media (prefers-contrast: more) {
   .app-select-menu { border: 1px solid var(--ink); box-shadow: none; }

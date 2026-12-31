@@ -52,6 +52,30 @@ const tabs = computed<{ id: Tab; label: string }[]>(() => [
 ])
 
 const tab = ref<Tab>('table')
+function setTab(id: Tab) {
+  if (props.disabled || tab.value === id) return
+  tab.value = id
+}
+/** tablist 键盘（对照 DataApi.vue）：←/→ 循环切换、Home/End 跳首尾，roving tabindex 对应由模板绑定。 */
+function onTabKey(e: KeyboardEvent) {
+  const key = e.key
+  if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return
+  const current = e.currentTarget as HTMLElement | null
+  if (!current) return
+  const list = Array.from(current.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([disabled])') || [])
+  const idx = list.indexOf(current as HTMLButtonElement)
+  if (idx < 0 || !list.length) return
+  let next: number
+  if (key === 'ArrowRight') next = (idx + 1) % list.length
+  else if (key === 'ArrowLeft') next = (idx - 1 + list.length) % list.length
+  else if (key === 'Home') next = 0
+  else next = list.length - 1
+  e.preventDefault()
+  const target = list[next]
+  const nextId = (target?.dataset.tabId as Tab | undefined) || tabs.value[next]?.id
+  if (nextId) tab.value = nextId
+  target?.focus()
+}
 const q = ref('')
 const appliedQ = ref('')
 const items = ref<BrowserRow[]>([])
@@ -319,14 +343,19 @@ onBeforeUnmount(() => {
       <div class="segmented sb-tabs" role="tablist" aria-label="源对象类型">
         <button
           v-for="t in tabs"
+          :id="`sb-tab-${t.id}`"
           :key="t.id"
           type="button"
           role="tab"
           class="seg"
           :class="{ on: tab === t.id }"
           :aria-selected="tab === t.id"
+          :aria-controls="`sb-panel-${t.id}`"
+          :tabindex="tab === t.id ? 0 : -1"
           :disabled="props.disabled"
-          @click="tab = t.id"
+          :data-tab-id="t.id"
+          @click="setTab(t.id)"
+          @keydown="onTabKey"
         >
           {{ t.label }}
         </button>
@@ -334,6 +363,7 @@ onBeforeUnmount(() => {
       <span v-if="!isHana" class="sb-tip">视图 / 存储过程依赖发现仅支持 HANA 源</span>
     </div>
 
+    <div :id="`sb-panel-${tab}`" class="sb-panel" role="tabpanel" :aria-labelledby="`sb-tab-${tab}`">
     <form class="sb-search" role="search" @submit.prevent="applyNow">
       <span class="sb-search-ico" aria-hidden="true"><AppIcon name="search" :size="15" /></span>
       <input
@@ -494,6 +524,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </template>
+    </div>
   </div>
 </template>
 
@@ -516,6 +547,12 @@ onBeforeUnmount(() => {
 }
 .sb-tabs {
   align-self: flex-start;
+}
+.sb-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 .sb-tip {
   font-size: var(--fs-xs);

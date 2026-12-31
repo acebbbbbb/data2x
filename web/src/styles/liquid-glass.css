@@ -3,7 +3,8 @@
 
    作用域：仅 <html data-ui="lgd">（index.html 首帧前静态声明，App.vue 仅兜底；
    覆盖全部业务路由与 bare 登录页，避免冷启动先闪旧 glass.css 主题）。
-   旧 glass.css 的 :root 变量、暗色主题和既有降级规则保持原样，不在这里重定义。
+   旧 glass.css 的 :root 变量与既有降级规则保持原样，不在这里重定义；LGD 是全站唯一的浅色主题，
+   glass.css 里已无效的 @media (prefers-color-scheme: dark) 暗色分支已删除（FE-01 / FE-22）。
 
    范围（Phase 1）：
    - Demo 的暖中性 / 鼠尾草绿表面色、圆角、阴影、字体层级与可读性数值（12-23）
@@ -138,14 +139,32 @@ html[data-ui="lgd"] {
   --ink-3: var(--muted);
 }
 
-/* Demo 的环境背景图（1.4MB 静态图；与 WebGL 阶段共用同一资产） */
+/* Demo 的环境背景图：同一画面同时提供 WebP 主源（约 13KB）与旧 PNG 回退（约 1.4MB）。
+   FE-23：body 背景不再 background-attachment: fixed（移动端大面积重绘），并在 flat / lite /
+   reduced-transparency / 高对比下降级为纯渐变——不发起环境图请求，也不会出现降级档仍全量加载。 */
 html[data-ui="lgd"] body {
   background-color: #eef1f0;
   background-image: url("/assets/lgd-environment.png");
+  background-image: image-set(
+    url("/assets/lgd-environment.webp") type("image/webp"),
+    url("/assets/lgd-environment.png") type("image/png")
+  );
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
-  background-attachment: fixed;
+  background-attachment: scroll;
+}
+/* 降级档：纯渐变替代环境图（与 glass.css 的 flat/lite 降级保持一致）。 */
+html.flat[data-ui="lgd"] body,
+html.lite[data-ui="lgd"] body {
+  background-image: var(--bg-grad);
+  background-attachment: scroll;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html[data-ui="lgd"] body {
+    background-image: var(--bg-grad);
+    background-attachment: scroll;
+  }
 }
 html[data-ui="lgd"] body::before,
 html[data-ui="lgd"] body::after { display: none; }
@@ -210,14 +229,16 @@ html[data-ui="lgd"] ::selection { background: rgba(82, 111, 93, 0.22); }
     backdrop-filter: none;
     box-shadow: none;
   }
-  /* !important：正式仓在软件渲染/4K 自动 flat/lite 时用 !important 把 .glass 改为实色；
-     LGD 顶栏在文档流里，不是浮层玻璃，必须在任何渲染档位下保持透明。 */
+  /* FE-22：LGD 顶栏在文档流里，不是浮层玻璃，常态保持透明。
+     这里**不用 !important**：本题特异性已高于 glass.css 的 .glass（(0,3,1) > (0,1,0)）；
+     flat / lite / reduced-transparency / 无 backdrop-filter 时由 glass.css 的降级规则正常接管为实色，
+     避免“谁 !important 更高”的优先级互压。 */
   html[data-ui="lgd"] .topbar.glass {
-    border-color: transparent !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   html[data-ui="lgd"] .topbar::after { display: none; }
   html[data-ui="lgd"] .topbar h1 {
@@ -584,6 +605,27 @@ html[data-ui="lgd"] .jf-persist { border-radius: 16px; }
 @media (max-width: 1024px) {
   html[data-ui="lgd"] .jobs-hero .hero-title { font-size: 26px; }
   html[data-ui="lgd"] .jf-title { font-size: 26px; }
+}
+
+/* ============================================================================
+   FE-16：触屏 / 窄屏下的 44px 触控目标补偿
+   上面第 3、4 节里带 html[data-ui="lgd"] 前缀的桌面尺寸规则（(0,3,1) 特异性）会压过
+   glass.css 末尾的全局 coarse 44px 规则；这里用同等/更高特异性、后置的媒体查询拉回 ≥44px。
+   ========================================================================== */
+@media (pointer: coarse), (max-width: 640px) {
+  html[data-ui="lgd"] .jobs-toolbar-actions .btn { height: 44px; min-height: 44px; padding: 0 13px; }
+  html[data-ui="lgd"] .jobs-toolbar-actions .btn-primary { padding: 0 15px; }
+  html[data-ui="lgd"] .jobs-filter .searchbox { height: 44px; min-height: 44px; }
+  html[data-ui="lgd"] .jobs-filter .search-clear { width: 44px; height: 44px; }
+  html[data-ui="lgd"] .jobs-filter .select { height: 44px; min-height: 44px; }
+  html[data-ui="lgd"] .topbar .btn-sm { min-height: 44px; height: 44px; }
+  html[data-ui="lgd"] .rail-icon-btn { width: 44px; height: 44px; }
+  html[data-ui="lgd"] .nav a { min-height: 44px; }
+  /* Jobs 行内操作（JobsRow.vue 的 scoped `.c-acts .btn{height:32px}` / `.jr-switch{height:32px}`
+     同样会压过全局 coarse 44px；由 LGD 作用域统一拉回，避免同页行内操作比工具栏矮一截。 */
+  html[data-ui="lgd"] .c-acts .btn { min-height: 44px; height: 44px; }
+  html[data-ui="lgd"] .jr-more { width: 44px; min-width: 44px; padding: 0; }
+  html[data-ui="lgd"] .jr-switch { width: 44px; height: 44px; }
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {

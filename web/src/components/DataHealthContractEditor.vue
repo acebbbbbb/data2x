@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api, type Connection, type HealthContract, type TableInfo } from '../api'
 import AppIcon from './AppIcon.vue'
 import { toast, toastError } from '../lib/feedback'
+import { popModal, pushModal } from './jobs/modalStack'
+import { useFormDialogGuard, useFormSnapshot } from '../lib/useFormDialogGuard'
 import {
   TABLE_LIMIT,
   buildContractPayload,
@@ -45,6 +47,23 @@ const formError = ref('')
 const saveErr = ref('')
 const saving = ref(false)
 
+// FE-04 / CR-006：未保存脏确认 + 保存中禁止关闭。基线在打开时（setup，表单由 props.contract 同步回填）
+// 立即捕获；异步加载的只有连接/schema/表候选列表，不写 form，因此加载过程不会被误判为 dirty。
+const snap = useFormSnapshot(() => ({ ...form }))
+snap.capture()
+const { requestClose, closingBlocked } = useFormDialogGuard({
+  open: () => true,
+  busy: () => saving.value,
+  isDirty: () => snap.isDirty(),
+  label: () => (isEdit.value ? '编辑数据契约' : '新增数据契约'),
+  onClose: () => {
+    formError.value = ''
+    saveErr.value = ''
+    snap.capture()
+    emit('close')
+  },
+})
+
 // ────────────────────────────── 连接下拉（目标 + 源共用 api.conns.list()） ──────────────────────────────
 
 const conns = ref<Connection[]>([])
@@ -83,10 +102,16 @@ const srcConn = computed(() => connById.value.get(form.src_conn_id) ?? null)
 // —— 目标连接 combobox ——
 const connOpen = ref(false)
 const connQuery = ref('')
+const connActiveIndex = ref(-1)
 const connComboEl = ref<HTMLElement | null>(null)
 const connTriggerEl = ref<HTMLButtonElement | null>(null)
 const connSearchEl = ref<HTMLInputElement | null>(null)
 const filteredConns = computed(() => conns.value.filter((c) => matchConnection(c, connQuery.value)))
+const connActiveDescendant = computed(() => {
+  if (!connOpen.value || connActiveIndex.value < 0) return undefined
+  const c = filteredConns.value[connActiveIndex.value]
+  return c ? `dhc-conn-opt-${c.id}` : undefined
+})
 const connFoot = computed(() => {
   const kw = connQuery.value.trim()
   if (kw) return `匹配 ${filteredConns.value.length} / 共 ${conns.value.length} 个连接`
@@ -103,11 +128,49 @@ const connTriggerLabel = computed(() => {
 // —— 源连接 combobox ——
 const srcConnOpen = ref(false)
 const srcConnQuery = ref('')
+const srcActiveIndex = ref(-1)
 const srcConnComboEl = ref<HTMLElement | null>(null)
 const srcConnTriggerEl = ref<HTMLButtonElement | null>(null)
 const srcConnSearchEl = ref<HTMLInputElement | null>(null)
 const filteredSrcConns = computed(() => conns.value.filter((c) => matchConnection(c, srcConnQuery.value)))
 const showNoSrcOption = computed(() => !srcConnQuery.value.trim())
+/** 源连接下拉的可见选项顺序：「不使用源端对账」（仅空查询时）+ 过滤后的连接。 */
+const srcOptionList = computed<{ conn: Connection | null }[]>(() => {
+  const list: { conn: Connection | null }[] = []
+  if (showNoSrcOption.value) list.push({ conn: null })
+  for (const c of filteredSrcConns.value) list.push({ conn: c })
+  return list
+})
+const srcActiveDescendant = computed(() => {
+  if (!srcConnOpen.value || srcActiveIndex.value < 0) return undefined
+  const opt = srcOptionList.value[srcActiveIndex.value]
+  if (!opt) return undefined
+  return opt.conn ? `dhc-src-conn-opt-${opt.conn.id}` : 'dhc-src-conn-opt-none'
+})
+const srcListReady = computed(() => !(connsLoading.value && !connsLoaded.value) && !connsErr.value)
+function srcConnOptIndex(i: number): number {
+  return i + (showNoSrcOption.value ? 1 : 0)
+}
+
+// 下拉展开时压入统一弹层栈：Esc 只关下拉并回焦 trigger，不被外层 v-sheet 捕获阶段抢去关整个编辑器。
+let comboModalRegistered = false
+function onComboModalKey(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || (!connOpen.value && !srcConnOpen.value)) return
+  e.preventDefault()
+  e.stopPropagation()
+  if (connOpen.value) closeConnPicker(true)
+  else closeSrcPicker(true)
+}
+function registerComboModal() {
+  if (comboModalRegistered) return
+  pushModal(onComboModalKey)
+  comboModalRegistered = true
+}
+function unregisterComboModal() {
+  if (!comboModalRegistered) return
+  popModal(onComboModalKey)
+  comboModalRegistered = false
+}
 const srcConnFoot = computed(() => {
   const kw = srcConnQuery.value.trim()
   if (kw) return `匹配 ${filteredSrcConns.value.length} / 共 ${conns.value.length} 个连接`
@@ -125,6 +188,8 @@ function closeConnPicker(refocus = false) {
   if (!connOpen.value) return
   connOpen.value = false
   connQuery.value = ''
+  connActiveIndex.value = -1
+  unregisterComboModal()
   if (refocus) void nextTick(() => connTriggerEl.value?.focus())
 }
 function openConnPicker() {
@@ -134,6 +199,8 @@ function openConnPicker() {
   }
   connOpen.value = true
   connQuery.value = ''
+  connActiveIndex.value = -1
+  registerComboModal()
   if (!connsLoaded.value && !connsLoading.value) void loadConns()
   void nextTick(() => connSearchEl.value?.focus())
 }
@@ -141,6 +208,8 @@ function closeSrcPicker(refocus = false) {
   if (!srcConnOpen.value) return
   srcConnOpen.value = false
   srcConnQuery.value = ''
+  srcActiveIndex.value = -1
+  unregisterComboModal()
   if (refocus) void nextTick(() => srcConnTriggerEl.value?.focus())
 }
 function openSrcConnPicker() {
@@ -150,6 +219,8 @@ function openSrcConnPicker() {
   }
   srcConnOpen.value = true
   srcConnQuery.value = ''
+  srcActiveIndex.value = -1
+  registerComboModal()
   if (!connsLoaded.value && !connsLoading.value) void loadConns()
   void nextTick(() => srcConnSearchEl.value?.focus())
 }
@@ -175,9 +246,6 @@ function onSrcTriggerKey(e: KeyboardEvent) {
     closeSrcPicker(true)
   }
 }
-function focusFirstOption(root: HTMLElement | null) {
-  root?.querySelector<HTMLElement>('.dhc-combo-opt')?.focus()
-}
 function pickFirstConn() {
   const first = filteredConns.value[0]
   if (first) pickConn(first)
@@ -186,6 +254,103 @@ function pickFirstSrcConn() {
   const first = filteredSrcConns.value[0]
   if (first) pickSrcConn(first)
 }
+
+// ── combobox 键盘导航（FE-19）：焦点留在搜索输入框，↑↓/Home/End 移动高亮，aria-activedescendant 指向高亮项 ──
+const COMBO_FOCUSABLE =
+  'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+
+function moveComboIndex(key: string, current: number, count: number): number {
+  if (count <= 0) return -1
+  if (key === 'Home') return 0
+  if (key === 'End') return count - 1
+  const inRange = current >= 0 && current < count
+  if (key === 'ArrowDown') return inRange ? (current + 1) % count : 0
+  if (key === 'ArrowUp') return inRange ? (current - 1 + count) % count : count - 1
+  return current
+}
+function scrollOptionIntoView(id: string): void {
+  try {
+    document.getElementById(id)?.scrollIntoView({ block: 'nearest' })
+  } catch {
+    /* happy-dom / 旧引擎可能未实现 scrollIntoView：纯滚动增强，失败不影响高亮 */
+  }
+}
+/** Tab：关闭下拉后把焦点交给组合框之后（或 Shift+Tab 之前）的下一个可聚焦字段，不穿 option。 */
+function focusAdjacentField(root: HTMLElement | null, backwards: boolean): void {
+  if (!root) return
+  const all = Array.from(document.querySelectorAll<HTMLElement>(COMBO_FOCUSABLE)).filter((el) => !root.contains(el))
+  const visible = all.filter((el) => {
+    if (el.hidden) return false
+    const style = window.getComputedStyle(el)
+    return style.display !== 'none' && style.visibility !== 'hidden'
+  })
+  const pool = visible.length ? visible : all
+  const before = pool.filter((el) => !!(root.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING))
+  const after = pool.filter((el) => !!(root.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))
+  const target = backwards ? before[before.length - 1] : after[0]
+  target?.focus()
+}
+function onConnSearchKey(e: KeyboardEvent) {
+  if (e.key === 'Tab') {
+    e.preventDefault()
+    closeConnPicker()
+    focusAdjacentField(connComboEl.value, e.shiftKey)
+    return
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+    e.preventDefault()
+    e.stopPropagation()
+    const count = filteredConns.value.length
+    if (!count) return
+    connActiveIndex.value = moveComboIndex(e.key, connActiveIndex.value, count)
+    const c = filteredConns.value[connActiveIndex.value]
+    if (c) scrollOptionIntoView(`dhc-conn-opt-${c.id}`)
+    return
+  }
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    const c = filteredConns.value[connActiveIndex.value]
+    if (c) pickConn(c)
+    else pickFirstConn()
+  }
+}
+function onSrcSearchKey(e: KeyboardEvent) {
+  if (e.key === 'Tab') {
+    e.preventDefault()
+    closeSrcPicker()
+    focusAdjacentField(srcConnComboEl.value, e.shiftKey)
+    return
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+    e.preventDefault()
+    e.stopPropagation()
+    const count = srcOptionList.value.length
+    if (!count) return
+    srcActiveIndex.value = moveComboIndex(e.key, srcActiveIndex.value, count)
+    const opt = srcOptionList.value[srcActiveIndex.value]
+    if (opt) scrollOptionIntoView(opt.conn ? `dhc-src-conn-opt-${opt.conn.id}` : 'dhc-src-conn-opt-none')
+    return
+  }
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    const opt = srcOptionList.value[srcActiveIndex.value]
+    if (opt) pickSrcConn(opt.conn)
+    else pickFirstSrcConn()
+  }
+}
+// 搜索词 / 可选项变化时，旧高亮索引可能越界或指向别的连接：一律回到“未高亮”。
+watch(connQuery, () => {
+  connActiveIndex.value = -1
+})
+watch(filteredConns, (list) => {
+  if (connActiveIndex.value >= list.length) connActiveIndex.value = -1
+})
+watch(srcConnQuery, () => {
+  srcActiveIndex.value = -1
+})
+watch(srcOptionList, (list) => {
+  if (srcActiveIndex.value >= list.length) srcActiveIndex.value = -1
+})
 
 // 焦点移出 / 点空白处关闭下拉。
 function onConnFocusOut() {
@@ -329,7 +494,8 @@ function retryTables() {
 }
 
 function pickConn(c: Connection) {
-  closeConnPicker()
+  // 选中后收起下拉并把焦点还给触发按钮（键盘 Enter 选中后不会丢焦点）。
+  closeConnPicker(true)
   if (c.id === form.conn_id) return
   const hadDownstream = !!(form.schema || form.tbl)
   form.conn_id = c.id
@@ -510,7 +676,7 @@ function retrySrcTables() {
 }
 
 function pickSrcConn(c: Connection | null) {
-  closeSrcPicker()
+  closeSrcPicker(true)
   const id = c ? c.id : 0
   if (id === form.src_conn_id) return
   const hadDown = !!(form.src_conn_id && (form.src_schema || form.src_tbl))
@@ -593,6 +759,8 @@ async function save() {
   try {
     if (created) await api.datahealth.createContract(payload)
     else await api.datahealth.updateContract(Number(form.id), payload)
+    // 保存成功：重置脏基线，父组件随后关闭编辑器时不会误触发“放弃未保存修改”。
+    snap.capture()
     emit('saved', { created, label: `${payload.schema}.${payload.tbl}` })
   } catch (e) {
     saveErr.value = `保存失败：${errText(e)}`
@@ -602,13 +770,9 @@ async function save() {
   }
 }
 
-function requestClose() {
-  if (saving.value) return
-  emit('close')
-}
-
 onMounted(() => {
   document.addEventListener('pointerdown', onDocPointerDown)
+  snap.capture()
   void loadConns()
   // 编辑已有契约：自动加载当前连接下的 schema 与表，并把当前值作为兜底选项保留。
   if (form.conn_id) {
@@ -622,6 +786,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  unregisterComboModal()
   document.removeEventListener('pointerdown', onDocPointerDown)
   window.clearTimeout(tableDebounce)
   window.clearTimeout(srcTableDebounce)
@@ -634,7 +799,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="overlay" v-sheet @click.self="requestClose">
+  <div class="overlay" v-sheet="requestClose" @click.self="requestClose">
     <div class="sheet dhc-sheet">
       <div class="sheet-head dhc-head">
         <div class="dhc-head-text">
@@ -647,7 +812,7 @@ onBeforeUnmount(() => {
           type="button"
           class="btn btn-ghost btn-icon dhc-close"
           aria-label="关闭契约编辑"
-          :disabled="saving"
+          :disabled="closingBlocked()"
           @click="requestClose"
         >
           <AppIcon name="close" :size="16" />
@@ -668,6 +833,7 @@ onBeforeUnmount(() => {
         </div>
 
         <form id="dhc-form" class="dhc-form" novalidate @submit.prevent="save">
+          <fieldset class="dhc-fieldset" :disabled="saving">
           <!-- 目标对象 -->
           <section class="dhc-section" aria-labelledby="dhc-sec-target">
             <div class="dhc-section-head">
@@ -731,11 +897,15 @@ onBeforeUnmount(() => {
                         ref="connSearchEl"
                         v-model="connQuery"
                         type="text"
+                        role="combobox"
                         placeholder="搜索连接：名称 / 类型 / #编号"
                         aria-label="搜索连接（名称、类型或编号）"
+                        aria-autocomplete="list"
+                        aria-expanded="true"
+                        :aria-controls="filteredConns.length ? 'dhc-conn-list' : undefined"
+                        :aria-activedescendant="connActiveDescendant"
                         autocomplete="off"
-                        @keydown.down.prevent="focusFirstOption(connComboEl)"
-                        @keydown.enter.prevent="pickFirstConn"
+                        @keydown="onConnSearchKey"
                       />
                     </div>
 
@@ -759,13 +929,16 @@ onBeforeUnmount(() => {
                         role="listbox"
                         aria-label="连接列表"
                       >
-                        <li v-for="c in filteredConns" :key="c.id" role="none">
+                        <li v-for="(c, i) in filteredConns" :key="c.id" role="none">
                           <button
+                            :id="`dhc-conn-opt-${c.id}`"
                             type="button"
                             role="option"
+                            tabindex="-1"
                             class="dhc-combo-opt"
-                            :class="{ on: c.id === form.conn_id }"
+                            :class="{ on: c.id === form.conn_id, active: i === connActiveIndex }"
                             :aria-selected="c.id === form.conn_id"
+                            @mousedown.prevent
                             @click="pickConn(c)"
                           >
                             <span class="dhc-opt-main">
@@ -988,11 +1161,15 @@ onBeforeUnmount(() => {
                       ref="srcConnSearchEl"
                       v-model="srcConnQuery"
                       type="text"
+                      role="combobox"
                       placeholder="搜索源连接：名称 / 类型 / #编号"
                       aria-label="搜索源连接（名称、类型或编号）"
+                      aria-autocomplete="list"
+                      aria-expanded="true"
+                      :aria-controls="srcListReady ? 'dhc-src-conn-list' : undefined"
+                      :aria-activedescendant="srcActiveDescendant"
                       autocomplete="off"
-                      @keydown.down.prevent="focusFirstOption(srcConnComboEl)"
-                      @keydown.enter.prevent="pickFirstSrcConn"
+                      @keydown="onSrcSearchKey"
                     />
                   </div>
 
@@ -1009,11 +1186,14 @@ onBeforeUnmount(() => {
                     <ul id="dhc-src-conn-list" class="dhc-combo-list" role="listbox" aria-label="源连接列表">
                       <li v-if="showNoSrcOption" role="none">
                         <button
+                          id="dhc-src-conn-opt-none"
                           type="button"
                           role="option"
+                          tabindex="-1"
                           class="dhc-combo-opt"
-                          :class="{ on: !form.src_conn_id }"
+                          :class="{ on: !form.src_conn_id, active: srcActiveIndex === 0 }"
                           :aria-selected="!form.src_conn_id"
+                          @mousedown.prevent
                           @click="pickSrcConn(null)"
                         >
                           <span class="dhc-opt-main">
@@ -1023,13 +1203,16 @@ onBeforeUnmount(() => {
                           <AppIcon v-if="!form.src_conn_id" name="check" :size="14" aria-hidden="true" />
                         </button>
                       </li>
-                      <li v-for="c in filteredSrcConns" :key="c.id" role="none">
+                      <li v-for="(c, i) in filteredSrcConns" :key="c.id" role="none">
                         <button
+                          :id="`dhc-src-conn-opt-${c.id}`"
                           type="button"
                           role="option"
+                          tabindex="-1"
                           class="dhc-combo-opt"
-                          :class="{ on: c.id === form.src_conn_id }"
+                          :class="{ on: c.id === form.src_conn_id, active: srcConnOptIndex(i) === srcActiveIndex }"
                           :aria-selected="c.id === form.src_conn_id"
+                          @mousedown.prevent
                           @click="pickSrcConn(c)"
                         >
                           <span class="dhc-opt-main">
@@ -1209,11 +1392,12 @@ onBeforeUnmount(() => {
               </span>
             </label>
           </section>
+          </fieldset>
         </form>
       </div>
 
       <div class="sheet-foot dhc-foot">
-        <button type="button" class="btn" :disabled="saving" @click="requestClose">取消</button>
+        <button type="button" class="btn" :disabled="closingBlocked()" @click="requestClose">取消</button>
         <button type="submit" form="dhc-form" class="btn btn-primary" :disabled="saving">
           {{ saving ? '保存中…' : isEdit ? '保存修改' : '创建契约' }}
         </button>
@@ -1254,6 +1438,15 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+.dhc-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .dhc-section {
   display: flex;
@@ -1538,6 +1731,13 @@ onBeforeUnmount(() => {
   color: var(--run-ink);
   font-weight: 600;
 }
+.dhc-combo-opt.active {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.dhc-combo-opt.on.active {
+  background: var(--accent-soft);
+}
 .dhc-opt-main {
   display: flex;
   align-items: center;
@@ -1782,13 +1982,10 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  .dhc-combo-btn { background: #0e172b; border-color: rgba(255, 255, 255, 0.14); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 1px 2px rgba(0, 0, 0, 0.30), inset 0 -1px 0 rgba(255, 255, 255, 0.05); }
-  .dhc-combo-btn:hover { background: #111b32; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 1px 2px rgba(0, 0, 0, 0.25); }
-  .dhc-combo-panel { background: linear-gradient(180deg, #1b2742 0%, #141e35 100%); border-color: var(--line); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 28px 56px -26px rgba(0, 0, 0, 0.75), 0 8px 18px -10px rgba(0, 0, 0, 0.45); }
-  .dhc-table-search { background: #0e172b; border-color: rgba(255, 255, 255, 0.14); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 1px 2px rgba(0, 0, 0, 0.30), inset 0 -1px 0 rgba(255, 255, 255, 0.05); }
-  .dhc-check:hover { background: rgba(255, 255, 255, 0.08); }
-}
+/*
+ * LGD 全站 light-only（html[data-ui="lgd"] 锁浅色文字 token）：连接下拉 / 表搜索框 / 复选项
+ * 不再按系统深色偏好切暗底，避免下拉面板与输入框“深底深字”（FE-01）。基础浅色规则在上方。
+ */
 
 @media (prefers-reduced-motion: reduce) {
   .dhc-sheet *,

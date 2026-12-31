@@ -1,17 +1,25 @@
 <script setup lang="ts">
 // 推送设置：渠道 + 模板 + 场景开关 + 发送记录。
 // 一个页面解决「发给谁、什么时候发、发成什么样」——分开就又要来回切。
-import { computed, onMounted, ref } from 'vue'
-import { api, type NotifyChannel, type NotifyLog, type NotifyTemplate, fmtTime } from '../api'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { api, type NotifyChannel, type NotifyChannelInput, type NotifyLog, type NotifyTemplate, fmtTime } from '../api'
 import { confirmDialog, toast, toastError } from '../lib/feedback'
+import { jsonFingerprint, useFormDialogGuard, useFormSnapshot } from '../lib/useFormDialogGuard'
 
 const channels = ref<NotifyChannel[]>([])
 const logs = ref<NotifyLog[]>([])
 const tpl = ref<NotifyTemplate | null>(null)
-const busy = ref(false)
-const err = ref('')
+const busy = ref(false) // 保存模板请求进行中
 const actionErr = ref('')
 const formErr = ref('')
+
+// 区块级四态（FE-08）：三个接口并行、各自独立 loading/error/retry，互不牵连。
+const channelsLoading = ref(true)
+const logsLoading = ref(true)
+const tplLoading = ref(true)
+const channelsErr = ref('')
+const logsErr = ref('')
+const tplErr = ref('')
 
 const onFail = ref(true)
 const onAll = ref(false)
@@ -20,6 +28,8 @@ const onChange = ref(false)
 // 编辑中的渠道
 const editOpen = ref(false)
 const editing = ref<Partial<NotifyChannel> & { secret?: string }>({})
+const savingChannel = ref(false)
+const formErrEl = ref<HTMLElement | null>(null)
 
 const titleFail = ref('')
 const bodyFail = ref('')
@@ -29,6 +39,8 @@ const titleChange = ref('')
 const bodyChange = ref('')
 const scene = ref<'fail' | 'all' | 'change'>('fail')
 const previewOut = ref('')
+const previewErr = ref('')
+const previewBusy = ref(false)
 
 const KIND_NAME: Record<string, string> = {
   wecom: '企业微信群机器人',
@@ -37,58 +49,132 @@ const KIND_NAME: Record<string, string> = {
   webhook: '通用 Webhook',
 }
 
-async function load() {
-  err.value = ''
+function errMsg(e: unknown, fallback = '未知错误'): string {
+  if (e instanceof Error && e.message) return e.message
+  if (typeof e === 'string' && e) return e
+  if (e && typeof e === 'object' && 'message' in e) {
+    const m = (e as { message?: unknown }).message
+    if (typeof m === 'string' && m) return m
+  }
+  return fallback
+}
+
+/* ---------- 模板脏状态快照（FE-08） ---------- */
+function readTpl() {
+  return {
+    titleFail: titleFail.value, bodyFail: bodyFail.value,
+    titleAll: titleAll.value, bodyAll: bodyAll.value,
+    titleChange: titleChange.value, bodyChange: bodyChange.value,
+    onFail: onFail.value, onAll: onAll.value, onChange: onChange.value,
+  }
+}
+const tplBase = ref('')
+const tplNow = computed(() => jsonFingerprint(readTpl()))
+const tplDirty = computed(() => tplBase.value !== '' && tplNow.value !== tplBase.value)
+function markTplClean() {
+  tplBase.value = jsonFingerprint(readTpl())
+}
+
+/* ---------- 渠道编辑弹窗离开守卫（FE-04） ---------- */
+const chanSnap = useFormSnapshot(() => editing.value)
+const { requestClose, closingBlocked } = useFormDialogGuard({
+  open: () => editOpen.value,
+  busy: () => savingChannel.value,
+  isDirty: () => chanSnap.isDirty(),
+  label: () => (editing.value.id ? '编辑渠道' : '新增渠道'),
+  onClose: () => {
+    editOpen.value = false
+    formErr.value = ''
+    chanSnap.capture()
+  },
+})
+function focusFormErr() {
+  void nextTick(() => formErrEl.value?.focus())
+}
+
+function applyTemplate(t: NotifyTemplate) {
+  tpl.value = t
+  titleFail.value = t.title
+  bodyFail.value = t.body
+  const d = t.defaults || {}
+  titleAll.value = d.title_all || t.title
+  bodyAll.value = d.body_all || t.body
+  titleChange.value = d.title_change || ''
+  bodyChange.value = d.body_change || ''
+  // 场景开关直接取同一次 GET /api/notify/template 的返回，不再单独多拉 3 次。
+  onFail.value = typeof t.on_fail === 'boolean' ? t.on_fail : true
+  onAll.value = typeof t.on_all === 'boolean' ? t.on_all : false
+  onChange.value = typeof t.on_change === 'boolean' ? t.on_change : false
+  markTplClean()
+}
+
+async function reloadChannels() {
+  channelsLoading.value = true
+  channelsErr.value = ''
   try {
     channels.value = await api.notify.channels()
-    logs.value = await api.notify.logs()
-    const t = await api.notify.template()
-    tpl.value = t
-    titleFail.value = t.title
-    bodyFail.value = t.body
-    const d = t.defaults || {}
-    titleAll.value = d.title_all || t.title
-    bodyAll.value = d.body_all || t.body
-    titleChange.value = d.title_change || ''
-    bodyChange.value = d.body_change || ''
-    onFail.value = await sceneOn('fail')
-    onAll.value = await sceneOn('all')
-    onChange.value = await sceneOn('change')
-  } catch (e: any) {
-    err.value = e?.message || String(e)
+  } catch (e) {
+    channelsErr.value = errMsg(e, '渠道读取失败')
+  } finally {
+    channelsLoading.value = false
   }
 }
 
-/** 场景开关存在 setting 表里，get 模板接口顺手回传（没有就按默认） */
-async function sceneOn(k: string): Promise<boolean> {
-  const t: any = await api.notify.template()
-  const v = t[`on_${k}`]
-  if (typeof v === 'boolean') return v
-  return k === 'fail'
+async function reloadLogs() {
+  logsLoading.value = true
+  logsErr.value = ''
+  try {
+    logs.value = await api.notify.logs()
+  } catch (e) {
+    logsErr.value = errMsg(e, '发送记录读取失败')
+  } finally {
+    logsLoading.value = false
+  }
+}
+
+async function reloadTemplate() {
+  tplLoading.value = true
+  tplErr.value = ''
+  try {
+    applyTemplate(await api.notify.template())
+  } catch (e) {
+    tplErr.value = errMsg(e, '模板读取失败')
+  } finally {
+    tplLoading.value = false
+  }
+}
+
+/** 三块并行加载（Promise.allSettled）：任一接口失败不影响其余区块更新。模板只 GET 一次。 */
+async function load() {
+  await Promise.allSettled([reloadChannels(), reloadLogs(), reloadTemplate()])
 }
 
 function openNew() {
   editing.value = { name: '', kind: 'wecom', webhook: '', enabled: true, mention: '', remark: '' }
   formErr.value = ''
+  chanSnap.capture()
   editOpen.value = true
 }
 function openEdit(c: NotifyChannel) {
   editing.value = { ...c, secret: '' }
   formErr.value = ''
+  chanSnap.capture()
   editOpen.value = true
 }
 
 async function saveChannel() {
+  if (savingChannel.value) return
   const e = editing.value
   formErr.value = ''
   if (!e.name?.trim()) {
     formErr.value = '先给渠道起个名字'
+    focusFormErr()
     toast('先给渠道起个名字', 'warning')
     return
   }
-  busy.value = true
+  savingChannel.value = true
   try {
-    const body: any = {
+    const body: NotifyChannelInput = {
       name: e.name,
       kind: e.kind,
       webhook: e.webhook || '',
@@ -104,22 +190,24 @@ async function saveChannel() {
     if (e.id) await api.notify.updateChannel(e.id, body)
     else await api.notify.createChannel(body)
     editOpen.value = false
-    await load()
+    chanSnap.capture()
+    await reloadChannels()
     toast('渠道已保存')
-  } catch (x: any) {
-    formErr.value = x?.message || '保存失败'
+  } catch (x) {
+    formErr.value = errMsg(x, '保存失败')
+    focusFormErr()
     toastError(x, '保存失败')
   } finally {
-    busy.value = false
+    savingChannel.value = false
   }
 }
 
 async function toggle(c: NotifyChannel) {
   try {
     await api.notify.updateChannel(c.id, { ...c, enabled: !c.enabled, secret: '' })
-    await load()
+    await reloadChannels()
     toast(`${c.name}：已${c.enabled ? '停用' : '启用'}`)
-  } catch (e: any) {
+  } catch (e) {
     toastError(e, '切换渠道状态失败')
   }
 }
@@ -136,10 +224,10 @@ async function removeChannel(c: NotifyChannel) {
   actionErr.value = ''
   try {
     await api.notify.removeChannel(c.id)
-    await load()
+    await reloadChannels()
     toast(`已删除渠道「${c.name}」`)
-  } catch (e: any) {
-    actionErr.value = e?.message || '删除失败'
+  } catch (e) {
+    actionErr.value = errMsg(e, '删除失败')
     toastError(e, '删除失败')
   }
 }
@@ -151,8 +239,8 @@ async function sendTest(c: NotifyChannel, status: string) {
     const r = await api.notify.testChannel(c.id, status)
     if (r.ok) toast(`测试消息已发送到 ${c.name}（${r.ms}ms）`)
     else toast(`没发成功（${c.name}）：${r.response.slice(0, 120)}`, 'error')
-    await load()
-  } catch (e: any) {
+    await Promise.allSettled([reloadChannels(), reloadLogs()])
+  } catch (e) {
     toastError(e, '发送失败')
   } finally {
     testing.value = 0
@@ -160,6 +248,7 @@ async function sendTest(c: NotifyChannel, status: string) {
 }
 
 async function saveTpl() {
+  if (busy.value || tplLoading.value || !tpl.value) return
   busy.value = true
   try {
     await api.notify.saveTemplate({
@@ -173,34 +262,108 @@ async function saveTpl() {
       on_all: onAll.value,
       on_change: onChange.value,
     })
+    markTplClean()
     toast('模板已保存，下一轮就生效')
-  } catch (e: any) {
+  } catch (e) {
     toastError(e, '保存失败')
   } finally {
     busy.value = false
   }
 }
 
-async function doPreview() {
-  const t = scene.value === 'fail' ? titleFail.value : scene.value === 'all' ? titleAll.value : titleChange.value
-  const b = scene.value === 'fail' ? bodyFail.value : scene.value === 'all' ? bodyAll.value : bodyChange.value
+/** 模板 dirty 时刷新/重读模板前确认（FE-08） */
+async function confirmDiscardTpl(): Promise<boolean> {
+  if (!tplDirty.value) return true
+  return confirmDialog({
+    title: '放弃未保存的模板修改？',
+    message: '重新读取会覆盖你还没保存的模板内容与场景开关。',
+    detail: '已修改，未保存',
+    confirmText: '放弃并刷新',
+    cancelText: '继续编辑',
+    danger: true,
+  })
+}
+
+async function refreshAll() {
+  if (!(await confirmDiscardTpl())) return
+  await load()
+}
+
+async function refreshTemplate() {
+  if (!(await confirmDiscardTpl())) return
+  await reloadTemplate()
+}
+
+/* ---------- 预览：280ms 防抖 + 单调 seq + 快照核对（FE-07） ---------- */
+const PREVIEW_DEBOUNCE_MS = 280
+let previewTimer: number | undefined
+let previewSeq = 0
+
+function previewInput() {
+  const s = scene.value
+  if (s === 'fail') return { title: titleFail.value, body: bodyFail.value, status: 'FAILED' }
+  if (s === 'all') return { title: titleAll.value, body: bodyAll.value, status: 'SUCCEEDED' }
+  return { title: titleChange.value, body: bodyChange.value, status: 'SUCCEEDED' }
+}
+
+/** 输入/切场景/插占位符统一走 280ms 防抖；新输入会取消尚未发出的旧预览。 */
+function schedulePreview(delay = PREVIEW_DEBOUNCE_MS) {
+  previewErr.value = ''
+  if (previewTimer !== undefined) clearTimeout(previewTimer)
+  previewTimer = window.setTimeout(() => {
+    previewTimer = undefined
+    void runPreview()
+  }, delay)
+}
+
+/**
+ * 预览请求防乱序：
+ *  - 单调 seq：只有最后一次发出的请求能写 previewOut / previewErr / previewBusy；
+ *  - 返回时再核对当前模板快照：途中继续输入/切场景时旧结果直接丢弃；
+ *  - 失败写进独立的 previewErr（role=alert），保留上一次成功的 previewOut 并标注「上次成功预览」。
+ */
+async function runPreview() {
+  const seq = ++previewSeq
+  const snapshot = previewInput()
+  previewBusy.value = true
   try {
-    const r = await api.notify.preview(t, b, scene.value === 'fail' ? 'FAILED' : 'SUCCEEDED')
+    const r = await api.notify.preview(snapshot.title, snapshot.body, snapshot.status)
+    if (seq !== previewSeq) return
+    const now = previewInput()
+    if (now.title !== snapshot.title || now.body !== snapshot.body || now.status !== snapshot.status) return
     previewOut.value = r.rendered
-  } catch (e: any) {
-    previewOut.value = e?.message || '预览失败'
+    previewErr.value = ''
+  } catch (e) {
+    if (seq !== previewSeq) return
+    previewErr.value = errMsg(e, '预览失败')
+  } finally {
+    if (seq === previewSeq) previewBusy.value = false
   }
+}
+
+function onPreviewInput() {
+  schedulePreview()
+}
+
+function selectScene(s: 'fail' | 'all' | 'change') {
+  scene.value = s
+  previewErr.value = ''
+  schedulePreview()
 }
 
 function insertToken(tk: string) {
   if (scene.value === 'fail') bodyFail.value += tk
   else if (scene.value === 'all') bodyAll.value += tk
   else bodyChange.value += tk
-  doPreview()
+  schedulePreview()
 }
 
 const okCount = computed(() => logs.value.filter(l => l.ok).length)
 onMounted(load)
+onBeforeUnmount(() => {
+  if (previewTimer !== undefined) clearTimeout(previewTimer)
+  previewSeq++
+})
 </script>
 
 <template>
@@ -213,22 +376,25 @@ onMounted(load)
       <button class="btn btn-primary" @click="openNew">新增渠道</button>
     </div>
 
-    <div v-if="err" class="warn-box" role="alert">{{ err }}</div>
-    <div v-if="actionErr" class="warn-box" role="alert">
-      {{ actionErr }}
-      <button type="button" class="btn btn-sm btn-ghost" style="margin-left:8px" @click="actionErr = ''">知道了</button>
-    </div>
-
-    <!-- 场景开关 -->
-    <div class="scenes">
-      <label class="sw"><input type="checkbox" v-model="onFail" /><span>运行失败时推送</span></label>
-      <label class="sw"><input type="checkbox" v-model="onAll" /><span>成功后也推送</span></label>
-      <label class="sw"><input type="checkbox" v-model="onChange" /><span>变更队列抓到单据时推送</span></label>
-      <span class="small muted">任务详情里还能单独选择「仅失败 / 成功也发 / 不发送」，任务上的设置优先。</span>
+    <div v-if="actionErr" class="warn-box err-box" role="alert">
+      <span class="pill err"><span class="dot" />操作失败</span>
+      <p class="error-detail small">{{ actionErr }}</p>
+      <button type="button" class="btn btn-sm btn-ghost" @click="actionErr = ''">知道了</button>
     </div>
 
     <!-- 渠道列表 -->
-    <div v-if="channels.length" class="tbl-scroll">
+    <div v-if="channelsErr && channels.length" class="warn-box err-box" role="alert">
+      <span class="pill err"><span class="dot" />刷新失败</span>
+      <p class="error-detail small">{{ channelsErr }}（以下为上次成功加载的渠道）</p>
+      <button type="button" class="btn btn-sm" :disabled="channelsLoading" @click="reloadChannels">{{ channelsLoading ? '重试中…' : '重试' }}</button>
+    </div>
+    <div v-if="channelsLoading && !channels.length" class="channel-empty" role="status">正在读取渠道…</div>
+    <div v-else-if="channelsErr && !channels.length" class="channel-empty err-box" role="alert">
+      <span class="pill err"><span class="dot" />加载失败</span>
+      <p class="error-detail small">{{ channelsErr }}</p>
+      <button type="button" class="btn btn-sm" :disabled="channelsLoading" @click="reloadChannels">重试</button>
+    </div>
+    <div v-else-if="channels.length" class="tbl-scroll">
       <table class="tbl notify-table">
         <colgroup>
           <col style="width: 178px" />
@@ -276,39 +442,71 @@ onMounted(load)
   <div class="card">
     <div class="card-head">
       <div>
-        <div class="card-title">推送内容</div>
+        <div class="card-title">
+          推送内容
+          <span v-if="tplDirty" class="pill warn dirty-pill" role="status">有未保存修改</span>
+        </div>
         <div class="card-sub">占位符用大括号，发出去时替换成这次运行的真实数据。</div>
       </div>
-      <button class="btn btn-primary" :disabled="busy" @click="saveTpl">保存模板</button>
+      <button type="button" class="btn btn-primary" :disabled="busy || tplLoading || !tpl" @click="saveTpl">{{ busy ? '保存中…' : '保存模板' }}</button>
+    </div>
+
+    <div v-if="tplErr" class="warn-box err-box" role="alert">
+      <span class="pill err"><span class="dot" />模板读取失败</span>
+      <p class="error-detail small">{{ tplErr }}{{ tpl ? '（下面仍显示上次成功读取的模板，可能是旧值）' : '' }}</p>
+      <button type="button" class="btn btn-sm" :disabled="tplLoading" @click="refreshTemplate">{{ tplLoading ? '重试中…' : '重试' }}</button>
+    </div>
+
+    <div v-if="tplLoading && !tpl" class="channel-empty" role="status">正在读取模板…</div>
+
+    <template v-else-if="tpl">
+    <!-- 场景开关：直接取同一次 GET /api/notify/template 返回的 on_fail/on_all/on_change -->
+    <div class="scenes">
+      <label class="sw"><input type="checkbox" v-model="onFail" /><span>运行失败时推送</span></label>
+      <label class="sw"><input type="checkbox" v-model="onAll" /><span>成功后也推送</span></label>
+      <label class="sw"><input type="checkbox" v-model="onChange" /><span>变更队列抓到单据时推送</span></label>
+      <span class="small muted">任务详情里还能单独选择「仅失败 / 成功也发 / 不发送」，任务上的设置优先。</span>
     </div>
 
     <div class="segmented">
-      <button class="seg" type="button" :class="{ on: scene === 'fail' }" :aria-pressed="scene === 'fail'" @click="scene = 'fail'; doPreview()">失败通知</button>
-      <button class="seg" type="button" :class="{ on: scene === 'all' }" :aria-pressed="scene === 'all'" @click="scene = 'all'; doPreview()">成功通知</button>
-      <button class="seg" type="button" :class="{ on: scene === 'change' }" :aria-pressed="scene === 'change'" @click="scene = 'change'; doPreview()">变更通知</button>
+      <button class="seg" type="button" :class="{ on: scene === 'fail' }" :aria-pressed="scene === 'fail'" @click="selectScene('fail')">失败通知</button>
+      <button class="seg" type="button" :class="{ on: scene === 'all' }" :aria-pressed="scene === 'all'" @click="selectScene('all')">成功通知</button>
+      <button class="seg" type="button" :class="{ on: scene === 'change' }" :aria-pressed="scene === 'change'" @click="selectScene('change')">变更通知</button>
     </div>
 
     <div class="grid2">
       <div>
         <label class="field"><span>标题</span>
-          <input v-if="scene === 'fail'" class="input" v-model="titleFail" @input="doPreview" />
-          <input v-else-if="scene === 'all'" class="input" v-model="titleAll" @input="doPreview" />
-          <input v-else class="input" v-model="titleChange" @input="doPreview" />
+          <input v-if="scene === 'fail'" class="input" v-model="titleFail" @input="onPreviewInput" />
+          <input v-else-if="scene === 'all'" class="input" v-model="titleAll" @input="onPreviewInput" />
+          <input v-else class="input" v-model="titleChange" @input="onPreviewInput" />
         </label>
         <label class="field"><span>正文</span>
-          <textarea v-if="scene === 'fail'" class="textarea" rows="9" v-model="bodyFail" @input="doPreview" />
-          <textarea v-else-if="scene === 'all'" class="textarea" rows="9" v-model="bodyAll" @input="doPreview" />
-          <textarea v-else class="textarea" rows="9" v-model="bodyChange" @input="doPreview" />
+          <textarea v-if="scene === 'fail'" class="textarea" rows="9" v-model="bodyFail" @input="onPreviewInput" />
+          <textarea v-else-if="scene === 'all'" class="textarea" rows="9" v-model="bodyAll" @input="onPreviewInput" />
+          <textarea v-else class="textarea" rows="9" v-model="bodyChange" @input="onPreviewInput" />
         </label>
         <div class="tokens">
           <button v-for="t in tpl?.tokens || []" :key="t[0]" class="tok" :title="t[1]" @click="insertToken(t[0])">{{ t[0] }}</button>
         </div>
       </div>
       <div>
-        <div class="preview-head">预览（用一条假的运行数据渲染）</div>
-        <pre class="preview">{{ previewOut || '改动左侧内容后会在这里实时预览' }}</pre>
+        <div class="preview-head">
+          预览（用一条假的运行数据渲染）
+          <span v-if="previewBusy" class="small muted" role="status">正在更新…</span>
+        </div>
+        <!-- FE-07：错误单独成块 role=alert，不写进 previewOut 冒充正常预览正文 -->
+        <div v-if="previewErr" class="preview-err" role="alert">
+          <span class="pill err"><span class="dot" />预览失败</span>
+          <p class="error-detail small">{{ previewErr }}</p>
+        </div>
+        <div v-if="previewOut" class="preview-label small muted">
+          {{ previewErr ? '上次成功的预览（当前输入没有渲染成功）' : '预览结果' }}
+        </div>
+        <pre class="preview" :class="{ stale: !!previewErr }" :aria-busy="previewBusy">{{ previewOut || (previewErr ? '暂无可用的成功预览' : '改动左侧内容后会在这里实时预览') }}</pre>
       </div>
     </div>
+    </template>
   </div>
 
   <!-- 发送记录 -->
@@ -316,30 +514,42 @@ onMounted(load)
     <div class="card-head">
       <div>
         <div class="card-title">发送记录</div>
-        <div class="card-sub">最近 100 次，成功 {{ okCount }} 条。推送失败不会影响同步本身。</div>
+        <div class="card-sub">最近 100 次，成功 {{ logsErr && !logs.length ? '—' : okCount }} 条。推送失败不会影响同步本身。</div>
       </div>
-      <button class="btn" @click="load">刷新</button>
+      <button type="button" class="btn" :disabled="logsLoading || tplLoading || channelsLoading" @click="refreshAll">{{ logsLoading || tplLoading || channelsLoading ? '刷新中…' : '刷新' }}</button>
+    </div>
+    <div v-if="logsErr && logs.length" class="warn-box err-box" role="alert">
+      <span class="pill err"><span class="dot" />刷新失败</span>
+      <p class="error-detail small">{{ logsErr }}（以下为上次成功加载的发送记录）</p>
+      <button type="button" class="btn btn-sm" :disabled="logsLoading" @click="reloadLogs">{{ logsLoading ? '重试中…' : '重试' }}</button>
     </div>
     <div class="tbl-scroll">
       <table class="tbl">
         <thead><tr><th>时间</th><th>渠道</th><th>事件</th><th>结果</th><th>耗时</th><th>返回</th></tr></thead>
         <tbody>
-          <tr v-if="!logs.length"><td colspan="6" class="empty">还没有发送记录</td></tr>
-          <tr v-for="l in logs" :key="l.id">
-            <td class="small">{{ fmtTime(l.at) }}</td>
-            <td>{{ l.channel }}</td>
-            <td class="small">{{ l.event === 'run' ? '任务结束' : l.event === 'change' ? '变更队列' : '测试' }}</td>
-            <td><span class="pill" :class="l.ok ? 'ok' : 'err'">{{ l.ok ? '成功' : '失败' }}</span></td>
-            <td class="small">{{ l.ms }}ms</td>
-            <td class="small clip" :title="l.body">{{ l.body }}</td>
-          </tr>
+          <tr v-if="logsLoading && !logs.length"><td colspan="6" class="empty" role="status">正在读取发送记录…</td></tr>
+          <tr v-else-if="logsErr && !logs.length"><td colspan="6" class="empty" role="alert">
+            发送记录读取失败：{{ logsErr }}
+            <button type="button" class="btn btn-sm" :disabled="logsLoading" @click="reloadLogs">重试</button>
+          </td></tr>
+          <tr v-else-if="!logs.length"><td colspan="6" class="empty">还没有发送记录</td></tr>
+          <template v-else>
+            <tr v-for="l in logs" :key="l.id">
+              <td class="small">{{ fmtTime(l.at) }}</td>
+              <td>{{ l.channel }}</td>
+              <td class="small">{{ l.event === 'run' ? '任务结束' : l.event === 'change' ? '变更队列' : '测试' }}</td>
+              <td><span class="pill" :class="l.ok ? 'ok' : 'err'">{{ l.ok ? '成功' : '失败' }}</span></td>
+              <td class="small">{{ l.ms }}ms</td>
+              <td class="small clip" :title="l.body">{{ l.body }}</td>
+            </tr>
+          </template>
         </tbody>
       </table>
     </div>
   </div>
 
   <!-- 渠道编辑弹层 -->
-  <div v-if="editOpen" class="overlay" v-sheet @click.self="editOpen = false">
+  <div v-if="editOpen" class="overlay" v-sheet="requestClose" @click.self="requestClose">
     <div class="sheet wide">
       <div class="sheet-head">
         <div>
@@ -347,9 +557,10 @@ onMounted(load)
           <p class="sub">保存后可以点「发送测试」验证，失败原因会原样显示在页面顶部</p>
         </div>
         <div class="spacer" />
-        <button class="btn btn-ghost btn-sm" @click="editOpen = false">关闭</button>
+        <button type="button" class="btn btn-ghost btn-sm" :disabled="closingBlocked()" @click="requestClose">关闭</button>
       </div>
       <div class="sheet-body">
+      <fieldset class="plain-fieldset" :disabled="savingChannel">
       <div class="grid2">
         <label class="field"><span>名称</span>
           <input class="input" v-model="editing.name" placeholder="例如：财务-数据同步群" />
@@ -407,12 +618,13 @@ onMounted(load)
       </label>
 
       <label class="sw"><input type="checkbox" :checked="editing.enabled !== false" @change="editing.enabled = ($event.target as HTMLInputElement).checked" /><span>启用这个渠道</span></label>
-      <div v-if="formErr" class="field-err" role="alert">{{ formErr }}</div>
+      </fieldset>
+      <div v-if="formErr" ref="formErrEl" class="field-err form-err" role="alert" tabindex="-1">{{ formErr }}</div>
       </div>
 
       <div class="sheet-foot">
-        <button class="btn" @click="editOpen = false">取消</button>
-        <button class="btn btn-primary" :disabled="busy" @click="saveChannel">保存</button>
+        <button type="button" class="btn" :disabled="closingBlocked()" @click="requestClose">取消</button>
+        <button type="button" class="btn btn-primary" :disabled="savingChannel" @click="saveChannel">{{ savingChannel ? '保存中…' : '保存' }}</button>
       </div>
     </div>
   </div>
@@ -477,22 +689,40 @@ onMounted(load)
 .tok:active { transform: scale(.97); }
 .tok:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.preview-head { font-size: var(--fs-md); color: var(--ink-3); margin-bottom: 6px; }
+.preview-head { font-size: var(--fs-md); color: var(--ink-3); margin-bottom: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.preview-label { margin-bottom: 4px; }
+.preview-err {
+  display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 8px; padding: 9px 11px; border-radius: var(--r-md, 14px);
+  background: rgba(208, 59, 87, 0.07); border: 1px solid rgba(208, 59, 87, 0.22);
+}
+.preview-err .error-detail { flex: 1 1 200px; }
 .preview { margin: 0; min-height: 220px; max-height: 320px; overflow: auto; padding: 12px 14px; font-size: var(--fs-md); line-height: 1.7;
   border-radius: var(--r-panel, 14px); background: var(--surface-2, #f7f8fc); border: 1px solid var(--line, #e6e8f0);
   color: var(--ink-1); font-family: inherit; white-space: pre-wrap; }
+.preview.stale { border-style: dashed; }
 
 .warn-box { padding: 10px 12px; border-radius: var(--r-md); background: #fff4f2; color: #9b2c2c; font-size: var(--fs-md); margin-bottom: 12px; }
+.warn-box.err-box { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.warn-box.err-box .btn { flex: none; }
+.error-detail {
+  margin: 0; flex: 1 1 240px; min-width: 0;
+  overflow-wrap: anywhere; word-break: break-word; white-space: normal;
+  line-height: 1.55; color: var(--err-ink);
+}
+.dirty-pill { margin-left: 6px; vertical-align: middle; }
+.plain-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.form-err {
+  align-items: flex-start; line-height: 1.5; overflow-wrap: anywhere;
+  white-space: normal; padding: 8px 10px; border-radius: 10px;
+  background: rgba(208, 59, 87, 0.07); border: 1px solid rgba(208, 59, 87, 0.2);
+}
+.form-err:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
-@media (prefers-color-scheme: dark) {
-  .textarea { background: #0e172b; color: var(--ink); border-color: rgba(255, 255, 255, 0.14); }
-  .tok { background: rgba(255, 255, 255, 0.07); border-color: var(--line); color: var(--ink-2); }
-  .tok:hover { border-color: var(--accent); color: var(--accent); }
-  .preview { background: var(--surface); color: var(--ink); border-color: var(--line); }
-  .warn-box { background: rgba(255, 112, 136, 0.12); color: var(--err-ink); }
-}
+/* FE-01：LGD 恒浅色，这里不再保留 @media (prefers-color-scheme: dark) 深色背景覆盖；
+   深色系统偏好下仍使用上面的浅色基础样式（白底深字），避免“深底深字”。 */
 @media (max-width: 1024px) {
   .tok { min-height: 34px; padding-top: 7px; padding-bottom: 7px; }
 }

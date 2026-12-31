@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api, type CatalogItem } from '../api'
 import AppIcon from '../components/AppIcon.vue'
 import { toast, toastError } from '../lib/feedback'
+import { useFormDialogGuard, useFormSnapshot } from '../lib/useFormDialogGuard'
 
 // ---------------------------------------------------------------------------
 // v0.9.0 资产目录
 // 左：conn → schema 树（/api/catalog/tree）
-// 右：表列表（/api/catalog?q=&layer=），点行开右侧详情抽屉（GET/PUT /api/catalog/{conn}/{schema}/{tbl}）
-// 注意：/api/catalog 目前只支持 q / layer 两个过滤参数，conn/schema 的点击在本地过滤，
-//      不额外发请求（否则每点一次树就重拉 200 行，纯浪费）。
+// 右：表列表（/api/catalog?q=&layer=&conn_id=&schema=&limit=200），点行开右侧详情抽屉（GET/PUT /api/catalog/{conn}/{schema}/{tbl}）
+// 口径（FE-11）：
+//  - 后端 /api/catalog 已支持 q / layer / conn_id / schema（见 api/catalog.rs 的 ListQuery + Filter），
+//    api.catalog.list 会把 conn_id / schema 一并传给后端；后端 total 与 items 使用同一组 WHERE 条件，
+//    total 是「当前筛选条件下全部匹配数」，items 最多返回 limit=200 条（items.length <= total）。
+//  - 页面仍保留 shown 的本地同口径过滤（与后端 WHERE 完全一致），作为旧后端/异常响应的兜底，
+//    保证界面不会显示与当前连接/schema 不符的行；因此 displayed = shown.length <= total。
+//  - 列表/详情请求都可能乱序返回：用单调 seq + 请求快照键核对，旧响应直接丢弃。
 // ---------------------------------------------------------------------------
 
 interface SchemaNode { schema: string; tables?: number }
@@ -78,25 +84,39 @@ async function loadTree() {
   }
 }
 
+let listSeq = 0
 async function loadList() {
+  const seq = ++listSeq
+  // 请求发起时的筛选快照：q 的 280ms 防抖窗口内 q 可能已经变了而新请求还没发出，
+  // 这时旧响应即使后到也必须丢弃（否则会把旧关键词的结果写进当前界面）。
+  const key = {
+    q: q.value.trim(),
+    layer: layer.value,
+    conn_id: picked.value.conn_id || '',
+    schema: picked.value.schema || '',
+  }
   listLoading.value = true
   listErr.value = ''
   try {
-    const r = await api.catalog.list(
-      q.value.trim(),
-      layer.value,
-      200,
-      picked.value.conn_id || '',
-      picked.value.schema || '',
-    )
+    const r = await api.catalog.list(key.q, key.layer, 200, key.conn_id, key.schema)
+    if (seq !== listSeq) return
+    // 双保险：核对当前筛选仍与发起时一致（覆盖 debounce 尚未触发新请求的窗口）。
+    if (
+      key.q !== q.value.trim() ||
+      key.layer !== layer.value ||
+      key.conn_id !== (picked.value.conn_id || '') ||
+      key.schema !== (picked.value.schema || '')
+    ) return
     items.value = r.items || []
+    // total 来自后端同一筛选条件下的 COUNT(*)，不是本地 shown 的长度。
     total.value = r.total ?? items.value.length
   } catch (e: any) {
+    if (seq !== listSeq) return
     listErr.value = errText(e)
     items.value = []
     total.value = 0
   } finally {
-    listLoading.value = false
+    if (seq === listSeq) listLoading.value = false
   }
 }
 
@@ -138,8 +158,26 @@ interface RelRef { id?: number | string; name?: string; tbl?: string; label?: st
 const drawer = ref(false)
 const detail = ref<any>(null)
 const detailErr = ref('')
+const saveErr = ref('')
+const saveErrEl = ref<HTMLElement | null>(null)
 const detailBusy = ref(false)
 const edit = ref({ layer: '', owner: '', sensitivity: '', description: '', tags: '' })
+
+/* ---------- 详情抽屉离开守卫（FE-04）：抽屉内可编辑元数据，脏确认 + 保存中禁止关闭 ---------- */
+const detailSnap = useFormSnapshot(() => ({ ...edit.value }))
+const { requestClose, closingBlocked: detailClosingBlocked } = useFormDialogGuard({
+  open: () => drawer.value,
+  busy: () => detailBusy.value,
+  isDirty: () => detailSnap.isDirty(),
+  label: () => `表详情（${detail.value?.tbl || '加载中'}）`,
+  onClose: () => {
+    doCloseDetail()
+    detailSnap.capture()
+  },
+})
+function focusSaveErr() {
+  void nextTick(() => saveErrEl.value?.focus())
+}
 
 const layerOptions = ['ODS', 'DWD', 'DWS', 'ADS', 'MART', 'OTHER']
 const sensitivityOptions = ['public', 'internal', 'sensitive', 'confidential']
@@ -154,12 +192,23 @@ const relQuality = computed(() => relList(detail.value?.quality ?? detail.value?
 
 function itemKey(t: CatalogItem) { return `${t.conn_id}/${t.schema}/${t.tbl}` }
 
+let detailSeq = 0
+let detailKey = ''
 async function openDetail(t: CatalogItem) {
+  const seq = ++detailSeq
+  const key = itemKey(t)
+  detailKey = key
   drawer.value = true
   detail.value = null
   detailErr.value = ''
+  saveErr.value = ''
+  edit.value = { layer: '', owner: '', sensitivity: '', description: '', tags: '' }
+  detailSnap.capture() // 加载中基线为空白；数据到达后再 capture 为真实初值
   try {
     const d = await api.catalog.get(t.conn_id, t.schema, t.tbl)
+    // 乱序守卫：只有最后一次点击且抽屉仍打开时才写入详情/编辑表单。
+    // 否则 A 表详情晚到会覆盖 B 表，用户可能在 A 的标题下保存 B 的数据。
+    if (seq !== detailSeq || !drawer.value || detailKey !== key) return
     detail.value = d
     edit.value = {
       layer: String(d?.layer ?? t.layer ?? ''),
@@ -168,19 +217,33 @@ async function openDetail(t: CatalogItem) {
       description: String(d?.description ?? t.description ?? ''),
       tags: Array.isArray(d?.tags ?? t.tags) ? (d?.tags ?? t.tags).join(', ') : String(d?.tags ?? t.tags ?? ''),
     }
+    detailSnap.capture()
   } catch (e: any) {
+    if (seq !== detailSeq || !drawer.value || detailKey !== key) return
     // 详情接口没上时，至少让抽屉显示列表里的已有字段，不要白屏
     detailErr.value = errText(e)
     detail.value = { ...t }
     edit.value = { layer: t.layer || '', owner: t.owner || '', sensitivity: t.sensitivity || '', description: t.description || '', tags: String(t.tags ?? '') }
+    detailSnap.capture()
   }
 }
-function closeDetail() { drawer.value = false }
+function doCloseDetail() {
+  // 真正关闭：让在途详情请求失效，避免关掉 A 后很快打开 B 时被 A 的迟到响应覆盖。
+  detailSeq++
+  detailKey = ''
+  drawer.value = false
+  detailErr.value = ''
+  saveErr.value = ''
+}
+/** 遮罩 / Esc / 关闭 / 取消统一入口：走脏确认 + 保存中拦截。 */
+function closeDetail() {
+  void requestClose()
+}
 
 async function saveDetail() {
-  if (!detail.value) return
+  if (!detail.value || detailBusy.value) return
   detailBusy.value = true
-  detailErr.value = ''
+  saveErr.value = ''
   // 后端 catalog.tags 是逗号分隔的 TEXT 字符串（CatalogPut.tags: Option<String>），
   // 不是 string[]；按后端契约提交字符串，否则 PUT 会被 serde 拒绝。
   const tags = edit.value.tags.split(/[,，]/).map((s) => s.trim()).filter(Boolean).join(', ')
@@ -196,10 +259,12 @@ async function saveDetail() {
     Object.assign(detail.value, patch)
     const i = items.value.findIndex((x) => itemKey(x) === itemKey(detail.value))
     if (i >= 0) items.value[i] = { ...items.value[i], ...patch }
-    drawer.value = false
+    doCloseDetail()
+    detailSnap.capture()
     toast('元数据已保存')
   } catch (e: any) {
-    detailErr.value = errText(e)
+    saveErr.value = errText(e)
+    focusSaveErr()
     toastError(e, '保存元数据失败')
   } finally {
     detailBusy.value = false
@@ -269,7 +334,8 @@ onMounted(async () => {
           <span class="tree-title">数据源</span>
           <button type="button" class="btn btn-sm btn-ghost" :aria-pressed="!picked.conn_id" @click="clearPick">全部</button>
         </div>
-        <div v-if="loading" class="empty small">正在读取目录树…</div>
+        <div v-if="loading && !tree.length" class="empty small" role="status">正在读取目录树…</div>
+        <div v-else-if="loadErr && !tree.length" class="empty small" role="alert">目录树读取失败：{{ loadErr }}。可点右上角「刷新目录」重试。</div>
         <div v-else-if="!tree.length" class="empty small">目录为空。先点右上角「刷新目录」扫描一次。</div>
         <div v-else class="tree-body">
           <div v-for="c in tree" :key="c.conn_id" class="conn">
@@ -303,7 +369,7 @@ onMounted(async () => {
             <option value="">全部图层</option>
             <option v-for="l in layerOptions" :key="l" :value="l">{{ l }}</option>
           </select>
-          <span class="small muted">{{ pickedLabel }} · {{ shown.length }} / {{ total }}</span>
+          <span class="small muted" :title="`当前筛选下共 ${total} 条；页面最多加载 200 条，已显示 ${shown.length} 条`">{{ pickedLabel }} · 已显示 {{ shown.length }} / 共 {{ total }} 条</span>
         </div>
 
         <div v-if="listLoading" class="empty small">加载中…</div>
@@ -336,7 +402,7 @@ onMounted(async () => {
               </tr>
               <tr v-if="!shown.length">
                 <td colspan="6" class="empty">
-                  {{ q || picked.conn_id ? '没有匹配的表。' : '还没有任何表元数据。点右上角「刷新目录」扫描。' }}
+                  {{ listErr ? '列表读取失败，未显示任何表数据。' : (q || picked.conn_id ? '没有匹配的表。' : '还没有任何表元数据。点右上角「刷新目录」扫描。') }}
                 </td>
               </tr>
             </tbody>
@@ -346,19 +412,23 @@ onMounted(async () => {
     </div>
 
     <!-- 详情抽屉：chrome 玻璃 + 内部 surface 表单，禁止玻璃套玻璃 -->
-    <div v-if="drawer" class="overlay" v-sheet @click.self="closeDetail">
+    <div v-if="drawer" class="overlay" v-sheet="requestClose" @click.self="requestClose">
       <aside class="sheet drawer">
         <div class="sheet-head">
           <div>
             <h2 class="mono" style="font-size: var(--fs-lg)">{{ detail?.tbl || '表详情' }}</h2>
             <p class="sub mono">{{ detail?.conn_id }} · {{ detail?.schema }}</p>
           </div>
+          <div class="spacer" />
+          <button type="button" class="btn btn-ghost btn-sm" :disabled="detailClosingBlocked()" @click="closeDetail">关闭</button>
         </div>
         <div class="sheet-body">
-          <div v-if="detailErr" class="banner err small">{{ detailErr }}（展示的是列表已有字段，可能不是最新）</div>
+          <div v-if="detailErr" class="banner err small" role="alert">{{ detailErr }}（展示的是列表已有字段，可能不是最新）</div>
+          <div v-if="saveErr" ref="saveErrEl" class="banner err small save-err" role="alert" tabindex="-1">{{ saveErr }}</div>
 
           <div class="panel sec">
             <div class="sec-title">元数据</div>
+            <fieldset class="plain-fieldset" :disabled="detailBusy">
             <div class="grid2">
               <label class="field"><span>图层</span>
                 <select v-model="edit.layer" class="select">
@@ -382,6 +452,7 @@ onMounted(async () => {
             <label class="field" style="margin-top: 10px"><span>描述</span>
               <textarea v-model="edit.description" class="textarea" rows="3" placeholder="这张表是什么、口径、更新节奏…" />
             </label>
+            </fieldset>
           </div>
 
           <div class="panel sec">
@@ -409,7 +480,7 @@ onMounted(async () => {
           </div>
         </div>
         <div class="sheet-foot">
-          <button class="btn" @click="closeDetail">取消</button>
+          <button type="button" class="btn" :disabled="detailClosingBlocked()" @click="closeDetail">取消</button>
           <button class="btn btn-primary" :disabled="detailBusy" @click="saveDetail">{{ detailBusy ? '保存中…' : '保存元数据' }}</button>
         </div>
       </aside>
@@ -478,6 +549,8 @@ onMounted(async () => {
 .tag.k-other { color: var(--ink-2); background: var(--surface-3, rgba(15, 23, 42, .06)); border-color: var(--line); }
 
 .drawer { position: fixed; right: 14px; top: 14px; bottom: 14px; width: min(560px, calc(100vw - 28px)); max-height: none; display: flex; flex-direction: column; animation: none; }
+.plain-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.save-err:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sec { margin-bottom: 12px; padding: 12px; }
 .sec-title { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); margin-bottom: 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }

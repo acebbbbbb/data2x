@@ -2,9 +2,15 @@
 // 轻量模态外壳：Teleport 到 body，基于全局 .overlay / .sheet（chrome 层），
 // 仅供任务域内的 DDL / 预览 / 选择 / 失败详情使用。Esc 关闭、焦点进入并归还、
 // Tab 在弹层内循环。内容区用不透明 surface（.card / 自定义实色块），不再叠 backdrop-filter。
+//
+// 键盘不再自挂 window 监听：统一压入 modalStack（全站唯一 window 捕获监听），
+// 只有栈顶弹层响应 Esc / Tab。这样「任务弹框里再弹出 confirmDialog（v-sheet）」时
+// Esc / Tab 先到确认框，不会被底层 JobsModal 抢走（FE-02）。
+// 打开期间用 inertAround 冻结弹层之外的背景（#app 等），关闭时 restoreInert 还原。
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppIcon from '../AppIcon.vue'
 import { isTopModal, popModal, pushModal } from './modalStack'
+import { inertAround, restoreInert } from '../../lib/sheetDirective'
 
 const props = withDefaults(defineProps<{ title: string; sub?: string; wide?: boolean }>(), {
   sub: '',
@@ -12,8 +18,10 @@ const props = withDefaults(defineProps<{ title: string; sub?: string; wide?: boo
 })
 const emit = defineEmits<{ (e: 'close'): void }>()
 
+const overlayEl = ref<HTMLElement | null>(null)
 const sheetEl = ref<HTMLElement | null>(null)
 let prevFocus: HTMLElement | null = null
+let inerted: ReturnType<typeof inertAround> = []
 
 function close() {
   emit('close')
@@ -47,7 +55,7 @@ function onKeydown(e: KeyboardEvent) {
       e.preventDefault()
       last.focus()
     }
-  } else if (active === last) {
+  } else if (active === last || !sheetEl.value.contains(active)) {
     e.preventDefault()
     first.focus()
   }
@@ -55,16 +63,24 @@ function onKeydown(e: KeyboardEvent) {
 
 onMounted(() => {
   prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  inerted = overlayEl.value ? inertAround(overlayEl.value) : []
   pushModal(onKeydown)
-  window.addEventListener('keydown', onKeydown, true)
   nextTick(() => sheetEl.value?.focus())
 })
 
 onBeforeUnmount(() => {
   popModal(onKeydown)
-  window.removeEventListener('keydown', onKeydown, true)
+  restoreInert(inerted)
+  inerted = []
   if (prevFocus && document.contains(prevFocus)) {
-    nextTick(() => prevFocus?.focus?.())
+    const back = prevFocus
+    nextTick(() => {
+      // 与 v-sheet 一致：若用户/上层弹层已把焦点移到有效元素（例如紧接着打开的确认框），不再抢回；
+      // 只有焦点仍停留在 body 或已卸载弹层时才归还给触发元素（嵌套 preview 关闭后回到外层按钮）。
+      const active = document.activeElement as HTMLElement | null
+      if (active && active !== document.body && active !== back && document.contains(active)) return
+      if (document.contains(back)) back.focus({ preventScroll: true })
+    })
   }
 })
 
@@ -74,7 +90,7 @@ const titleId = `jm-${Math.random().toString(36).slice(2, 9)}`
 
 <template>
   <Teleport to="body">
-    <div class="overlay jm-overlay" @mousedown.self="close">
+    <div ref="overlayEl" class="overlay jm-overlay" @mousedown.self="close">
       <section
         ref="sheetEl"
         class="sheet jm"
