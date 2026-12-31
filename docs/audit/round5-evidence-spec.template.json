@@ -1,0 +1,203 @@
+{
+  "_instructions": "Round5 spec 模板（schema v3）。复制到 data/_testtmp/round5-evidence-spec.json（gitignored）后，按 lead 最终 evidence 清单/命令填写。producer.argv 必须是真实 producer 运行命令（root 在 clean code_head 上执行；wrapper 真实 spawn 并记录 exit/时间/command，只补标准元数据）；不要用只读 validator 冒充 producer。validator 可省略（默认 scripts/round5_validate_evidence.mjs）。详见 docs/audit/round5-evidence-tooling-notes.md。",
+  "spec_schema": "data2x.frontend-evidence-spec/v3",
+  "strict": true,
+  "round": "round5",
+  "task": "DATA2X frontend round-5 remediation (EVIDENCE-01)",
+  "repo": "acebbbbbb/data2x",
+  "branch": "main",
+  "code_head": null,
+  "evidence_head": null,
+  "baseline_head": "fe1e2949e40b7ddd7957102d33f605cb7c7306aa",
+  "baseline_files": [
+    "web/src/views/Jobs.vue",
+    "web/src/views/Runs.vue",
+    "web/src/views/useJobsListModel.ts",
+    "web/src/views/useRunsHistory.ts",
+    "web/src/lib/virtualList.ts",
+    "web/src/lib/jobsList.ts",
+    "web/src/components/jobs/JobForm.vue",
+    "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md"
+  ],
+  "evidence": [
+    {
+      "_comment": "示例：真实 Doris（若结果 status=blocked 且 exit0，wrapper 保留 producer status=blocked/真实 exit；blocked 不计 passed）",
+      "key": "doris",
+      "file": "docs/audit/doris-round5-evidence.json",
+      "kind": "doris",
+      "data_source": "real",
+      "data_source_note": "真实 Doris QA 隔离库（非 mock）；详见 evidence.cases/summary",
+      "producer": { "argv": ["python", "scripts/doris_round4_integration.py", "--output", "docs/audit/doris-round5-evidence.json"], "timeout_ms": 1800000 }
+    },
+    {
+      "_comment": "示例：Jobs 虚拟化 E2E（实际脚本/文件名以 lead 最终清单为准；kind 若为 jobs_virtual 需在 evidence-common 加对应派生适配）",
+      "key": "jobs_virtual",
+      "file": "docs/audit/frontend-jobs-virtual-round5-final.json",
+      "kind": "jobs_virtual",
+      "data_source": "mixed",
+      "data_source_note": "确定性 mock 任务数据 + 真实 QA 只读页面/API；详见 evidence.data_source/mock_signals",
+      "mock_composition": {
+        "categories": [
+          { "category": "page_route", "detail": "Jobs mock 数据集由 page.route 注入（非生产数据）" },
+          { "category": "mocked_data", "detail": "确定性 mock 任务条目" }
+        ],
+        "real": [
+          { "component": "真实 QA 页面/build", "detail": "QA 18877 最终构建；只读首屏/翻页/操作" }
+        ],
+        "note": "mixed：mock 可控规模数据集 + 真实 QA 页面/API"
+      },
+      "producer": { "argv": ["node", "scripts/frontend_jobs_virtual_round5.mjs", "--base=http://127.0.0.1:18877", "--json=docs/audit/frontend-jobs-virtual-round5-final.json"], "timeout_ms": 1800000 }
+    },
+    {
+      "_comment": "示例：Runs INP n>=10/20；schema data2x.frontend-runs-inp-round5/v1，adapter runs_inp 已支持",
+      "key": "runs_inp_after",
+      "file": "docs/audit/frontend-runs-inp-round5-after.json",
+      "kind": "runs_inp",
+      "data_source": "mixed",
+      "data_source_note": "runs/all 单页 mock 夹具（加载 1000 条）+ 真实 QA 页面壳/overview；详见 evidence.data_source",
+      "mock_composition": {
+        "categories": [
+          { "category": "page_route", "detail": "/api/runs/all mock（25ms 延迟；keyword 搜索 100/页）" },
+          { "category": "mocked_data", "detail": "mock 1000 runs 夹具" }
+        ],
+        "real": [
+          { "component": "真实 QA 18877 页面/build", "detail": "after 构建；overview/auth 等真实接口" }
+        ],
+        "note": "mixed：runs/all 数据 mock + 真实 QA 页面壳"
+      },
+      "producer": { "argv": ["node", "scripts/frontend_runs_inp_round5.mjs", "--phase=after", "--out=docs/audit/frontend-runs-inp-round5-after.json"], "timeout_ms": 3600000 }
+    },
+    {
+      "_comment": "示例：Round5 perf jobs/runs（schema data2x.frontend-perf-round5-jobs|runs）；kind jobs_perf 走现有适配（summary.scenarios/expected_scenarios/failures/warnings + scenarios[]）",
+      "key": "perf_jobs_after",
+      "file": "docs/audit/frontend-perf-round5-jobs-after.json",
+      "kind": "jobs_perf",
+      "data_source": "mixed",
+      "data_source_note": "A 同工作量 UI 对比：/api/** 全 mock；B real flow 真实 QA 只读 + mock 2000 分开；详见 evidence.data_source/limitations",
+      "mock_composition": {
+        "categories": [
+          { "category": "page_route", "detail": "/api/** page.route mock（A loaded-state 与 B mock flow）" },
+          { "category": "mock_delay", "detail": "固定 mock 响应/延迟配置（按 harness 记录）" }
+        ],
+        "real": [
+          { "component": "真实 QA 18877 页面/build", "detail": "B real flow / 最终构建" }
+        ],
+        "note": "mixed：A 全 mock、B real+mock 分开；不代表生产/真实 GPU/RUM"
+      },
+      "producer": { "argv": ["node", "scripts/frontend_perf_round5_jobs.mjs", "--phase=after", "--out=docs/audit/frontend-perf-round5-jobs-after.json"], "timeout_ms": 3600000 }
+    },
+    {
+      "_comment": "示例：Legacy audit（修复后应 735/735；真实 QA + auth；data_source real）",
+      "key": "audit_regression",
+      "file": "docs/audit/frontend-audit-round5-final.json",
+      "kind": "audit",
+      "data_source": "real",
+      "data_source_note": "真实 QA 18877 + QA auth 18888；mocked_responses=0；QA Doris allowlist 见 summary.http",
+      "producer": { "argv": ["node", "scripts/frontend_audit.mjs", "--base=http://127.0.0.1:18877", "--auth-base=http://127.0.0.1:18888", "--user=admin", "--pass=***", "--qa-allow-unreachable-doris", "--out=docs/audit/frontend-screenshots-round5-final", "--json=docs/audit/frontend-audit-round5-final.json"], "timeout_ms": 1800000 }
+    }
+  ],
+  "screenshots": [
+    { "key": "round5_routes", "dir": "docs/audit/frontend-screenshots-round5-final", "recursive": true }
+  ],
+  "source_files": [
+    "web/src/views/Jobs.vue",
+    "web/src/views/Runs.vue",
+    "web/src/views/useJobsListModel.ts",
+    "web/src/views/useRunsHistory.ts",
+    "web/src/lib/virtualList.ts",
+    "web/src/lib/jobsList.ts",
+    "web/src/components/jobs/JobForm.vue",
+    "scripts/frontend_jobs_virtual_round5.mjs",
+    "scripts/frontend_runs_virtual_round5.mjs",
+    "scripts/frontend_runs_inp_round5.mjs",
+    "scripts/frontend_perf_round5_jobs.mjs",
+    "scripts/frontend_perf_round5_runs.mjs",
+    "scripts/round5_run_evidence.mjs",
+    "scripts/round5_validate_evidence.mjs",
+    "scripts/round5_manifest_impl.mjs",
+    "scripts/round5_check_impl.mjs",
+    "scripts/round5_lib.mjs",
+    "scripts/round5_mock_signals.mjs",
+    "scripts/build_round5_report.mjs",
+    "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md"
+  ],
+  "test_files_from_git_diff": { "baseline_head": "fe1e2949e40b7ddd7957102d33f605cb7c7306aa" },
+  "extra_artifacts": [
+    { "key": "perf_comparison", "file": "docs/audit/frontend-perf-round5-comparison.json" }
+  ],
+  "perf_comparison_file": "docs/audit/frontend-perf-round5-comparison.json",
+  "report": {
+    "file": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND5_FINAL_REPORT.md",
+    "claims": [],
+    "claims_file": "docs/audit/frontend-round5-report-claims.json"
+  },
+  "report_sections": {
+    "modified_files": "（lead 叙述：修改文件清单与问题 ID 对应；自动表来自 round5_report.modified_files）",
+    "jobs_virtual": "（lead 叙述：Jobs 虚拟 entry/窗口算法/动态行高/焦点策略）",
+    "jobs_append": "（lead 叙述：连续 cursor append 增量机制/复杂度）",
+    "runs_sticky": "（lead 叙述：sticky 预建索引 + 二分，比较次数证明）",
+    "runs_cache": "（lead 叙述：measured cache 生命周期/append/多次查询内存）",
+    "runs_inp": "（lead 叙述：Runs 搜索/筛选 INP/Event Timing/trace/API/render/layout 分段）",
+    "fairness": "（lead 叙述：baseline/after 同工作量/不可比说明）",
+    "audit": "（lead 叙述：Legacy audit 修复前后/负向测试）",
+    "test_details": "（lead 叙述：测试明细；自动表来自 round5_report.test_results + test_files SHA）",
+    "incomplete": "（lead 叙述：未完成/blocked/warnings/外部限制）",
+    "risks": "（lead 叙述：已知风险，不得把未执行写成通过）",
+    "next_round": "（lead 叙述：下一轮建议）"
+  },
+  "round5_report": {
+    "modified_files": [
+      { "file": "<path>", "problem_id": "<JOBS-VIRTUAL-01|JOBS-DATA-02|RUNS-STICKY-01|RUNS-CACHE-02|RUNS-INP-03|PERF-FAIR-01|EVIDENCE-01|AUDIT-01|REGRESSION-01>", "change": "<summary>" }
+    ],
+    "jobs_virtual_points": ["<entry 结构 / 窗口范围算法 / 动态行高 / 键盘焦点策略>"],
+    "jobs_append_rows": [
+      { "pages": 1, "entries_processed": 0, "set_updates": 0, "main_thread_ms": 0, "heap_mb": 0, "note": "<lead 实测填充；不得编造>" }
+    ],
+    "jobs_scale_rows": [
+      { "loaded": 100, "rendered_entries": 0, "dom_nodes": 0, "heap_mb": 0, "inp_median_ms": 0, "inp_p95_ms": 0, "long_task_max_ms": 0, "note": "<lead 实测填充>" }
+    ],
+    "runs_sticky_rows": [
+      { "records": 1000, "groups": 0, "lookups": 0, "max_comparisons": 0, "note": "<lead 实测填充>" }
+    ],
+    "runs_cache_rows": [
+      { "stage": "after reset / query", "measured_keys": 0, "heap_mb": 0, "append": "fast path", "note": "<lead 实测填充>" }
+    ],
+    "runs_inp_rows": [
+      { "scenario": "runs-1000-search", "n": 20, "inp_median_ms": 0, "inp_p95_ms": 0, "inp_max_ms": 0, "debounce_ms": 240, "long_task_max_ms": 0, "note": "<lead 实测填充>" }
+    ],
+    "runs_inp_segments": [
+      { "segment": "API+parse", "median_ms": 0, "p95_ms": 0, "max_ms": 0, "note": "<lead 实测填充>" }
+    ],
+    "fairness_rows": [
+      { "scenario": "Jobs 2500", "baseline": "2500 loaded rows", "after": "2500 loaded rows", "comparable": true, "note": "<lead 说明>" }
+    ],
+    "audit_before_after_rows": [
+      { "metric": "passed/total", "before": "730/735 (5 .stat.err false positives, Round4 clean audit)", "after": "<Round5 audit e.g. 735/735>", "note": "<lead 实测填充>" }
+    ],
+    "audit_negative_rows": [
+      { "case": "inline .stat.err translucent badge", "expected": "not content card", "result": "<actual>", "pass": true }
+    ],
+    "test_results": [
+      { "suite": "<web unit/check/build | Rust | E2E...>", "result": "<result>", "exit_code": 0, "log": "<docs/audit/...>" }
+    ],
+    "unfinished": ["<lead 未完成/未达标项；不得省略 INP 未达标等>"],
+    "external_limits": ["<外部环境限制：CI 未运行/真实 GPU 未验证/生产 DB 未验证/屏幕阅读器/IME/触屏/Safari/Firefox 等>"],
+    "not_verified": ["<未验证真实环境>"],
+    "notes": "round5 structured report data"
+  },
+  "ci": {
+    "status": "external_blocked",
+    "workflow_in_main": false,
+    "actions_run": null,
+    "actions_url": null,
+    "workflow_file_pending": null,
+    "note": "按最终实际状态填写；不得把未运行写成通过。"
+  },
+  "verification": {
+    "classifications": {},
+    "real_environment_verified": false,
+    "not_verified": ["真实硬件 GPU", "真实用户 RUM/P75", "真实生产 HANA/Doris", "真实屏幕阅读器/中文 IME/物理触屏/Safari/Firefox", "GitHub Actions 实际运行"],
+    "external_evidence": []
+  },
+  "open_items": ["GitHub Actions 未运行/未进 main", "真实环境未验证（GPU/RUM/生产 DB/屏幕阅读器/IME/触屏/Safari/Firefox）"]
+}

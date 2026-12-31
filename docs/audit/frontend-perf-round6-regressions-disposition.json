@@ -1,0 +1,1066 @@
+{
+  "schema": "data2x.frontend-perf-round6-dispositions/v1",
+  "generated_at": "2026-12-17T12:10:36.407Z",
+  "code_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+  "r5_file": "docs/audit/frontend-perf-round5-comparison.json",
+  "r6_baseline": {
+    "jobs": "docs/audit/frontend-perf-round6-jobs-baseline.json",
+    "runs": "docs/audit/frontend-perf-round6-runs-baseline.json"
+  },
+  "r6_after": {
+    "jobs": "docs/audit/frontend-perf-round6-jobs-after.json",
+    "runs": "docs/audit/frontend-perf-round6-runs-after.json"
+  },
+  "dispositions": [
+    {
+      "index": 1,
+      "scenario_r5": "jobs-a-loose-50",
+      "metric_r5": "heap_mb",
+      "r5": {
+        "before": 6.27,
+        "after": 7.24,
+        "delta_abs": 0.97,
+        "delta_pct": 15.5,
+        "before_p95": 6.32,
+        "after_p95": 7.48
+      },
+      "r6": [
+        {
+          "id": "jobs-a-loose-50",
+          "k": "heap_mb",
+          "kind": "primary",
+          "r6": {
+            "before": {
+              "n": 5,
+              "median": 6.96,
+              "p75": 6.98,
+              "p95": 7.45,
+              "max": 7.45
+            },
+            "after": {
+              "n": 5,
+              "median": 6.95,
+              "p75": 7.03,
+              "p95": 7.15,
+              "max": 7.15
+            },
+            "delta_median_abs": -0.01,
+            "delta_median_pct": -0.1
+          },
+          "baseline_n": 5,
+          "after_n": 5,
+          "baseline_samples": [
+            6.81,
+            6.87,
+            6.96,
+            6.98,
+            7.45
+          ],
+          "after_samples": [
+            6.93,
+            6.95,
+            6.95,
+            7.03,
+            7.15
+          ]
+        }
+      ],
+      "disposition": "环境噪声（重复证据）",
+      "rationale": "R5: 6.27→7.24MB (+15.5%, n=5)。R6 baseline（同一 R5 final dist 独立重测）6.96MB，R6 after 6.95MB（-0.1%, n=5）；R5 after 的 7.24 未复现（-3.9%），R6 前后无可测差异。小样本 JS heap/GC 波动（±0.3–1MB）可解释；不构成稳定回归。",
+      "attempts": "R5: n=5；R6: baseline n=5 / after n=5（单次安静窗口 attempt；无 contended）；同 Edge 159 headless + --disable-gpu SwiftShader + 1440×900；R6 baseline=r6-baseline-dist (DCm04X3e)，after=04e9ced (BDKH8P8M)。"
+    },
+    {
+      "index": 2,
+      "scenario_r5": "runs-a-loaded-1000",
+      "metric_r5": "load_ms",
+      "r5": {
+        "before": 2329,
+        "after": 2678,
+        "delta_abs": 349,
+        "delta_pct": 15,
+        "before_p95": 2908,
+        "after_p95": 3075
+      },
+      "r6": [
+        {
+          "id": "runs-a-loaded-1000-desktop",
+          "k": "load_ms",
+          "kind": "primary",
+          "r6": {
+            "before": {
+              "n": 10,
+              "median": 1766.5,
+              "p75": 2390,
+              "p95": 2822,
+              "max": 2822
+            },
+            "after": {
+              "n": 10,
+              "median": 1852,
+              "p75": 2176,
+              "p95": 3018,
+              "max": 3018
+            },
+            "delta_median_abs": 85.5,
+            "delta_median_pct": 4.8
+          },
+          "baseline_n": 10,
+          "after_n": 10,
+          "baseline_samples": [
+            1118,
+            1162,
+            1452,
+            1590,
+            1621,
+            1912,
+            1999,
+            2390,
+            2543,
+            2822
+          ],
+          "after_samples": [
+            1066,
+            1281,
+            1381,
+            1420,
+            1818,
+            1886,
+            1906,
+            2176,
+            2562,
+            3018
+          ]
+        }
+      ],
+      "disposition": "环境噪声（重复证据）",
+      "rationale": "R5: 2329→2678ms (+15%, n=5)。R6 baseline（同旧 dist）1766.5ms→after 1852ms (+4.8%, n=10)，低于 10% 回退阈值；R5 after 的 2678ms 未复现（R6 baseline 更低 34%），load 受页面/资源/调度波动影响大。不作为真实回归。",
+      "attempts": "R5: n=5；R6: baseline n=10 / after n=10（desktop loaded 1000，+warmup 1 each；单次安静 attempt）；同环境（1440×900、SwiftShader、headless Edge 159）。"
+    },
+    {
+      "index": 3,
+      "scenario_r5": "runs-a-loaded-1000",
+      "metric_r5": "long_task_total_ms",
+      "r5": {
+        "before": 1617,
+        "after": 2125,
+        "delta_abs": 508,
+        "delta_pct": 31.4,
+        "before_p95": 1817,
+        "after_p95": 2860
+      },
+      "r6": [
+        {
+          "id": "runs-a-loaded-1000-desktop",
+          "k": "long_task_total_ms",
+          "kind": "primary",
+          "r6": {
+            "before": {
+              "n": 10,
+              "median": 2050,
+              "p75": 2428,
+              "p95": 3041,
+              "max": 3041
+            },
+            "after": {
+              "n": 10,
+              "median": 1727.5,
+              "p75": 2395,
+              "p95": 3688,
+              "max": 3688
+            },
+            "delta_median_abs": -322.5,
+            "delta_median_pct": -15.7
+          },
+          "baseline_n": 10,
+          "after_n": 10,
+          "baseline_samples": [
+            1215,
+            1478,
+            1589,
+            1722,
+            2036,
+            2064,
+            2307,
+            2428,
+            2606,
+            3041
+          ],
+          "after_samples": [
+            1315,
+            1337,
+            1443,
+            1489,
+            1700,
+            1755,
+            2224,
+            2395,
+            2664,
+            3688
+          ]
+        }
+      ],
+      "disposition": "已解决",
+      "rationale": "R5: 1617→2125ms (+31.4%, n=5)。R6 baseline 2050ms→after 1727.5ms (-15.7%, n=10)；after 已低于 R5 baseline 1617 之上约 6.8% 但较 R6 baseline 明确改善。LongTask total 回退消除（R6 真实 wheel+keyboard scroll 全页长任务）。",
+      "attempts": "R5: n=5；R6: baseline n=10 / after n=10；单次安静 attempt；R6 baseline=R5 final dist，after=04e9ced；相同 desktop 1440×900 + real wheel/keyboard。"
+    },
+    {
+      "index": 4,
+      "scenario_r5": "runs-a-loaded-1000",
+      "metric_r5": "scroll_frame_gap_max_ms",
+      "r5": {
+        "before": 158,
+        "after": 276,
+        "delta_abs": 118,
+        "delta_pct": 74.7,
+        "before_p95": 518,
+        "after_p95": 471
+      },
+      "r6": [
+        {
+          "id": "runs-a-loaded-1000-desktop",
+          "k": "scroll_frame_gap_max_ms",
+          "kind": "real-wheel (new method)",
+          "label": "real-wheel max frame gap",
+          "r6": {
+            "before": {
+              "n": 10,
+              "median": 333.05,
+              "p75": 455.7,
+              "p95": 694.8,
+              "max": 694.8
+            },
+            "after": {
+              "n": 10,
+              "median": 265.55,
+              "p75": 328.1,
+              "p95": 937.6,
+              "max": 937.6
+            },
+            "delta_median_abs": -67.5,
+            "delta_median_pct": -20.3
+          },
+          "baseline_n": 10,
+          "after_n": 10,
+          "baseline_samples": [
+            187.7,
+            236.4,
+            276.3,
+            285.1,
+            310.9,
+            355.2,
+            404.1,
+            455.7,
+            463,
+            694.8
+          ],
+          "after_samples": [
+            142,
+            177.2,
+            182.9,
+            203.5,
+            248.8,
+            282.3,
+            310.8,
+            328.1,
+            419.1,
+            937.6
+          ]
+        },
+        {
+          "id": "runs-a-loaded-1000-desktop",
+          "k": "scroll_probe_frame_gap_max_ms",
+          "kind": "R5-same-method probe",
+          "label": "R5 probe max frame gap",
+          "r6": {
+            "before": {
+              "n": 10,
+              "median": 312,
+              "p75": 369,
+              "p95": 412,
+              "max": 412
+            },
+            "after": {
+              "n": 10,
+              "median": 315.5,
+              "p75": 367,
+              "p95": 534,
+              "max": 534
+            },
+            "delta_median_abs": 3.5,
+            "delta_median_pct": 1.1
+          },
+          "baseline_n": 10,
+          "after_n": 10,
+          "baseline_samples": [
+            234,
+            274,
+            279,
+            306,
+            309,
+            315,
+            353,
+            369,
+            374,
+            412
+          ],
+          "after_samples": [
+            260,
+            264,
+            282,
+            285,
+            304,
+            327,
+            342,
+            367,
+            499,
+            534
+          ]
+        }
+      ],
+      "disposition": "已解决",
+      "rationale": "R5: 158→276ms (+74.7%, R5 旧 JS probe, n=5)。R6 real-wheel（主验收）max frame gap 333.05→265.55ms (-20.3%)；R6 同款 probe 312→315.5ms (+1.1%，非显著)。R5 的 +74.7% 未复现（R5 after 276 vs R6 baseline probe 312）；real-wheel 改善成立。绝对值仍高（约 266–316ms max），不能当 RUM/生产帧间隔。",
+      "attempts": "R5: n=5 (JS rAF probe)；R6: baseline n=10 / after n=10（desktop，real wheel 4 步 + 键盘 End/Home/PageDown + 回滚；每样本另附 R5 同款 probe 对照）；单次安静 attempt。"
+    },
+    {
+      "index": 5,
+      "scenario_r5": "runs-a-loaded-1000",
+      "metric_r5": "trace_script_self_ms",
+      "r5": {
+        "before": 626.21,
+        "after": 1006.6,
+        "delta_abs": 380.39,
+        "delta_pct": 60.7,
+        "before_p95": 701.76,
+        "after_p95": 1212.48
+      },
+      "r6": [
+        {
+          "id": "runs-a-loaded-1000-desktop",
+          "k": "trace_script_self_ms",
+          "kind": "whole trace (contains real+probe)",
+          "r6": {
+            "before": {
+              "n": 10,
+              "median": 828.28,
+              "p75": 1111.87,
+              "p95": 1602.79,
+              "max": 1602.79
+            },
+            "after": {
+              "n": 10,
+              "median": 771.96,
+              "p75": 1209.88,
+              "p95": 1602.39,
+              "max": 1602.39
+            },
+            "delta_median_abs": -56.32,
+            "delta_median_pct": -6.8
+          },
+          "baseline_n": 10,
+          "after_n": 10,
+          "baseline_samples": [
+            465.23,
+            498.88,
+            734.91,
+            749.02,
+            762.66,
+            893.9,
+            978.35,
+            1111.87,
+            1115.5,
+            1602.79
+          ],
+          "after_samples": [
+            525.66,
+            656.01,
+            676.53,
+            688.22,
+            740.21,
+            803.71,
+            1202.76,
+            1209.88,
+            1340.77,
+            1602.39
+          ]
+        },
+        {
+          "id": "runs-a-loaded-1000-desktop",
+          "k": "scroll_phase_script_self_ms",
+          "kind": "scroll phase only (real)",
+          "r6": {
+            "before": {
+              "n": 10,
+              "median": 117.38,
+              "p75": 452.62,
+              "p95": 518.34,
+              "max": 518.34
+            },
+            "after": {
+              "n": 10,
+              "median": 140.67,
+              "p75": 204.83,
+              "p95": 589.09,
+              "max": 589.09
+            },
+            "delta_median_abs": 23.29,
+            "delta_median_pct": 19.8
+          },
+          "baseline_n": 10,
+          "after_n": 10,
+          "baseline_samples": [
+            91.37,
+            98.45,
+            101.28,
+            101.71,
+            103.67,
+            131.08,
+            212.46,
+            452.62,
+            494.22,
+            518.34
+          ],
+          "after_samples": [
+            96.92,
+            97.41,
+            99.31,
+            105.5,
+            121.25,
+            160.08,
+            177.67,
+            204.83,
+            371.08,
+            589.09
+          ]
+        }
+      ],
+      "disposition": "已解决（总 trace script self）；残余 scroll-phase +19.8% 记风险",
+      "rationale": "R5: 626.21→1006.6ms (+60.7%, n=5)。R6 全 trace script self 828.28→771.96ms (-6.8%, n=10)，R5 回退未复现（R6 baseline 828 已低于 R5 after 1006.6）；但 scroll phase only script self 117.38→140.67ms (+19.8%) 略升（绝对值小），列为残余风险需后续观察；不构成长任务/帧间隔回退。",
+      "attempts": "R5: n=5；R6: baseline n=10 / after n=10（desktop loaded 1000；每样本 real-wheel scroll phase + R5 probe phase；trace gzip 全保留）；单次安静 attempt。"
+    },
+    {
+      "index": 6,
+      "scenario_r5": "runs-a-loaded-5000",
+      "metric_r5": "scroll_blank_frames",
+      "r5": {
+        "before": 9,
+        "after": 16,
+        "delta_abs": 7,
+        "delta_pct": 77.8,
+        "before_p95": 22,
+        "after_p95": 25
+      },
+      "r6": [
+        {
+          "id": "runs-a-loaded-5000-desktop",
+          "k": "scroll_blank_frames",
+          "kind": "real-wheel",
+          "r6": {
+            "before": {
+              "n": 10,
+              "median": 0,
+              "p75": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "after": {
+              "n": 10,
+              "median": 0,
+              "p75": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "delta_median_abs": 0,
+            "delta_median_pct": null
+          },
+          "baseline_n": 10,
+          "after_n": 10,
+          "baseline_samples": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "after_samples": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "runs-a-loaded-5000-desktop",
+          "k": "scroll_probe_blank_frames",
+          "kind": "R5-same-method probe",
+          "r6": {
+            "before": {
+              "n": 10,
+              "median": 13,
+              "p75": 16,
+              "p95": 24,
+              "max": 24
+            },
+            "after": {
+              "n": 10,
+              "median": 16,
+              "p75": 21,
+              "p95": 23,
+              "max": 23
+            },
+            "delta_median_abs": 3,
+            "delta_median_pct": 23.1
+          },
+          "baseline_n": 10,
+          "after_n": 10,
+          "baseline_samples": [
+            9,
+            11,
+            11,
+            13,
+            13,
+            13,
+            14,
+            16,
+            17,
+            24
+          ],
+          "after_samples": [
+            10,
+            11,
+            12,
+            13,
+            14,
+            18,
+            18,
+            21,
+            21,
+            23
+          ]
+        }
+      ],
+      "disposition": "数据口径不等价（旧 probe 伪影；真实 wheel E2E 0 空白；probe 残余 +23.1% 未解决）",
+      "rationale": "R5: scroll_blank_frames 9→16 (+77.8%, n=5, 旧 JS rAF scroll probe). R6 真实 Playwright mouse.wheel+keyboard：baseline 0→after 0（maxConsec 0, n=10）；R6 同款旧 probe：13→16 (+23.1%)，仍未回 0（旧 probe 口径下未解决、且略升）。真实输入 E2E 无可见空白为负向证据；R5 该回归实为 JS 跳跃 probe 轨迹伪影/口径不等价，不能当作真实用户空白。",
+      "attempts": "R5: n=5 (probe)；R6: baseline n=10 / after n=10（real wheel 主指标；desktop 每样本另跑 R5 同款 probe）；单次安静 attempt；mobile 未跑 probe，real wheel blank 0（n=5）。"
+    },
+    {
+      "index": 7,
+      "scenario_r5": "runs-a-loaded-10000",
+      "metric_r5": "heap_mb",
+      "r5": {
+        "before": 21.93,
+        "after": 26.52,
+        "delta_abs": 4.59,
+        "delta_pct": 20.9,
+        "before_p95": 23.16,
+        "after_p95": 28.88
+      },
+      "r6": [
+        {
+          "id": "runs-a-loaded-10000-desktop",
+          "k": "heap_mb",
+          "kind": "primary",
+          "r6": {
+            "before": {
+              "n": 10,
+              "median": 22.3,
+              "p75": 22.3,
+              "p95": 22.36,
+              "max": 22.36
+            },
+            "after": {
+              "n": 10,
+              "median": 30.6,
+              "p75": 30.62,
+              "p95": 30.72,
+              "max": 30.72
+            },
+            "delta_median_abs": 8.3,
+            "delta_median_pct": 37.2
+          },
+          "baseline_n": 10,
+          "after_n": 10,
+          "baseline_samples": [
+            19.63,
+            21.37,
+            22.27,
+            22.27,
+            22.29,
+            22.3,
+            22.3,
+            22.3,
+            22.33,
+            22.36
+          ],
+          "after_samples": [
+            30.26,
+            30.46,
+            30.47,
+            30.49,
+            30.58,
+            30.61,
+            30.61,
+            30.62,
+            30.64,
+            30.72
+          ]
+        }
+      ],
+      "disposition": "真实回归（未解决；较 R5 after 进一步加重）",
+      "rationale": "R5: JS heap used 21.93→26.52MB (+20.9%, n=5)。R6 baseline 22.3→after 30.6MB (+37.2%, n=10)；after 比 R5 after 26.52 高 15.4%，且 5000=16.93→24.26 (+43.3%)、mobile 10000 22.23→27.41 (+23.3%) 也回退。R6 新增 session/entries/rowViews 保留结构的真实内存成本；不能归为噪声（多场景同向、幅度大）。列为真实回归/未解决，需 owner follow-up（减少 retained entries/row views 或 release）。",
+      "attempts": "R5: n=5；R6: baseline n=10 / after n=10（desktop 10000；desktop 5000、mobile 1000/5000/10000 同向）；after clean 04e9ced；单次安静 attempt；heap 由 performance.memory.usedJSHeapSize 采，含会话/缓存/渲染器状态。"
+    },
+    {
+      "index": 8,
+      "scenario_r5": "runs-a-loaded-10000",
+      "metric_r5": "scroll_blank_frames",
+      "r5": {
+        "before": 9,
+        "after": 18,
+        "delta_abs": 9,
+        "delta_pct": 100,
+        "before_p95": 12,
+        "after_p95": 22
+      },
+      "r6": [
+        {
+          "id": "runs-a-loaded-10000-desktop",
+          "k": "scroll_blank_frames",
+          "kind": "real-wheel",
+          "r6": {
+            "before": {
+              "n": 10,
+              "median": 0,
+              "p75": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "after": {
+              "n": 10,
+              "median": 0,
+              "p75": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "delta_median_abs": 0,
+            "delta_median_pct": null
+          },
+          "baseline_n": 10,
+          "after_n": 10,
+          "baseline_samples": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "after_samples": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "runs-a-loaded-10000-desktop",
+          "k": "scroll_probe_blank_frames",
+          "kind": "R5-same-method probe",
+          "r6": {
+            "before": {
+              "n": 10,
+              "median": 17,
+              "p75": 20,
+              "p95": 26,
+              "max": 26
+            },
+            "after": {
+              "n": 10,
+              "median": 18,
+              "p75": 20,
+              "p95": 22,
+              "max": 22
+            },
+            "delta_median_abs": 1,
+            "delta_median_pct": 5.9
+          },
+          "baseline_n": 10,
+          "after_n": 10,
+          "baseline_samples": [
+            5,
+            13,
+            13,
+            14,
+            15,
+            19,
+            20,
+            20,
+            21,
+            26
+          ],
+          "after_samples": [
+            10,
+            11,
+            11,
+            13,
+            18,
+            18,
+            19,
+            20,
+            21,
+            22
+          ]
+        }
+      ],
+      "disposition": "数据口径不等价（旧 probe 伪影；真实 wheel E2E 0 空白；probe 残余 +5.9% 未解决）",
+      "rationale": "R5: 9→18 (+100%, n=5, 旧 probe)。R6 真实 wheel：0→0（maxConsec 0, n=10）；R6 同款旧 probe 17→18 (+5.9%)，未回 0。真实输入无空白为负向证据；旧 probe 口径下仍有残余 blank（未解决），但 R5 +100% 未复现（R6 baseline probe 17 vs R5 after 18）。",
+      "attempts": "R5: n=5 (probe)；R6: baseline n=10 / after n=10（real wheel 主指标 + 每样本 R5 同款 probe）；单次安静 attempt。"
+    },
+    {
+      "index": 9,
+      "scenario_r5": "jobs-b-real-flow",
+      "metric_r5": "load_ms",
+      "r5": {
+        "before": 1514,
+        "after": 1806,
+        "delta_abs": 292,
+        "delta_pct": 19.3,
+        "before_p95": 2684,
+        "after_p95": 2442
+      },
+      "r6": [
+        {
+          "id": "jobs-b-real-flow",
+          "k": "load_ms",
+          "kind": "primary",
+          "r6": {
+            "before": {
+              "n": 5,
+              "median": 2072,
+              "p75": 2280,
+              "p95": 2531,
+              "max": 2531
+            },
+            "after": {
+              "n": 5,
+              "median": 2261,
+              "p75": 2455,
+              "p95": 2785,
+              "max": 2785
+            },
+            "delta_median_abs": 189,
+            "delta_median_pct": 9.1
+          },
+          "baseline_n": 5,
+          "after_n": 5,
+          "baseline_samples": [
+            1855,
+            1868,
+            2072,
+            2280,
+            2531
+          ],
+          "after_samples": [
+            1451,
+            2024,
+            2261,
+            2455,
+            2785
+          ]
+        }
+      ],
+      "disposition": "环境噪声（需重复证据）",
+      "rationale": "R5: 1514→1806ms (+19.3%, n=5, 真实 QA Jobs flow)。R6 baseline 2072→after 2261ms (+9.1%, n=5, 低于 10% 阈值)；但 R6 baseline（同一 R5 final dist）已 2072，比 R5 after 1806 高 14.7% → 真实 QA 数据/网络/并行环境波动大；after 绝对值偏高，不能断言已解决，也未能独立复现显著回退，标环境噪声需更多重复证据。另 R6 该 flow status/event_timing/LT 也有回退（见 compare 自动 regressions），非仅 load。",
+      "attempts": "R5: n=5；R6: baseline n=5 / after n=5（真实 QA 只读，旧 dist+proxy vs 新 build QA 18877）；单次安静 attempt；n=5 的 P95≈max；QA 数据/后端状态非确定性。"
+    },
+    {
+      "index": 10,
+      "scenario_r5": "jobs-b-real-flow",
+      "metric_r5": "scroll_frame_gap_max_ms",
+      "r5": {
+        "before": 254,
+        "after": 348,
+        "delta_abs": 94,
+        "delta_pct": 37,
+        "before_p95": 522,
+        "after_p95": 426
+      },
+      "r6": [
+        {
+          "id": "jobs-b-real-flow",
+          "k": "scroll_frame_gap_max_ms",
+          "kind": "primary",
+          "r6": {
+            "before": {
+              "n": 5,
+              "median": 357,
+              "p75": 442,
+              "p95": 475,
+              "max": 475
+            },
+            "after": {
+              "n": 5,
+              "median": 368,
+              "p75": 397,
+              "p95": 443,
+              "max": 443
+            },
+            "delta_median_abs": 11,
+            "delta_median_pct": 3.1
+          },
+          "baseline_n": 5,
+          "after_n": 5,
+          "baseline_samples": [
+            203,
+            208,
+            357,
+            442,
+            475
+          ],
+          "after_samples": [
+            214,
+            219,
+            368,
+            397,
+            443
+          ]
+        }
+      ],
+      "disposition": "已解决（回归未复现；绝对值仍高）",
+      "rationale": "R5: 254→348ms (+37%, n=5, Jobs B real-flow JS probe)。R6 baseline 357→after 368ms (+3.1%, n=5)；R6 baseline（同旧 dist）已 357（与 R5 after 348 同量级，+2.6%），after 仅 +3.1% 非显著；R5 +37% 未复现。绝对值 357–368ms 仍高（真实 QA/软件渲染），需 context；不把 +3.1% 称改善。",
+      "attempts": "R5: n=5；R6: baseline n=5 / after n=5（jobs-b-real-flow，50/页真实 QA 只读 + JS scroll probe）；单次安静 attempt。"
+    },
+    {
+      "index": 11,
+      "scenario_r5": "runs-b-100-flow",
+      "metric_r5": "scroll_blank_frames",
+      "r5": {
+        "before": 8,
+        "after": 11,
+        "delta_abs": 3,
+        "delta_pct": 37.5,
+        "before_p95": 21,
+        "after_p95": 20
+      },
+      "r6": [
+        {
+          "id": "runs-b-100-flow",
+          "k": "scroll_blank_frames",
+          "kind": "real-wheel",
+          "r6": {
+            "before": {
+              "n": 5,
+              "median": 0,
+              "p75": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "after": {
+              "n": 5,
+              "median": 0,
+              "p75": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "delta_median_abs": 0,
+            "delta_median_pct": null
+          },
+          "baseline_n": 5,
+          "after_n": 5,
+          "baseline_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "after_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "runs-b-100-flow",
+          "k": "scroll_probe_blank_frames",
+          "kind": "R5-same-method probe",
+          "r6": {
+            "before": {
+              "n": 5,
+              "median": 10,
+              "p75": 15,
+              "p95": 15,
+              "max": 15
+            },
+            "after": {
+              "n": 5,
+              "median": 14,
+              "p75": 14,
+              "p95": 20,
+              "max": 20
+            },
+            "delta_median_abs": 4,
+            "delta_median_pct": 40
+          },
+          "baseline_n": 5,
+          "after_n": 5,
+          "baseline_samples": [
+            4,
+            6,
+            10,
+            15,
+            15
+          ],
+          "after_samples": [
+            11,
+            13,
+            14,
+            14,
+            20
+          ]
+        }
+      ],
+      "disposition": "数据口径不等价（旧 probe 伪影；真实 wheel E2E 0 空白；probe 残余/扩大 +40% 未解决）",
+      "rationale": "R5: 8→11 (+37.5%, n=5, 旧 probe)。R6 real-wheel：0→0（n=5）；R6 同款旧 probe 10→14 (+40%)，旧 probe 口径下仍回退（未解决）。真实输入 E2E 无空白为负向证据；R5 regression 来自 probe 轨迹/口径，不作为真实用户空白。",
+      "attempts": "R5: n=5；R6: baseline n=5 / after n=5（runs-b-100-flow；真实 wheel+keyboard 滚动 + R5 同款 probe 对照）；单次安静 attempt；runs real QA 503 不参与。"
+    },
+    {
+      "index": 12,
+      "scenario_r5": "runs-b-1000-multibatch",
+      "metric_r5": "scroll_blank_frames",
+      "r5": {
+        "before": 16,
+        "after": 19,
+        "delta_abs": 3,
+        "delta_pct": 18.8,
+        "before_p95": 21,
+        "after_p95": 24
+      },
+      "r6": [
+        {
+          "id": "runs-b-multibatch-1000-desktop",
+          "k": "scroll_blank_frames",
+          "kind": "real-wheel",
+          "r6": {
+            "before": {
+              "n": 10,
+              "median": 0,
+              "p75": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "after": {
+              "n": 10,
+              "median": 0,
+              "p75": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "delta_median_abs": 0,
+            "delta_median_pct": null
+          },
+          "baseline_n": 10,
+          "after_n": 10,
+          "baseline_samples": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "after_samples": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "runs-b-multibatch-1000-desktop",
+          "k": "scroll_probe_blank_frames",
+          "kind": "R5-same-method probe",
+          "r6": {
+            "before": {
+              "n": 10,
+              "median": 12.5,
+              "p75": 17,
+              "p95": 19,
+              "max": 19
+            },
+            "after": {
+              "n": 10,
+              "median": 18,
+              "p75": 19,
+              "p95": 24,
+              "max": 24
+            },
+            "delta_median_abs": 5.5,
+            "delta_median_pct": 44
+          },
+          "baseline_n": 10,
+          "after_n": 10,
+          "baseline_samples": [
+            5,
+            8,
+            9,
+            10,
+            12,
+            13,
+            15,
+            17,
+            18,
+            19
+          ],
+          "after_samples": [
+            10,
+            13,
+            17,
+            17,
+            17,
+            19,
+            19,
+            19,
+            20,
+            24
+          ]
+        }
+      ],
+      "disposition": "数据口径不等价（旧 probe 伪影；真实 wheel E2E 0 空白；probe 残余/扩大 +44% 未解决）",
+      "rationale": "R5: 16→19 (+18.8%, n=5, 旧 probe)。R6 real-wheel：0→0（n=10 desktop multibatch 1000）；R6 同款旧 probe 12.5→18 (+44%)，旧 probe 口径下仍回退（未解决）。真实输入 E2E 无空白为负向证据；R5 regression 来自 probe 轨迹/口径，不作为真实用户空白。",
+      "attempts": "R5: n=5；R6: baseline n=10 / after n=10（runs-b-multibatch-1000-desktop：mock cursor 100/批×10 真实 click load-more，随后 real wheel+keyboard 滚动 + R5 同款 probe）；mobile n=5 real-wheel blank 0（无 probe）；单次安静 attempt。"
+    }
+  ]
+}

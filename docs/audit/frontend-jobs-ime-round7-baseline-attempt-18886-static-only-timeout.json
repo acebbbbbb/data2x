@@ -1,0 +1,297 @@
+{
+  "schema": "data2x.frontend-jobs-ime-round7/v1",
+  "phase": "baseline",
+  "started_at": "2026-12-17T15:58:21.862Z",
+  "generated_at": "2026-12-17T16:00:40.508Z",
+  "data_source": {
+    "kind": "real_qa_readonly",
+    "base": "http://127.0.0.1:18886",
+    "note": "QA 18877 真实 /api/jobs/groups 只读；搜索/清空/重置不发写请求；mock 不用于本 IME 测试"
+  },
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": {
+      "version": "1.60.0-alpha-1774999321000",
+      "module": "C:\\Users\\Administrator\\AppData\\Roaming\\npm\\node_modules\\@playwright\\mcp\\node_modules\\playwright"
+    },
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x"
+  },
+  "served_frontend": {
+    "base": "http://127.0.0.1:18886",
+    "index_name": "index-BDKH8P8M.js",
+    "index_html_sha256": "857e3abe6ac89c8419193229aecdf5de7ec9ea799de8c0f5c6238b76bdfd0033",
+    "index_sha256": "e08dcdeb7427f9d6b3674c5ad3ad7d3607ab965718c779de0f3211b8d825c003",
+    "index_bytes": 195176
+  },
+  "git_head": "197e9bfbe02e089e33b3834373063e7da1e5751a",
+  "git_branch": "main",
+  "worktree_clean": false,
+  "source_state": "dirty",
+  "git_diff_binary_sha256": "19b47bbb4bbfd773f1701f7edc7c6acdeb51434403fd0909cd6631e772df9504",
+  "git_diff_sha256": "19b47bbb4bbfd773f1701f7edc7c6acdeb51434403fd0909cd6631e772df9504",
+  "git_diff_bytes": 21025,
+  "tracked_changed_files": [
+    {
+      "status": "M",
+      "path": "scripts/frontend_jobs_ime_round7.mjs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "scripts/frontend_real_cursor_round7.mjs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/JobsSearchBox.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/__tests__/JobsSearchBox.test.ts",
+      "orig": null
+    }
+  ],
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_files": [],
+  "source_fingerprint_sha256": "5666f28f2074ddc821cd2e6a2a26493afd7590e6d745816b0788eb85573c0c6f",
+  "source_stable": true,
+  "source": {
+    "collected_at": "2026-12-17T15:58:21.656Z",
+    "git_head": "197e9bfbe02e089e33b3834373063e7da1e5751a",
+    "git_branch": "main",
+    "worktree_clean": false,
+    "source_state": "dirty",
+    "git_diff_binary_sha256": "19b47bbb4bbfd773f1701f7edc7c6acdeb51434403fd0909cd6631e772df9504",
+    "git_diff_sha256": "19b47bbb4bbfd773f1701f7edc7c6acdeb51434403fd0909cd6631e772df9504",
+    "git_diff_bytes": 21025,
+    "tracked_changed_files": [
+      {
+        "status": "M",
+        "path": "scripts/frontend_jobs_ime_round7.mjs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "scripts/frontend_real_cursor_round7.mjs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/JobsSearchBox.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/__tests__/JobsSearchBox.test.ts",
+        "orig": null
+      }
+    ],
+    "untracked_files_count": 0,
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit/frontend-jobs-ime-round7-baseline.json",
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-review.md",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-round3-final.json",
+      "docs/audit",
+      "data/_testtmp"
+    ],
+    "source_fingerprint_sha256": "5666f28f2074ddc821cd2e6a2a26493afd7590e6d745816b0788eb85573c0c6f"
+  },
+  "source_end": {
+    "collected_at": "2026-12-17T16:00:40.508Z",
+    "git_head": "197e9bfbe02e089e33b3834373063e7da1e5751a",
+    "git_branch": "main",
+    "worktree_clean": false,
+    "source_state": "dirty",
+    "git_diff_binary_sha256": "19b47bbb4bbfd773f1701f7edc7c6acdeb51434403fd0909cd6631e772df9504",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "5666f28f2074ddc821cd2e6a2a26493afd7590e6d745816b0788eb85573c0c6f",
+    "untracked_files_count": 0
+  },
+  "method": {
+    "ime": "CDP Input.imeSetComposition (real compositionstart/compositionupdate/compositionend + input in Chromium) + Input.insertText 提交最终中文；keyboard press Enter/Escape 为真实 Playwright 键盘事件",
+    "events_captured": [
+      "compositionstart",
+      "compositionupdate",
+      "compositionend",
+      "beforeinput",
+      "input",
+      "keydown",
+      "keyup",
+      "focusin",
+      "focusout",
+      "click"
+    ],
+    "checks_note": "baseline（旧 dist BDKH8P8M）预期部分失败；after（含 composing 修复的新 dist）应全部通过；不把失败样本删除。",
+    "debounce_ms": 240,
+    "keywords": {
+      "cjk": "同步",
+      "plain": "x"
+    }
+  },
+  "cases": [
+    {
+      "case": "composition_intermediate_no_query_and_final_once",
+      "checks": {
+        "no_harness_error": false
+      },
+      "detail": {},
+      "error": "page.waitForFunction: Timeout 30000ms exceeded."
+    },
+    {
+      "case": "escape_during_composition_does_not_clear",
+      "checks": {
+        "no_harness_error": false
+      },
+      "detail": {},
+      "error": "page.waitForFunction: Timeout 30000ms exceeded."
+    },
+    {
+      "case": "enter_during_composition_commits_ime_not_stale_app_query",
+      "checks": {
+        "no_harness_error": false
+      },
+      "detail": {},
+      "error": "page.waitForFunction: Timeout 30000ms exceeded."
+    },
+    {
+      "case": "normal_clear_backfill_reset",
+      "checks": {
+        "no_harness_error": false
+      },
+      "detail": {},
+      "error": "page.waitForFunction: Timeout 30000ms exceeded."
+    }
+  ],
+  "summary": {
+    "total_checks": 4,
+    "passed": 0,
+    "failed": 4,
+    "checks": [
+      {
+        "case": "composition_intermediate_no_query_and_final_once",
+        "check": "no_harness_error",
+        "ok": false
+      },
+      {
+        "case": "escape_during_composition_does_not_clear",
+        "check": "no_harness_error",
+        "ok": false
+      },
+      {
+        "case": "enter_during_composition_commits_ime_not_stale_app_query",
+        "check": "no_harness_error",
+        "ok": false
+      },
+      {
+        "case": "normal_clear_backfill_reset",
+        "check": "no_harness_error",
+        "ok": false
+      }
+    ]
+  },
+  "verdict": {
+    "status": "FAIL",
+    "checks_passed": 0,
+    "checks_total": 4
+  },
+  "errors": [
+    "A:page.waitForFunction: Timeout 30000ms exceeded.",
+    "B:page.waitForFunction: Timeout 30000ms exceeded.",
+    "C:page.waitForFunction: Timeout 30000ms exceeded.",
+    "D:page.waitForFunction: Timeout 30000ms exceeded."
+  ],
+  "warnings": [],
+  "command": {
+    "script": "scripts/frontend_jobs_ime_round7.mjs",
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_jobs_ime_round7.mjs",
+      "--base=http://127.0.0.1:18886",
+      "--phase=baseline",
+      "--allow-fail",
+      "--json=docs/audit/frontend-jobs-ime-round7-baseline.json"
+    ],
+    "argv_masked": true,
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x"
+  },
+  "exit_code": 0,
+  "status": "error"
+}

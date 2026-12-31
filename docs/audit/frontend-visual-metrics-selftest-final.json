@@ -1,0 +1,1448 @@
+{
+  "audit_schema": "data2x.frontend-visual-metrics-selftest/v1",
+  "generatedAt": "2026-12-31T05:20:48.173Z",
+  "started_at": "2026-12-31T05:14:53.318Z",
+  "completed_at": "2026-12-31T05:20:48.173Z",
+  "command": {
+    "script": "scripts/frontend_visual_metrics_selftest.mjs",
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_visual_metrics_selftest.mjs"
+    ],
+    "argv_masked": true,
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x"
+  },
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": null,
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x"
+  },
+  "exit_code": 0,
+  "total": 21,
+  "passed": 21,
+  "failed": 0,
+  "scenario_total": 5,
+  "scenario_passed": 5,
+  "scenario_failed": 0,
+  "scenarios": [
+    {
+      "scenario": "pass",
+      "ok": true,
+      "ms": 103293,
+      "exit": 0,
+      "failures": []
+    },
+    {
+      "scenario": "contrast",
+      "ok": true,
+      "ms": 91734,
+      "exit": 1,
+      "failures": [
+        {
+          "id": "CONTRAST",
+          "message": "WCAG 对比度不达标 70 处（正常文字需 ≥4.5:1，大号文字 ≥3:1）：p 2.01:1 \"低对比度文本示例\""
+        }
+      ]
+    },
+    {
+      "scenario": "touch",
+      "ok": true,
+      "ms": 80110,
+      "exit": 1,
+      "failures": [
+        {
+          "id": "TOUCH",
+          "message": "触控目标 <32px 的控件 42 个（≤1024 视口）"
+        }
+      ]
+    },
+    {
+      "scenario": "overflow",
+      "ok": true,
+      "ms": 79236,
+      "exit": 1,
+      "failures": [
+        {
+          "id": "OVERFLOW",
+          "message": "页面级横向溢出：1440x900 /: view 3033>1440, 1440x900 /connections: view 3033>1440, 1440x900 /catalog: view 3033>1440, 1440x900 /health: view 3033>1440, 1440x900 /jobs: view 3033>1440, 1440x900 /runs: view 3033>1440, 1440x900 /mv: view 3033>1440, 1440x900 /lineage: view 3033>1440, 1440x900 /modeling: view 3033>1440, 1440x900 /dataapi: view 3033>1440, 1440x900 /metric-definitions: view 3033>1440, 1440x900 /quality: view 3033>1440, 1440x900 /notify: view 3033>1440, 1440x900 /settings: view 3033>1440, 1280x720 /: view 3033>1280, 1280x720 /connections: view 3033>1280, 1280x720 /catalog: view 3033>1280, 1280x720 /health: view 3033>1280, 1280x720 /jobs: view 3033>1280, 1280x720 /runs: view 3033>1280, 1280x720 /mv: view 3033>1280, 1280x720 /lineage: view 3033>1280, 1280x720 /modeling: view 3033>1280, 1280x720 /dataapi: view 3033>1280, 1280x720 /metric-definitions: view 3033>1280, 1280x720 /quality: view 3033>1280, 1280x720 /notify: view 3033>1280, 1280x720 /settings: view 3033>1280, 1024x768 /: view 3033>1024, 1024x768 /connections: view 3033>1024, 1024x768 /catalog: view 3033>1024, 1024x768 /health: view 3033>1024, 1024x768 /jobs: view 3033>1024, 1024x768 /runs: view 3033>1024, 1024x768 /mv: view 3033>1024, 1024x768 /lineage: view 3033>1024, 1024x768 /modeling: view 3033>1024, 1024x768 /dataapi: view 3033>1024, 1024x768 /metric-definitions: view 3033>1024, 1024x768 /quality: view 3033>1024, 1024x768 /notify: view 3033>1024, 1024x768 /settings: view 3033>1024, 768x1024 /: view 3033>768, 768x1024 /connections: view 3033>768, 768x1024 /catalog: view 3033>768, 768x1024 /health: view 3033>768, 768x1024 /jobs: view 3033>768, 768x1024 /runs: view 3033>768, 768x1024 /mv: view 3033>768, 768x1024 /lineage: view 3033>768, 768x1024 /modeling: view 3033>768, 768x1024 /dataapi: view 3033>768, 768x1024 /metric-definitions: view 3033>768, 768x1024 /quality: view 3033>768, 768x1024 /notify: view 3033>768, 768x1024 /settings: view 3033>768, 390x844 /: view 3033>390, 390x844 /connections: view 3033>390, 390x844 /catalog: view 3033>390, 390x844 /health: view 3033>390, 390x844 /jobs: view 3033>390, 390x844 /runs: view 3033>390, 390x844 /mv: view 3033>390, 390x844 /lineage: view 3033>390, 390x844 /modeling: view 3033>390, 390x844 /dataapi: view 3033>390, 390x844 /metric-definitions: view 3033>390, 390x844 /quality: view 3033>390, 390x844 /notify: view 3033>390, 390x844 /settings: view 3033>390"
+        }
+      ]
+    },
+    {
+      "scenario": "route-count",
+      "ok": true
+    }
+  ],
+  "checks": [
+    {
+      "scenario": "pass",
+      "id": "exit-code",
+      "ok": true,
+      "detail": "status=0 stderr="
+    },
+    {
+      "scenario": "pass",
+      "id": "json-exists",
+      "ok": true,
+      "detail": "selftest JSON 未写出"
+    },
+    {
+      "scenario": "pass",
+      "id": "no-failures",
+      "ok": true,
+      "detail": "failures=[]"
+    },
+    {
+      "scenario": "pass",
+      "id": "route-count-70",
+      "ok": true,
+      "detail": "actual=70/70"
+    },
+    {
+      "scenario": "pass",
+      "id": "metrics-zero",
+      "ok": true,
+      "detail": "指标非 0"
+    },
+    {
+      "scenario": "pass",
+      "id": "exit_code-json",
+      "ok": true,
+      "detail": "exit_code=0"
+    },
+    {
+      "scenario": "contrast",
+      "id": "exit-code-1",
+      "ok": true,
+      "detail": "status=1 stderr="
+    },
+    {
+      "scenario": "contrast",
+      "id": "failure-id",
+      "ok": true,
+      "detail": "failures=[{\"id\":\"CONTRAST\",\"message\":\"WCAG 对比度不达标 70 处（正常文字需 ≥4.5:1，大号文字 ≥3:1）：p 2.01:1 \\\"低对比度文本示例\\\"\"}]"
+    },
+    {
+      "scenario": "contrast",
+      "id": "metric-nonzero",
+      "ok": true,
+      "detail": "contrastBadTotal=70"
+    },
+    {
+      "scenario": "contrast",
+      "id": "exit_code-json-1",
+      "ok": true,
+      "detail": "exit_code=1"
+    },
+    {
+      "scenario": "touch",
+      "id": "exit-code-1",
+      "ok": true,
+      "detail": "status=1 stderr="
+    },
+    {
+      "scenario": "touch",
+      "id": "failure-id",
+      "ok": true,
+      "detail": "failures=[{\"id\":\"TOUCH\",\"message\":\"触控目标 <32px 的控件 42 个（≤1024 视口）\"}]"
+    },
+    {
+      "scenario": "touch",
+      "id": "metric-nonzero",
+      "ok": true,
+      "detail": "touchBadTotal=42"
+    },
+    {
+      "scenario": "touch",
+      "id": "exit_code-json-1",
+      "ok": true,
+      "detail": "exit_code=1"
+    },
+    {
+      "scenario": "overflow",
+      "id": "exit-code-1",
+      "ok": true,
+      "detail": "status=1 stderr="
+    },
+    {
+      "scenario": "overflow",
+      "id": "failure-id",
+      "ok": true,
+      "detail": "failures=[{\"id\":\"OVERFLOW\",\"message\":\"页面级横向溢出：1440x900 /: view 3033>1440, 1440x900 /connections: view 3033>1440, 1440x900 /catalog: view 3033>1440, 1440x900 /health: view 3033>1440, 1440x900 /jobs: view 3033>1440, 1440x900 /runs: view 3033>1440, 1440x900 /mv: view 3033>1440, 1440x900 /lineage: view 3033>1440, 1440x900 /modeling: view 3033>1440, 1440x900 /dataapi: view 3033>1440, 1440x900 /metric-definitions: view 3033>1440, 1440x900 /quality: view 3033>1440, 1440x900 /notify: view 3033>1440, 1440x900 /settings: view 3033>1440, 1280x720 /: view 3033>1280, 1280x720 /connections: view 3033>1280, 1280x720 /catalog: view 3033>1280, 1280x720 /health: view 3033>1280, 1280x720 /jobs: view 3033>1280, 1280x720 /runs: view 3033>1280, 1280x720 /mv: view 3033>1280, 1280x720 /lineage: view 3033>1280, 1280x720 /modeling: view 3033>1280, 1280x720 /dataapi: view 3033>1280, 1280x720 /metric-definitions: view 3033>1280, 1280x720 /quality: view 3033>1280, 1280x720 /notify: view 3033>1280, 1280x720 /settings: view 3033>1280, 1024x768 /: view 3033>1024, 1024x768 /connections: view 3033>1024, 1024x768 /catalog: view 3033>1024, 1024x768 /health: view 3033>1024, 1024x768 /jobs: view 3033>1024, 1024x768 /runs: view 3033>1024, 1024x768 /mv: view 3033>1024, 1024x768 /lineage: view 3033>1024, 1024x768 /modeling: view 3033>1024, 1024x768 /dataapi: view 3033>1024, 1024x768 /metric-definitions: view 3033>1024, 1024x768 /quality: view 3033>1024, 1024x768 /notify: view 3033>1024, 1024x768 /settings: view 3033>1024, 768x1024 /: view 3033>768, 768x1024 /connections: view 3033>768, 768x1024 /catalog: view 3033>768, 768x1024 /health: view 3033>768, 768x1024 /jobs: view 3033>768, 768x1024 /runs: view 3033>768, 768x1024 /mv: view 3033>768, 768x1024 /lineage: view 3033>768, 768x1024 /modeling: view 3033>768, 768x1024 /dataapi: view 3033>768, 768x1024 /metric-definitions: view 3033>768, 768x1024 /quality: view 3033>768, 768x1024 /notify: view 3033>768, 768x1024 /settings: view 3033>768, 390x844 /: view 3033>390, 390x844 /connections: view 3033>390, 390x844 /catalog: view 3033>390, 390x844 /health: view 3033>390, 390x844 /jobs: view 3033>390, 390x844 /runs: view 3033>390, 390x844 /mv: view 3033>390, 390x844 /lineage: view 3033>390, 390x844 /modeling: view 3033>390, 390x844 /dataapi: view 3033>390, 390x844 /metric-definitions: view 3033>390, 390x844 /quality: view 3033>390, 390x844 /notify: view 3033>390, 390x844 /settings: view 3033>390\"}]"
+    },
+    {
+      "scenario": "overflow",
+      "id": "metric-nonzero",
+      "ok": true,
+      "detail": "overflow=70"
+    },
+    {
+      "scenario": "overflow",
+      "id": "exit_code-json-1",
+      "ok": true,
+      "detail": "exit_code=1"
+    },
+    {
+      "scenario": "route-count",
+      "id": "route-missing-fails",
+      "ok": true,
+      "detail": "[{\"id\":\"ROUTE-COUNT\",\"message\":\"实际检查 69 条 ≠ 预期 70（有路由未加载或被跳过）\"}]"
+    },
+    {
+      "scenario": "route-count",
+      "id": "zero-pass",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "scenario": "route-count",
+      "id": "other-metrics-fail",
+      "ok": true,
+      "detail": "h1/align 异常未生成 failure"
+    }
+  ],
+  "git_head": "b9d6a8931f131ec94391712d9e7f3d03aecff9c6",
+  "git_branch": "main",
+  "worktree_clean": false,
+  "source_state": "dirty",
+  "git_diff_binary_sha256": "c881528ea2ec76df64385df910bee4c353721a2e8a7d6570efc2dee6d6ee5f4d",
+  "git_diff_sha256": "c881528ea2ec76df64385df910bee4c353721a2e8a7d6570efc2dee6d6ee5f4d",
+  "git_diff_bytes": 2726252,
+  "tracked_changed_files": [
+    {
+      "status": "M",
+      "path": "Dockerfile",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "README.md",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/examples/sql.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/api/auth.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/api/dataapi.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/api/internal.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/api/jobs.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/api/mv.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/api/runs.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/api/stats.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/api/system.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/auth.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/boot.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/db.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/engine/backfill.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/engine/chain.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/engine/incremental.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/engine/lease.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/engine/params.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/engine/queue.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/engine/reconcile.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/engine/remote.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/engine/runner.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/engine/scheduler.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/error.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/modeling.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "crates/data2x-server/src/paths.rs",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "docker-compose.split.yml",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "docker/cron-run.sh",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "docker/crontab",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "docker/scheduler.py",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "docs/CHANGES_V0130.md",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "docs/ci.md",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "scripts/e2e/ci_selfcheck.py",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "tools-runtime/_d2x_params.py",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "tools-runtime/refresh_table.py",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "tools-runtime/verify_sync.py",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/eslint.config.js",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/index.html",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/package.json",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/public/assets/lgd-environment.png",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/App.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/CompareSheet.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/DataApiColumnDialog.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/DataHealthContractEditor.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/FeedbackHost.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/JobDraftBanner.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/JobForm.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/JobsModal.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/JobsRow.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/JobsRowMenu.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/JobsVirtualRow.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/SourceBrowser.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/TargetTableOptions.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/TargetTablePicker.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/jobForm.css",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/jobsRowContext.ts",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/modalStack.ts",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/useJobDependencies.ts",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/components/jobs/useJobFormDraft.ts",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/lib/auth.ts",
+      "orig": null
+    },
+    {
+      "status": "D",
+      "path": "web/src/lib/lensDirective.ts",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/lib/sheetDirective.ts",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/router.ts",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/styles/glass.css",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/styles/liquid-glass.css",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/Catalog.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/Connections.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/Dashboard.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/DataApi.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/DataHealth.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/Jobs.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/Lineage.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/Login.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/Metrics.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/Mv.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/Notify.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/Quality.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/Runs.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/src/views/Settings.vue",
+      "orig": null
+    },
+    {
+      "status": "M",
+      "path": "web/tsconfig.json",
+      "orig": null
+    }
+  ],
+  "untracked_manifest_sha256": "f0ebaac75023229a11ad3e46ae1dcd192ffa5003ab0b3b4f45417deac6b5c9e8",
+  "untracked_files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "bytes": 5204,
+      "sha256": "6594cff4093de57bd854e246a816bd5e1c9c1e1dd1d19cc1036e89eb23504f2e"
+    },
+    {
+      "path": "tools-runtime/test_d2x_params.py",
+      "bytes": 3412,
+      "sha256": "f57b1cda5bf2c43676d4656216ebed049b750f3215aa9a667292a5810a6d0d4d"
+    },
+    {
+      "path": "tools-runtime/test_db_ops.py",
+      "bytes": 14903,
+      "sha256": "edb0bafb814565924b4e452083c6a6f324e22acb4bbb87e85d462fa6c7a6f6dd"
+    },
+    {
+      "path": "tools-runtime/test_doris_vectors.json",
+      "bytes": 4585,
+      "sha256": "fa0323b0c3a11384f6424f85bf619957e339998d10aea4940abea0ceda47d674"
+    },
+    {
+      "path": "tools-runtime/test_refresh_table.py",
+      "bytes": 24760,
+      "sha256": "25dc9e9634efa78969f14a393c94e8d96ad68745a144c9ba24104be648ced4c0"
+    },
+    {
+      "path": "web/public/assets/lgd-environment.webp",
+      "bytes": 13328,
+      "sha256": "e7f5298f1a35eb670fba61e3dc42e827032790e7abbf6ceb01cea5322a733084"
+    },
+    {
+      "path": "web/src/components/ForbiddenCard.vue",
+      "bytes": 8708,
+      "sha256": "644de4882dbde7f0d3c45dbe64fd020c84a51cbbe93a1b97a3a3adc8c0fc8b0c"
+    },
+    {
+      "path": "web/src/components/__tests__/DataHealthContractEditor.combo.test.ts",
+      "bytes": 9424,
+      "sha256": "338ca28e135355a0a30dc9a5b2f789ecb98ca5628bde950ef98e177db4b9b679"
+    },
+    {
+      "path": "web/src/components/jobs/__tests__/JobFormA11y.test.ts",
+      "bytes": 9847,
+      "sha256": "65d3d71530aad1d0e3938033edcd2ba85273167a5bdbb0a060178368e4e05b86"
+    },
+    {
+      "path": "web/src/components/jobs/__tests__/SourceBrowser.tabs.test.ts",
+      "bytes": 5520,
+      "sha256": "ceba3a54f3f754d370f52b093ed0a87570a10a1224b7f4c6f5601b698fb029ad"
+    },
+    {
+      "path": "web/src/components/jobs/__tests__/TargetTablePicker.a11y.test.ts",
+      "bytes": 5073,
+      "sha256": "6adf298ddb49cc21f32d0b8081a7d05fbd8625603618de82a76789e17514cfa3"
+    },
+    {
+      "path": "web/src/components/jobs/__tests__/modalStack.test.ts",
+      "bytes": 19531,
+      "sha256": "5205ff9be1ea989b68e1bb91a732788baec08a03f34a08e320122dc1790ded17"
+    },
+    {
+      "path": "web/src/components/jobs/__tests__/useJobDependencies.applyExisting.test.ts",
+      "bytes": 9028,
+      "sha256": "21e40ffa00016fa21a6b50a150451c2fb507e11c5020366d3258c06ef9c228ee"
+    },
+    {
+      "path": "web/src/components/jobs/__tests__/useJobFormDraft.diag.test.ts",
+      "bytes": 7170,
+      "sha256": "d41b5bc925a6f849da4a3fbdf336449364b0803e64f284d4d2e14fe0217093af"
+    },
+    {
+      "path": "web/src/lib/__tests__/auth.test.ts",
+      "bytes": 11983,
+      "sha256": "4b06ef0fc50ec6df69c96d04e2d72bd205569872cac2bc5237200cdaa9d2d2f0"
+    },
+    {
+      "path": "web/src/lib/__tests__/authz.test.ts",
+      "bytes": 11963,
+      "sha256": "c603763c0f5204b775a69eeb2cb622dded1f6d2344da3910c9c2d781beb6a118"
+    },
+    {
+      "path": "web/src/lib/__tests__/feCssAudit.test.ts",
+      "bytes": 8957,
+      "sha256": "63d0940e6c82be466abe4c615afccff679cf9bf1a4877c05decfdf9c2f25f2bd"
+    },
+    {
+      "path": "web/src/lib/__tests__/settingsGuards.test.ts",
+      "bytes": 2959,
+      "sha256": "105140b1554ffe01c90b08dcef864327f8274334975057d392a2f9b2277be02c"
+    },
+    {
+      "path": "web/src/lib/__tests__/useFormDialogGuard.test.ts",
+      "bytes": 6337,
+      "sha256": "10b4feea43e3109d34a86e753a002ddf90bb3b0cbb6bf6cf277bf64e4476b089"
+    },
+    {
+      "path": "web/src/lib/authz.ts",
+      "bytes": 12934,
+      "sha256": "860e714b16151b7828a091df2c2ff2fa36f2ea4786935e5795c67adf6d3a5f32"
+    },
+    {
+      "path": "web/src/lib/settingsGuards.ts",
+      "bytes": 2315,
+      "sha256": "ed5d393dea9a2bae163f6394c8cee81b4abc69cbd91b863dfee40b03cf58cab6"
+    },
+    {
+      "path": "web/src/lib/useFormDialogGuard.ts",
+      "bytes": 4496,
+      "sha256": "2a86d319ce6fc8ab97dcd0bc0df55640ebfa9b38a947866b473729c01d1b9a97"
+    },
+    {
+      "path": "web/src/views/__tests__/Catalog.test.ts",
+      "bytes": 8207,
+      "sha256": "f5593edfc853c859a6c4b42d59fad7c29f640246a1656ff732a6174bd740a364"
+    },
+    {
+      "path": "web/src/views/__tests__/Connections.test.ts",
+      "bytes": 9530,
+      "sha256": "e01fd1b534282008f431eedc17079e5985645ac032eb6008775f6157304c2be8"
+    },
+    {
+      "path": "web/src/views/__tests__/DataApi.test.ts",
+      "bytes": 16966,
+      "sha256": "46d92a7610952021cef3d3d9e643043dbe4b18361dd7a8bfde66bc8fb79a3453"
+    },
+    {
+      "path": "web/src/views/__tests__/Metrics.test.ts",
+      "bytes": 11926,
+      "sha256": "da675a61d7e519501253fba7a39884a75f0c0d92beb2b399d742d33b8cd4c0db"
+    },
+    {
+      "path": "web/src/views/__tests__/Mv.test.ts",
+      "bytes": 11658,
+      "sha256": "324a202f630898537015c1b0354f3c3d3d9ebd1378e8b27e602865bdc337a3d8"
+    },
+    {
+      "path": "web/src/views/__tests__/Notify.test.ts",
+      "bytes": 14787,
+      "sha256": "3ceab47c8d0fd001d7f9d780f1ca9aef38c3178347fd546b95b85666e9cb3e85"
+    },
+    {
+      "path": "web/src/views/__tests__/Quality.test.ts",
+      "bytes": 9894,
+      "sha256": "d7f90ba717cf45fc7c2e6822cb90bd3320274066ce6149c130dcb98180e04425"
+    },
+    {
+      "path": "web/src/views/__tests__/Settings.test.ts",
+      "bytes": 15265,
+      "sha256": "993c4b4b8feeaa84d3920d123517f0ebd084aecd4ea2558952d289f730a188ab"
+    },
+    {
+      "path": "web/src/views/__tests__/ViewCssGuards.test.ts",
+      "bytes": 4196,
+      "sha256": "04de1b094a0b17946718ad59c8916fe1b00ab91e854bfefefa470bc2a97c17f9"
+    }
+  ],
+  "source_fingerprint_sha256": "e9eff88b2ccb855f382a058d6174c74eb68a5ca3a28816535d2bece79b3b0629",
+  "source_stable": false,
+  "source": {
+    "collected_at": "2026-12-31T05:14:53.315Z",
+    "git_head": "b9d6a8931f131ec94391712d9e7f3d03aecff9c6",
+    "git_branch": "main",
+    "worktree_clean": false,
+    "source_state": "dirty",
+    "git_diff_binary_sha256": "c881528ea2ec76df64385df910bee4c353721a2e8a7d6570efc2dee6d6ee5f4d",
+    "git_diff_sha256": "c881528ea2ec76df64385df910bee4c353721a2e8a7d6570efc2dee6d6ee5f4d",
+    "git_diff_bytes": 2726252,
+    "tracked_changed_files": [
+      {
+        "status": "M",
+        "path": "Dockerfile",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "README.md",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/examples/sql.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/auth.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/dataapi.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/internal.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/jobs.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/mv.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/runs.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/stats.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/system.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/auth.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/boot.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/db.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/engine/backfill.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/engine/chain.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/engine/incremental.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/engine/lease.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/engine/params.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/engine/queue.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/engine/reconcile.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/engine/remote.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/engine/runner.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/engine/scheduler.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/error.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/modeling.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/paths.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "docker-compose.split.yml",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "docker/cron-run.sh",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "docker/crontab",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "docker/scheduler.py",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "docs/CHANGES_V0130.md",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "docs/ci.md",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "scripts/e2e/ci_selfcheck.py",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "tools-runtime/_d2x_params.py",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "tools-runtime/refresh_table.py",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "tools-runtime/verify_sync.py",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/eslint.config.js",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/index.html",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/package.json",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/public/assets/lgd-environment.png",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/App.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/CompareSheet.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/DataApiColumnDialog.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/DataHealthContractEditor.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/FeedbackHost.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/JobDraftBanner.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/JobForm.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/JobsModal.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/JobsRow.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/JobsRowMenu.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/JobsVirtualRow.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/SourceBrowser.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/TargetTableOptions.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/TargetTablePicker.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/jobForm.css",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/jobsRowContext.ts",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/modalStack.ts",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/useJobDependencies.ts",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/useJobFormDraft.ts",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/lib/auth.ts",
+        "orig": null
+      },
+      {
+        "status": "D",
+        "path": "web/src/lib/lensDirective.ts",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/lib/sheetDirective.ts",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/router.ts",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/styles/glass.css",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/styles/liquid-glass.css",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Catalog.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Connections.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Dashboard.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/DataApi.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/DataHealth.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Jobs.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Lineage.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Login.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Metrics.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Mv.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Notify.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Quality.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Runs.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Settings.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/tsconfig.json",
+        "orig": null
+      }
+    ],
+    "untracked_files_count": 31,
+    "untracked_files": [
+      {
+        "path": ".github/workflows/ci.yml",
+        "bytes": 5204,
+        "sha256": "6594cff4093de57bd854e246a816bd5e1c9c1e1dd1d19cc1036e89eb23504f2e"
+      },
+      {
+        "path": "tools-runtime/test_d2x_params.py",
+        "bytes": 3412,
+        "sha256": "f57b1cda5bf2c43676d4656216ebed049b750f3215aa9a667292a5810a6d0d4d"
+      },
+      {
+        "path": "tools-runtime/test_db_ops.py",
+        "bytes": 14903,
+        "sha256": "edb0bafb814565924b4e452083c6a6f324e22acb4bbb87e85d462fa6c7a6f6dd"
+      },
+      {
+        "path": "tools-runtime/test_doris_vectors.json",
+        "bytes": 4585,
+        "sha256": "fa0323b0c3a11384f6424f85bf619957e339998d10aea4940abea0ceda47d674"
+      },
+      {
+        "path": "tools-runtime/test_refresh_table.py",
+        "bytes": 24760,
+        "sha256": "25dc9e9634efa78969f14a393c94e8d96ad68745a144c9ba24104be648ced4c0"
+      },
+      {
+        "path": "web/public/assets/lgd-environment.webp",
+        "bytes": 13328,
+        "sha256": "e7f5298f1a35eb670fba61e3dc42e827032790e7abbf6ceb01cea5322a733084"
+      },
+      {
+        "path": "web/src/components/ForbiddenCard.vue",
+        "bytes": 8708,
+        "sha256": "644de4882dbde7f0d3c45dbe64fd020c84a51cbbe93a1b97a3a3adc8c0fc8b0c"
+      },
+      {
+        "path": "web/src/components/__tests__/DataHealthContractEditor.combo.test.ts",
+        "bytes": 9424,
+        "sha256": "338ca28e135355a0a30dc9a5b2f789ecb98ca5628bde950ef98e177db4b9b679"
+      },
+      {
+        "path": "web/src/components/jobs/__tests__/JobFormA11y.test.ts",
+        "bytes": 9847,
+        "sha256": "65d3d71530aad1d0e3938033edcd2ba85273167a5bdbb0a060178368e4e05b86"
+      },
+      {
+        "path": "web/src/components/jobs/__tests__/SourceBrowser.tabs.test.ts",
+        "bytes": 5520,
+        "sha256": "ceba3a54f3f754d370f52b093ed0a87570a10a1224b7f4c6f5601b698fb029ad"
+      },
+      {
+        "path": "web/src/components/jobs/__tests__/TargetTablePicker.a11y.test.ts",
+        "bytes": 5073,
+        "sha256": "6adf298ddb49cc21f32d0b8081a7d05fbd8625603618de82a76789e17514cfa3"
+      },
+      {
+        "path": "web/src/components/jobs/__tests__/modalStack.test.ts",
+        "bytes": 19531,
+        "sha256": "5205ff9be1ea989b68e1bb91a732788baec08a03f34a08e320122dc1790ded17"
+      },
+      {
+        "path": "web/src/components/jobs/__tests__/useJobDependencies.applyExisting.test.ts",
+        "bytes": 9028,
+        "sha256": "21e40ffa00016fa21a6b50a150451c2fb507e11c5020366d3258c06ef9c228ee"
+      },
+      {
+        "path": "web/src/components/jobs/__tests__/useJobFormDraft.diag.test.ts",
+        "bytes": 7170,
+        "sha256": "d41b5bc925a6f849da4a3fbdf336449364b0803e64f284d4d2e14fe0217093af"
+      },
+      {
+        "path": "web/src/lib/__tests__/auth.test.ts",
+        "bytes": 11983,
+        "sha256": "4b06ef0fc50ec6df69c96d04e2d72bd205569872cac2bc5237200cdaa9d2d2f0"
+      },
+      {
+        "path": "web/src/lib/__tests__/authz.test.ts",
+        "bytes": 11963,
+        "sha256": "c603763c0f5204b775a69eeb2cb622dded1f6d2344da3910c9c2d781beb6a118"
+      },
+      {
+        "path": "web/src/lib/__tests__/feCssAudit.test.ts",
+        "bytes": 8957,
+        "sha256": "63d0940e6c82be466abe4c615afccff679cf9bf1a4877c05decfdf9c2f25f2bd"
+      },
+      {
+        "path": "web/src/lib/__tests__/settingsGuards.test.ts",
+        "bytes": 2959,
+        "sha256": "105140b1554ffe01c90b08dcef864327f8274334975057d392a2f9b2277be02c"
+      },
+      {
+        "path": "web/src/lib/__tests__/useFormDialogGuard.test.ts",
+        "bytes": 6337,
+        "sha256": "10b4feea43e3109d34a86e753a002ddf90bb3b0cbb6bf6cf277bf64e4476b089"
+      },
+      {
+        "path": "web/src/lib/authz.ts",
+        "bytes": 12934,
+        "sha256": "860e714b16151b7828a091df2c2ff2fa36f2ea4786935e5795c67adf6d3a5f32"
+      },
+      {
+        "path": "web/src/lib/settingsGuards.ts",
+        "bytes": 2315,
+        "sha256": "ed5d393dea9a2bae163f6394c8cee81b4abc69cbd91b863dfee40b03cf58cab6"
+      },
+      {
+        "path": "web/src/lib/useFormDialogGuard.ts",
+        "bytes": 4496,
+        "sha256": "2a86d319ce6fc8ab97dcd0bc0df55640ebfa9b38a947866b473729c01d1b9a97"
+      },
+      {
+        "path": "web/src/views/__tests__/Catalog.test.ts",
+        "bytes": 8207,
+        "sha256": "f5593edfc853c859a6c4b42d59fad7c29f640246a1656ff732a6174bd740a364"
+      },
+      {
+        "path": "web/src/views/__tests__/Connections.test.ts",
+        "bytes": 9530,
+        "sha256": "e01fd1b534282008f431eedc17079e5985645ac032eb6008775f6157304c2be8"
+      },
+      {
+        "path": "web/src/views/__tests__/DataApi.test.ts",
+        "bytes": 16966,
+        "sha256": "46d92a7610952021cef3d3d9e643043dbe4b18361dd7a8bfde66bc8fb79a3453"
+      },
+      {
+        "path": "web/src/views/__tests__/Metrics.test.ts",
+        "bytes": 11926,
+        "sha256": "da675a61d7e519501253fba7a39884a75f0c0d92beb2b399d742d33b8cd4c0db"
+      },
+      {
+        "path": "web/src/views/__tests__/Mv.test.ts",
+        "bytes": 11658,
+        "sha256": "324a202f630898537015c1b0354f3c3d3d9ebd1378e8b27e602865bdc337a3d8"
+      },
+      {
+        "path": "web/src/views/__tests__/Notify.test.ts",
+        "bytes": 14787,
+        "sha256": "3ceab47c8d0fd001d7f9d780f1ca9aef38c3178347fd546b95b85666e9cb3e85"
+      },
+      {
+        "path": "web/src/views/__tests__/Quality.test.ts",
+        "bytes": 9894,
+        "sha256": "d7f90ba717cf45fc7c2e6822cb90bd3320274066ce6149c130dcb98180e04425"
+      },
+      {
+        "path": "web/src/views/__tests__/Settings.test.ts",
+        "bytes": 15265,
+        "sha256": "993c4b4b8feeaa84d3920d123517f0ebd084aecd4ea2558952d289f730a188ab"
+      },
+      {
+        "path": "web/src/views/__tests__/ViewCssGuards.test.ts",
+        "bytes": 4196,
+        "sha256": "04de1b094a0b17946718ad59c8916fe1b00ab91e854bfefefa470bc2a97c17f9"
+      }
+    ],
+    "untracked_manifest_sha256": "f0ebaac75023229a11ad3e46ae1dcd192ffa5003ab0b3b4f45417deac6b5c9e8",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-review.md",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-round3-final.json",
+      "docs/audit",
+      "data/_testtmp"
+    ],
+    "source_fingerprint_sha256": "e9eff88b2ccb855f382a058d6174c74eb68a5ca3a28816535d2bece79b3b0629"
+  },
+  "source_end": {
+    "collected_at": "2026-12-31T05:20:58.932Z",
+    "git_head": "b9d6a8931f131ec94391712d9e7f3d03aecff9c6",
+    "git_branch": "main",
+    "worktree_clean": false,
+    "source_state": "dirty",
+    "git_diff_binary_sha256": "ec20d21b25c29f328ed2465937d2778357364ceef205c727dfc69b720fe04f3f",
+    "untracked_manifest_sha256": "f0ebaac75023229a11ad3e46ae1dcd192ffa5003ab0b3b4f45417deac6b5c9e8",
+    "source_fingerprint_sha256": "f7e7a287a230d13d59e2fced07831db70cdafecccfd92af44126df8d871a9e79",
+    "untracked_files_count": 31
+  }
+}

@@ -1,0 +1,3581 @@
+{
+  "manifest_schema": "data2x.frontend-evidence-manifest/v2",
+  "evidence_mode": "round4-strict",
+  "strict": true,
+  "spec_schema": "data2x.frontend-evidence-spec/v2",
+  "round": "round4",
+  "task": "DATA2X frontend round-4 remediation (EVID-01 strict evidence closure)",
+  "repo": "acebbbbbb/data2x",
+  "branch": "main",
+  "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+  "evidence_head": "117e8bbf0142d58c80d75c10e2c84d5803c66017",
+  "evidence_head_status": "declared",
+  "evidence_head_note": "evidence_head=117e8bbf0142d58c80d75c10e2c84d5803c66017 由 spec/--evidence-head 声明；strict checker 会验证 commit 存在、为 code_head 后代、包含所列 evidence/runlog/截图，且其后无非证据源码变更。",
+  "head_at_generation": "6442d8817dd597699dc13d517743fe5c20d06357",
+  "generation": {
+    "head_at_generation": "6442d8817dd597699dc13d517743fe5c20d06357",
+    "live_head_matches_code_head": false,
+    "live_source_fingerprint_sha256": "a6cf378b506bbc4b02690bec9a311a04556161242d8357a0fe45d129c66292dc",
+    "live_worktree_clean": true,
+    "live_matches_runlog_source": null,
+    "non_evidence_changed_since_code_head": []
+  },
+  "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+  "worktree_clean": true,
+  "source_state": "clean",
+  "source_stable": true,
+  "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_bytes": 0,
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "tracked_changed_files": [],
+  "untracked_files": [],
+  "excluded_from_source_hash": [
+    "data/_testtmp",
+    "data/_testtmp/round4-evidence-spec.json",
+    "docs/audit",
+    "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+    "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+    "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+    "docs/audit/frontend-audit-final.json",
+    "docs/audit/frontend-audit-remediation-final.json",
+    "docs/audit/frontend-audit-round3-final.json",
+    "docs/audit/frontend-audit-selftest-ci.json",
+    "docs/audit/frontend-audit-selftest-remediation-final.json",
+    "docs/audit/frontend-audit-selftest-round3-final.json",
+    "docs/audit/frontend-audit-selftest.json",
+    "docs/audit/frontend-behavior-ci.json",
+    "docs/audit/frontend-behavior-final.json",
+    "docs/audit/frontend-behavior-remediation-final.json",
+    "docs/audit/frontend-behavior-round3-final.json",
+    "docs/audit/frontend-capture-final.json",
+    "docs/audit/frontend-capture-remediation-final.json",
+    "docs/audit/frontend-capture-round3-final.json",
+    "docs/audit/frontend-captures-final",
+    "docs/audit/frontend-draft-concurrency-round3-final.json",
+    "docs/audit/frontend-draft-recovery-ci.json",
+    "docs/audit/frontend-draft-recovery-final.json",
+    "docs/audit/frontend-draft-recovery-remediation-final.json",
+    "docs/audit/frontend-draft-recovery-round3-final.json",
+    "docs/audit/frontend-evidence-consistency-round3-final.json",
+    "docs/audit/frontend-job-safety-ci.json",
+    "docs/audit/frontend-job-safety-final.json",
+    "docs/audit/frontend-job-safety-remediation-final.json",
+    "docs/audit/frontend-job-safety-round3-final.json",
+    "docs/audit/frontend-pagination-round3-final.json",
+    "docs/audit/frontend-perf-after-round3-final.json",
+    "docs/audit/frontend-perf-after-round3-preliminary.json",
+    "docs/audit/frontend-perf-baseline-round3-final.json",
+    "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+    "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+    "docs/audit/frontend-perf-round3-comparison.json",
+    "docs/audit/frontend-perf-round3-comparison.md",
+    "docs/audit/frontend-perf-trace-round3-final.json",
+    "docs/audit/frontend-perf-traces-round3",
+    "docs/audit/frontend-performance-ci.json",
+    "docs/audit/frontend-performance-final.json",
+    "docs/audit/frontend-performance-remediation-final.json",
+    "docs/audit/frontend-performance-review.md",
+    "docs/audit/frontend-performance-round3-final.json",
+    "docs/audit/frontend-remediation-final.json",
+    "docs/audit/frontend-remediation-round3-final.json",
+    "docs/audit/frontend-review-final.json",
+    "docs/audit/frontend-review-remediation-final.json",
+    "docs/audit/frontend-review-round3-final.json",
+    "docs/audit/frontend-review-screenshots-final",
+    "docs/audit/frontend-review-screenshots-remediation-final",
+    "docs/audit/frontend-review-screenshots-round3-final",
+    "docs/audit/frontend-screenshots-final",
+    "docs/audit/frontend-screenshots-remediation-final",
+    "docs/audit/frontend-screenshots-round3-final",
+    "docs/audit/frontend-visual-metrics-ci.json",
+    "docs/audit/frontend-visual-metrics-final.json",
+    "docs/audit/frontend-visual-metrics-remediation-final.json",
+    "docs/audit/frontend-visual-metrics-round3-final.json",
+    "docs/audit/frontend-visual-metrics-selftest-ci.json",
+    "docs/audit/frontend-visual-metrics-selftest-final.json",
+    "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+    "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+    "docs/audit/frontend-visual-review-remediation-final.md",
+    "docs/audit/frontend-visual-review.md"
+  ],
+  "evidence_paths": [
+    "docs/audit/round4",
+    "docs/audit/frontend-perf-round4-traces"
+  ],
+  "runlog": {
+    "path": "docs/audit/frontend-evidence-runlog-round4.json",
+    "sha256": "23a5cf5cffaf12d0baf8b9656df70231ce47072bf32840368b72cb20ab2d36f1",
+    "bytes": 41492,
+    "generatedAt": "2026-12-17T04:48:09.074Z",
+    "started_at": "2026-12-17T04:47:44.251Z",
+    "finished_at": "2026-12-17T04:48:09.074Z",
+    "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+    "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+    "worktree_clean": true,
+    "source_stable": true
+  },
+  "evidence": [
+    {
+      "key": "audit_selftest",
+      "file": "docs/audit/frontend-audit-selftest-round4-final.json",
+      "kind": "audit_selftest",
+      "sha256": "10a2e327d5c1839306404b54a38eb3d296f71714d4f94b88bbaff54ab0584dbc",
+      "bytes": 76716,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:47:46.127Z",
+      "finished_at": "2026-12-17T04:47:48.113Z",
+      "duration_ms": 1987,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-e2e.mjs",
+        "--kind=audit_selftest",
+        "--file=docs/audit/frontend-audit-selftest-round4-final.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-e2e.mjs --kind=audit_selftest --file=docs/audit/frontend-audit-selftest-round4-final.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "mock",
+      "data_source_note": "本地临时 HTTP fixture + 真实 Playwright 驱动审计判定函数（fixture 数据为合成）；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致",
+      "environment_id": "env-c040104a7915",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": "11.21.0",
+        "playwright": "1.60.0-alpha-1774999321000",
+        "browser": "chromium 159.0.4402.55",
+        "os": "win32 10.0.26100",
+        "arch": "x64"
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "total": 66,
+        "passed": 66,
+        "failed": 0,
+        "scenario_total": 17,
+        "scenario_passed": 17,
+        "scenario_failed": 0,
+        "failures": 0,
+        "warnings": 0,
+        "ok": true
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "total": "scenarios[].checks.length",
+        "passed": "scenarios[].checks[].ok===true",
+        "failed": "scenarios[].checks[].ok===false",
+        "scenario_total": "scenarios.length",
+        "scenario_passed": "scenarios[].ok===true",
+        "scenario_failed": "scenarios[].ok===false",
+        "failures": "failures.length",
+        "warnings": "warnings 数组与标量均缺失，按 0 记录",
+        "ok": "checks/scenarios/failures 全通过"
+      },
+      "declared_only": [],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": false,
+        "mocked_count": 0,
+        "mocked": [],
+        "data_source_kinds": [],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": "main",
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    },
+    {
+      "key": "behavior_regression",
+      "file": "docs/audit/frontend-behavior-round4-final.json",
+      "kind": "behavior",
+      "sha256": "67301191057ec5851ce1bf5233730a46e96c5bfd82858e66b2fb2958d07aef0a",
+      "bytes": 536693,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:47:48.258Z",
+      "finished_at": "2026-12-17T04:47:50.248Z",
+      "duration_ms": 1990,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-e2e.mjs",
+        "--kind=behavior",
+        "--file=docs/audit/frontend-behavior-round4-final.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-e2e.mjs --kind=behavior --file=docs/audit/frontend-behavior-round4-final.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "mixed",
+      "data_source_note": "真实 QA 页面/接口 + 记录到的 mocked responses（见 summary.http.mocked_responses）；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致",
+      "environment_id": "env-c040104a7915",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": "11.21.0",
+        "playwright": "1.60.0-alpha-1774999321000",
+        "browser": "chromium 159.0.4402.55",
+        "os": "win32 10.0.26100",
+        "arch": "x64"
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "total": 72,
+        "passed": 72,
+        "failed": 0,
+        "legacy_total": 69,
+        "legacy_passed": 69,
+        "audit_checks_total": 3,
+        "audit_checks_passed": 3,
+        "failures": 0,
+        "warnings": 1,
+        "ok": true
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "total": "results.length",
+        "passed": "results[].ok===true",
+        "failed": "results[].ok===false",
+        "legacy_total": "declared（已核对 legacy+audit===total）",
+        "legacy_passed": "declared（已核对 legacy+audit===passed）",
+        "audit_checks_total": "declared",
+        "audit_checks_passed": "declared",
+        "failures": "failures.length",
+        "warnings": "warnings.length",
+        "ok": "failures/results 全通过",
+        "notes": [
+          "behavior 的 legacy_total / audit_checks_total 是分类计数，未在 JSON 中保存可独立重算的分类标签；已核对两类之和 === results 总数/通过数"
+        ]
+      },
+      "declared_only": [
+        {
+          "field": "legacy_total",
+          "value": 69,
+          "reason": "declared（已核对 legacy+audit===total）"
+        },
+        {
+          "field": "legacy_passed",
+          "value": 69,
+          "reason": "declared（已核对 legacy+audit===passed）"
+        },
+        {
+          "field": "audit_checks_total",
+          "value": 3,
+          "reason": "declared"
+        },
+        {
+          "field": "audit_checks_passed",
+          "value": 3,
+          "reason": "declared"
+        },
+        {
+          "field": "source_stable",
+          "value": true,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "served_stable",
+          "value": true,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "http",
+          "value": {
+            "requests": 408,
+            "responses": 405,
+            "responses_ok": 381,
+            "responses_4xx": 18,
+            "responses_5xx": 6,
+            "allowlisted": 24,
+            "mocked_responses": 44,
+            "failed_responses": 0,
+            "requestfailed_total": 3,
+            "requestfailed_failed": 0,
+            "canceled": 3,
+            "console_errors_total": 24,
+            "console_errors_expected_allowlisted": 24,
+            "console_errors_correlated_http_failure": 0,
+            "console_errors_correlated_requestfailed": 0,
+            "console_errors_unexpected": 0,
+            "page_errors": 0,
+            "pending_at_finalize": 0
+          },
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "allowlist_hits",
+          "value": 24,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        }
+      ],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": true,
+        "mocked_count": 1,
+        "mocked": [
+          "http.mocked_responses=44"
+        ],
+        "data_source_kinds": [],
+        "mocked_responses": 44
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": "main",
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    },
+    {
+      "key": "capture",
+      "file": "docs/audit/frontend-capture-round4-final.json",
+      "kind": "capture",
+      "sha256": "304f17c72e7caa4c3f36c39eba39a139e185a399469658f559151d74c41a64d3",
+      "bytes": 31806,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:47:50.255Z",
+      "finished_at": "2026-12-17T04:47:51.543Z",
+      "duration_ms": 1288,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-e2e.mjs",
+        "--kind=capture",
+        "--file=docs/audit/frontend-capture-round4-final.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-e2e.mjs --kind=capture --file=docs/audit/frontend-capture-round4-final.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "real",
+      "data_source_note": "真实本地 QA 页面/临时 QA 模型；overlay 截图写入 docs/audit/frontend-screenshots-round4-final/overlays；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致",
+      "environment_id": "env-c040104a7915",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": "11.21.0",
+        "playwright": "1.60.0-alpha-1774999321000",
+        "browser": "chromium 159.0.4402.55",
+        "os": "win32 10.0.26100",
+        "arch": "x64"
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "total_results": 18,
+        "total": 18,
+        "passed": 18,
+        "failed": 0,
+        "screenshots": 18,
+        "requested_overlays": 9,
+        "viewports": 2,
+        "failures": 0,
+        "warnings": 0,
+        "ok": true
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "total_results": "results.length",
+        "total": "results.length（同 total_results）",
+        "passed": "results[].ok===true",
+        "failed": "results[].ok===false",
+        "screenshots": "screenshots.length",
+        "requested_overlays": "overlays_requested.length",
+        "viewports": "unique(results[].viewport)",
+        "failures": "failures.length",
+        "warnings": "warnings.length",
+        "ok": "failures/results 全通过"
+      },
+      "declared_only": [
+        {
+          "field": "cleanup_errors",
+          "value": 0,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "page_errors",
+          "value": 0,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "console_errors",
+          "value": 54,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        }
+      ],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": false,
+        "mocked_count": 0,
+        "mocked": [],
+        "data_source_kinds": [],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": "main",
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    },
+    {
+      "key": "doris",
+      "file": "docs/audit/doris-round4-evidence.json",
+      "kind": "doris",
+      "sha256": "4de12c1f8a8aa3a586e76451606fda240bcf9bb7c30174a06296f972090f6d5b",
+      "bytes": 978315,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:47:51.633Z",
+      "finished_at": "2026-12-17T04:47:52.569Z",
+      "duration_ms": 936,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-doris.mjs",
+        "--file=docs/audit/doris-round4-evidence.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-doris.mjs --file=docs/audit/doris-round4-evidence.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "real",
+      "data_source_note": "真实 Doris（QA 隔离数据库/prefix）+ 真实 QA SQLite + 本地 isolated QA backend；无 mock；由 pagination-contract 在 clean code_head 上真实重跑 producer；runner 以只读校验器记录运行（result=passed 或 blocked 均可，blocked 时 runner 自动记 blocked/exit_code=null/attempt_exit_code=0）",
+      "environment_id": "env-d8571a064063",
+      "environment_summary": {
+        "node": null,
+        "npm": null,
+        "playwright": null,
+        "browser": null,
+        "os": "Windows-2022Server-10.0.26100-SP0",
+        "arch": null
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "total": 20,
+        "passed": 20,
+        "failed": 0,
+        "blocked": 0,
+        "skipped": 0,
+        "warnings": 0
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "total": "cases.length",
+        "passed": "cases[].status===passed",
+        "failed": "cases[].status===failed",
+        "blocked": "cases[].status===blocked",
+        "skipped": "cases[].status not in passed/failed/blocked",
+        "warnings": "warnings 数组与标量均缺失，按 0 记录",
+        "notes": [
+          "Doris 证据的 notes 不是 warnings；未计入 warnings"
+        ]
+      },
+      "declared_only": [
+        {
+          "field": "total_cases",
+          "value": 20,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "failed_case_ids",
+          "value": [],
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "blocked_case_ids",
+          "value": [],
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "exit_code",
+          "value": 0,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        }
+      ],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": false,
+        "mocked_count": 0,
+        "mocked": [],
+        "data_source_kinds": [],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": null,
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    },
+    {
+      "key": "draft_concurrency",
+      "file": "docs/audit/frontend-draft-concurrency-round4-final.json",
+      "kind": "draft_concurrency",
+      "sha256": "b2e2ef1e615fa12704678a7f44cade0a4802c066cb3e89326017495471789e87",
+      "bytes": 14441,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:47:52.581Z",
+      "finished_at": "2026-12-17T04:47:53.599Z",
+      "duration_ms": 1018,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-e2e.mjs",
+        "--kind=draft_concurrency",
+        "--file=docs/audit/frontend-draft-concurrency-round4-final.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-e2e.mjs --kind=draft_concurrency --file=docs/audit/frontend-draft-concurrency-round4-final.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "mixed",
+      "data_source_note": "真实本地 QA 页面/IndexedDB 租约并发；LOCK-06 用 page.route mock /api/auth/me 模拟双用户（该 mock 未计入 summary.http.mocked_responses）；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致",
+      "environment_id": "env-f73bff572aae",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": "11.21.0",
+        "playwright": "1.60.0-alpha-1774999321000",
+        "browser": "Microsoft Edge (Playwright Chromium) 159.0.4402.55",
+        "os": "win32 10.0.26100",
+        "arch": "x64"
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "total": 14,
+        "passed": 14,
+        "failed": 0,
+        "warnings": 0
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "total": "results.length",
+        "passed": "results[].ok===true",
+        "failed": "results[].ok===false",
+        "warnings": "warnings 数组与标量均缺失，按 0 记录"
+      },
+      "declared_only": [],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": false,
+        "mocked_count": 0,
+        "mocked": [],
+        "data_source_kinds": [],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": "main",
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    },
+    {
+      "key": "draft_recovery",
+      "file": "docs/audit/frontend-draft-recovery-round4-final.json",
+      "kind": "draft_recovery",
+      "sha256": "fe8b6816f2fd9e333acb5488da8afbffc8d25aa41faf650d5dac2f4a76daafc5",
+      "bytes": 15238,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:47:53.600Z",
+      "finished_at": "2026-12-17T04:47:54.454Z",
+      "duration_ms": 854,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-e2e.mjs",
+        "--kind=draft_recovery",
+        "--file=docs/audit/frontend-draft-recovery-round4-final.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-e2e.mjs --kind=draft_recovery --file=docs/audit/frontend-draft-recovery-round4-final.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "real",
+      "data_source_note": "真实本地 QA 页面/IndexedDB 草稿恢复；未记录 mock 响应；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致",
+      "environment_id": "env-f73bff572aae",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": "11.21.0",
+        "playwright": "1.60.0-alpha-1774999321000",
+        "browser": "Microsoft Edge (Playwright Chromium) 159.0.4402.55",
+        "os": "win32 10.0.26100",
+        "arch": "x64"
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "total": 16,
+        "passed": 16,
+        "failed": 0,
+        "warnings": 0
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "total": "results.length",
+        "passed": "results[].ok===true",
+        "failed": "results[].ok===false",
+        "warnings": "warnings 数组与标量均缺失，按 0 记录"
+      },
+      "declared_only": [],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": false,
+        "mocked_count": 0,
+        "mocked": [],
+        "data_source_kinds": [],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": "main",
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    },
+    {
+      "key": "job_safety",
+      "file": "docs/audit/frontend-job-safety-round4-final.json",
+      "kind": "job_safety",
+      "sha256": "fb2c7e9961f5dfa8ee9bc4014d667ddb28e47d36cdc547dbe55ba751733f8015",
+      "bytes": 15308,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:47:54.457Z",
+      "finished_at": "2026-12-17T04:47:55.720Z",
+      "duration_ms": 1264,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-e2e.mjs",
+        "--kind=job_safety",
+        "--file=docs/audit/frontend-job-safety-round4-final.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-e2e.mjs --kind=job_safety --file=docs/audit/frontend-job-safety-round4-final.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "real",
+      "data_source_note": "真实本地 QA 页面/任务；未记录 mock 响应；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致",
+      "environment_id": "env-f73bff572aae",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": "11.21.0",
+        "playwright": "1.60.0-alpha-1774999321000",
+        "browser": "Microsoft Edge (Playwright Chromium) 159.0.4402.55",
+        "os": "win32 10.0.26100",
+        "arch": "x64"
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "total": 19,
+        "passed": 19,
+        "failed": 0,
+        "warnings": 0
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "total": "results.length",
+        "passed": "results[].ok===true",
+        "failed": "results[].ok===false",
+        "warnings": "warnings 数组与标量均缺失，按 0 记录"
+      },
+      "declared_only": [],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": false,
+        "mocked_count": 0,
+        "mocked": [],
+        "data_source_kinds": [],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": "main",
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    },
+    {
+      "key": "jobform_perf_after",
+      "file": "docs/audit/frontend-jobform-perf-round4-after.json",
+      "kind": "jobform_perf",
+      "sha256": "46d093afabddc7a1d64de8a1f1d7113cd461b2d9fc4009e495939dc4e320482b",
+      "bytes": 1341825,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:47:55.722Z",
+      "finished_at": "2026-12-17T04:47:57.299Z",
+      "duration_ms": 1577,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-after.mjs",
+        "--kind=jobform_perf",
+        "--file=docs/audit/frontend-jobform-perf-round4-after.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-after.mjs --kind=jobform_perf --file=docs/audit/frontend-jobform-perf-round4-after.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "mixed",
+      "data_source_note": "JobForm 流程 mock 依赖/保存数据 + 真实 QA 临时任务（详见 scenarios[].data_source）；producer 原始元数据保留在 evidence JSON（manifest 该条为只读校验运行记录）",
+      "environment_id": "env-046ff2ce34e4",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": null,
+        "playwright": "1.60.0-alpha-1774999321000",
+        "browser": "Microsoft Edge (Playwright Chromium, headless) 159.0.4402.55",
+        "os": "win32 10.0.26100",
+        "arch": "x64"
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "total": 5,
+        "failed": 0,
+        "passed": 5,
+        "expected_scenarios": 5,
+        "failures": 0,
+        "warnings": 0
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "total": "scenarios.length",
+        "failed": "unique(failures[].scenario).size（无 scenario 时 failures.length）",
+        "passed": "scenarios.length - failed",
+        "expected_scenarios": "declared",
+        "failures": "failures.length",
+        "warnings": "warnings.length",
+        "notes": [
+          "summary.valid_measured_samples / anomalies / rows / trace_files 来自脚本统计，未独立重算 → builder 会列入 declared_only"
+        ]
+      },
+      "declared_only": [
+        {
+          "field": "expected_scenarios",
+          "value": 5,
+          "reason": "declared"
+        },
+        {
+          "field": "phase",
+          "value": "after",
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "scenarios",
+          "value": 5,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "warmup_runs",
+          "value": 1,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "measured_runs",
+          "value": 5,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "valid_measured_samples",
+          "value": 25,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "anomalies",
+          "value": [],
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "rows",
+          "value": [
+            {
+              "scenario": "jobform-new",
+              "ok": 5,
+              "n": 5,
+              "primary_median_ms": 1516,
+              "primary_p95_ms": 2052,
+              "primary_max_ms": 2052,
+              "open_median_ms": 760,
+              "ready_median_ms": 1516,
+              "deps_loaded_median_ms": 1374,
+              "save_median_ms": null,
+              "retry_median_ms": null,
+              "long_task_max_ms": 515,
+              "dom_median": 666,
+              "heap_median_mb": 6.91,
+              "inp_median_ms": null,
+              "trace_files": 5
+            },
+            {
+              "scenario": "jobform-edit",
+              "ok": 5,
+              "n": 5,
+              "primary_median_ms": 2293,
+              "primary_p95_ms": 3951,
+              "primary_max_ms": 3951,
+              "open_median_ms": 1272,
+              "ready_median_ms": 2293,
+              "deps_loaded_median_ms": 2032,
+              "save_median_ms": null,
+              "retry_median_ms": null,
+              "long_task_max_ms": 724,
+              "dom_median": 759,
+              "heap_median_mb": 6.58,
+              "inp_median_ms": null,
+              "trace_files": 5
+            },
+            {
+              "scenario": "jobform-deps-load",
+              "ok": 5,
+              "n": 5,
+              "primary_median_ms": 1853,
+              "primary_p95_ms": 2695,
+              "primary_max_ms": 2695,
+              "open_median_ms": 1142,
+              "ready_median_ms": 2333,
+              "deps_loaded_median_ms": 1853,
+              "save_median_ms": null,
+              "retry_median_ms": null,
+              "long_task_max_ms": 614,
+              "dom_median": 759,
+              "heap_median_mb": 6.57,
+              "inp_median_ms": null,
+              "trace_files": 5
+            },
+            {
+              "scenario": "jobform-save",
+              "ok": 5,
+              "n": 5,
+              "primary_median_ms": 1225,
+              "primary_p95_ms": 3181,
+              "primary_max_ms": 3181,
+              "open_median_ms": 1230,
+              "ready_median_ms": 2077,
+              "deps_loaded_median_ms": 1855,
+              "save_median_ms": 1225,
+              "retry_median_ms": null,
+              "long_task_max_ms": 729,
+              "dom_median": 2306,
+              "heap_median_mb": 9.11,
+              "inp_median_ms": 504,
+              "trace_files": 5
+            },
+            {
+              "scenario": "jobform-deps-fail-retry",
+              "ok": 5,
+              "n": 5,
+              "primary_median_ms": 509,
+              "primary_p95_ms": 843,
+              "primary_max_ms": 843,
+              "open_median_ms": 1157,
+              "ready_median_ms": 1981,
+              "deps_loaded_median_ms": 1837,
+              "save_median_ms": 509,
+              "retry_median_ms": 459,
+              "long_task_max_ms": 802,
+              "dom_median": 772,
+              "heap_median_mb": 8.5,
+              "inp_median_ms": 312,
+              "trace_files": 5
+            }
+          ],
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "trace_files",
+          "value": 25,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        }
+      ],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": true,
+        "mocked_count": 5,
+        "mocked": [
+          "scenario undefined/[object Object]/jobform-new data_source.kind=mocked",
+          "scenario undefined/[object Object]/jobform-edit data_source.kind=mocked",
+          "scenario undefined/[object Object]/jobform-deps-load data_source.kind=mocked",
+          "scenario undefined/[object Object]/jobform-save data_source.kind=mocked",
+          "scenario undefined/[object Object]/jobform-deps-fail-retry data_source.kind=mocked"
+        ],
+        "data_source_kinds": [
+          "mocked"
+        ],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": "main",
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    },
+    {
+      "key": "jobs_cursor",
+      "file": "docs/audit/frontend-jobs-cursor-round4-final.json",
+      "kind": "jobs_cursor",
+      "sha256": "3af913483f468b0d4a9c355dababa16b11fa20e5bfa5f0f6df770293d4a538ec",
+      "bytes": 41740,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:47:57.316Z",
+      "finished_at": "2026-12-17T04:47:58.054Z",
+      "duration_ms": 738,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-e2e.mjs",
+        "--kind=jobs_cursor",
+        "--file=docs/audit/frontend-jobs-cursor-round4-final.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-e2e.mjs --kind=jobs_cursor --file=docs/audit/frontend-jobs-cursor-round4-final.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "mixed",
+      "data_source_note": "Playwright route mock 数据集 + 真实 QA /api/jobs/groups（SQLite）；详见 evidence.mock / real_qa；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致",
+      "environment_id": "env-c040104a7915",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": "11.21.0",
+        "playwright": "1.60.0-alpha-1774999321000",
+        "browser": "chromium 159.0.4402.55",
+        "os": "win32 10.0.26100",
+        "arch": "x64"
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "total": 16,
+        "passed": 16,
+        "failed": 0,
+        "failures": 0,
+        "warnings": 0,
+        "ok": true
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "total": "results.length",
+        "passed": "results[].ok===true",
+        "failed": "results[].ok===false",
+        "failures": "failures.length",
+        "warnings": "warnings.length",
+        "ok": "failures/results 全通过"
+      },
+      "declared_only": [
+        {
+          "field": "status",
+          "value": "passed",
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "data_source",
+          "value": "mixed",
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "mode",
+          "value": "mock+real_qa",
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "source_stable",
+          "value": true,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "served_stable",
+          "value": true,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "mock_checks",
+          "value": 10,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "real_qa_checks",
+          "value": 5,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "mock_data_source",
+          "value": "mock",
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "real_qa_data_source",
+          "value": "real_qa_sqlite_jobs_groups",
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        }
+      ],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": false,
+        "mocked_count": 0,
+        "mocked": [],
+        "data_source_kinds": [
+          "mixed"
+        ],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": "main",
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    },
+    {
+      "key": "jobs_perf_after",
+      "file": "docs/audit/frontend-jobs-perf-round4-after.json",
+      "kind": "jobs_perf",
+      "sha256": "84f4afa118fd7de46d5c29da12273e75e2357d8324b4953b8cd6bd6e1c91d859",
+      "bytes": 2173319,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:47:58.056Z",
+      "finished_at": "2026-12-17T04:47:59.254Z",
+      "duration_ms": 1198,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-after.mjs",
+        "--kind=jobs_perf",
+        "--file=docs/audit/frontend-jobs-perf-round4-after.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-after.mjs --kind=jobs_perf --file=docs/audit/frontend-jobs-perf-round4-after.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "mixed",
+      "data_source_note": "2000/5000 合成任务 mock + 真实 QA 页面/build；不是真实生产 P75；producer 原始元数据保留在 evidence JSON（manifest 该条为只读校验运行记录）",
+      "environment_id": "env-046ff2ce34e4",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": null,
+        "playwright": "1.60.0-alpha-1774999321000",
+        "browser": "Microsoft Edge (Playwright Chromium, headless) 159.0.4402.55",
+        "os": "win32 10.0.26100",
+        "arch": "x64"
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "total": 8,
+        "failed": 0,
+        "passed": 8,
+        "expected_scenarios": 8,
+        "failures": 0,
+        "warnings": 0
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "total": "scenarios.length",
+        "failed": "unique(failures[].scenario).size（无 scenario 时 failures.length）",
+        "passed": "scenarios.length - failed",
+        "expected_scenarios": "declared",
+        "failures": "failures.length",
+        "warnings": "warnings.length",
+        "notes": [
+          "summary.valid_measured_samples / anomalies / rows / trace_files 来自脚本统计，未独立重算 → builder 会列入 declared_only"
+        ]
+      },
+      "declared_only": [
+        {
+          "field": "expected_scenarios",
+          "value": 8,
+          "reason": "declared"
+        },
+        {
+          "field": "phase",
+          "value": "after",
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "scenarios",
+          "value": 8,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "warmup_runs",
+          "value": 1,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "measured_runs",
+          "value": 5,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "valid_measured_samples",
+          "value": 40,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "anomalies",
+          "value": [],
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "rows",
+          "value": [
+            {
+              "scenario": "jobs-first-screen-2000",
+              "kind": "first-screen",
+              "size": 2000,
+              "viewport": "desktop",
+              "ok": 5,
+              "n": 5,
+              "primary_median_ms": 4366,
+              "primary_p95_ms": 5091,
+              "primary_max_ms": 5091,
+              "load_median_ms": 4366,
+              "long_task_max_ms": 1339,
+              "dom_median": 4679,
+              "heap_median_mb": 8.67,
+              "inp_median_ms": null,
+              "trace_files": 5
+            },
+            {
+              "scenario": "jobs-load-more-2000",
+              "kind": "load-more",
+              "size": 2000,
+              "viewport": "desktop",
+              "ok": 5,
+              "n": 5,
+              "primary_median_ms": 2165,
+              "primary_p95_ms": 2873,
+              "primary_max_ms": 2873,
+              "load_median_ms": 3586,
+              "long_task_max_ms": 948,
+              "dom_median": 9029,
+              "heap_median_mb": 13.24,
+              "inp_median_ms": 528,
+              "trace_files": 5
+            },
+            {
+              "scenario": "jobs-search-2000",
+              "kind": "search",
+              "size": 2000,
+              "viewport": "desktop",
+              "ok": 5,
+              "n": 5,
+              "primary_median_ms": 5533,
+              "primary_p95_ms": 6773,
+              "primary_max_ms": 6773,
+              "load_median_ms": 2962,
+              "long_task_max_ms": 805,
+              "dom_median": 1784,
+              "heap_median_mb": 9.68,
+              "inp_median_ms": 352,
+              "trace_files": 5
+            },
+            {
+              "scenario": "jobs-status-filter-2000",
+              "kind": "status-filter",
+              "size": 2000,
+              "viewport": "desktop",
+              "ok": 5,
+              "n": 5,
+              "primary_median_ms": 4287,
+              "primary_p95_ms": 5903,
+              "primary_max_ms": 5903,
+              "load_median_ms": 3832,
+              "long_task_max_ms": 946,
+              "dom_median": 3579,
+              "heap_median_mb": 10.01,
+              "inp_median_ms": null,
+              "trace_files": 5
+            },
+            {
+              "scenario": "jobs-first-screen-5000",
+              "kind": "first-screen",
+              "size": 5000,
+              "viewport": "desktop",
+              "ok": 5,
+              "n": 5,
+              "primary_median_ms": 3172,
+              "primary_p95_ms": 4215,
+              "primary_max_ms": 4215,
+              "load_median_ms": 3172,
+              "long_task_max_ms": 1092,
+              "dom_median": 4679,
+              "heap_median_mb": 8.61,
+              "inp_median_ms": null,
+              "trace_files": 5
+            },
+            {
+              "scenario": "jobs-load-more-5000",
+              "kind": "load-more",
+              "size": 5000,
+              "viewport": "desktop",
+              "ok": 5,
+              "n": 5,
+              "primary_median_ms": 2005,
+              "primary_p95_ms": 2404,
+              "primary_max_ms": 2404,
+              "load_median_ms": 3549,
+              "long_task_max_ms": 911,
+              "dom_median": 9029,
+              "heap_median_mb": 13.24,
+              "inp_median_ms": 1072,
+              "trace_files": 5
+            },
+            {
+              "scenario": "jobs-search-5000",
+              "kind": "search",
+              "size": 5000,
+              "viewport": "desktop",
+              "ok": 5,
+              "n": 5,
+              "primary_median_ms": 3204,
+              "primary_p95_ms": 3523,
+              "primary_max_ms": 3523,
+              "load_median_ms": 2519,
+              "long_task_max_ms": 680,
+              "dom_median": 1784,
+              "heap_median_mb": 9.63,
+              "inp_median_ms": 256,
+              "trace_files": 5
+            },
+            {
+              "scenario": "jobs-status-filter-5000",
+              "kind": "status-filter",
+              "size": 5000,
+              "viewport": "desktop",
+              "ok": 5,
+              "n": 5,
+              "primary_median_ms": 3069,
+              "primary_p95_ms": 3810,
+              "primary_max_ms": 3810,
+              "load_median_ms": 1568,
+              "long_task_max_ms": 836,
+              "dom_median": 3579,
+              "heap_median_mb": 9.97,
+              "inp_median_ms": null,
+              "trace_files": 5
+            }
+          ],
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "trace_files",
+          "value": 40,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        }
+      ],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": true,
+        "mocked_count": 8,
+        "mocked": [
+          "scenario undefined/[object Object]/jobs-first-screen-2000 data_source.kind=mocked",
+          "scenario undefined/[object Object]/jobs-load-more-2000 data_source.kind=mocked",
+          "scenario undefined/[object Object]/jobs-search-2000 data_source.kind=mocked",
+          "scenario undefined/[object Object]/jobs-status-filter-2000 data_source.kind=mocked",
+          "scenario undefined/[object Object]/jobs-first-screen-5000 data_source.kind=mocked",
+          "scenario undefined/[object Object]/jobs-load-more-5000 data_source.kind=mocked",
+          "scenario undefined/[object Object]/jobs-search-5000 data_source.kind=mocked",
+          "scenario undefined/[object Object]/jobs-status-filter-5000 data_source.kind=mocked"
+        ],
+        "data_source_kinds": [
+          "mocked"
+        ],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": "main",
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    },
+    {
+      "key": "pagination_regression",
+      "file": "docs/audit/frontend-pagination-round4-final.json",
+      "kind": "pagination",
+      "sha256": "906a7fe657187c7c3bd8a020c3f48281b30c8a02a1d6007e3261ddb4581c9040",
+      "bytes": 37343,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:47:59.461Z",
+      "finished_at": "2026-12-17T04:48:00.322Z",
+      "duration_ms": 861,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-e2e.mjs",
+        "--kind=pagination",
+        "--file=docs/audit/frontend-pagination-round4-final.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-e2e.mjs --kind=pagination --file=docs/audit/frontend-pagination-round4-final.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "mixed",
+      "data_source_note": "真实 QA cursor API（/api/jobs/groups 等）+ mock 历史分页检查；详见 evidence.summary.mode/mocked_history_checks/real_cursor_checks；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致",
+      "environment_id": "env-c040104a7915",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": "11.21.0",
+        "playwright": "1.60.0-alpha-1774999321000",
+        "browser": "chromium 159.0.4402.55",
+        "os": "win32 10.0.26100",
+        "arch": "x64"
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "total": 20,
+        "passed": 20,
+        "failed": 0,
+        "failures": 0,
+        "warnings": 0,
+        "ok": true
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "total": "results.length",
+        "passed": "results[].ok===true",
+        "failed": "results[].ok===false",
+        "failures": "failures.length",
+        "warnings": "warnings.length",
+        "ok": "failures/results 全通过"
+      },
+      "declared_only": [
+        {
+          "field": "mode",
+          "value": "real_cursor",
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "source_stable",
+          "value": true,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "served_stable",
+          "value": true,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "mocked_history_checks",
+          "value": 13,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "real_legacy_checks",
+          "value": 0,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "real_cursor_checks",
+          "value": 5,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "real_cursor_all_503_expected_qa",
+          "value": true,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "jobs_parallel_check",
+          "value": true,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        }
+      ],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": false,
+        "mocked_count": 0,
+        "mocked": [],
+        "data_source_kinds": [],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": "main",
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    },
+    {
+      "key": "review_checks",
+      "file": "docs/audit/frontend-review-round4-final.json",
+      "kind": "review",
+      "sha256": "179afa56eaab372ec8dd166fc8af9b0cdc1cbab1827baa404454bd36aa283ba5",
+      "bytes": 52642,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:48:00.324Z",
+      "finished_at": "2026-12-17T04:48:01.080Z",
+      "duration_ms": 756,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-e2e.mjs",
+        "--kind=review",
+        "--file=docs/audit/frontend-review-round4-final.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-e2e.mjs --kind=review --file=docs/audit/frontend-review-round4-final.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "real",
+      "data_source_note": "真实本地 QA 页面标题/筛选控件计算样式检查；无 mock 响应；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致",
+      "environment_id": "env-f73bff572aae",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": "11.21.0",
+        "playwright": "1.60.0-alpha-1774999321000",
+        "browser": "Microsoft Edge (Playwright Chromium) 159.0.4402.55",
+        "os": "win32 10.0.26100",
+        "arch": "x64"
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "total": 80,
+        "passed": 80,
+        "failed": 0,
+        "failures": 0,
+        "warnings": 0
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "total": "checks.length",
+        "passed": "checks[].ok===true",
+        "failed": "checks[].ok===false",
+        "failures": "failures.length",
+        "warnings": "warnings 数组与标量均缺失，按 0 记录"
+      },
+      "declared_only": [],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": false,
+        "mocked_count": 0,
+        "mocked": [],
+        "data_source_kinds": [],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": "main",
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    },
+    {
+      "key": "runs_virtual_after",
+      "file": "docs/audit/frontend-runs-virtual-round4-after.json",
+      "kind": "runs_virtual",
+      "sha256": "81159c91e00c68c6de43eb7f14e593d87a1063f7a65e5ef0fc6a70336c7bde3a",
+      "bytes": 3572082,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:48:01.082Z",
+      "finished_at": "2026-12-17T04:48:02.276Z",
+      "duration_ms": 1194,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-after.mjs",
+        "--kind=runs_virtual",
+        "--file=docs/audit/frontend-runs-virtual-round4-after.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-after.mjs --kind=runs_virtual --file=docs/audit/frontend-runs-virtual-round4-after.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "mixed",
+      "data_source_note": "Playwright route mock runs 数据集 + runs-real-desktop 真实 QA；producer 原始 command/started_at/finished_at 保留在 evidence JSON；runner 仅执行只读完整性校验（manifest 该条 command/时间为校验运行记录）",
+      "environment_id": "env-296a4aeba92a",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": "11.21.0",
+        "playwright": null,
+        "browser": "Microsoft Edge (Playwright Chromium, headless) 159.0.4402.55",
+        "os": "Win32",
+        "arch": null
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "scenario_count": 5,
+        "total": 25,
+        "passed": 25,
+        "failed": 0,
+        "checks_total": 39,
+        "checks_passed": 39,
+        "checks_failed": 0,
+        "failures": 0,
+        "warnings": 0
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "scenario_count": "scenarios.length",
+        "total": "sum(scenarios[].measured_runs_completed)",
+        "passed": "sum(scenarios[].measured_runs_ok)",
+        "failed": "measured_samples_total - measured_ok_total",
+        "checks_total": "checks.length",
+        "checks_passed": "checks[].pass===true",
+        "checks_failed": "checks.length - checks_passed",
+        "failures": "failures.length",
+        "warnings": "warnings 数组与标量均缺失，按 0 记录"
+      },
+      "declared_only": [
+        {
+          "field": "measured_samples_total",
+          "value": 25,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "measured_ok_total",
+          "value": 25,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "source_stable",
+          "value": true,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "served_assets_stable",
+          "value": true,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        }
+      ],
+      "derivation_issues": [
+        {
+          "severity": "warn",
+          "code": "runs_virtual:exit-code-missing",
+          "message": "evidence 无 exit_code，无法核对退出码"
+        }
+      ],
+      "mock_signals": {
+        "has_mock": true,
+        "mocked_count": 4,
+        "mocked": [
+          "scenario undefined/[object Object]/runs-100 data_source.kind=mock",
+          "scenario undefined/[object Object]/runs-1000-loadmore data_source.kind=mock",
+          "scenario undefined/[object Object]/runs-5000 data_source.kind=mock",
+          "scenario undefined/[object Object]/runs-mobile-500 data_source.kind=mock"
+        ],
+        "data_source_kinds": [
+          "mock",
+          "real"
+        ],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": null,
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": null,
+        "git_diff_binary_sha256": null,
+        "untracked_manifest_sha256": null
+      },
+      "claims": null
+    },
+    {
+      "key": "visual_metrics",
+      "file": "docs/audit/frontend-visual-metrics-round4-final.json",
+      "kind": "visual_metrics",
+      "sha256": "3b2b9e12291b4518ebf4153effa2ccfc2e3809d800ced9e2525205e89c9b5b75",
+      "bytes": 97608,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:48:02.407Z",
+      "finished_at": "2026-12-17T04:48:03.053Z",
+      "duration_ms": 646,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-e2e.mjs",
+        "--kind=visual_metrics",
+        "--file=docs/audit/frontend-visual-metrics-round4-final.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-e2e.mjs --kind=visual_metrics --file=docs/audit/frontend-visual-metrics-round4-final.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "real",
+      "data_source_note": "真实本地 QA 构建 DOM/对比度/触控/溢出测量；无 mock 响应；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致",
+      "environment_id": "env-f73bff572aae",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": "11.21.0",
+        "playwright": "1.60.0-alpha-1774999321000",
+        "browser": "Microsoft Edge (Playwright Chromium) 159.0.4402.55",
+        "os": "win32 10.0.26100",
+        "arch": "x64"
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "route_checks": 70,
+        "total": 70,
+        "failed": 0,
+        "passed": 70,
+        "route_checks_expected": 70,
+        "failures": 0,
+        "warnings": 0,
+        "summary_verified": true
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "route_checks": "sum(viewports[].routes.length)",
+        "total": "route checks 总数（同 legacy manifest total=routeChecks）",
+        "failed": "failures.length",
+        "passed": "route_checks - failures.length",
+        "route_checks_expected": "declared; checked === route_checks",
+        "failures": "failures.length",
+        "warnings": "warnings 数组与标量均缺失，按 0 记录",
+        "summary_verified": "viewports[].routes 完整重算"
+      },
+      "declared_only": [
+        {
+          "field": "route_checks_expected",
+          "value": 70,
+          "reason": "declared; checked === route_checks"
+        },
+        {
+          "field": "routeChecks",
+          "value": 70,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "contrastBadTotal",
+          "value": 0,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "touchBadTotal",
+          "value": 0,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "desktopCompactControls",
+          "value": 200,
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "h1Missing",
+          "value": [],
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "h1Duplicate",
+          "value": [],
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "alignMismatch",
+          "value": [],
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "overflow",
+          "value": [],
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "touchBadMobile",
+          "value": [],
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        },
+        {
+          "field": "contrastTop",
+          "value": [],
+          "reason": "checker 未独立重算该 summary 字段（declared_only；不得当作已重算）"
+        }
+      ],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": false,
+        "mocked_count": 0,
+        "mocked": [],
+        "data_source_kinds": [],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": "main",
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    },
+    {
+      "key": "visual_metrics_selftest",
+      "file": "docs/audit/frontend-visual-metrics-selftest-round4-final.json",
+      "kind": "visual_metrics_selftest",
+      "sha256": "a034a9ed5b6a5cede8be0a9640b54fd1323e4986adcceaf764ef76cc484c28a7",
+      "bytes": 15740,
+      "status": "passed",
+      "exit_code": 0,
+      "reason": null,
+      "next_action": null,
+      "attempt_exit_code": null,
+      "error": null,
+      "started_at": "2026-12-17T04:48:03.056Z",
+      "finished_at": "2026-12-17T04:48:04.185Z",
+      "duration_ms": 1129,
+      "command": [
+        "node",
+        "data/_testtmp/validate-round4-e2e.mjs",
+        "--kind=visual_metrics_selftest",
+        "--file=docs/audit/frontend-visual-metrics-selftest-round4-final.json"
+      ],
+      "command_display": "node data/_testtmp/validate-round4-e2e.mjs --kind=visual_metrics_selftest --file=docs/audit/frontend-visual-metrics-selftest-round4-final.json",
+      "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+      "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+      "data_source": "mock",
+      "data_source_note": "合成 summary 输入驱动 buildVisualFailures 的 fixture 自测（不是运行时页面证据）；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致",
+      "environment_id": "env-d7db101b4a1a",
+      "environment_summary": {
+        "node": "v26.12.1",
+        "npm": "11.21.0",
+        "playwright": null,
+        "browser": null,
+        "os": "win32 10.0.26100",
+        "arch": "x64"
+      },
+      "environment_source": "evidence",
+      "summary": {
+        "total": 21,
+        "passed": 21,
+        "failed": 0,
+        "scenario_total": 5,
+        "scenario_passed": 5,
+        "scenario_failed": 0,
+        "warnings": 0
+      },
+      "summary_supported": "explicit",
+      "derivation": {
+        "total": "checks.length",
+        "passed": "checks[].ok===true",
+        "failed": "checks[].ok===false",
+        "scenario_total": "scenarios.length",
+        "scenario_passed": "scenarios[].ok===true",
+        "scenario_failed": "scenarios[].ok===false",
+        "warnings": "warnings 数组与标量均缺失，按 0 记录"
+      },
+      "declared_only": [],
+      "derivation_issues": [],
+      "mock_signals": {
+        "has_mock": false,
+        "mocked_count": 0,
+        "mocked": [],
+        "data_source_kinds": [],
+        "mocked_responses": 0
+      },
+      "binding": {
+        "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+        "git_branch": "main",
+        "worktree_clean": true,
+        "source_stable": true,
+        "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+        "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "claims": null
+    }
+  ],
+  "screenshots": [
+    {
+      "key": "review_selects",
+      "dir": "docs/audit/frontend-review-screenshots-round4-final",
+      "recursive": true,
+      "note": null,
+      "exists": true,
+      "count": 6,
+      "images": 6,
+      "bytes_total": 1890598,
+      "tree_sha256": "359044ca2f2749e6d36954f85acf2e46f0a86bde1a9d19ab60d95743e973bf81",
+      "files": [
+        {
+          "path": "docs/audit/frontend-review-screenshots-round4-final/review-jobs-filter-1440x900-default.png",
+          "bytes": 463654,
+          "sha256": "dba9fa21d646a2ea9578dc9e83175c1810be2c2b1e8a09eaa8b24468107de98a"
+        },
+        {
+          "path": "docs/audit/frontend-review-screenshots-round4-final/review-jobs-filter-1440x900-disabled.png",
+          "bytes": 465162,
+          "sha256": "eb7f6ea34fc3a390c605a5133caa6b28ed8dd2af45692623f53002e1fb380967"
+        },
+        {
+          "path": "docs/audit/frontend-review-screenshots-round4-final/review-jobs-filter-1440x900-focus.png",
+          "bytes": 464949,
+          "sha256": "3864fe84918e969e4b5c045d530245727959d39efef09675289af49ede4b08b0"
+        },
+        {
+          "path": "docs/audit/frontend-review-screenshots-round4-final/review-jobs-filter-390x844-default.png",
+          "bytes": 164682,
+          "sha256": "4815c7125931c9abeb1e843c1f2ab688126231001a359ca7df2856b1be6c98f7"
+        },
+        {
+          "path": "docs/audit/frontend-review-screenshots-round4-final/review-jobs-filter-390x844-disabled.png",
+          "bytes": 166410,
+          "sha256": "d66caf9665dad6fa46b51e2c4b7be1a21e6e100854dd79ec4e5114b9a901b609"
+        },
+        {
+          "path": "docs/audit/frontend-review-screenshots-round4-final/review-jobs-filter-390x844-focus.png",
+          "bytes": 165741,
+          "sha256": "dd44825f29c4241b313ee694d8ab014d4df3959cfc2c29ec105653749320ad57"
+        }
+      ]
+    },
+    {
+      "key": "route_and_overlays",
+      "dir": "docs/audit/frontend-screenshots-round4-final",
+      "recursive": true,
+      "note": null,
+      "exists": true,
+      "count": 93,
+      "images": 93,
+      "bytes_total": 36113413,
+      "tree_sha256": "d0fdae3fe4bfd7e12504b35e0a9a4ab7d19aaa6de8ebcdf466f72c68b6af8fa6",
+      "files": [
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-catalog.png",
+          "bytes": 507879,
+          "sha256": "2ca4ad03e10b13723b27252fa04340bb4e78308d508b26bc45be86b7269416ed"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-connections.png",
+          "bytes": 417179,
+          "sha256": "6ae29fc3b4094caf1c9680867001365465f5be6d426f89a2a1e06d9bd1b283ec"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-dashboard.png",
+          "bytes": 245802,
+          "sha256": "3c16aafd4ee76c31e9baa4dcb5b56629063ca7f4b8d3e0d113bf363f2c643453"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-dataapi.png",
+          "bytes": 521334,
+          "sha256": "ed68faa0d90957b4418df29e56db2e00bc0886046fe421fbc81472210aaa487e"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-drawer-open.png",
+          "bytes": 245226,
+          "sha256": "df1d0aa4adf96b1de9ce540957a9e43194f86bb3e89dccb5315aefd368732ffe"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-health.png",
+          "bytes": 351899,
+          "sha256": "c9f02fd4c79dfb50ff5b88366708d25f492ac4f3396f452df7ecb7e09b8f30e3"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-jobs.png",
+          "bytes": 228850,
+          "sha256": "b3e797484debea3c9fc79cfb4e7734b3751b000ee3b2bfb5ad67edc86475b724"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-lineage.png",
+          "bytes": 441642,
+          "sha256": "04a8ee10868f0cf5487a5d72a23dfd5c6f763e7341fc858d880b971ba82d1511"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-metrics.png",
+          "bytes": 309253,
+          "sha256": "b8ac5e03a7d13fdde578ccdd8e006a4bdb5003ecd9abb0bb99c19d6fe6f76412"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-modeling.png",
+          "bytes": 291960,
+          "sha256": "91eef5318a80f60ac5e3ba4def90b30bc3dcdf32588b619fa660d8f0bbaaa426"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-mv.png",
+          "bytes": 468886,
+          "sha256": "f06ca7ed233c710e45192d9ec943d62a63bdf6c6ba19711238a375a24271d33e"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-notify.png",
+          "bytes": 237227,
+          "sha256": "6ccbd125230452537bfe081f2a7b1124f2e00d48e55a0d37bb501e72b3c05fd5"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-quality.png",
+          "bytes": 220485,
+          "sha256": "d92f6bf0b0d5cd7e91242cdcadbe67725b92c53ef7d463bc9225bf41da6b7aff"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-runs.png",
+          "bytes": 274427,
+          "sha256": "dd9f68e2031b30ce5b96d0b85c7541cd7e02eb91660b61bcfa8ae4ac9d0a6f2f"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1024x768-settings.png",
+          "bytes": 502885,
+          "sha256": "c628a77765a19954dc0c70e097326c968f47085d2a74c25385690e3a6277ea13"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-catalog.png",
+          "bytes": 587767,
+          "sha256": "6f611756ce0d351ef6056dadb98b148ef2bcbea8eadfebcf91efea0156f863d7"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-connections.png",
+          "bytes": 478601,
+          "sha256": "c4555f2b5c1a5f244e22326ac1c21f23085bf1b857f1b5d5ce2b0fd26c8ce420"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-dashboard.png",
+          "bytes": 405341,
+          "sha256": "c7ccaa8ae5a37221711f48f1536f3ec9096d1792e44a26ec11f4b72b619c401c"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-dataapi.png",
+          "bytes": 596081,
+          "sha256": "2afdb3731fadb9ee40d199e093a45987cb5bf53a8bd6657efc08f07dda3102fa"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-health.png",
+          "bytes": 446049,
+          "sha256": "667e7a8c16342bfe04e404b7d23d62986a9e4e948542399f0e0284b2b911692b"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-jobs.png",
+          "bytes": 377545,
+          "sha256": "0e164f596f37738a1a056b8d409727b0b231f509b422da89b2949e4267d10778"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-lineage.png",
+          "bytes": 522263,
+          "sha256": "f8a32275691b165e2424426e9f2002f1646fc18eb9c4374593b41cb72855f0b8"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-metrics.png",
+          "bytes": 544049,
+          "sha256": "3227fd28759de161431ef7157f97313c7855ba6c9a787f6f24010eea58fb79c2"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-modeling.png",
+          "bytes": 400796,
+          "sha256": "c572b2286a46926eb8ff29dac41968e6f95c45e0fa72ef9adf7ed99d7a288869"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-mv.png",
+          "bytes": 596850,
+          "sha256": "1889a58cc0fc895d4a55b4526d31dbba838085fb0c77eb4e9010b258098a56c3"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-notify.png",
+          "bytes": 354547,
+          "sha256": "c7e9925362ef4935633539e91f39d6e0e3ae84100ec0ee025220b0d5c2f692cb"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-quality.png",
+          "bytes": 356209,
+          "sha256": "bc4932fb2e241971d1ed95d34bdd019b373956886c9246bd87020d2ef8c5d285"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-runs.png",
+          "bytes": 382324,
+          "sha256": "c3c04b552b9b71d0ad321e95a2247ad9497ff5a59e23dcbc7758cba7c71bbdf5"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1280x720-settings.png",
+          "bytes": 578839,
+          "sha256": "1b6faba7877a2975a4ffde32d8b5abd60b82121d07a9a2fbdafef7046b1d917e"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-catalog.png",
+          "bytes": 778137,
+          "sha256": "bc860872328d106fa22c58ed2e7da6ee7006382a5fb67537c49016bbaaa59fe4"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-connections.png",
+          "bytes": 683781,
+          "sha256": "0b6ac2ce83dc0f9f81b9718a4e0c2ccfddd61339208d092e4343ade0582f8bc4"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-dashboard.png",
+          "bytes": 493944,
+          "sha256": "cd1832c389013386a33111512988c663e74162a16dd283fc86d3bb5ad3607024"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-dataapi.png",
+          "bytes": 788501,
+          "sha256": "fc41758b56b323ce356708f3b501a9dedb7209ee8b90e97512f88033f1c65d5c"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-health.png",
+          "bytes": 653187,
+          "sha256": "c1608c21ac79bf4d508e348d2e33d4cdc24f1879c14f048599bffb29bd92c5c7"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-jobs.png",
+          "bytes": 463654,
+          "sha256": "dba9fa21d646a2ea9578dc9e83175c1810be2c2b1e8a09eaa8b24468107de98a"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-lineage.png",
+          "bytes": 704588,
+          "sha256": "dcfc7af1b7cc5d77d7b576d3893f2a4e388c41ae7a74f1ed2e6aca7982e6d8a4"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-login.png",
+          "bytes": 866473,
+          "sha256": "4e18d4ababaa3d357b412a6ad96d6b817b34146c2fd162ac6bcfbed8a21142a0"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-metrics.png",
+          "bytes": 721400,
+          "sha256": "2c10de94c77efe3d74e3234738d734cb9146b75425da92aa07f798c542df73d2"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-modeling.png",
+          "bytes": 506344,
+          "sha256": "2e3d378314a2cc1023879675ec87515641f274bf1b423fba607f798ab14b2879"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-mv.png",
+          "bytes": 791451,
+          "sha256": "ba04a22ca1b30d18b0aa6e735d4f7af33cf2382e4a439102367e6daf1139a932"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-notify.png",
+          "bytes": 420856,
+          "sha256": "6b0d7956e4d6295fc068231281cb314fdd43d6210a558956669895611135704e"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-quality.png",
+          "bytes": 411277,
+          "sha256": "e00b39a58116213bc9a2676164bb8a8756463a24924d035233f17f8cb421d568"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-runs.png",
+          "bytes": 484891,
+          "sha256": "c971afdc2d8e380d052e5d32da776c80633590db217a80318ef1062a1746c8a6"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/1440x900-settings.png",
+          "bytes": 764994,
+          "sha256": "1d1f25c6274857eb83d7e5e63d550ab815580c89e0f6482fbaeba4b54369888e"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-catalog.png",
+          "bytes": 191798,
+          "sha256": "7830f4a11e68a3b2ea587837ba38abd856f48a9b89bf11a2f66eb42e9a165b82"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-connections.png",
+          "bytes": 161418,
+          "sha256": "0ce82c47ce2ed2ea271094d3c3d356ac94718ff6dae0e9f88328a2eb22cd8172"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-dashboard.png",
+          "bytes": 166693,
+          "sha256": "34da2a0e5d8f5cb49de203fbb0855bce35f6e57696fb69a91c6a92342ee7de29"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-dataapi.png",
+          "bytes": 253572,
+          "sha256": "832cb6877592037f1c466eb146e7387ee94d36a4eb9b99b026c5538a0c1ea1c5"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-drawer-open.png",
+          "bytes": 167432,
+          "sha256": "e21675d0175d8ad3a18c28510aaeab8b493828b2f3eae20b5c71ba60f7fe2436"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-health.png",
+          "bytes": 217605,
+          "sha256": "e5fdd237e91ce11cc287a7716d0f2de11b6b891967d1bf733623c5e829faf638"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-jobs.png",
+          "bytes": 164679,
+          "sha256": "05d946a3f28eaf7d5c6ae4fbdceb3017d358be5f23f42fdd6e78813b46c8282f"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-lineage.png",
+          "bytes": 207404,
+          "sha256": "27bc56697bebc997fdd3ef6ed23a5aabeaabb792f2651fabc0f7c9bce5576568"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-login.png",
+          "bytes": 207924,
+          "sha256": "26b79f950479b4fe8a6630dbac0bc7a0583daf17d7afd898e851a51491bff077"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-metrics.png",
+          "bytes": 167819,
+          "sha256": "d9f2d04c51d78894b8cdb44ae0a820a91614b20fd08711caca73cac982442d14"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-modeling.png",
+          "bytes": 161648,
+          "sha256": "3a94b594b1c2af2770d0be6842c586d4d5a238e11855d861f818dc7770f239a9"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-mv.png",
+          "bytes": 232848,
+          "sha256": "5b725883e8b39648a0f2321f0acb4e1100660f794df9f224de110b8133befd9a"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-notify.png",
+          "bytes": 157384,
+          "sha256": "79f94618f6417334ead69dd6cecfb536f0abf14f7be65de10c969dd7cc95205b"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-quality.png",
+          "bytes": 136053,
+          "sha256": "459977d4ff08d9b0106f451658b68992cabd856620bd769b356468058085f7cd"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-runs.png",
+          "bytes": 167964,
+          "sha256": "2777f0202e5405e49912c238b8a86a8833358c78a6c248a84d2a975fcd3547bf"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/390x844-settings.png",
+          "bytes": 238948,
+          "sha256": "4919fd60fb4561836a58c97883f742b2ab276d58075c09cc407e43f0b7909ace"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-catalog.png",
+          "bytes": 460614,
+          "sha256": "c20558c00496ae5271fdcb9194a42fb265ceba422593fd70c556ed4e7b2119ae"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-connections.png",
+          "bytes": 482540,
+          "sha256": "cc0348dff60bd3540db02f8016a4d5eeb63babe25cd81d181749a1029c4c4463"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-dashboard.png",
+          "bytes": 252938,
+          "sha256": "79cb7f129c2446756b6a7a29ec7ba87c8e36cf42c3737cea7c246e0b3e73334b"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-dataapi.png",
+          "bytes": 540493,
+          "sha256": "8e4ea77375eb16f993fc68180bcbee3bd63d77334705e560fc85a34a0ea8ec1c"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-drawer-open.png",
+          "bytes": 266671,
+          "sha256": "29c473f91ccb3f16448081ac8cac4f28e55290558d60758bdad3a2d0e0fd8c53"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-health.png",
+          "bytes": 424913,
+          "sha256": "71015f83939ac2a42d03ffcd27f5cc8b72fe8ce43b9e4c46c6faaf6b99dfdf00"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-jobs.png",
+          "bytes": 260039,
+          "sha256": "19eb61cfc435697005283b08b0cb3d95e89e29d0bc6c55b5d2a91a5413e8d228"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-lineage.png",
+          "bytes": 486807,
+          "sha256": "d1771381620143026d6ff1066592c9ec1d3065b3d4eedab73046ee50255a57aa"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-metrics.png",
+          "bytes": 414114,
+          "sha256": "519cb4e7742aa793a557487ed2ed3515c4d78618df81aaf841f225c832facf0a"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-modeling.png",
+          "bytes": 321386,
+          "sha256": "9066c098b9b62983f1a184d161ee153b1ab831815b9f360c542d45472b5f684b"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-mv.png",
+          "bytes": 536858,
+          "sha256": "be131dfcd72c3bf3f1c65776f49e3b1fbf3cc9fbc1d757f1ebc280993508be70"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-notify.png",
+          "bytes": 250618,
+          "sha256": "e31a88a0828bcd665d413c43a636fec5a827c984d0d09c7728c494401fe314a0"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-quality.png",
+          "bytes": 235995,
+          "sha256": "2773d942494348fefdc7363a399814f41094451f1b0177c1fa285573a731be93"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-runs.png",
+          "bytes": 303356,
+          "sha256": "7733c50c52fb54642213f19b67065254ac0f36b1ef9aec154f51398abb746851"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/768x1024-settings.png",
+          "bytes": 534630,
+          "sha256": "79bf8ba05a68ad99c04973497cba01e38ab3fa8c536b492ad28f9c9a8963ce4f"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/1440x900-confirm-model-delete.png",
+          "bytes": 494911,
+          "sha256": "5cbd6c03657fab33c2b56efa60e09ef9b83218bf42d71cade9b8d447672fa0c2"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/1440x900-datahealth-contract-editor.png",
+          "bytes": 570702,
+          "sha256": "7502e369eed62a62c6e2f59aec122dccac222da1f211a87abb9631da0652bcd8"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/1440x900-history-detail.png",
+          "bytes": 461814,
+          "sha256": "e02004c4ffcda4aa51cdf84375d81c07291ef516287318c6600a8cf56c325e20"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/1440x900-job-modal-edit.png",
+          "bytes": 534303,
+          "sha256": "e71d35a66ea0269567eee16bfea4576ee01a0523cfeab8bc8bbc97f16264ad72"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/1440x900-job-modal-new.png",
+          "bytes": 522006,
+          "sha256": "a0268947d0ea00f7e4a5ea01897cfa5d420ca84896bad2213617ba10eb662b39"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/1440x900-modeling-delete-menu.png",
+          "bytes": 523363,
+          "sha256": "4cca3e821d2df3799689114d886491c7113a4c64bc824c5d4ba324bcbb3243aa"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/1440x900-run-detail.png",
+          "bytes": 438727,
+          "sha256": "6a4428447cb842d40d32d4582fdeee3472e6a1e77ddedcd947d5325542ee8adc"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/1440x900-sql-editor.png",
+          "bytes": 405102,
+          "sha256": "6c523ba563d74b80829b6eac71bac56f9a7670c0770e0b4d0364eca1e0fbe7da"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/1440x900-target-table-picker.png",
+          "bytes": 552343,
+          "sha256": "7ac539b3bcedb8b4ca3423503740683f96191032002216f1f77a19a734b63e95"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/390x844-confirm-model-delete.png",
+          "bytes": 174015,
+          "sha256": "5e84238eafd2335176e7cb964add5838b7de16778af219fec5be2e78d101c05d"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/390x844-datahealth-contract-editor.png",
+          "bytes": 159765,
+          "sha256": "53117e52df823bdf0c46e3e528c3ae17710d3831df0788149e3b48f2f6557d23"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/390x844-history-detail.png",
+          "bytes": 150388,
+          "sha256": "871f98e39866a557168a36213bd0445180e81e007bcafe0541c6eabde7a07f83"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/390x844-job-modal-edit.png",
+          "bytes": 155278,
+          "sha256": "9302fb9b8427b3d0f444258d60fd1697d4c9bb905bb886e3c016db89852866fc"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/390x844-job-modal-new.png",
+          "bytes": 155254,
+          "sha256": "ef2a91f6e82d866174d0988d5e282354a6a601e7092fc98f505ded8e6551f3cd"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/390x844-modeling-delete-menu.png",
+          "bytes": 158373,
+          "sha256": "6231976af291185241f37bf44a0ef069d257cae6bc6c3b3a4c85d9272b4fae62"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/390x844-run-detail.png",
+          "bytes": 184189,
+          "sha256": "cad7fc61170eb82e2df20707acb9ff1ce621467006c415b6bda667f7baf911d8"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/390x844-sql-editor.png",
+          "bytes": 108375,
+          "sha256": "0ee0b0ac0e245d22c895acf8928729202a291f541c4fe02bae47c939fbb9831f"
+        },
+        {
+          "path": "docs/audit/frontend-screenshots-round4-final/overlays/390x844-target-table-picker.png",
+          "bytes": 165671,
+          "sha256": "88d551564afeea265ee7652edcf6ddcb26eae40369c9e475e596a9c7fdfc2e03"
+        }
+      ]
+    }
+  ],
+  "source_line_counts": [
+    {
+      "file": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "exists": true,
+      "total_lines": 742,
+      "non_empty_lines": 669,
+      "bytes": 97458,
+      "sha256": "dfa9dc52a4dd559c787cde8e00ab4a125333a3dd96cbe839bad6d28f4b904086"
+    },
+    {
+      "file": "scripts/build_frontend_evidence_manifest.mjs",
+      "exists": true,
+      "total_lines": 648,
+      "non_empty_lines": 610,
+      "bytes": 32374,
+      "sha256": "1dc9303eecaee29001e2179fcbbf6c8b3ebbd4de026834c1f0d936f50397ee87"
+    },
+    {
+      "file": "scripts/build_round4_report.mjs",
+      "exists": true,
+      "total_lines": 586,
+      "non_empty_lines": 551,
+      "bytes": 34982,
+      "sha256": "356faff31499011b0da784178985868d528bef1624c067730aed87efabafb526"
+    },
+    {
+      "file": "scripts/doris_round4_integration.py",
+      "exists": true,
+      "total_lines": 2321,
+      "non_empty_lines": 2110,
+      "bytes": 106713,
+      "sha256": "757aec5c7461e4af6a3d8c00d2d402634691885da288bd43a4c9bf11259321e7"
+    },
+    {
+      "file": "scripts/frontend_evidence_consistency.mjs",
+      "exists": true,
+      "total_lines": 1004,
+      "non_empty_lines": 960,
+      "bytes": 67570,
+      "sha256": "51159b3b93cb935542ab4947bc5a9d95f676a087190ad254eddeba02fc3ed7a5"
+    },
+    {
+      "file": "scripts/frontend_jobform_perf_round4.mjs",
+      "exists": true,
+      "total_lines": 882,
+      "non_empty_lines": 859,
+      "bytes": 48175,
+      "sha256": "582d1671d1f439b8692ec582ff75ac937770cdaf2da377666b7972be6c882891"
+    },
+    {
+      "file": "scripts/frontend_jobs_cursor_round4.mjs",
+      "exists": true,
+      "total_lines": 1157,
+      "non_empty_lines": 1119,
+      "bytes": 63270,
+      "sha256": "fb78654f0e219eec95661ed145c97d2035a63b2f1cf926bb020ce0e3f8a5b6f2"
+    },
+    {
+      "file": "scripts/frontend_jobs_perf_round4.mjs",
+      "exists": true,
+      "total_lines": 862,
+      "non_empty_lines": 834,
+      "bytes": 48689,
+      "sha256": "057f054ec2f4099d10af2c09420cf7892fde1f01df5917407bc0a02d92c05d9a"
+    },
+    {
+      "file": "scripts/frontend_perf_round4_lib.mjs",
+      "exists": true,
+      "total_lines": 402,
+      "non_empty_lines": 397,
+      "bytes": 18176,
+      "sha256": "012bd5e8c09400564232e389b2487fdc406e0d1614ef038e25c796e9c525d152"
+    },
+    {
+      "file": "scripts/frontend_runs_virtual_round4.mjs",
+      "exists": true,
+      "total_lines": 1324,
+      "non_empty_lines": 1283,
+      "bytes": 81371,
+      "sha256": "817e92020f125a7ed32b07b9431de8279e54befa69b036c7499389f3cfca650d"
+    },
+    {
+      "file": "scripts/lib/evidence-common.mjs",
+      "exists": true,
+      "total_lines": 1056,
+      "non_empty_lines": 1005,
+      "bytes": 63010,
+      "sha256": "d2bda6486bcd8f5d5e7940bdd0c5f15f51a71dcbc778bdf090853f8bda2f9e12"
+    },
+    {
+      "file": "scripts/round4_check_impl.mjs",
+      "exists": true,
+      "total_lines": 878,
+      "non_empty_lines": 842,
+      "bytes": 70643,
+      "sha256": "271ef5576be8caf48fb7c09688ab5dc36d513fe31b5c07592349ee08c4e00d5a"
+    },
+    {
+      "file": "scripts/round4_lib.mjs",
+      "exists": true,
+      "total_lines": 261,
+      "non_empty_lines": 242,
+      "bytes": 12126,
+      "sha256": "59335e4078d9e57c3df0a43af678d5808a8a5ee0d62a8841401a446d135ccef7"
+    },
+    {
+      "file": "scripts/round4_manifest_impl.mjs",
+      "exists": true,
+      "total_lines": 622,
+      "non_empty_lines": 598,
+      "bytes": 36510,
+      "sha256": "06a16f83e1f57a819f9151f2e4bb41f245be288ae8ce91bcc3f969e9add8f1dd"
+    },
+    {
+      "file": "scripts/round4_run_evidence.mjs",
+      "exists": true,
+      "total_lines": 552,
+      "non_empty_lines": 528,
+      "bytes": 25793,
+      "sha256": "8ea24445bac39bbb2bbf90c5b24e58eceb14deae8fab421b7c0d23d304482383"
+    },
+    {
+      "file": "web/src/components/jobs/JobForm.vue",
+      "exists": true,
+      "total_lines": 1533,
+      "non_empty_lines": 1457,
+      "bytes": 65266,
+      "sha256": "15846413513db8240b05eabdf6f3b55604eaca2b1b9d6beb691fc9eb29a24af8"
+    },
+    {
+      "file": "web/src/lib/jobsCursor.ts",
+      "exists": true,
+      "total_lines": 103,
+      "non_empty_lines": 96,
+      "bytes": 4565,
+      "sha256": "671a920ca4b34cfcf3cafeb8ec78d44c84e900f96d53a2ae16219a61a2506ebc"
+    },
+    {
+      "file": "web/src/lib/jobsList.ts",
+      "exists": true,
+      "total_lines": 309,
+      "non_empty_lines": 278,
+      "bytes": 12574,
+      "sha256": "f178982310e80e77438d9ce56063e87b330316b3b8c28c848492cab615c42163"
+    },
+    {
+      "file": "web/src/views/Jobs.vue",
+      "exists": true,
+      "total_lines": 1900,
+      "non_empty_lines": 1848,
+      "bytes": 58660,
+      "sha256": "c4ce3668315372040c48a5649dfd5f49fa9ea003dffb3423f9726b72ad87feca"
+    },
+    {
+      "file": "web/src/views/Runs.vue",
+      "exists": true,
+      "total_lines": 1533,
+      "non_empty_lines": 1462,
+      "bytes": 79163,
+      "sha256": "8caba7134ba0c7d74b65c34794c8a4ca99ce6a28e68ad76c38e1fff93278bf03"
+    },
+    {
+      "file": "web/src/views/useJobsListModel.ts",
+      "exists": true,
+      "total_lines": 519,
+      "non_empty_lines": 475,
+      "bytes": 19593,
+      "sha256": "8f11ac6700a5766f53f7325c831bffb5a803bb273935a382c9166a89ba7b2a25"
+    },
+    {
+      "file": "web/src/views/useRunsHistory.ts",
+      "exists": true,
+      "total_lines": 738,
+      "non_empty_lines": 683,
+      "bytes": 27148,
+      "sha256": "555596a6106e00394fea73fb45379fa061b20704962837618e629fd49387110d"
+    }
+  ],
+  "line_count_definition": "total_lines = LF(0x0A) 字节数（CRLF 计 1 行；非空且末尾无换行时补计最后一行，等价于 wc -l 常用语义），包含空行；non_empty_lines 仅作附加说明，报告必须引用 total_lines。",
+  "line_count_source": "worktree",
+  "baseline_head": "973f62af65d48f2de958cab7008fb17bbdf7ffd2",
+  "baseline_line_counts": [
+    {
+      "file": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "exists": false,
+      "total_lines": null,
+      "non_empty_lines": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "file": "scripts/build_frontend_evidence_manifest.mjs",
+      "exists": true,
+      "total_lines": 639,
+      "non_empty_lines": 602,
+      "bytes": 31845,
+      "sha256": "e2cf462bf133d461d640906297bbbffe16a6a842a3682c9dd717b56d7308b514"
+    },
+    {
+      "file": "scripts/build_round4_report.mjs",
+      "exists": false,
+      "total_lines": null,
+      "non_empty_lines": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "file": "scripts/doris_round4_integration.py",
+      "exists": false,
+      "total_lines": null,
+      "non_empty_lines": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "file": "scripts/frontend_evidence_consistency.mjs",
+      "exists": true,
+      "total_lines": 973,
+      "non_empty_lines": 929,
+      "bytes": 66172,
+      "sha256": "3eef531fe7ad5e2b31b03cd2f7cd78acc0e406f2b0b8ddf1f5a3417d937232aa"
+    },
+    {
+      "file": "scripts/frontend_jobform_perf_round4.mjs",
+      "exists": false,
+      "total_lines": null,
+      "non_empty_lines": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "file": "scripts/frontend_jobs_cursor_round4.mjs",
+      "exists": false,
+      "total_lines": null,
+      "non_empty_lines": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "file": "scripts/frontend_jobs_perf_round4.mjs",
+      "exists": false,
+      "total_lines": null,
+      "non_empty_lines": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "file": "scripts/frontend_perf_round4_lib.mjs",
+      "exists": false,
+      "total_lines": null,
+      "non_empty_lines": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "file": "scripts/frontend_runs_virtual_round4.mjs",
+      "exists": false,
+      "total_lines": null,
+      "non_empty_lines": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "file": "scripts/lib/evidence-common.mjs",
+      "exists": true,
+      "total_lines": 924,
+      "non_empty_lines": 877,
+      "bytes": 52944,
+      "sha256": "836f736f113f6084464f2523b36b8c56d7c984a2106c0ba7ff6fe0ab4d6a136b"
+    },
+    {
+      "file": "scripts/round4_check_impl.mjs",
+      "exists": false,
+      "total_lines": null,
+      "non_empty_lines": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "file": "scripts/round4_lib.mjs",
+      "exists": false,
+      "total_lines": null,
+      "non_empty_lines": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "file": "scripts/round4_manifest_impl.mjs",
+      "exists": false,
+      "total_lines": null,
+      "non_empty_lines": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "file": "scripts/round4_run_evidence.mjs",
+      "exists": false,
+      "total_lines": null,
+      "non_empty_lines": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "file": "web/src/components/jobs/JobForm.vue",
+      "exists": true,
+      "total_lines": 3149,
+      "non_empty_lines": 3009,
+      "bytes": 111656,
+      "sha256": "4e8c9a2b0365586a65366d2ead9000c99b979daedf5c8daa18d74cb83b6c36c3"
+    },
+    {
+      "file": "web/src/lib/jobsCursor.ts",
+      "exists": true,
+      "total_lines": 103,
+      "non_empty_lines": 96,
+      "bytes": 4565,
+      "sha256": "671a920ca4b34cfcf3cafeb8ec78d44c84e900f96d53a2ae16219a61a2506ebc"
+    },
+    {
+      "file": "web/src/lib/jobsList.ts",
+      "exists": true,
+      "total_lines": 273,
+      "non_empty_lines": 245,
+      "bytes": 10326,
+      "sha256": "b4ccab4f471c8c215d6d9fe98425bf474e316cd1a3be41b6f1764f1c512c4f18"
+    },
+    {
+      "file": "web/src/views/Jobs.vue",
+      "exists": true,
+      "total_lines": 1772,
+      "non_empty_lines": 1722,
+      "bytes": 51315,
+      "sha256": "efc44bd41c4269af5ffc013c6f02f90b87aa39aa54eb329ec790292923326ddb"
+    },
+    {
+      "file": "web/src/views/Runs.vue",
+      "exists": true,
+      "total_lines": 1380,
+      "non_empty_lines": 1314,
+      "bytes": 68631,
+      "sha256": "cf456ff340475537e245d0ce88a25340baaf26f0aff3f5e3a2af60126eca876f"
+    },
+    {
+      "file": "web/src/views/useJobsListModel.ts",
+      "exists": true,
+      "total_lines": 228,
+      "non_empty_lines": 205,
+      "bytes": 7648,
+      "sha256": "add2262ad7af98ec0a11444bd7fb84e519849912babc50523bc0eee05fad82a9"
+    },
+    {
+      "file": "web/src/views/useRunsHistory.ts",
+      "exists": true,
+      "total_lines": 672,
+      "non_empty_lines": 618,
+      "bytes": 23843,
+      "sha256": "d52852d7edf1efb985987017fd3f5cf6f0fd7a5abb24d3ca52b352d61c1542f1"
+    }
+  ],
+  "test_files": [
+    {
+      "file": "scripts/__tests__/round4-evidence-selftest.mjs",
+      "exists": true,
+      "sha256": "485e9f87dd28030c4e9ffac18ca56171c4bec14a9114ae282bcc98faf6b214dc",
+      "bytes": 30947,
+      "total_lines": 405
+    },
+    {
+      "file": "web/src/components/jobs/__tests__/JobForm.test.ts",
+      "exists": true,
+      "sha256": "800cdbc685f28327a788959befb43afa2511524f2827afde93b568adb50252ab",
+      "bytes": 40950,
+      "total_lines": 1004
+    },
+    {
+      "file": "web/src/components/jobs/__tests__/stubs/JobDraftBannerStub.ts",
+      "exists": true,
+      "sha256": "a66a3db6011ec699330aea90fb8d0e6e5a8f382297bd6fc827f838e3902aa8d7",
+      "bytes": 1118,
+      "total_lines": 24
+    },
+    {
+      "file": "web/src/components/jobs/__tests__/stubs/SourceBrowserStub.ts",
+      "exists": true,
+      "sha256": "3322a29806715ecfa1c4e04501d3fac6e25c0d1cb12b2ababa73904efcc05598",
+      "bytes": 627,
+      "total_lines": 21
+    },
+    {
+      "file": "web/src/components/jobs/__tests__/useJobDependencies.test.ts",
+      "exists": true,
+      "sha256": "d220619fa9326b2f67dcf7e0cae90afdc8ada00e2b5ccd49402ae6782552e0ed",
+      "bytes": 11164,
+      "total_lines": 281
+    },
+    {
+      "file": "web/src/components/jobs/__tests__/useJobLeaveGuard.test.ts",
+      "exists": true,
+      "sha256": "1527d2dee1830fc373df1529dbbe430adb4cc1229e74a26bf229d7c1cb6c6fdc",
+      "bytes": 9616,
+      "total_lines": 247
+    },
+    {
+      "file": "web/src/components/runs/__tests__/RunsHistoryVirtualList.test.ts",
+      "exists": true,
+      "sha256": "ee51d82da3623d6c28ffde0bbc2cd4f0e19efefc8e673b91b38101a500325b4e",
+      "bytes": 11341,
+      "total_lines": 263
+    },
+    {
+      "file": "web/src/lib/__tests__/jobsGroupsPagination.test.ts",
+      "exists": true,
+      "sha256": "146a094bafc54bac2e573233c8170800792c3375234c85e3fd3a22421019ea36",
+      "bytes": 13567,
+      "total_lines": 307
+    },
+    {
+      "file": "web/src/lib/__tests__/jobsPagination.test.ts",
+      "exists": true,
+      "sha256": "6b6854602b5481b1e88719e1268045c4e7a24e1ce344e0a073eae078dfc78bda",
+      "bytes": 7356,
+      "total_lines": 198
+    },
+    {
+      "file": "web/src/lib/__tests__/runsHistoryView.test.ts",
+      "exists": true,
+      "sha256": "edcf16827e95df3df0c5fea39c00347519fd9d609d5c80850b9d3e1b89275429",
+      "bytes": 5468,
+      "total_lines": 120
+    },
+    {
+      "file": "web/src/lib/__tests__/virtualList.test.ts",
+      "exists": true,
+      "sha256": "b4b4d1998e1d0bc8556c4e9d1552141b565356d6b1a19b89b1cfaee93cbe71bc",
+      "bytes": 7411,
+      "total_lines": 165
+    },
+    {
+      "file": "web/src/views/__tests__/JobDesigner.test.ts",
+      "exists": true,
+      "sha256": "30e080f5ff79889df5b2001f2a3ab7ac874b2fff34afc1b978ec65fcecb6ab84",
+      "bytes": 6601,
+      "total_lines": 167
+    },
+    {
+      "file": "web/src/views/__tests__/useJobsListModel.test.ts",
+      "exists": true,
+      "sha256": "918665eaec82926d759a541b5241d0813341fa2ad9a024e72dd2ffed5fe8259c",
+      "bytes": 33357,
+      "total_lines": 909
+    },
+    {
+      "file": "web/src/views/__tests__/useRunsHistory.test.ts",
+      "exists": true,
+      "sha256": "c0c71923c5601aac17eb8c77b4d54cb3da3ecb4e0d03c8d5d65596922bb4a8f3",
+      "bytes": 28631,
+      "total_lines": 745
+    }
+  ],
+  "test_files_from_git_diff": {
+    "baseline_head": "973f62af65d48f2de958cab7008fb17bbdf7ffd2",
+    "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+    "matched": 14
+  },
+  "report": {
+    "path": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+    "sha256": "dfa9dc52a4dd559c787cde8e00ab4a125333a3dd96cbe839bad6d28f4b904086",
+    "bytes": 97458
+  },
+  "report_claims": [
+    {
+      "id": "line-01",
+      "file": "scripts/build_frontend_evidence_manifest.mjs",
+      "text": "`scripts/build_frontend_evidence_manifest.mjs` | 648",
+      "value": 648,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-02",
+      "file": "scripts/build_round4_report.mjs",
+      "text": "`scripts/build_round4_report.mjs` | 586",
+      "value": 586,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-03",
+      "file": "scripts/doris_round4_integration.py",
+      "text": "`scripts/doris_round4_integration.py` | 2321",
+      "value": 2321,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-04",
+      "file": "scripts/frontend_evidence_consistency.mjs",
+      "text": "`scripts/frontend_evidence_consistency.mjs` | 1004",
+      "value": 1004,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-05",
+      "file": "scripts/frontend_jobform_perf_round4.mjs",
+      "text": "`scripts/frontend_jobform_perf_round4.mjs` | 882",
+      "value": 882,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-06",
+      "file": "scripts/frontend_jobs_cursor_round4.mjs",
+      "text": "`scripts/frontend_jobs_cursor_round4.mjs` | 1157",
+      "value": 1157,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-07",
+      "file": "scripts/frontend_jobs_perf_round4.mjs",
+      "text": "`scripts/frontend_jobs_perf_round4.mjs` | 862",
+      "value": 862,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-08",
+      "file": "scripts/frontend_perf_round4_lib.mjs",
+      "text": "`scripts/frontend_perf_round4_lib.mjs` | 402",
+      "value": 402,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-09",
+      "file": "scripts/frontend_runs_virtual_round4.mjs",
+      "text": "`scripts/frontend_runs_virtual_round4.mjs` | 1324",
+      "value": 1324,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-10",
+      "file": "scripts/lib/evidence-common.mjs",
+      "text": "`scripts/lib/evidence-common.mjs` | 1056",
+      "value": 1056,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-11",
+      "file": "scripts/round4_check_impl.mjs",
+      "text": "`scripts/round4_check_impl.mjs` | 878",
+      "value": 878,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-12",
+      "file": "scripts/round4_lib.mjs",
+      "text": "`scripts/round4_lib.mjs` | 261",
+      "value": 261,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-13",
+      "file": "scripts/round4_manifest_impl.mjs",
+      "text": "`scripts/round4_manifest_impl.mjs` | 622",
+      "value": 622,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-14",
+      "file": "scripts/round4_run_evidence.mjs",
+      "text": "`scripts/round4_run_evidence.mjs` | 552",
+      "value": 552,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-15",
+      "file": "web/src/components/jobs/JobForm.vue",
+      "text": "`web/src/components/jobs/JobForm.vue` | 1533",
+      "value": 1533,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-16",
+      "file": "web/src/lib/jobsCursor.ts",
+      "text": "`web/src/lib/jobsCursor.ts` | 103",
+      "value": 103,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-17",
+      "file": "web/src/lib/jobsList.ts",
+      "text": "`web/src/lib/jobsList.ts` | 309",
+      "value": 309,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-18",
+      "file": "web/src/views/Jobs.vue",
+      "text": "`web/src/views/Jobs.vue` | 1900",
+      "value": 1900,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-19",
+      "file": "web/src/views/Runs.vue",
+      "text": "`web/src/views/Runs.vue` | 1533",
+      "value": 1533,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-20",
+      "file": "web/src/views/useJobsListModel.ts",
+      "text": "`web/src/views/useJobsListModel.ts` | 519",
+      "value": 519,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    },
+    {
+      "id": "line-21",
+      "file": "web/src/views/useRunsHistory.ts",
+      "text": "`web/src/views/useRunsHistory.ts` | 738",
+      "value": 738,
+      "report": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "note": "auto: total_lines（含空行；报告行数与 manifest.sha256 绑定）"
+    }
+  ],
+  "report_claims_file": "docs/audit/frontend-round4-report-claims.json",
+  "report_claims_sidecar_sha256": "d10d91963a1d82eeb595984473ae36d03f1674e490fd8fc08492785a368a2665",
+  "extra_artifacts": [
+    {
+      "key": "audit_failed_legacy",
+      "file": "docs/audit/frontend-audit-round4-final.json",
+      "sha256": "8fd750c4a0ad8e7b4f3229536231afe4781ae0b16742aae184bccca350edeef3",
+      "bytes": 3490540,
+      "note": "legacy audit harness clean 重跑留档（code_head=9465bf6、worktree_clean=true、source_stable=true、exit_code=1、730/735 passed、warnings 75、screenshots 75）：5 个失败全为 /jobs .stat.err 半透明胶囊被 legacy audit 启发式误判内容卡（非产品失败；未改断言/产品）。不作为 strict evidence。"
+    },
+    {
+      "key": "doris_verification_md",
+      "file": "docs/audit/DORIS_ROUND4_VERIFICATION.md",
+      "sha256": "db757c9610bfe318bc57ddfe24c230f28c5405109f0ed7e2737e72ea832afa1e",
+      "bytes": 31170,
+      "note": null
+    },
+    {
+      "key": "jobform_perf_baseline",
+      "file": "docs/audit/frontend-jobform-perf-round4-baseline.json",
+      "sha256": "f69bdcb10306b82362cbb669f70399689d9a67b18157f855cd3640e98f37cb84",
+      "bytes": 1404258,
+      "note": null
+    },
+    {
+      "key": "jobs_perf_baseline",
+      "file": "docs/audit/frontend-jobs-perf-round4-baseline.json",
+      "sha256": "09749bc80defe3499da4ffabcb5469f7374e04abb15443f61ed16e5909e15516",
+      "bytes": 1890728,
+      "note": null
+    },
+    {
+      "key": "legacy_audit_known_false_positive_log",
+      "file": "docs/audit/legacy-audit-round4-known-false-positive.log",
+      "sha256": "3b59de89f9f6ebc80977a4ba1a8a3a44243c3ad76c4280f0492f112aa795bf60",
+      "bytes": 1468,
+      "note": "legacy audit 5 条 .stat.err 误报的说明/原始失败记录"
+    },
+    {
+      "key": "perf_comparison_all",
+      "file": "docs/audit/frontend-perf-round4-comparison-all.json",
+      "sha256": "24b95412874e44fd243631829104a39a26f9fa4ac677f3736c576c4189281d25",
+      "bytes": 177051,
+      "note": null
+    },
+    {
+      "key": "perf_comparison_json",
+      "file": "docs/audit/frontend-perf-round4-comparison.json",
+      "sha256": "3b39d5c7557824e5851882b5f0dd8fd4b28749272c5d81e5e9259538c797144f",
+      "bytes": 74234,
+      "note": null
+    },
+    {
+      "key": "perf_comparison_md",
+      "file": "docs/audit/frontend-perf-round4-comparison.md",
+      "sha256": "be6398cdae1d88ce249c584351cd0b420415b05f2a80e8515a47b5a4d5db819a",
+      "bytes": 21760,
+      "note": null
+    },
+    {
+      "key": "runs_baseline_fix",
+      "file": "docs/audit/round4/frontend-runs-virtual-round4-baseline-fix.json",
+      "sha256": "75ffbf5b463a4abfd8e8264ff156692f282a1ef182a17f352f115f6293a42fd7",
+      "bytes": 555053,
+      "note": null
+    },
+    {
+      "key": "runs_compare_script",
+      "file": "docs/audit/round4/frontend_runs_virtual_compare_round4.mjs",
+      "sha256": "7f705872fb6125efa59f179dae63024486744483aac0a329c3c1fce2bd44c70c",
+      "bytes": 42640,
+      "note": null
+    },
+    {
+      "key": "runs_notes",
+      "file": "docs/audit/round4/frontend-runs-virtual-round4-notes.md",
+      "sha256": "440ad1b05ca7fb2605ffd7e4251d38b35f0119bd5f05308d5fdcc482838248b3",
+      "bytes": 18862,
+      "note": null
+    },
+    {
+      "key": "runs_virtual_baseline",
+      "file": "docs/audit/round4/frontend-runs-virtual-round4-baseline.json",
+      "sha256": "09ceaa6a579d30d7032300901df974321143d45788004a73dcd125cd93451b68",
+      "bytes": 1181443,
+      "note": null
+    },
+    {
+      "key": "runs_virtual_checks",
+      "file": "docs/audit/round4/frontend-runs-virtual-round4-checks.json",
+      "sha256": "6b2d1111953660f0102b6b9947a7dda92973f3e8717e4b29d5c259b504aa1fdc",
+      "bytes": 31210,
+      "note": null
+    },
+    {
+      "key": "rust_final_result",
+      "file": "docs/audit/rust-round4-final-result.json",
+      "sha256": "1d35e98d3f187e499fadfe3c0effa2648e663574899e767af3b60873af4a1cb2",
+      "bytes": 4344,
+      "note": "Rust 全量最终结果：lib 407 passed/0 failed/1 ignored + sec01 4 passed；fmt exit0；clippy exit0"
+    },
+    {
+      "key": "web_build_final_log",
+      "file": "docs/audit/web-build-round4-final.log",
+      "sha256": "d138f27a8d0b4385a7a67512aee566e8aedf7b92ad23669ada386efc7915ad3b",
+      "bytes": 4616,
+      "note": null
+    },
+    {
+      "key": "web_check_final_log",
+      "file": "docs/audit/web-check-round4-final.log",
+      "sha256": "92dd9ff49039b5fc0402b7e93e23663320b7e30ea1345df787e577ffb4f31aba",
+      "bytes": 18075,
+      "note": null
+    },
+    {
+      "key": "web_vitest_final_log",
+      "file": "docs/audit/web-vitest-round4-final.log",
+      "sha256": "6c663922a1c1dab1c20b82ae6dcbffa6a4318dfd624fd07cced1060a25882c98",
+      "bytes": 7316,
+      "note": null
+    }
+  ],
+  "baseline_exceptions": [],
+  "ci": {
+    "status": "external_blocked",
+    "workflow_in_main": false,
+    "actions_run": null,
+    "actions_url": null,
+    "workflow_file_pending": "docs/audit/frontend-quality-ci-pending.yml",
+    "note": "用户明确本轮不改 .github/CI；workflow 未进 main、Actions 未运行；pending yml 文件存在不等于已运行。",
+    "workflow_file_pending_exists": true,
+    "workflow_file_pending_sha256": "f12768b47e1b69581115246724b4ece9bb13ef142726d55a77dac643fbf2a06a",
+    "workflow_sha256": null,
+    "presence_is_not_execution": true
+  },
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": [
+      "1.60.0-alpha-1774999321000"
+    ],
+    "browsers": [
+      "Microsoft Edge (Playwright Chromium) 159.0.4402.55",
+      "Microsoft Edge (Playwright Chromium, headless) 159.0.4402.55",
+      "chromium 159.0.4402.55"
+    ],
+    "edge": "Microsoft Edge (Playwright Chromium) 159.0.4402.55",
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "per_evidence": {
+      "audit_selftest": {
+        "environment_id": "env-c040104a7915",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": "11.21.0",
+          "playwright": "1.60.0-alpha-1774999321000",
+          "browser": "chromium 159.0.4402.55",
+          "os": "win32 10.0.26100",
+          "arch": "x64"
+        }
+      },
+      "behavior_regression": {
+        "environment_id": "env-c040104a7915",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": "11.21.0",
+          "playwright": "1.60.0-alpha-1774999321000",
+          "browser": "chromium 159.0.4402.55",
+          "os": "win32 10.0.26100",
+          "arch": "x64"
+        }
+      },
+      "capture": {
+        "environment_id": "env-c040104a7915",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": "11.21.0",
+          "playwright": "1.60.0-alpha-1774999321000",
+          "browser": "chromium 159.0.4402.55",
+          "os": "win32 10.0.26100",
+          "arch": "x64"
+        }
+      },
+      "doris": {
+        "environment_id": "env-d8571a064063",
+        "environment_source": "evidence",
+        "summary": {
+          "node": null,
+          "npm": null,
+          "playwright": null,
+          "browser": null,
+          "os": "Windows-2022Server-10.0.26100-SP0",
+          "arch": null
+        }
+      },
+      "draft_concurrency": {
+        "environment_id": "env-f73bff572aae",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": "11.21.0",
+          "playwright": "1.60.0-alpha-1774999321000",
+          "browser": "Microsoft Edge (Playwright Chromium) 159.0.4402.55",
+          "os": "win32 10.0.26100",
+          "arch": "x64"
+        }
+      },
+      "draft_recovery": {
+        "environment_id": "env-f73bff572aae",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": "11.21.0",
+          "playwright": "1.60.0-alpha-1774999321000",
+          "browser": "Microsoft Edge (Playwright Chromium) 159.0.4402.55",
+          "os": "win32 10.0.26100",
+          "arch": "x64"
+        }
+      },
+      "job_safety": {
+        "environment_id": "env-f73bff572aae",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": "11.21.0",
+          "playwright": "1.60.0-alpha-1774999321000",
+          "browser": "Microsoft Edge (Playwright Chromium) 159.0.4402.55",
+          "os": "win32 10.0.26100",
+          "arch": "x64"
+        }
+      },
+      "jobform_perf_after": {
+        "environment_id": "env-046ff2ce34e4",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": null,
+          "playwright": "1.60.0-alpha-1774999321000",
+          "browser": "Microsoft Edge (Playwright Chromium, headless) 159.0.4402.55",
+          "os": "win32 10.0.26100",
+          "arch": "x64"
+        }
+      },
+      "jobs_cursor": {
+        "environment_id": "env-c040104a7915",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": "11.21.0",
+          "playwright": "1.60.0-alpha-1774999321000",
+          "browser": "chromium 159.0.4402.55",
+          "os": "win32 10.0.26100",
+          "arch": "x64"
+        }
+      },
+      "jobs_perf_after": {
+        "environment_id": "env-046ff2ce34e4",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": null,
+          "playwright": "1.60.0-alpha-1774999321000",
+          "browser": "Microsoft Edge (Playwright Chromium, headless) 159.0.4402.55",
+          "os": "win32 10.0.26100",
+          "arch": "x64"
+        }
+      },
+      "pagination_regression": {
+        "environment_id": "env-c040104a7915",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": "11.21.0",
+          "playwright": "1.60.0-alpha-1774999321000",
+          "browser": "chromium 159.0.4402.55",
+          "os": "win32 10.0.26100",
+          "arch": "x64"
+        }
+      },
+      "review_checks": {
+        "environment_id": "env-f73bff572aae",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": "11.21.0",
+          "playwright": "1.60.0-alpha-1774999321000",
+          "browser": "Microsoft Edge (Playwright Chromium) 159.0.4402.55",
+          "os": "win32 10.0.26100",
+          "arch": "x64"
+        }
+      },
+      "runs_virtual_after": {
+        "environment_id": "env-296a4aeba92a",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": "11.21.0",
+          "playwright": null,
+          "browser": "Microsoft Edge (Playwright Chromium, headless) 159.0.4402.55",
+          "os": "Win32",
+          "arch": null
+        }
+      },
+      "visual_metrics": {
+        "environment_id": "env-f73bff572aae",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": "11.21.0",
+          "playwright": "1.60.0-alpha-1774999321000",
+          "browser": "Microsoft Edge (Playwright Chromium) 159.0.4402.55",
+          "os": "win32 10.0.26100",
+          "arch": "x64"
+        }
+      },
+      "visual_metrics_selftest": {
+        "environment_id": "env-d7db101b4a1a",
+        "environment_source": "evidence",
+        "summary": {
+          "node": "v26.12.1",
+          "npm": "11.21.0",
+          "playwright": null,
+          "browser": null,
+          "os": "win32 10.0.26100",
+          "arch": "x64"
+        }
+      }
+    }
+  },
+  "verification": {
+    "classifications": {
+      "audit_selftest": {
+        "class": "mock",
+        "mocked": true,
+        "real": false,
+        "note": "本地临时 HTTP fixture + 真实 Playwright 驱动审计判定函数（fixture 数据为合成）；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致"
+      },
+      "behavior_regression": {
+        "class": "mixed",
+        "mocked": true,
+        "real": false,
+        "note": "真实 QA 页面/接口 + 记录到的 mocked responses（见 summary.http.mocked_responses）；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致"
+      },
+      "capture": {
+        "class": "real",
+        "mocked": false,
+        "real": true,
+        "note": "真实本地 QA 页面/临时 QA 模型；overlay 截图写入 docs/audit/frontend-screenshots-round4-final/overlays；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致"
+      },
+      "doris": {
+        "class": "real",
+        "mocked": false,
+        "real": true,
+        "note": "真实 Doris（QA 隔离数据库/prefix）+ 真实 QA SQLite + 本地 isolated QA backend；无 mock；由 pagination-contract 在 clean code_head 上真实重跑 producer；runner 以只读校验器记录运行（result=passed 或 blocked 均可，blocked 时 runner 自动记 blocked/exit_code=null/attempt_exit_code=0）"
+      },
+      "draft_concurrency": {
+        "class": "mixed",
+        "mocked": true,
+        "real": false,
+        "note": "真实本地 QA 页面/IndexedDB 租约并发；LOCK-06 用 page.route mock /api/auth/me 模拟双用户（该 mock 未计入 summary.http.mocked_responses）；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致"
+      },
+      "draft_recovery": {
+        "class": "real",
+        "mocked": false,
+        "real": true,
+        "note": "真实本地 QA 页面/IndexedDB 草稿恢复；未记录 mock 响应；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致"
+      },
+      "job_safety": {
+        "class": "real",
+        "mocked": false,
+        "real": true,
+        "note": "真实本地 QA 页面/任务；未记录 mock 响应；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致"
+      },
+      "jobform_perf_after": {
+        "class": "mixed",
+        "mocked": true,
+        "real": false,
+        "note": "JobForm 流程 mock 依赖/保存数据 + 真实 QA 临时任务（详见 scenarios[].data_source）；producer 原始元数据保留在 evidence JSON（manifest 该条为只读校验运行记录）"
+      },
+      "jobs_cursor": {
+        "class": "mixed",
+        "mocked": true,
+        "real": false,
+        "note": "Playwright route mock 数据集 + 真实 QA /api/jobs/groups（SQLite）；详见 evidence.mock / real_qa；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致"
+      },
+      "jobs_perf_after": {
+        "class": "mixed",
+        "mocked": true,
+        "real": false,
+        "note": "2000/5000 合成任务 mock + 真实 QA 页面/build；不是真实生产 P75；producer 原始元数据保留在 evidence JSON（manifest 该条为只读校验运行记录）"
+      },
+      "pagination_regression": {
+        "class": "mixed",
+        "mocked": true,
+        "real": false,
+        "note": "真实 QA cursor API（/api/jobs/groups 等）+ mock 历史分页检查；详见 evidence.summary.mode/mocked_history_checks/real_cursor_checks；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致"
+      },
+      "review_checks": {
+        "class": "real",
+        "mocked": false,
+        "real": true,
+        "note": "真实本地 QA 页面标题/筛选控件计算样式检查；无 mock 响应；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致"
+      },
+      "runs_virtual_after": {
+        "class": "mixed",
+        "mocked": true,
+        "real": false,
+        "note": "Playwright route mock runs 数据集 + runs-real-desktop 真实 QA；producer 原始 command/started_at/finished_at 保留在 evidence JSON；runner 仅执行只读完整性校验（manifest 该条 command/时间为校验运行记录）"
+      },
+      "visual_metrics": {
+        "class": "real",
+        "mocked": false,
+        "real": true,
+        "note": "真实本地 QA 构建 DOM/对比度/触控/溢出测量；无 mock 响应；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致"
+      },
+      "visual_metrics_selftest": {
+        "class": "mock",
+        "mocked": true,
+        "real": false,
+        "note": "合成 summary 输入驱动 buildVisualFailures 的 fixture 自测（不是运行时页面证据）；E2E 由 root 并行组真实执行（producer 的 command/started_at/finished_at 保留在 evidence JSON），runner 以只读校验器记录运行并通过 exit 0；校验 schema/git_head=9465bf6/clean/stable/exit_code=0/failures=0/派生 summary 一致"
+      }
+    },
+    "real_environment_verified": false,
+    "not_verified": [
+      "真实生产 HANA/Doris（Doris 仅隔离 QA database 验证，非生产）",
+      "真实硬件 GPU（headless 软件渲染；gpu_verified=false）",
+      "真实用户 P75 性能（实验室单次采样，非 RUM）",
+      "真实屏幕阅读器、中文 IME、物理触屏、Safari/Firefox",
+      "GitHub Actions 实际运行（workflow 未进 main）",
+      "legacy audit harness 的 /jobs .stat.err 半透明徽标误报（audit 未通过 730/735；非 strict evidence）"
+    ],
+    "external_evidence": [],
+    "note": null
+  },
+  "open_items": [
+    "GitHub Actions workflow 未进 main / 未运行（用户明确本轮不改 .github/CI）",
+    "legacy audit harness 本轮 730/735、exit 1：唯一失败是 /jobs 页 .stat.err 半透明胶囊徽标被 legacy 审计启发式误判为“内容卡非不透明背景”（5 视口各 1 条）；未修改审计断言/产品以通过；audit 不作为 strict evidence，仅作 extra artifact/已知失败留档。若 QA stats.failed>0 触发该 error 徽标即出现，不是内容卡材质违规。",
+    "真实硬件 GPU 未验证（headless 软件渲染，gpu_verified=false）",
+    "真实用户 P75 性能未验证（实验室单次采样，非 RUM）",
+    "真实屏幕阅读器/中文 IME/物理触屏/Safari/Firefox 未验证",
+    "真实生产 HANA/Doris 未验证（Doris 仅隔离 QA database；生产表未写入）"
+  ],
+  "exit_zero_policy": "computed_by_checker_only",
+  "build_warnings": [],
+  "source": {
+    "git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_bytes": 0,
+    "tracked_changed_files": [],
+    "untracked_files_count": 0,
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "data/_testtmp",
+      "data/_testtmp/round4-evidence-spec.json",
+      "docs/audit",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-remediation-round3-final.json",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-visual-review.md"
+    ],
+    "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f"
+  }
+}

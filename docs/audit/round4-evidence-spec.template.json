@@ -1,0 +1,162 @@
+{
+  "_template_note": "Round4 spec 模板（schema v2 / strict）。复制为 data/_testtmp/round4-evidence-spec.json 或 docs/audit/round4-evidence-spec.json 后，按 lead 最终 evidence 列表/命令修改。最终 code_head 由 runner 在执行时自动记录（当前 HEAD）；evidence_head 由 --evidence-head=<commit B> 在 manifest 生成时传入。字段说明见 docs/audit/round4-evidence-tooling-notes.md。",
+  "spec_schema": "data2x.frontend-evidence-spec/v2",
+  "strict": true,
+  "round": "round4",
+  "task": "DATA2X frontend round-4 remediation (EVID-01 strict evidence closure)",
+  "repo": "acebbbbbb/data2x",
+  "branch": "main",
+  "code_head": null,
+  "evidence_head": null,
+  "baseline_head": "973f62af65d48f2de958cab7008fb17bbdf7ffd2",
+  "baseline_files": [
+    "web/src/components/jobs/JobForm.vue",
+    "web/src/views/Jobs.vue",
+    "web/src/views/Runs.vue",
+    "web/src/lib/jobsList.ts",
+    "web/src/views/useJobsListModel.ts",
+    "web/src/views/useRunsHistory.ts",
+    "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md"
+  ],
+  "evidence": [
+    {
+      "key": "jobs_cursor",
+      "file": "docs/audit/frontend-jobs-cursor-round4-final.json",
+      "kind": "jobs_cursor",
+      "data_source": "mixed",
+      "data_source_note": "mock 路由数据集 + 真实 QA /api/jobs/groups；详见 evidence.mock / real_qa",
+      "run": { "argv": ["node", "scripts/frontend_jobs_cursor_round4.mjs", "--base=http://127.0.0.1:18877", "--json=docs/audit/frontend-jobs-cursor-round4-final.json"], "timeout_ms": 900000 }
+    },
+    {
+      "key": "runs_virtual_after",
+      "file": "docs/audit/frontend-runs-virtual-round4-after.json",
+      "kind": "runs_virtual",
+      "data_source": "mixed",
+      "data_source_note": "Playwright route mock runs 数据集 + runs-real-desktop 真实 QA；详见 evidence.method.mock",
+      "run": { "argv": ["node", "scripts/frontend_runs_virtual_round4.mjs", "--phase=after", "--assert", "--out=docs/audit/frontend-runs-virtual-round4-after.json", "--traces=docs/audit/frontend-perf-round4-traces/runs-after"], "timeout_ms": 1800000 }
+    },
+    {
+      "key": "jobs_perf_after",
+      "file": "docs/audit/frontend-jobs-perf-round4-after.json",
+      "kind": "jobs_perf",
+      "data_source": "mixed",
+      "data_source_note": "2000/5000 合成任务 mock + 真实 QA 页面/build；不是真实生产 P75",
+      "run": { "argv": ["node", "scripts/frontend_jobs_perf_round4.mjs", "--phase=after", "--compare=docs/audit/frontend-jobs-perf-round4-baseline.json", "--out=docs/audit/frontend-jobs-perf-round4-after.json", "--traces=docs/audit/frontend-perf-round4-traces/jobs-after"], "timeout_ms": 1800000 }
+    },
+    {
+      "key": "jobform_perf_after",
+      "file": "docs/audit/frontend-jobform-perf-round4-after.json",
+      "kind": "jobs_perf",
+      "data_source": "mixed",
+      "data_source_note": "JobForm 流程 mock 依赖/保存数据 + 真实 QA 临时任务（详见 evidence scenarios[].data_source）",
+      "run": { "argv": ["node", "scripts/frontend_jobform_perf_round4.mjs", "--phase=after", "--compare=docs/audit/frontend-jobform-perf-round4-baseline.json", "--out=docs/audit/frontend-jobform-perf-round4-after.json", "--traces=docs/audit/frontend-perf-round4-traces/jobform-after"], "timeout_ms": 1800000 }
+    },
+    {
+      "key": "doris",
+      "file": "docs/audit/doris-round4-evidence.json",
+      "kind": "doris",
+      "data_source": "real",
+      "data_source_note": "真实 Doris（QA 隔离库/database prefix）；无 mock；若 QA 不可达 script 写 result.status=blocked，runner 自动记 blocked（exit_code=null, attempt_exit_code 保留真实进程码）",
+      "next_action": "确认 Doris QA 连接/凭据（DORIS_HOST/PORT/USER/PASSWORD）与数据规模后重跑 scripts/doris_round4_integration.py；blocked cases 见 evidence.summary.blocked_case_ids / cases[].blocked_reason",
+      "run": { "argv": ["python", "scripts/doris_round4_integration.py", "--output", "docs/audit/doris-round4-evidence.json"], "timeout_ms": 1800000 }
+    },
+    {
+      "_comment_example": "若 lead 最终还要求重跑行为/可访问性等回归证据，在此按相同结构加入：key/file/kind(对应 common 适配器: audit/audit_selftest/behavior/job_safety/draft_recovery/draft_concurrency/performance/visual_metrics/review/capture) + data_source + run.argv。下面两条是占位示例，使用前请确认实际文件/命令，否则删除。",
+      "key": "behavior_regression",
+      "file": "docs/audit/frontend-behavior-round4-final.json",
+      "kind": "behavior",
+      "data_source": "mixed",
+      "run": { "argv": ["node", "scripts/frontend_behavior.mjs", "--base=http://127.0.0.1:18877", "--json=docs/audit/frontend-behavior-round4-final.json"], "timeout_ms": 1800000 }
+    },
+    {
+      "key": "audit_regression",
+      "file": "docs/audit/frontend-audit-round4-final.json",
+      "kind": "audit",
+      "data_source": "mixed",
+      "run": { "argv": ["node", "scripts/frontend_audit.mjs", "--base=http://127.0.0.1:18877", "--auth-base=http://127.0.0.1:18888", "--user=admin", "--pass=<secret>", "--json=docs/audit/frontend-audit-round4-final.json"], "timeout_ms": 1800000 }
+    }
+  ],
+  "screenshots": [],
+  "_screenshots_note": "若本轮重跑 audit/capture 并产生截图目录，加入 {key, dir, recursive} 条目，例如 {key:'route_and_overlays', dir:'docs/audit/frontend-screenshots-round4-final', recursive:true}；runner/builder 会从 docs/audit 排除，checker 逐文件校验 sha256。",
+  "source_files": [
+    "web/src/components/jobs/JobForm.vue",
+    "web/src/views/Jobs.vue",
+    "web/src/views/Runs.vue",
+    "web/src/views/useJobsListModel.ts",
+    "web/src/views/useRunsHistory.ts",
+    "web/src/lib/jobsList.ts",
+    "web/src/lib/jobsCursor.ts",
+    "scripts/frontend_jobs_cursor_round4.mjs",
+    "scripts/frontend_runs_virtual_round4.mjs",
+    "scripts/frontend_jobs_perf_round4.mjs",
+    "scripts/frontend_jobform_perf_round4.mjs",
+    "scripts/frontend_perf_round4_lib.mjs",
+    "scripts/doris_round4_integration.py",
+    "scripts/round4_lib.mjs",
+    "scripts/round4_run_evidence.mjs",
+    "scripts/round4_manifest_impl.mjs",
+    "scripts/round4_check_impl.mjs",
+    "scripts/build_round4_report.mjs",
+    "scripts/lib/evidence-common.mjs",
+    "scripts/build_frontend_evidence_manifest.mjs",
+    "scripts/frontend_evidence_consistency.mjs",
+    "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md"
+  ],
+  "test_files_from_git_diff": { "baseline_head": "973f62af65d48f2de958cab7008fb17bbdf7ffd2" },
+  "_test_files_note": "builder 会按 test_files_from_git_diff（*.test.ts / __tests__ / *selftest*.mjs 等）自动收集 baseline..code_head 的测试文件 SHA256；也可显式 test_files:[...] 追加。",
+  "extra_artifacts": [
+    { "key": "jobs_perf_baseline", "file": "docs/audit/frontend-jobs-perf-round4-baseline.json" },
+    { "key": "jobform_perf_baseline", "file": "docs/audit/frontend-jobform-perf-round4-baseline.json" }
+  ],
+  "_extra_artifacts_note": "baseline 性能 JSON 是旧代码/旧构建的对照数据（不是本轮 clean code_head 的执行证据），作为 hash 绑定的 extra_artifacts 而非 evidence；若 lead 生成了 comparison JSON 也加入（或设 perf_comparison_file）。不存在的文件请删除，builder 会对缺失 extra_artifacts fatal。",
+  "perf_comparison_file": "docs/audit/frontend-perf-round4-comparison.json",
+  "evidence_paths": [
+    "docs/audit/frontend-perf-round4-traces"
+  ],
+  "report": {
+    "file": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+    "claims": [],
+    "claims_file": "docs/audit/frontend-round4-report-claims.json"
+  },
+  "report_sections": {
+    "completed": "- 按本报告 §2/§9 自动状态表逐项列示；叙述性完成项由 lead 在此填写。",
+    "incomplete": "- 未完成/阻塞项见自动 blocked 表与 open_items；叙述由 lead 在此填写。",
+    "jobs": "（lead 在此写 Jobs 服务端 cursor 分页设计、父子分组、筛选/搜索/排序/URL 状态、性能结果；自动证据表见上。）",
+    "runs": "（lead 在此写 Runs 虚拟列表设计、首屏/滚动/搜索/展开/筛选结果；自动对比表见 §8。）",
+    "jobform": "（lead 在此写 JobForm 拆分前后职责与新增 composable；自动规模表见上。）",
+    "doris": "（lead 在此写 Doris 真实验证结果或 BLOCKED 原因/后续动作；自动表见上。）",
+    "perf": "（lead 在此写性能前后对比解读与限制；自动对比表见下。）",
+    "test_details": "（lead 在此写前后端测试命令/覆盖范围；自动 evidence 明细与测试文件 SHA 见下。）",
+    "data_sources": "（lead 在此写 mock/real 声明补充；自动表见 §10。）",
+    "risks": "（lead 在此写已知风险；自动风险提示见下。）",
+    "next_round": "（lead 在此写下一轮建议。）"
+  },
+  "ci": {
+    "status": "external_blocked",
+    "workflow_in_main": false,
+    "actions_run": null,
+    "actions_url": null,
+    "workflow_file_pending": "docs/audit/frontend-quality-ci-pending.yml",
+    "note": "用户明确本轮不改 .github/CI；workflow 未进 main、Actions 未运行；pending yml 文件存在不等于已运行。请按最终实际状态修改。"
+  },
+  "verification": {
+    "classifications": {},
+    "real_environment_verified": false,
+    "not_verified": [
+      "真实 HANA/Doris（若 Doris QA 不可达 → blocked；即使可用也仅 QA 环境，不代表生产）",
+      "真实硬件 GPU（headless 软件渲染；gpu_verified=false）",
+      "真实用户 P75 性能（实验室单次采样，非 RUM）",
+      "真实屏幕阅读器、中文 IME、物理触屏、Safari/Firefox",
+      "GitHub Actions 实际运行（workflow 未进 main）"
+    ],
+    "external_evidence": []
+  },
+  "open_items": [
+    "GitHub Actions workflow 未进 main / 未运行（用户明确本轮不改 .github/CI）",
+    "真实硬件 GPU 未验证（headless 软件渲染，gpu_verified=false）",
+    "真实用户 P75 性能未验证（实验室单次采样，非 RUM）",
+    "真实屏幕阅读器/中文 IME/物理触屏/Safari/Firefox 未验证",
+    "Doris 状态见 evidence key=doris 的 status/reason/next_action"
+  ],
+  "exclude": []
+}

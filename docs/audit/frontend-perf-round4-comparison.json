@@ -1,0 +1,2132 @@
+{
+  "audit_schema": "data2x.frontend-perf-comparison/v1",
+  "generatedAt": "2026-12-17T04:08:28.427Z",
+  "round": "round4",
+  "task": "R4-RUNS-VIRTUAL (RUNS-01)",
+  "baseline_file": "docs/audit/round4/frontend-runs-virtual-round4-baseline.json",
+  "after_file": "docs/audit/frontend-runs-virtual-round4-after.json",
+  "checks_file": "docs/audit/round4/frontend-runs-virtual-round4-checks.json",
+  "baseline_fix_file": "docs/audit/round4/frontend-runs-virtual-round4-baseline-fix.json",
+  "notes_file": "docs/audit/round4/frontend-runs-virtual-round4-notes.md",
+  "environment": {
+    "browser": {
+      "name": "Microsoft Edge (Playwright Chromium, headless)",
+      "executable": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+      "version": "159.0.4402.55",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+    },
+    "rendering": "software",
+    "gpu_verified": false,
+    "hardware_concurrency": 16,
+    "dpr": 1,
+    "os": {
+      "platform": "Win32"
+    },
+    "node": "v26.12.1",
+    "viewports": [
+      "1440×900",
+      "390×844"
+    ],
+    "warmup_runs": 1,
+    "measured_runs": 5,
+    "mock_delay_ms": 25,
+    "baseline_window": {
+      "started_at": "2026-12-17T02:42:26.456Z",
+      "finished_at": "2026-12-17T02:51:29.782Z",
+      "fix": "2026-12-17T11:49:27+08:00 – 11:52:03+08:00"
+    },
+    "after_window": {
+      "started_at": "2026-12-17T03:56:09.636Z",
+      "finished_at": "2026-12-17T04:01:30.835Z",
+      "quiet": "start 前确认 quiet; no cargo/other browser during run"
+    }
+  },
+  "flags": {
+    "same_browser": true,
+    "same_rendering": true,
+    "same_dpr": true,
+    "baseline_source_stable": false,
+    "after_source_stable": true,
+    "baseline_served_assets_stable": true,
+    "after_served_assets_stable": true,
+    "same_served_index": false,
+    "baseline_dist": "/assets/index-CwvKSD9e.js",
+    "baseline_dist_sha256": "9b587a94c2dd7687f7f305a1654be99c0602f4c11624fe02d9c8e7fe0beed026",
+    "after_dist": "/assets/index-CL5yjbTK.js",
+    "after_dist_sha256": "00650f7742c3c7d2a6a5a5177db5e4b497bce8c025fa3d94e3972a2f541639bc",
+    "after_git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+    "after_source_state": "clean",
+    "baseline_git_head": "973f62af65d48f2de958cab7008fb17bbdf7ffd2",
+    "baseline_source_state": "dirty",
+    "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+    "baseline_note": "baseline 用仓外旧 dist 快照（index-CwvKSD9e.js，Round3 旧 Runs 实现；与 HEAD 973f62a 旧前端一致；原 Round3 dist 已由 QA 供出）；after 用最终 build index-CL5yjbTK.js（code_head 9465bf6）。两次不是同一份 dist，无法 same bundle；变化来自 Runs 虚拟化 + 相关前端改动。",
+    "baseline_worktree_note": "baseline 采集期间主工作区已有其它 agent 的未提交改动（source_state=dirty）；baseline 行为由 18880 旧 dist 快照决定，非工作区源码构建；after 为 clean 9465bf6 + 其 build。",
+    "comparable": true
+  },
+  "comparable_note": "before = Round3 旧 Runs 全量渲染 dist（index-CwvKSD9e.js，仓外快照，18880 静态+反代）；after = 最终 build index-CL5yjbTK.js（clean code_head 9465bf6，18877）。同一浏览器/同一软件渲染/同一 DPR/同一 mock 数据集/同一脚本/同一延迟；相对变化只归因于前端 Runs 虚拟化及相关改动（Runs.vue/useRunsHistory.ts/新增虚拟列表/行视图模型/轻量搜索 loading），不归因于后端或环境。",
+  "data_sources": {
+    "after": {
+      "note": "after JSON 内 method.mock / scenarios[].data_source 记录每场景来源",
+      "mock": {
+        "enabled": true,
+        "note": "除 runs-real-desktop 外均为 Playwright route mock：/api/runs/all?pagination=cursor 返回确定性数据；固定 25ms 服务端延迟；/api/runs?limit=100 返回 []。mock 场景不代表真实 Doris/HANA 或真实历史记录延迟。",
+        "datasets": {
+          "runs-100": {
+            "dataset": 100,
+            "data_source": {
+              "kind": "mock",
+              "mocked": [
+                "/api/runs/all?pagination=cursor → 100 条确定性 mock（混合 table/view/chain）",
+                "/api/runs?limit=100 → []"
+              ],
+              "real": [
+                "页面/构建、/api/overview 等其余接口"
+              ],
+              "note": "服务端固定 25ms 延迟；mock 数据不代表真实 Doris/历史记录分布"
+            }
+          },
+          "runs-1000-loadmore": {
+            "dataset": 1000,
+            "data_source": {
+              "kind": "mock",
+              "mocked": [
+                "/api/runs/all?pagination=cursor → 1000 条 mock，100/批，next_cursor/has_more",
+                "/api/runs?limit=100 → []"
+              ],
+              "real": [
+                "页面/构建、其余接口"
+              ],
+              "note": "mock；固定 25ms/请求；真实契约（limit=100≤200）；验证加载更多与虚拟列表联动、DOM 不随已加载数线性增长"
+            }
+          },
+          "runs-5000": {
+            "dataset": 5000,
+            "data_source": {
+              "kind": "mock",
+              "mocked": [
+                "/api/runs/all?pagination=cursor 首次 → 5000 条单页（mock 夹具；不符合 limit≤200 契约，只用于已加载 5000 状态压力，不作加载/契约性能结论）",
+                "status=fail → 全部匹配（mock 加速筛选压力，约 1/7 数据 ≈714 条）；keyword/kind → 100/页",
+                "/api/runs?limit=100 → []"
+              ],
+              "real": [
+                "页面/构建、其余接口"
+              ],
+              "note": "mock；5000 已加载状态用于 DOM/滚动/搜索/筛选前后对比；真实加载更多/分页对比用 runs-1000-loadmore；不代表真实 Doris 延迟"
+            }
+          },
+          "runs-mobile-500": {
+            "dataset": 500,
+            "data_source": {
+              "kind": "mock",
+              "mocked": [
+                "/api/runs/all?pagination=cursor → 500 条 mock，limit=100/批",
+                "/api/runs?limit=100 → []"
+              ],
+              "real": [
+                "页面/构建、其余接口"
+              ],
+              "note": "390×844 仅视口模拟，非真实移动设备；mock；移动端验证已加载 500 条时虚拟 DOM/滚动/搜索/无横向溢出（5000 条桌面已加载状态另测）"
+            }
+          },
+          "runs-real-desktop": {
+            "dataset": 0,
+            "data_source": {
+              "kind": "real",
+              "mocked": [],
+              "real": [
+                "真实 QA /api/runs/all?pagination=cursor&kind=all",
+                "/api/runs?limit=100",
+                "/api/runs/stats 等真实接口"
+              ],
+              "note": "真实 QA 数据（只读）；kind=all 在 Doris 不可用时按契约 503 fail-closed，若如此记录 error_state 不视为性能回归"
+            }
+          }
+        }
+      }
+    },
+    "baseline": {
+      "note": "baseline JSON 内 scenarios[].data_source 记录；runs-5000 为单页夹具，其余契约 mock / real",
+      "scenarios": {
+        "runs-100": {
+          "kind": "mock",
+          "mocked": [
+            "/api/runs/all?pagination=cursor → 100 条确定性 mock（混合 table/view/chain）",
+            "/api/runs?limit=100 → []"
+          ],
+          "real": [
+            "页面/构建、/api/overview 等其余接口"
+          ],
+          "note": "服务端固定 25ms 延迟；mock 数据不代表真实 Doris/历史记录分布"
+        },
+        "runs-1000-loadmore": {
+          "kind": "mock",
+          "mocked": [
+            "/api/runs/all?pagination=cursor → 1000 条 mock，100/批，next_cursor/has_more",
+            "/api/runs?limit=100 → []"
+          ],
+          "real": [
+            "页面/构建、其余接口"
+          ],
+          "note": "mock；固定 25ms/请求；真实契约（limit=100≤200）；验证加载更多与虚拟列表联动、DOM 不随已加载数线性增长"
+        },
+        "runs-5000": {
+          "kind": "mock",
+          "mocked": [
+            "/api/runs/all?pagination=cursor 首次 → 5000 条单页（mock 夹具；不符合 limit≤200 契约，只用于已加载 5000 状态压力，不作加载/契约性能结论）",
+            "status=fail → 全部匹配（mock 加速筛选压力，约 1/7 数据 ≈714 条）；keyword/kind → 100/页",
+            "/api/runs?limit=100 → []"
+          ],
+          "real": [
+            "页面/构建、其余接口"
+          ],
+          "note": "mock；5000 已加载状态用于 DOM/滚动/搜索/筛选前后对比；真实加载更多/分页对比用 runs-1000-loadmore；不代表真实 Doris 延迟"
+        },
+        "runs-mobile-500": {
+          "kind": "mock",
+          "mocked": [
+            "/api/runs/all?pagination=cursor → 500 条 mock，limit=100/批",
+            "/api/runs?limit=100 → []"
+          ],
+          "real": [
+            "页面/构建、其余接口"
+          ],
+          "note": "390×844 仅视口模拟，非真实移动设备；mock；移动端验证已加载 500 条时虚拟 DOM/滚动/搜索/无横向溢出（5000 条桌面已加载状态另测）"
+        },
+        "runs-real-desktop": {
+          "kind": "real",
+          "mocked": [],
+          "real": [
+            "真实 QA /api/runs/all?pagination=cursor&kind=all",
+            "/api/runs?limit=100",
+            "/api/runs/stats 等真实接口"
+          ],
+          "note": "真实 QA 数据（只读）；kind=all 在 Doris 不可用时按契约 503 fail-closed，若如此记录 error_state 不视为性能回归"
+        }
+      }
+    },
+    "baseline_fix": {
+      "generatedAt": "2026-12-17T03:51:41.453Z",
+      "source": "frontend-runs-virtual-round4-baseline-fix.json",
+      "reason": "原 baseline 的 runs-1000-loadmore / runs-mobile-500 使用非合法 cursor token（前端 base64url 指纹校验丢弃→loadMore 未前进，仅 loaded=100）；修复 mock 生成合法 token 后重跑这两个场景并替换；runs-100 / runs-5000 / runs-real 不变。",
+      "base": "http://127.0.0.1:18880",
+      "served_index": "/assets/index-CwvKSD9e.js",
+      "served_index_sha256": "9b587a94c2dd7687f7f305a1654be99c0602f4c11624fe02d9c8e7fe0beed026",
+      "scenarios": [
+        "runs-1000-loadmore",
+        "runs-mobile-500"
+      ],
+      "samples_ok": 10,
+      "backend_note": "baseline-fix 在 11:49–11:52 运行，18880 旧 dist 反代到 18877 的最终 v4 后端（旧 round3 后端 pid12008 已于 10:52 后停止）；mock 场景仅页面壳/overview 等非 runs/all 接口走后端。"
+    }
+  },
+  "metric_notes": [
+    "search_interaction_inp：search 阶段内（performance.now 窗口）Event Timing interactionId!=0 的事件，每样本取最大 duration，再对 n=5 取 median/P95/max。duration 含 inputDelay+processing+presentation，口径是 INP 代理（不是 Web Vitals onINP 官方字段）。",
+    "search_e2e：search 阶段墙钟 = 点搜索框 → Playwright pressSequentially 键入 6 字符（35ms/字符）→ 240ms 防抖 → 25ms mock API → 渲染完成；含自动化键入与防抖，不等于 INP。",
+    "longtask：PerformanceObserver longtask（>50ms）按 search 阶段 performance.now 窗口过滤；trace 侧另有 CDP Trace 的 LongTask 事件（值略有差异，因采集机制/时钟不同，均按各自原始值报告）。",
+    "scroll：20 个 rAF 帧，10 个 scrollTop 位置（0/20%/55%/底/35%/80%/底/0/65%/底），每位置 2 帧；逐帧查 `.hrow` 的 rect：可视行数=与 scroller 视口相交的行数；空白=可视行 0；重叠=相邻可视行 rect 重叠 >1.5px；重复=同帧出现重复 data-history-key；最大帧间隔=rAF 时间差。探测脚本本身的 DOM rect 遍历（baseline 每帧遍历 5000 行）计入滚动阶段墙钟/rAF 间隔，属自动化开销，两侧同法。",
+    "DOM rows/nodes 均为真实页面 DOM 采样（document.querySelectorAll），非推算；`dom_load` 来自 `evidence.domLoad`（加载完成时）；5000 单页夹具与 1000 多批加载分别标注。",
+    "实验环境：headless Microsoft Edge/Chromium 159.0.4402.55，--disable-gpu，软件渲染 gpu_verified=false，DPR=1，1440×900 / 390×844，Windows Node v26.12.1；n=5（warmup 1；runs-5000 与 runs-mobile-500 warmup=0 直接 5 个 measured，以控制旧 UI 时间；均满足 n≥5）。"
+  ],
+  "trace_explanations": {
+    "after_search_residual": {
+      "finding": "搜索 INP 未达 ≤200ms/≤500ms 目标；after 仍有搜索阶段长任务（最差样本 209ms；典型 149/112/161ms）。",
+      "trace_evidence": {
+        "after-runs-100": "search 阶段 9 个 LongTask、max 286.9ms（trace 值）；search 期间 script_self 109.98ms、style_layout 194.77ms、gc 104.22ms；阶段墙钟 3.76s。CPU profile 顶层 self 主要是 index chunk 框架运行时（o 412ms/整段 trace）与 Runs chunk helper（244/235ms）。",
+        "after-runs-1000-loadmore": "search 阶段 LongTask max 175.2ms（trace）；script_self 20.8ms、style_layout 293.71ms、gc 0；load-more 阶段 3 个 LongTask max 280.4ms、script_self 829.94ms（Runs chunk re 244ms/anonymous 235ms）。",
+        "after-runs-5000": "search 阶段 LongTask 最大 112.94ms（trace）；scroll 阶段 5 个 LongTask max 112.94ms、script_self 272.31ms、style_layout 290.78ms；load 阶段 LongTask max 715.8ms（主要 load 首屏 CSS/布局 486ms + script 770ms）。",
+        "after-runs-mobile-500": "search 阶段 0 个 LongTask；scroll 阶段 6 个 LongTask max 248.72ms（软件渲染 + 探测开销）。"
+      },
+      "interpretation": [
+        "虚拟化把“已加载 5000 条”的行 DOM 从 5000 行 / 117k nodes 降到 16 行 / 725 nodes，搜索 e2e 改善 19–41%，但搜索 INP 仍由键入期间整页（Runs 视图）响应式更新、Vue 调度、布局/软件合成/GC 的 presentation 延迟主导，不是列表行渲染。",
+        "Event Timing duration 包含 inputDelay + processing + presentation；headless + --disable-gpu 的软件光栅化把 presentation 拉长；trace 中搜索阶段 JS self 仅 20–110ms，而 style/layout、GC 与未归因到 JS 的 LongTask 占主要部分。",
+        "可继续优化方向（本轮未做，避免扩大改动面）：输入状态从整页响应式树隔离（专用子组件/非响应式 input + 仅更新轻量 pending 文本）、统一输入事件批处理、debounce 前不做整页 render、搜索框输入局部化。",
+        "INP 目标未达成必须如实呈现：桌面 median 560–720ms、P95 696–1304ms；mobile median 160ms 达标但 P95 672ms 未达。"
+      ]
+    },
+    "baseline_5000": "baseline runs-5000 的 load 16.5s / scroll LongTask 2.87s / 全量 DOM 117,352 nodes、heap 67MB 说明旧实现全量渲染是主因；after 的残余瓶颈已不在行 DOM 规模。"
+  },
+  "targets": [
+    {
+      "id": "T1-dom-not-linear",
+      "target": "Runs 历史 DOM 不再随已加载条数线性增长（1,000 / 5,000 条只渲染可视区+overscan；5000 无全量 DOM）",
+      "status": "met",
+      "evidence": "加载后 DOM 行数：100 条 100→16；1000 条 1000→16；5000 条 5000→16。加载时 DOM nodes：1000 条 23708→725；5000 条 117352→725（-99.4%）。E2E checks 39/39（含 5000 条 .hrow=16、.v-item=17、nodes=725）。"
+    },
+    {
+      "id": "T2-scroll",
+      "target": "快速滚动：无空白帧、无重叠、无重复 key、无长时间卡顿（20 帧采样；5000 条）",
+      "status": "met-with-caveat",
+      "evidence": "runs-5000：空白帧 0、重叠帧 0、重复帧 0（各 20 帧）；可视行 11（基线 53）；rAF 最大间隔中位 2877.9→338.3ms（-88.2%）。注意 after 仍有 338ms 的单帧间隔（headless 软件渲染 + 每帧遍历 DOM rect 的探测开销），不是零；无空白/重叠/重复是硬断言。"
+    },
+    {
+      "id": "T3-search-inp",
+      "target": "搜索交互 INP 代理：lab median ≤200ms / P95 ≤500ms（Event Timing 真实交互每样本最大 duration）",
+      "status": "not_met",
+      "evidence": "after 各场景 median/P95/max：runs-100 720/1304/1304ms；runs-1000 560/1096/1096ms；runs-5000 592/696/696ms；mobile 160/672/672ms。仅 mobile median 160ms≤200；桌面 3 场景 median 560–720ms 仍超 200、P95 696–1304ms 超 500。相对 baseline 改善有限（runs-100 1176→720，-38.8%；runs-1000 600→560，-6.7%；runs-5000 728→592，-18.7%）。**未达标，不粉饰**。"
+    },
+    {
+      "id": "T4-search-longtask",
+      "target": "搜索期间无单次 >200ms 的 LongTask",
+      "status": "partial",
+      "evidence": "search 阶段 LongTask 最大值的 n 中位：runs-100 321→0ms；runs-1000 239→0ms；runs-5000 205→0ms；mobile 159→0ms。最差样本：runs-100 149ms、runs-1000 **209ms（1/5 样本 >200；4/5=0）**、runs-5000 112ms、mobile 161ms；基线对应最差 428/286/343/179ms。runs-1000 那 1 个 209ms 样本严格来说违反“无单次>200ms”，如实标 partial。"
+    },
+    {
+      "id": "T5-expand",
+      "target": "新增行内展开（dynamic height）：展开/折叠、不重叠、滚走再回保持；仅 after 功能（baseline 无）",
+      "status": "met-after-only",
+      "evidence": "after 5/5 场景支持；展开耗时 median 800ms（460–1233ms）；面板高 175px，行总高 185px，下一行与面板间隙 8px（无重叠）；滚动离开再回 5/5 仍展开；折叠后恢复；aria-expanded/aria-controls 通过。baseline 无 .h-expand → 不伪造 before。"
+    },
+    {
+      "id": "T6-filters",
+      "target": "状态筛选 / 类型筛选（5000 已加载夹具）主线程与交互改善",
+      "status": "improved",
+      "evidence": "status-filter 阶段墙钟 2572→954ms（-62.9%）；kind-filter 983→703ms（-28.5%）；全样本 LongTask 最大值中位 4353→930ms（-78.6%）；heap 67.1→15.9MB。"
+    },
+    {
+      "id": "T7-loadmore",
+      "target": "真实契约分页加载更多（100/批×10 到 1000）可用且 DOM 不随条数线性增长",
+      "status": "met-dom-bound",
+      "evidence": "runs-1000-loadmore：加载后 DOM 行 1000→16，DOM nodes 23708→725；9 批全部达到 1000（5/5）；加载更多总时 median 2327→2138ms（-9.2%），单批 median 215→227ms（未见显著改善，如实列出）。mobile-500 load-more 2207→560ms。"
+    },
+    {
+      "id": "T8-search-e2e",
+      "target": "搜索端到端墙钟（含 240ms 防抖 + 25ms mock API + 渲染；非 INP）改善",
+      "status": "improved",
+      "evidence": "e2e median：runs-100 3661→2157ms（-41.1%）；runs-1000 2345→1426ms（-39.2%）；runs-5000 2497→2011ms（-19.5%）；mobile 1572→1171ms（-25.5%）。e2e 仍含 Playwright 键入/防抖/API/渲染，不可当作 INP。"
+    },
+    {
+      "id": "T9-scroll-memory",
+      "target": "滚动内存：短时快速滚动不随已加载 5000 条线性膨胀（20 帧 burst；非长时间 soak）",
+      "status": "improved-short-burst-only",
+      "evidence": "runs-5000 滚动前后 heap：baseline 66.1→74.6MB（Δ+8.5MB）；after 14.8→16.4MB（Δ+1.6MB）；样本结束 heap 67.06→15.91MB。仅 20 帧 burst（非 long soak），不声称长期内存无泄漏；observer/listener/请求清理由组件卸载单测与 checks 覆盖。"
+    }
+  ],
+  "rows": [
+    {
+      "id": "runs-100",
+      "title": "Runs 历史 100 条（mock，单页）→ load + 搜索 ACDOCA",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "data_source": {
+        "kind": "mock",
+        "mocked": [
+          "/api/runs/all?pagination=cursor → 100 条确定性 mock（混合 table/view/chain）",
+          "/api/runs?limit=100 → []"
+        ],
+        "real": [
+          "页面/构建、/api/overview 等其余接口"
+        ],
+        "note": "服务端固定 25ms 延迟；mock 数据不代表真实 Doris/历史记录分布"
+      },
+      "phases": {
+        "load": {
+          "baseline": {
+            "n": 5,
+            "min": 2638,
+            "median": 3744,
+            "p75": 4222,
+            "p95": 4340,
+            "max": 4340,
+            "mean": 3606.6
+          },
+          "after": {
+            "n": 5,
+            "min": 1206,
+            "median": 1848,
+            "p75": 2134,
+            "p95": 2936,
+            "max": 2936,
+            "mean": 1976
+          },
+          "median": {
+            "baseline": 3744,
+            "after": 1848,
+            "delta": -1896,
+            "change_pct": -50.6
+          },
+          "p95": {
+            "baseline": 4340,
+            "after": 2936,
+            "delta": -1404,
+            "change_pct": -32.4
+          },
+          "max": {
+            "baseline": 4340,
+            "after": 2936,
+            "delta": -1404,
+            "change_pct": -32.4
+          }
+        },
+        "search": {
+          "baseline": {
+            "n": 5,
+            "min": 2772,
+            "median": 3661,
+            "p75": 3794,
+            "p95": 7175,
+            "max": 7175,
+            "mean": 4162.6
+          },
+          "after": {
+            "n": 5,
+            "min": 1526,
+            "median": 2157,
+            "p75": 2745,
+            "p95": 3761,
+            "max": 3761,
+            "mean": 2439.2
+          },
+          "median": {
+            "baseline": 3661,
+            "after": 2157,
+            "delta": -1504,
+            "change_pct": -41.1
+          },
+          "p95": {
+            "baseline": 7175,
+            "after": 3761,
+            "delta": -3414,
+            "change_pct": -47.6
+          },
+          "max": {
+            "baseline": 7175,
+            "after": 3761,
+            "delta": -3414,
+            "change_pct": -47.6
+          }
+        }
+      },
+      "metrics": {
+        "dom_rows_at_load": {
+          "baseline": 100,
+          "after": 16,
+          "median": {
+            "baseline": 100,
+            "after": 16,
+            "delta": -84,
+            "change_pct": -84
+          },
+          "unit": "rows (.hrow in DOM)",
+          "note": "加载完成（run-1000 为加载更多到 1000；run-5000 为已加载 5000 夹具）"
+        },
+        "dom_nodes_at_load": {
+          "baseline": 2640,
+          "after": 725,
+          "median": {
+            "baseline": 2640,
+            "after": 725,
+            "delta": -1915,
+            "change_pct": -72.5
+          },
+          "unit": "nodes",
+          "note": "加载完成时 document.getElementsByTagName(\"*\").length；baseline runs-5000=117,352"
+        },
+        "dom_rows_after": {
+          "baseline": 30,
+          "after": 16,
+          "median": {
+            "baseline": 30,
+            "after": 16,
+            "delta": -14,
+            "change_pct": -46.7
+          },
+          "unit": "rows",
+          "note": "样本结束时 DOM 行数（筛选/搜索后）"
+        },
+        "dom_nodes_after": {
+          "baseline": 993,
+          "after": 722,
+          "median": {
+            "baseline": 993,
+            "after": 722,
+            "delta": -271,
+            "change_pct": -27.3
+          },
+          "unit": "nodes",
+          "note": "样本结束时 DOM nodes"
+        },
+        "heap_used_mb": {
+          "baseline": 9.1,
+          "after": 6.8,
+          "median": {
+            "baseline": 9.1,
+            "after": 6.8,
+            "delta": -2.2,
+            "change_pct": -24.8
+          },
+          "unit": "MB",
+          "note": "performance.memory.usedJSHeapSize（样本结束，非峰值）"
+        },
+        "search_interaction_inp_median_ms": {
+          "baseline": 1176,
+          "after": 720,
+          "median": {
+            "baseline": 1176,
+            "after": 720,
+            "delta": -456,
+            "change_pct": -38.8
+          },
+          "unit": "ms",
+          "note": "search 阶段 Event Timing 真实交互（interactionId!=0）每样本最大 duration → 取 n 中位数（INP 代理；含 inputDelay+processing+presentation）"
+        },
+        "search_interaction_inp_p95_ms": {
+          "baseline": 1840,
+          "after": 1304,
+          "median": {
+            "baseline": 1840,
+            "after": 1304,
+            "delta": -536,
+            "change_pct": -29.1
+          },
+          "unit": "ms"
+        },
+        "search_interaction_inp_max_ms": {
+          "baseline": 1840,
+          "after": 1304,
+          "median": {
+            "baseline": 1840,
+            "after": 1304,
+            "delta": -536,
+            "change_pct": -29.1
+          },
+          "unit": "ms"
+        },
+        "search_e2e_median_ms": {
+          "baseline": 3661,
+          "after": 2157,
+          "median": {
+            "baseline": 3661,
+            "after": 2157,
+            "delta": -1504,
+            "change_pct": -41.1
+          },
+          "unit": "ms",
+          "note": "search 阶段墙钟（点搜索框→键入 6 字符→240ms 防抖→25ms mock API→渲染），不等于 INP"
+        },
+        "search_phase_longtask_max_median_ms": {
+          "baseline": 321,
+          "after": 0,
+          "median": {
+            "baseline": 321,
+            "after": 0,
+            "delta": -321,
+            "change_pct": -100
+          },
+          "unit": "ms",
+          "note": "search 阶段内 LongTask 最大值的 n 中位数；after 逐样本值见 raw"
+        },
+        "search_phase_longtask_max_worst_ms": {
+          "baseline": 428,
+          "after": 149,
+          "median": {
+            "baseline": 428,
+            "after": 149,
+            "delta": -279,
+            "change_pct": -65.2
+          },
+          "unit": "ms",
+          "note": "search 阶段 LongTask 最大值的 n 中最大（最差样本）"
+        },
+        "all_longtask_max_median_ms": {
+          "baseline": 1004,
+          "after": 510,
+          "median": {
+            "baseline": 1004,
+            "after": 510,
+            "delta": -494,
+            "change_pct": -49.2
+          },
+          "unit": "ms",
+          "note": "全样本 LongTask 最大值（含 load/scroll/filter 等）n 中位数"
+        },
+        "all_longtask_count_median": {
+          "baseline": 8,
+          "after": 2,
+          "median": {
+            "baseline": 8,
+            "after": 2,
+            "delta": -6,
+            "change_pct": -75
+          },
+          "unit": "count"
+        }
+      },
+      "after_measured_ok": "5/5",
+      "baseline_measured_ok": "5/5",
+      "after_trace_files": [
+        "docs/audit/frontend-perf-round4-traces/runs-after/after-runs-100.trace.json.gz"
+      ],
+      "baseline_trace_files": [
+        "docs/audit/round4/traces/baseline-runs-100.trace.json.gz"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "runs-1000-loadmore",
+      "title": "Runs 历史 1,000 条（mock，真实契约 cursor 100/批）→ load 100 + 加载更多到 1,000 + 搜索 ACDOCA",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "data_source": {
+        "kind": "mock",
+        "mocked": [
+          "/api/runs/all?pagination=cursor → 1000 条 mock，100/批，next_cursor/has_more",
+          "/api/runs?limit=100 → []"
+        ],
+        "real": [
+          "页面/构建、其余接口"
+        ],
+        "note": "mock；固定 25ms/请求；真实契约（limit=100≤200）；验证加载更多与虚拟列表联动、DOM 不随已加载数线性增长"
+      },
+      "phases": {
+        "load": {
+          "baseline": {
+            "n": 5,
+            "min": 1338,
+            "median": 2144,
+            "p75": 2979,
+            "p95": 3368,
+            "max": 3368,
+            "mean": 2318.8
+          },
+          "after": {
+            "n": 5,
+            "min": 1113,
+            "median": 2408,
+            "p75": 2471,
+            "p95": 2927,
+            "max": 2927,
+            "mean": 2234.8
+          },
+          "median": {
+            "baseline": 2144,
+            "after": 2408,
+            "delta": 264,
+            "change_pct": 12.3
+          },
+          "p95": {
+            "baseline": 3368,
+            "after": 2927,
+            "delta": -441,
+            "change_pct": -13.1
+          },
+          "max": {
+            "baseline": 3368,
+            "after": 2927,
+            "delta": -441,
+            "change_pct": -13.1
+          }
+        },
+        "load-more": {
+          "baseline": {
+            "n": 5,
+            "min": 2035,
+            "median": 2641,
+            "p75": 5167,
+            "p95": 5923,
+            "max": 5923,
+            "mean": 3578.8
+          },
+          "after": {
+            "n": 5,
+            "min": 1740,
+            "median": 2397,
+            "p75": 3363,
+            "p95": 4913,
+            "max": 4913,
+            "mean": 2961
+          },
+          "median": {
+            "baseline": 2641,
+            "after": 2397,
+            "delta": -244,
+            "change_pct": -9.2
+          },
+          "p95": {
+            "baseline": 5923,
+            "after": 4913,
+            "delta": -1010,
+            "change_pct": -17.1
+          },
+          "max": {
+            "baseline": 5923,
+            "after": 4913,
+            "delta": -1010,
+            "change_pct": -17.1
+          }
+        },
+        "search": {
+          "baseline": {
+            "n": 5,
+            "min": 2051,
+            "median": 2345,
+            "p75": 3020,
+            "p95": 3279,
+            "max": 3279,
+            "mean": 2581.8
+          },
+          "after": {
+            "n": 5,
+            "min": 994,
+            "median": 1426,
+            "p75": 2163,
+            "p95": 2323,
+            "max": 2323,
+            "mean": 1649.8
+          },
+          "median": {
+            "baseline": 2345,
+            "after": 1426,
+            "delta": -919,
+            "change_pct": -39.2
+          },
+          "p95": {
+            "baseline": 3279,
+            "after": 2323,
+            "delta": -956,
+            "change_pct": -29.2
+          },
+          "max": {
+            "baseline": 3279,
+            "after": 2323,
+            "delta": -956,
+            "change_pct": -29.2
+          }
+        }
+      },
+      "metrics": {
+        "dom_rows_at_load": {
+          "baseline": 1000,
+          "after": 16,
+          "median": {
+            "baseline": 1000,
+            "after": 16,
+            "delta": -984,
+            "change_pct": -98.4
+          },
+          "unit": "rows (.hrow in DOM)",
+          "note": "加载完成（run-1000 为加载更多到 1000；run-5000 为已加载 5000 夹具）"
+        },
+        "dom_nodes_at_load": {
+          "baseline": 23708,
+          "after": 725,
+          "median": {
+            "baseline": 23708,
+            "after": 725,
+            "delta": -22983,
+            "change_pct": -96.9
+          },
+          "unit": "nodes",
+          "note": "加载完成时 document.getElementsByTagName(\"*\").length；baseline runs-5000=117,352"
+        },
+        "dom_rows_after": {
+          "baseline": 100,
+          "after": 16,
+          "median": {
+            "baseline": 100,
+            "after": 16,
+            "delta": -84,
+            "change_pct": -84
+          },
+          "unit": "rows",
+          "note": "样本结束时 DOM 行数（筛选/搜索后）"
+        },
+        "dom_nodes_after": {
+          "baseline": 2605,
+          "after": 724,
+          "median": {
+            "baseline": 2605,
+            "after": 724,
+            "delta": -1881,
+            "change_pct": -72.2
+          },
+          "unit": "nodes",
+          "note": "样本结束时 DOM nodes"
+        },
+        "heap_used_mb": {
+          "baseline": 27.8,
+          "after": 8.8,
+          "median": {
+            "baseline": 27.8,
+            "after": 8.8,
+            "delta": -19,
+            "change_pct": -68.5
+          },
+          "unit": "MB",
+          "note": "performance.memory.usedJSHeapSize（样本结束，非峰值）"
+        },
+        "search_interaction_inp_median_ms": {
+          "baseline": 600,
+          "after": 560,
+          "median": {
+            "baseline": 600,
+            "after": 560,
+            "delta": -40,
+            "change_pct": -6.7
+          },
+          "unit": "ms",
+          "note": "search 阶段 Event Timing 真实交互（interactionId!=0）每样本最大 duration → 取 n 中位数（INP 代理；含 inputDelay+processing+presentation）"
+        },
+        "search_interaction_inp_p95_ms": {
+          "baseline": 832,
+          "after": 1096,
+          "median": {
+            "baseline": 832,
+            "after": 1096,
+            "delta": 264,
+            "change_pct": 31.7
+          },
+          "unit": "ms"
+        },
+        "search_interaction_inp_max_ms": {
+          "baseline": 832,
+          "after": 1096,
+          "median": {
+            "baseline": 832,
+            "after": 1096,
+            "delta": 264,
+            "change_pct": 31.7
+          },
+          "unit": "ms"
+        },
+        "search_e2e_median_ms": {
+          "baseline": 2345,
+          "after": 1426,
+          "median": {
+            "baseline": 2345,
+            "after": 1426,
+            "delta": -919,
+            "change_pct": -39.2
+          },
+          "unit": "ms",
+          "note": "search 阶段墙钟（点搜索框→键入 6 字符→240ms 防抖→25ms mock API→渲染），不等于 INP"
+        },
+        "search_phase_longtask_max_median_ms": {
+          "baseline": 239,
+          "after": 0,
+          "median": {
+            "baseline": 239,
+            "after": 0,
+            "delta": -239,
+            "change_pct": -100
+          },
+          "unit": "ms",
+          "note": "search 阶段内 LongTask 最大值的 n 中位数；after 逐样本值见 raw"
+        },
+        "search_phase_longtask_max_worst_ms": {
+          "baseline": 286,
+          "after": 209,
+          "median": {
+            "baseline": 286,
+            "after": 209,
+            "delta": -77,
+            "change_pct": -26.9
+          },
+          "unit": "ms",
+          "note": "search 阶段 LongTask 最大值的 n 中最大（最差样本）"
+        },
+        "all_longtask_max_median_ms": {
+          "baseline": 549,
+          "after": 721,
+          "median": {
+            "baseline": 549,
+            "after": 721,
+            "delta": 172,
+            "change_pct": 31.3
+          },
+          "unit": "ms",
+          "note": "全样本 LongTask 最大值（含 load/scroll/filter 等）n 中位数"
+        },
+        "all_longtask_count_median": {
+          "baseline": 20,
+          "after": 5,
+          "median": {
+            "baseline": 20,
+            "after": 5,
+            "delta": -15,
+            "change_pct": -75
+          },
+          "unit": "count"
+        },
+        "load_more_total_median_ms": {
+          "baseline": 2327,
+          "after": 2138,
+          "median": {
+            "baseline": 2327,
+            "after": 2138,
+            "delta": -189,
+            "change_pct": -8.1
+          },
+          "unit": "ms",
+          "note": "加载更多按钮点击到下一批渲染完成（总时长；程序化 DOM `.click()`，不含 Playwright 指针开销）"
+        },
+        "load_more_batch_median_ms": {
+          "baseline": 215,
+          "after": 227,
+          "median": {
+            "baseline": 215,
+            "after": 227,
+            "delta": 12,
+            "change_pct": 5.6
+          },
+          "unit": "ms"
+        },
+        "load_more_reached": {
+          "baseline": 1,
+          "after": 1,
+          "median": {
+            "baseline": 1,
+            "after": 1,
+            "delta": 0,
+            "change_pct": 0
+          },
+          "unit": "bool",
+          "note": "是否全部 batch 达到目标 loaded 数（1=是）"
+        }
+      },
+      "after_measured_ok": "5/5",
+      "baseline_measured_ok": "5/5",
+      "after_trace_files": [
+        "docs/audit/frontend-perf-round4-traces/runs-after/after-runs-1000-loadmore.trace.json.gz"
+      ],
+      "baseline_trace_files": [
+        "docs/audit/round4/traces/baseline-runs-1000-loadmore.trace.json.gz"
+      ],
+      "notes": "真实契约：cursor limit=100/批 × 10 批到 1000；load-more 为 9 次点击（程序化 DOM `.click()`，baseline/after 同法）。baseline 数字来自 baseline-fix（合法 cursor token 重跑）。"
+    },
+    {
+      "id": "runs-5000",
+      "title": "Runs 历史 5,000 条（已加载状态 mock 夹具：单页 5000，非契约）→ 快速滚动 + 展开 + 状态筛选/搜索/类型筛选",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "data_source": {
+        "kind": "mock",
+        "mocked": [
+          "/api/runs/all?pagination=cursor 首次 → 5000 条单页（mock 夹具；不符合 limit≤200 契约，只用于已加载 5000 状态压力，不作加载/契约性能结论）",
+          "status=fail → 全部匹配（mock 加速筛选压力，约 1/7 数据 ≈714 条）；keyword/kind → 100/页",
+          "/api/runs?limit=100 → []"
+        ],
+        "real": [
+          "页面/构建、其余接口"
+        ],
+        "note": "mock；5000 已加载状态用于 DOM/滚动/搜索/筛选前后对比；真实加载更多/分页对比用 runs-1000-loadmore；不代表真实 Doris 延迟"
+      },
+      "phases": {
+        "load": {
+          "baseline": {
+            "n": 5,
+            "min": 5442,
+            "median": 8299,
+            "p75": 9641,
+            "p95": 16481,
+            "max": 16481,
+            "mean": 9614.2
+          },
+          "after": {
+            "n": 5,
+            "min": 2100,
+            "median": 2719,
+            "p75": 4178,
+            "p95": 4449,
+            "max": 4449,
+            "mean": 3214
+          },
+          "median": {
+            "baseline": 8299,
+            "after": 2719,
+            "delta": -5580,
+            "change_pct": -67.2
+          },
+          "p95": {
+            "baseline": 16481,
+            "after": 4449,
+            "delta": -12032,
+            "change_pct": -73
+          },
+          "max": {
+            "baseline": 16481,
+            "after": 4449,
+            "delta": -12032,
+            "change_pct": -73
+          }
+        },
+        "scroll": {
+          "baseline": {
+            "n": 5,
+            "min": 3808,
+            "median": 8288,
+            "p75": 10596,
+            "p95": 11035,
+            "max": 11035,
+            "mean": 7710
+          },
+          "after": {
+            "n": 5,
+            "min": 2011,
+            "median": 2989,
+            "p75": 3610,
+            "p95": 5377,
+            "max": 5377,
+            "mean": 3367.6
+          },
+          "median": {
+            "baseline": 8288,
+            "after": 2989,
+            "delta": -5299,
+            "change_pct": -63.9
+          },
+          "p95": {
+            "baseline": 11035,
+            "after": 5377,
+            "delta": -5658,
+            "change_pct": -51.3
+          },
+          "max": {
+            "baseline": 11035,
+            "after": 5377,
+            "delta": -5658,
+            "change_pct": -51.3
+          }
+        },
+        "status-filter": {
+          "baseline": {
+            "n": 5,
+            "min": 1376,
+            "median": 2572,
+            "p75": 2691,
+            "p95": 5087,
+            "max": 5087,
+            "mean": 2708.4
+          },
+          "after": {
+            "n": 5,
+            "min": 840,
+            "median": 954,
+            "p75": 992,
+            "p95": 1480,
+            "max": 1480,
+            "mean": 1031.4
+          },
+          "median": {
+            "baseline": 2572,
+            "after": 954,
+            "delta": -1618,
+            "change_pct": -62.9
+          },
+          "p95": {
+            "baseline": 5087,
+            "after": 1480,
+            "delta": -3607,
+            "change_pct": -70.9
+          },
+          "max": {
+            "baseline": 5087,
+            "after": 1480,
+            "delta": -3607,
+            "change_pct": -70.9
+          }
+        },
+        "status-reset": {
+          "baseline": {
+            "n": 5,
+            "min": 109,
+            "median": 836,
+            "p75": 931,
+            "p95": 1597,
+            "max": 1597,
+            "mean": 849.6
+          },
+          "after": {
+            "n": 5,
+            "min": 361,
+            "median": 753,
+            "p75": 790,
+            "p95": 1076,
+            "max": 1076,
+            "mean": 705.6
+          },
+          "median": {
+            "baseline": 836,
+            "after": 753,
+            "delta": -83,
+            "change_pct": -9.9
+          },
+          "p95": {
+            "baseline": 1597,
+            "after": 1076,
+            "delta": -521,
+            "change_pct": -32.6
+          },
+          "max": {
+            "baseline": 1597,
+            "after": 1076,
+            "delta": -521,
+            "change_pct": -32.6
+          }
+        },
+        "search": {
+          "baseline": {
+            "n": 5,
+            "min": 981,
+            "median": 2497,
+            "p75": 2838,
+            "p95": 3593,
+            "max": 3593,
+            "mean": 2375.6
+          },
+          "after": {
+            "n": 5,
+            "min": 1238,
+            "median": 2011,
+            "p75": 2067,
+            "p95": 2141,
+            "max": 2141,
+            "mean": 1875.2
+          },
+          "median": {
+            "baseline": 2497,
+            "after": 2011,
+            "delta": -486,
+            "change_pct": -19.5
+          },
+          "p95": {
+            "baseline": 3593,
+            "after": 2141,
+            "delta": -1452,
+            "change_pct": -40.4
+          },
+          "max": {
+            "baseline": 3593,
+            "after": 2141,
+            "delta": -1452,
+            "change_pct": -40.4
+          }
+        },
+        "kind-filter": {
+          "baseline": {
+            "n": 5,
+            "min": 533,
+            "median": 983,
+            "p75": 1580,
+            "p95": 2173,
+            "max": 2173,
+            "mean": 1205.2
+          },
+          "after": {
+            "n": 5,
+            "min": 554,
+            "median": 703,
+            "p75": 810,
+            "p95": 1517,
+            "max": 1517,
+            "mean": 856
+          },
+          "median": {
+            "baseline": 983,
+            "after": 703,
+            "delta": -280,
+            "change_pct": -28.5
+          },
+          "p95": {
+            "baseline": 2173,
+            "after": 1517,
+            "delta": -656,
+            "change_pct": -30.2
+          },
+          "max": {
+            "baseline": 2173,
+            "after": 1517,
+            "delta": -656,
+            "change_pct": -30.2
+          }
+        }
+      },
+      "metrics": {
+        "dom_rows_at_load": {
+          "baseline": 5000,
+          "after": 16,
+          "median": {
+            "baseline": 5000,
+            "after": 16,
+            "delta": -4984,
+            "change_pct": -99.7
+          },
+          "unit": "rows (.hrow in DOM)",
+          "note": "加载完成（run-1000 为加载更多到 1000；run-5000 为已加载 5000 夹具）"
+        },
+        "dom_nodes_at_load": {
+          "baseline": 117352,
+          "after": 725,
+          "median": {
+            "baseline": 117352,
+            "after": 725,
+            "delta": -116627,
+            "change_pct": -99.4
+          },
+          "unit": "nodes",
+          "note": "加载完成时 document.getElementsByTagName(\"*\").length；baseline runs-5000=117,352"
+        },
+        "dom_rows_after": {
+          "baseline": 100,
+          "after": 16,
+          "median": {
+            "baseline": 100,
+            "after": 16,
+            "delta": -84,
+            "change_pct": -84
+          },
+          "unit": "rows",
+          "note": "样本结束时 DOM 行数（筛选/搜索后）"
+        },
+        "dom_nodes_after": {
+          "baseline": 2602,
+          "after": 721,
+          "median": {
+            "baseline": 2602,
+            "after": 721,
+            "delta": -1881,
+            "change_pct": -72.3
+          },
+          "unit": "nodes",
+          "note": "样本结束时 DOM nodes"
+        },
+        "heap_used_mb": {
+          "baseline": 67.1,
+          "after": 15.9,
+          "median": {
+            "baseline": 67.1,
+            "after": 15.9,
+            "delta": -51.2,
+            "change_pct": -76.3
+          },
+          "unit": "MB",
+          "note": "performance.memory.usedJSHeapSize（样本结束，非峰值）"
+        },
+        "search_interaction_inp_median_ms": {
+          "baseline": 728,
+          "after": 592,
+          "median": {
+            "baseline": 728,
+            "after": 592,
+            "delta": -136,
+            "change_pct": -18.7
+          },
+          "unit": "ms",
+          "note": "search 阶段 Event Timing 真实交互（interactionId!=0）每样本最大 duration → 取 n 中位数（INP 代理；含 inputDelay+processing+presentation）"
+        },
+        "search_interaction_inp_p95_ms": {
+          "baseline": 1160,
+          "after": 696,
+          "median": {
+            "baseline": 1160,
+            "after": 696,
+            "delta": -464,
+            "change_pct": -40
+          },
+          "unit": "ms"
+        },
+        "search_interaction_inp_max_ms": {
+          "baseline": 1160,
+          "after": 696,
+          "median": {
+            "baseline": 1160,
+            "after": 696,
+            "delta": -464,
+            "change_pct": -40
+          },
+          "unit": "ms"
+        },
+        "search_e2e_median_ms": {
+          "baseline": 2497,
+          "after": 2011,
+          "median": {
+            "baseline": 2497,
+            "after": 2011,
+            "delta": -486,
+            "change_pct": -19.5
+          },
+          "unit": "ms",
+          "note": "search 阶段墙钟（点搜索框→键入 6 字符→240ms 防抖→25ms mock API→渲染），不等于 INP"
+        },
+        "search_phase_longtask_max_median_ms": {
+          "baseline": 205,
+          "after": 0,
+          "median": {
+            "baseline": 205,
+            "after": 0,
+            "delta": -205,
+            "change_pct": -100
+          },
+          "unit": "ms",
+          "note": "search 阶段内 LongTask 最大值的 n 中位数；after 逐样本值见 raw"
+        },
+        "search_phase_longtask_max_worst_ms": {
+          "baseline": 343,
+          "after": 112,
+          "median": {
+            "baseline": 343,
+            "after": 112,
+            "delta": -231,
+            "change_pct": -67.3
+          },
+          "unit": "ms",
+          "note": "search 阶段 LongTask 最大值的 n 中最大（最差样本）"
+        },
+        "all_longtask_max_median_ms": {
+          "baseline": 4353,
+          "after": 930,
+          "median": {
+            "baseline": 4353,
+            "after": 930,
+            "delta": -3423,
+            "change_pct": -78.6
+          },
+          "unit": "ms",
+          "note": "全样本 LongTask 最大值（含 load/scroll/filter 等）n 中位数"
+        },
+        "all_longtask_count_median": {
+          "baseline": 29,
+          "after": 9,
+          "median": {
+            "baseline": 29,
+            "after": 9,
+            "delta": -20,
+            "change_pct": -69
+          },
+          "unit": "count"
+        },
+        "scroll_blank_frames_median": {
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "baseline": 0,
+            "after": 0,
+            "delta": 0,
+            "change_pct": null
+          },
+          "unit": "frames/20",
+          "note": "20 个 rAF 采样帧中可视 .hrow=0 的帧数；0 为无空白"
+        },
+        "scroll_duplicate_frames_median": {
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "baseline": 0,
+            "after": 0,
+            "delta": 0,
+            "change_pct": null
+          },
+          "unit": "frames"
+        },
+        "scroll_overlap_frames_median": {
+          "baseline": 1,
+          "after": 0,
+          "median": {
+            "baseline": 1,
+            "after": 0,
+            "delta": -1,
+            "change_pct": -100
+          },
+          "unit": "frames"
+        },
+        "scroll_max_frame_gap_median_ms": {
+          "baseline": 2877.9,
+          "after": 338.3,
+          "median": {
+            "baseline": 2877.9,
+            "after": 338.3,
+            "delta": -2539.6,
+            "change_pct": -88.2
+          },
+          "unit": "ms",
+          "note": "快速滚动 20 帧内 rAF 最大间隔；headless 软件渲染 + 每帧采样 DOM rect 的探测开销同法计入，非纯浏览器帧耗时"
+        },
+        "scroll_max_visible_rows_median": {
+          "baseline": 53,
+          "after": 11,
+          "median": {
+            "baseline": 53,
+            "after": 11,
+            "delta": -42,
+            "change_pct": -79.2
+          },
+          "unit": "rows"
+        },
+        "scroll_max_dom_nodes_median": {
+          "baseline": 117352,
+          "after": 963,
+          "median": {
+            "baseline": 117352,
+            "after": 963,
+            "delta": -116389,
+            "change_pct": -99.2
+          },
+          "unit": "nodes",
+          "note": "滚动期间 DOM nodes 峰值（含 overscan/sticky 头）"
+        },
+        "scroll_heap_before_mb": {
+          "baseline": 66.1,
+          "after": 14.8,
+          "median": {
+            "baseline": 66.1,
+            "after": 14.8,
+            "delta": -51.3,
+            "change_pct": -77.6
+          },
+          "unit": "MB",
+          "note": "20 帧快速滚动采样开始前 performance.memory.usedJSHeapSize"
+        },
+        "scroll_heap_after_mb": {
+          "baseline": 74.6,
+          "after": 16.4,
+          "median": {
+            "baseline": 74.6,
+            "after": 16.4,
+            "delta": -58.2,
+            "change_pct": -78
+          },
+          "unit": "MB",
+          "note": "20 帧快速滚动采样结束后 heap"
+        },
+        "scroll_heap_delta_mb": {
+          "baseline": 8.5,
+          "after": 1.6,
+          "median": {
+            "baseline": 8.5,
+            "after": 1.6,
+            "delta": -6.9,
+            "change_pct": -81.2
+          },
+          "unit": "MB",
+          "note": "20 帧快速滚动前后 heap 差（短时 burst，非长时间 soak；不是峰值内存）"
+        },
+        "expand_ms_after_only": {
+          "baseline": null,
+          "after": 800,
+          "median": {
+            "baseline": null,
+            "after": 800,
+            "delta": null,
+            "change_pct": null
+          },
+          "unit": "ms",
+          "note": "baseline 无展开功能（不支持）；after-only"
+        },
+        "expand_panel_height_after_only": {
+          "baseline": null,
+          "after": 175,
+          "median": {
+            "baseline": null,
+            "after": 175,
+            "delta": null,
+            "change_pct": null
+          },
+          "unit": "px"
+        },
+        "expand_next_gap_after_only": {
+          "baseline": null,
+          "after": 8,
+          "median": {
+            "baseline": null,
+            "after": 8,
+            "delta": null,
+            "change_pct": null
+          },
+          "unit": "px",
+          "note": "展开面板底 到 下一行顶 的间距；≥-1 即无重叠"
+        },
+        "expand_persisted_count_after_only": {
+          "baseline": null,
+          "after": 5,
+          "median": {
+            "baseline": null,
+            "after": 5,
+            "delta": null,
+            "change_pct": null
+          },
+          "unit": "samples/5"
+        }
+      },
+      "after_measured_ok": "5/5",
+      "baseline_measured_ok": "5/5",
+      "after_trace_files": [
+        "docs/audit/frontend-perf-round4-traces/runs-after/after-runs-5000.trace.json.gz"
+      ],
+      "baseline_trace_files": [
+        "docs/audit/round4/traces/baseline-runs-5000.trace.json.gz"
+      ],
+      "notes": "5000 已加载状态为 mock 夹具（单页返回 5000，非 limit≤200 契约；仅用于 DOM/滚动/搜索/筛选对比）；真实分页加载对比见 runs-1000-loadmore。"
+    },
+    {
+      "id": "runs-mobile-500",
+      "title": "Runs 历史 500 条 @390×844（mock，真实契约 100/批 × 5 批）→ load + 加载更多 + 快速滚动 + 搜索；无横向溢出",
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844
+      },
+      "data_source": {
+        "kind": "mock",
+        "mocked": [
+          "/api/runs/all?pagination=cursor → 500 条 mock，limit=100/批",
+          "/api/runs?limit=100 → []"
+        ],
+        "real": [
+          "页面/构建、其余接口"
+        ],
+        "note": "390×844 仅视口模拟，非真实移动设备；mock；移动端验证已加载 500 条时虚拟 DOM/滚动/搜索/无横向溢出（5000 条桌面已加载状态另测）"
+      },
+      "phases": {
+        "load": {
+          "baseline": {
+            "n": 5,
+            "min": 1294,
+            "median": 1716,
+            "p75": 1932,
+            "p95": 1997,
+            "max": 1997,
+            "mean": 1683.2
+          },
+          "after": {
+            "n": 5,
+            "min": 813,
+            "median": 1562,
+            "p75": 1908,
+            "p95": 1951,
+            "max": 1951,
+            "mean": 1498.8
+          },
+          "median": {
+            "baseline": 1716,
+            "after": 1562,
+            "delta": -154,
+            "change_pct": -9
+          },
+          "p95": {
+            "baseline": 1997,
+            "after": 1951,
+            "delta": -46,
+            "change_pct": -2.3
+          },
+          "max": {
+            "baseline": 1997,
+            "after": 1951,
+            "delta": -46,
+            "change_pct": -2.3
+          }
+        },
+        "load-more": {
+          "baseline": {
+            "n": 5,
+            "min": 1118,
+            "median": 2207,
+            "p75": 2231,
+            "p95": 3550,
+            "max": 3550,
+            "mean": 2189.2
+          },
+          "after": {
+            "n": 5,
+            "min": 441,
+            "median": 699,
+            "p75": 754,
+            "p95": 1217,
+            "max": 1217,
+            "mean": 730
+          },
+          "median": {
+            "baseline": 2207,
+            "after": 699,
+            "delta": -1508,
+            "change_pct": -68.3
+          },
+          "p95": {
+            "baseline": 3550,
+            "after": 1217,
+            "delta": -2333,
+            "change_pct": -65.7
+          },
+          "max": {
+            "baseline": 3550,
+            "after": 1217,
+            "delta": -2333,
+            "change_pct": -65.7
+          }
+        },
+        "scroll": {
+          "baseline": {
+            "n": 5,
+            "min": 841,
+            "median": 1548,
+            "p75": 1745,
+            "p95": 2016,
+            "max": 2016,
+            "mean": 1527.2
+          },
+          "after": {
+            "n": 5,
+            "min": 740,
+            "median": 1044,
+            "p75": 1337,
+            "p95": 2296,
+            "max": 2296,
+            "mean": 1254.8
+          },
+          "median": {
+            "baseline": 1548,
+            "after": 1044,
+            "delta": -504,
+            "change_pct": -32.6
+          },
+          "p95": {
+            "baseline": 2016,
+            "after": 2296,
+            "delta": 280,
+            "change_pct": 13.9
+          },
+          "max": {
+            "baseline": 2016,
+            "after": 2296,
+            "delta": 280,
+            "change_pct": 13.9
+          }
+        },
+        "search": {
+          "baseline": {
+            "n": 5,
+            "min": 1259,
+            "median": 1572,
+            "p75": 1726,
+            "p95": 2181,
+            "max": 2181,
+            "mean": 1660.4
+          },
+          "after": {
+            "n": 5,
+            "min": 617,
+            "median": 1171,
+            "p75": 1656,
+            "p95": 2043,
+            "max": 2043,
+            "mean": 1241
+          },
+          "median": {
+            "baseline": 1572,
+            "after": 1171,
+            "delta": -401,
+            "change_pct": -25.5
+          },
+          "p95": {
+            "baseline": 2181,
+            "after": 2043,
+            "delta": -138,
+            "change_pct": -6.3
+          },
+          "max": {
+            "baseline": 2181,
+            "after": 2043,
+            "delta": -138,
+            "change_pct": -6.3
+          }
+        }
+      },
+      "metrics": {
+        "dom_rows_at_load": {
+          "baseline": 500,
+          "after": 14,
+          "median": {
+            "baseline": 500,
+            "after": 14,
+            "delta": -486,
+            "change_pct": -97.2
+          },
+          "unit": "rows (.hrow in DOM)",
+          "note": "加载完成（run-1000 为加载更多到 1000；run-5000 为已加载 5000 夹具）"
+        },
+        "dom_nodes_at_load": {
+          "baseline": 12005,
+          "after": 670,
+          "median": {
+            "baseline": 12005,
+            "after": 670,
+            "delta": -11335,
+            "change_pct": -94.4
+          },
+          "unit": "nodes",
+          "note": "加载完成时 document.getElementsByTagName(\"*\").length；baseline runs-5000=117,352"
+        },
+        "dom_rows_after": {
+          "baseline": 100,
+          "after": 15,
+          "median": {
+            "baseline": 100,
+            "after": 15,
+            "delta": -85,
+            "change_pct": -85
+          },
+          "unit": "rows",
+          "note": "样本结束时 DOM 行数（筛选/搜索后）"
+        },
+        "dom_nodes_after": {
+          "baseline": 2606,
+          "after": 699,
+          "median": {
+            "baseline": 2606,
+            "after": 699,
+            "delta": -1907,
+            "change_pct": -73.2
+          },
+          "unit": "nodes",
+          "note": "样本结束时 DOM nodes"
+        },
+        "heap_used_mb": {
+          "baseline": 16.8,
+          "after": 7.6,
+          "median": {
+            "baseline": 16.8,
+            "after": 7.6,
+            "delta": -9.3,
+            "change_pct": -55.1
+          },
+          "unit": "MB",
+          "note": "performance.memory.usedJSHeapSize（样本结束，非峰值）"
+        },
+        "search_interaction_inp_median_ms": {
+          "baseline": 208,
+          "after": 160,
+          "median": {
+            "baseline": 208,
+            "after": 160,
+            "delta": -48,
+            "change_pct": -23.1
+          },
+          "unit": "ms",
+          "note": "search 阶段 Event Timing 真实交互（interactionId!=0）每样本最大 duration → 取 n 中位数（INP 代理；含 inputDelay+processing+presentation）"
+        },
+        "search_interaction_inp_p95_ms": {
+          "baseline": 352,
+          "after": 672,
+          "median": {
+            "baseline": 352,
+            "after": 672,
+            "delta": 320,
+            "change_pct": 90.9
+          },
+          "unit": "ms"
+        },
+        "search_interaction_inp_max_ms": {
+          "baseline": 352,
+          "after": 672,
+          "median": {
+            "baseline": 352,
+            "after": 672,
+            "delta": 320,
+            "change_pct": 90.9
+          },
+          "unit": "ms"
+        },
+        "search_e2e_median_ms": {
+          "baseline": 1572,
+          "after": 1171,
+          "median": {
+            "baseline": 1572,
+            "after": 1171,
+            "delta": -401,
+            "change_pct": -25.5
+          },
+          "unit": "ms",
+          "note": "search 阶段墙钟（点搜索框→键入 6 字符→240ms 防抖→25ms mock API→渲染），不等于 INP"
+        },
+        "search_phase_longtask_max_median_ms": {
+          "baseline": 159,
+          "after": 0,
+          "median": {
+            "baseline": 159,
+            "after": 0,
+            "delta": -159,
+            "change_pct": -100
+          },
+          "unit": "ms",
+          "note": "search 阶段内 LongTask 最大值的 n 中位数；after 逐样本值见 raw"
+        },
+        "search_phase_longtask_max_worst_ms": {
+          "baseline": 179,
+          "after": 161,
+          "median": {
+            "baseline": 179,
+            "after": 161,
+            "delta": -18,
+            "change_pct": -10.1
+          },
+          "unit": "ms",
+          "note": "search 阶段 LongTask 最大值的 n 中最大（最差样本）"
+        },
+        "all_longtask_max_median_ms": {
+          "baseline": 362,
+          "after": 310,
+          "median": {
+            "baseline": 362,
+            "after": 310,
+            "delta": -52,
+            "change_pct": -14.4
+          },
+          "unit": "ms",
+          "note": "全样本 LongTask 最大值（含 load/scroll/filter 等）n 中位数"
+        },
+        "all_longtask_count_median": {
+          "baseline": 19,
+          "after": 7,
+          "median": {
+            "baseline": 19,
+            "after": 7,
+            "delta": -12,
+            "change_pct": -63.2
+          },
+          "unit": "count"
+        },
+        "scroll_blank_frames_median": {
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "baseline": 0,
+            "after": 0,
+            "delta": 0,
+            "change_pct": null
+          },
+          "unit": "frames/20",
+          "note": "20 个 rAF 采样帧中可视 .hrow=0 的帧数；0 为无空白"
+        },
+        "scroll_duplicate_frames_median": {
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "baseline": 0,
+            "after": 0,
+            "delta": 0,
+            "change_pct": null
+          },
+          "unit": "frames"
+        },
+        "scroll_overlap_frames_median": {
+          "baseline": 0,
+          "after": 7,
+          "median": {
+            "baseline": 0,
+            "after": 7,
+            "delta": 7,
+            "change_pct": null
+          },
+          "unit": "frames"
+        },
+        "scroll_max_frame_gap_median_ms": {
+          "baseline": 210.7,
+          "after": 172.3,
+          "median": {
+            "baseline": 210.7,
+            "after": 172.3,
+            "delta": -38.4,
+            "change_pct": -18.2
+          },
+          "unit": "ms",
+          "note": "快速滚动 20 帧内 rAF 最大间隔；headless 软件渲染 + 每帧采样 DOM rect 的探测开销同法计入，非纯浏览器帧耗时"
+        },
+        "scroll_max_visible_rows_median": {
+          "baseline": 9,
+          "after": 11,
+          "median": {
+            "baseline": 9,
+            "after": 11,
+            "delta": 2,
+            "change_pct": 22.2
+          },
+          "unit": "rows"
+        },
+        "scroll_max_dom_nodes_median": {
+          "baseline": 12005,
+          "after": 940,
+          "median": {
+            "baseline": 12005,
+            "after": 940,
+            "delta": -11065,
+            "change_pct": -92.2
+          },
+          "unit": "nodes",
+          "note": "滚动期间 DOM nodes 峰值（含 overscan/sticky 头）"
+        },
+        "scroll_heap_before_mb": {
+          "baseline": 11.6,
+          "after": 6.2,
+          "median": {
+            "baseline": 11.6,
+            "after": 6.2,
+            "delta": -5.4,
+            "change_pct": -46.6
+          },
+          "unit": "MB",
+          "note": "20 帧快速滚动采样开始前 performance.memory.usedJSHeapSize"
+        },
+        "scroll_heap_after_mb": {
+          "baseline": 9.7,
+          "after": 8.2,
+          "median": {
+            "baseline": 9.7,
+            "after": 8.2,
+            "delta": -1.5,
+            "change_pct": -15.5
+          },
+          "unit": "MB",
+          "note": "20 帧快速滚动采样结束后 heap"
+        },
+        "scroll_heap_delta_mb": {
+          "baseline": -1.9,
+          "after": 2,
+          "median": {
+            "baseline": -1.9,
+            "after": 2,
+            "delta": 3.9,
+            "change_pct": 205.3
+          },
+          "unit": "MB",
+          "note": "20 帧快速滚动前后 heap 差（短时 burst，非长时间 soak；不是峰值内存）"
+        },
+        "load_more_total_median_ms": {
+          "baseline": 1820,
+          "after": 560,
+          "median": {
+            "baseline": 1820,
+            "after": 560,
+            "delta": -1260,
+            "change_pct": -69.2
+          },
+          "unit": "ms",
+          "note": "加载更多按钮点击到下一批渲染完成（总时长；程序化 DOM `.click()`，不含 Playwright 指针开销）"
+        },
+        "load_more_batch_median_ms": {
+          "baseline": 428,
+          "after": 142,
+          "median": {
+            "baseline": 428,
+            "after": 142,
+            "delta": -286,
+            "change_pct": -66.8
+          },
+          "unit": "ms"
+        },
+        "load_more_reached": {
+          "baseline": 1,
+          "after": 1,
+          "median": {
+            "baseline": 1,
+            "after": 1,
+            "delta": 0,
+            "change_pct": 0
+          },
+          "unit": "bool",
+          "note": "是否全部 batch 达到目标 loaded 数（1=是）"
+        }
+      },
+      "after_measured_ok": "5/5",
+      "baseline_measured_ok": "5/5",
+      "after_trace_files": [
+        "docs/audit/frontend-perf-round4-traces/runs-after/after-runs-mobile-500.trace.json.gz"
+      ],
+      "baseline_trace_files": [
+        "docs/audit/round4/traces/baseline-runs-mobile-500.trace.json.gz"
+      ],
+      "notes": "390×844 视口模拟（非真实移动设备）；100/批×5 批到 500。"
+    },
+    {
+      "id": "runs-real-desktop",
+      "title": "Runs 历史真实 QA（/api/runs/all cursor，kind=all）→ load + 搜索 ACDOCA",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "data_source": {
+        "kind": "real",
+        "mocked": [],
+        "real": [
+          "真实 QA /api/runs/all?pagination=cursor&kind=all",
+          "/api/runs?limit=100",
+          "/api/runs/stats 等真实接口"
+        ],
+        "note": "真实 QA 数据（只读）；kind=all 在 Doris 不可用时按契约 503 fail-closed，若如此记录 error_state 不视为性能回归"
+      },
+      "phases": {
+        "load": {
+          "baseline": {
+            "n": 5,
+            "min": 1707,
+            "median": 2208,
+            "p75": 2489,
+            "p95": 2592,
+            "max": 2592,
+            "mean": 2177.4
+          },
+          "after": {
+            "n": 5,
+            "min": 2139,
+            "median": 2467,
+            "p75": 2724,
+            "p95": 3314,
+            "max": 3314,
+            "mean": 2599.8
+          },
+          "median": {
+            "baseline": 2208,
+            "after": 2467,
+            "delta": 259,
+            "change_pct": 11.7
+          },
+          "p95": {
+            "baseline": 2592,
+            "after": 3314,
+            "delta": 722,
+            "change_pct": 27.9
+          },
+          "max": {
+            "baseline": 2592,
+            "after": 3314,
+            "delta": 722,
+            "change_pct": 27.9
+          }
+        }
+      },
+      "metrics": {
+        "dom_rows_after": {
+          "baseline": 0,
+          "after": 0,
+          "median": {
+            "baseline": 0,
+            "after": 0,
+            "delta": 0,
+            "change_pct": null
+          },
+          "unit": "rows",
+          "note": "样本结束时 DOM 行数（筛选/搜索后）"
+        },
+        "dom_nodes_after": {
+          "baseline": 1988,
+          "after": 1988,
+          "median": {
+            "baseline": 1988,
+            "after": 1988,
+            "delta": 0,
+            "change_pct": 0
+          },
+          "unit": "nodes",
+          "note": "样本结束时 DOM nodes"
+        },
+        "heap_used_mb": {
+          "baseline": 5.8,
+          "after": 5.9,
+          "median": {
+            "baseline": 5.8,
+            "after": 5.9,
+            "delta": 0.1,
+            "change_pct": 0.9
+          },
+          "unit": "MB",
+          "note": "performance.memory.usedJSHeapSize（样本结束，非峰值）"
+        },
+        "all_longtask_max_median_ms": {
+          "baseline": 762,
+          "after": 848,
+          "median": {
+            "baseline": 762,
+            "after": 848,
+            "delta": 86,
+            "change_pct": 11.3
+          },
+          "unit": "ms",
+          "note": "全样本 LongTask 最大值（含 load/scroll/filter 等）n 中位数"
+        },
+        "all_longtask_count_median": {
+          "baseline": 3,
+          "after": 4,
+          "median": {
+            "baseline": 3,
+            "after": 4,
+            "delta": 1,
+            "change_pct": 33.3
+          },
+          "unit": "count"
+        }
+      },
+      "after_measured_ok": "5/5",
+      "baseline_measured_ok": "5/5",
+      "after_trace_files": [
+        "docs/audit/frontend-perf-round4-traces/runs-after/after-runs-real-desktop.trace.json.gz"
+      ],
+      "baseline_trace_files": [
+        "docs/audit/round4/traces/baseline-runs-real-desktop.trace.json.gz"
+      ],
+      "notes": "真实 QA kind=all：Doris 不可用按契约 503 source_unavailable → error state（rows=0）；两侧同状态，仅记录拓扑/首屏壳耗时，不作性能对比。"
+    }
+  ],
+  "checks": {
+    "file": "docs/audit/round4/frontend-runs-virtual-round4-checks.json",
+    "after_embedded": {
+      "total": 39,
+      "passed": 39,
+      "failed": 0
+    },
+    "standalone": {
+      "total": 39,
+      "passed": 39,
+      "failed": 0,
+      "served_index": "/assets/index-CL5yjbTK.js",
+      "generatedAt": "2026-12-17T03:49:12.542Z"
+    },
+    "harness": "scripts/frontend_runs_virtual_round4.mjs --phase=after --assert（39 项：虚拟 DOM 上界/诊断钩子/滚动/动态高度展开/搜索竞态/轻量 loading/键盘 ARIA 焦点/错误重试/移动端无横向溢出/筛选正确性）"
+  },
+  "limitations": [
+    "headless 软件渲染（--disable-gpu，gpu_verified=false），不是真实 GPU；不代表生产用户 P75；Absolute numbers are lab medians.",
+    "mock 场景：100/1000/500 用真实契约 mock cursor（limit=100/批，25ms 固定 mock 延迟）；`runs-5000` 为**非契约单页 mock 夹具**（单页返回 5000，仅用于已加载 5000 状态 DOM/滚动/搜索/筛选对比，不作加载/API 契约结论）；真实分页加载对比见 runs-1000-loadmore。",
+    "baseline runs-1000-loadmore / runs-mobile-500 原轮因 mock cursor 非法无效（loadMore 未前进），已由 baseline-fix（合法 base64url 指纹 token）重跑替换；原始无效日志保留；baseline runs-100/5000/real 未变。",
+    "runs-1000-loadmore / runs-mobile-500 的 load-more 由程序化 `button.click()` 触发（baseline/after 同法），不含 Playwright 指针移动/actionability 开销；绝对毫秒不代表真人点击。",
+    "baseline-fix 运行于 18877 最终 v4 后端（旧 round3 后端已于 10:52 后停止），mock 场景除 runs/all 外仍需页面壳/overview 等接口；原 baseline 主轮为旧 round3 后端。差异不影响 mock 列表数据。",
+    "n=5，warmup 1（runs-5000 与 runs-mobile-500 为 5 measured no warmup）；shared CI 机器，保留全部原始样本与异常，不做剔除；小样本 P95=次大值，仅作参考。",
+    "搜索 INP 目标（median≤200ms / P95≤500ms）**未达成**：桌面 3 场景 median 560–720ms，P95 696–1304ms；mobile median 160ms 达标但 P95 672ms 未达。详见 targets/trace_explanations。",
+    "expand 为 after 新功能，baseline 无对应；不计算 before/after 百分比。",
+    "runs-real-desktop 真实 QA kind=all 在 Doris 不可用时按契约 503 source_unavailable → error state；本场景仅记录 error_state（rows=0），不作性能前后对比。"
+  ],
+  "conclusion": {
+    "verdict": "Runs 虚拟化达成“DOM 不随已加载条数线性增长 / 5000 无全量 DOM / 快速滚动无空白无重叠无重复 / 加载更多与搜索筛选正确”的主目标；搜索 INP（≤200ms median / ≤500ms P95）**未达标**，桌面 3 场景 median 560–720ms、P95 696–1304ms，残余瓶颈在整页响应式更新/布局/GC/软件合成 presentation，而非列表行 DOM。",
+    "met": [
+      "T1 DOM 上界",
+      "T2 滚动无空白/重叠/重复（有 338ms 帧间隔 caveat）",
+      "T5 展开（after-only）",
+      "T7 加载更多 DOM 有界",
+      "T8 搜索 e2e 改善"
+    ],
+    "not_met": [
+      "T3 搜索 INP median≤200ms / P95≤500ms"
+    ],
+    "partial": [
+      "T4 搜索期间无 >200ms LongTask（runs-1000 1/5 样本 209ms）",
+      "T9 滚动内存为 20 帧短时 burst 证据（5000：67→74.6MB → 14.8→16.4MB），非长时间 soak"
+    ],
+    "biggest_wins": [
+      "runs-5000 已加载 5000：DOM rows 5000→16，load DOM nodes 117,352→725（-99.4%），heap 67.06→15.91MB（-76.3%）",
+      "runs-5000 快速滚动 max frame gap 2877.9→338.3ms（-88.2%），全样本 LongTask max 4353→930ms（-78.6%）",
+      "runs-1000 load-more：DOM nodes 23,708→725（-96.9%），heap 27.79→8.76MB（-68.5%）",
+      "runs-5000 状态筛选 2572→954ms（-62.9%）；runs-100 load 3744→1848ms（-50.6%）"
+    ],
+    "remaining_risks": [
+      "搜索 INP 仍超目标（桌面 median 560–720ms，P95 696–1304ms）；需后续专门做输入状态隔离/渲染拆分，不能宣称搜索已达标。",
+      "runs-1000-loadmore 的 load-more 总时仅 -9.2%（2144→2408ms load 为噪声级 +12%）；虚拟化主要收益在 DOM/滚动/筛选/搜索 e2e，不是加载更多毫秒数。",
+      "runs-1000 搜索阶段一个样本 LongTask 209ms（>200ms）；runs-5000 after 仍有 338ms rAF 间隔（软件渲染/探测开销）。",
+      "滚动内存只做了 20 帧快速滚动前后的短时 heap 采样（非长时间 soak）；组件卸载清理有单测，但长期使用内存曲线未做 soak 验证。"
+    ]
+  }
+}

@@ -1,0 +1,2695 @@
+{
+  "audit_schema": "data2x.frontend-audit-selftest/v1",
+  "description": "真实 Playwright + 本地临时 HTTP fixture，直接调用 scripts/lib/http-audit.mjs / clip-audit.mjs / audit-cards.mjs 的审计判定函数",
+  "generatedAt": "2026-12-17T09:38:04.045Z",
+  "started_at": "2026-12-17T09:36:12.051Z",
+  "completed_at": "2026-12-17T09:38:04.045Z",
+  "command": [
+    "C:\\Program Files\\nodejs\\node.exe",
+    "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_audit_selftest.mjs",
+    "--json=docs/audit/frontend-audit-selftest-round5-final.json"
+  ],
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": {
+      "version": "1.60.0-alpha-1774999321000",
+      "module": "C:\\Users\\Administrator\\AppData\\Roaming\\npm\\node_modules\\@playwright\\mcp\\node_modules\\playwright"
+    },
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+    "browser": {
+      "name": "chromium",
+      "version": "159.0.4402.55",
+      "executable": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+      "headless": true
+    },
+    "context": {
+      "viewport": {
+        "width": 900,
+        "height": 700
+      },
+      "locale": "zh-CN",
+      "color_scheme": "light",
+      "device_scale_factor": 1
+    }
+  },
+  "fixture_server": {
+    "base": "http://127.0.0.1:52381",
+    "requests_served": 45
+  },
+  "exit_code": 0,
+  "total": 107,
+  "passed": 107,
+  "failed": 0,
+  "scenario_total": 24,
+  "scenario_passed": 24,
+  "scenario_failed": 0,
+  "failures": [],
+  "scenarios": [
+    {
+      "id": "api-500-default-fail",
+      "name": "普通 API 500 必须失败（exitCode=1 / failures>0），且按 route/page 归属",
+      "ok": true,
+      "checks": [
+        {
+          "name": "HTTP 500 被记录在 http_5xx（verdict=fail）",
+          "ok": true,
+          "detail": "HTTP 500 默认失败（不在白名单）"
+        },
+        {
+          "name": "500 失败进入 failures（kind=http_5xx）",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "失败带页面归属 route=/fixture/http",
+          "ok": true,
+          "detail": "/fixture/http / /fixture/http"
+        },
+        {
+          "name": "按失败数推导退出码 = 1",
+          "ok": true,
+          "detail": "failures=1"
+        },
+        {
+          "name": "console 资源日志与 HTTP 500 同源、不重复计 unexpected",
+          "ok": true,
+          "detail": "[\"correlated_http_failure\"]"
+        },
+        {
+          "name": "未命中白名单（allowlisted=0）",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 2,
+          "responses": 2,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 1,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 1,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 1,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 1,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [
+          {
+            "kind": "http_5xx",
+            "message": "HTTP 500 GET /api/fixture-500（http_5xx）：HTTP 500 默认失败（不在白名单）；body: {\"error\":\"fixture: ordinary API 500\"}（viewport=900x700, route=/fixture/http, group=api-500-default-fail）",
+            "method": "GET",
+            "path": "/api/fixture-500",
+            "status": 500
+          }
+        ],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [
+          {
+            "method": "GET",
+            "path": "/api/fixture-500",
+            "status": 500,
+            "resourceType": "fetch",
+            "verdict": "fail",
+            "classification": "http_5xx",
+            "allowlisted": false,
+            "reason": "HTTP 500 默认失败（不在白名单）",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          }
+        ],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            }
+          ],
+          "hits": []
+        },
+        "console_errors": [
+          {
+            "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+            "verdict": "correlated_http_failure",
+            "reason": "与已计入失败的 HTTP 响应同源（GET /api/fixture-500 → 500），不重复计为独立失败",
+            "path": "/api/fixture-500"
+          }
+        ],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "auth-off-me-401-allowlisted",
+      "name": "AUTH=off 时仅精确白名单 GET /api/auth/me 401 通过（命中明细可审计）",
+      "ok": true,
+      "checks": [
+        {
+          "name": "整个场景 failures=0（退出码 0）",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "401 记录在 http_4xx 且 verdict=allowlisted",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "命中规则 auth-off-me-401",
+          "ok": true,
+          "detail": "[\"auth-off-me-401\"]"
+        },
+        {
+          "name": "规则 hit_count=1",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "浏览器 401 资源日志被解释为 expected（unexpected=0）",
+          "ok": true,
+          "detail": "[\"explained_allowlisted_http\"]"
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 2,
+          "responses": 2,
+          "responses_ok": 1,
+          "responses_4xx": 1,
+          "responses_5xx": 0,
+          "allowlisted": 1,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 1,
+          "console_errors_expected_allowlisted": 1,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [],
+        "warnings": [],
+        "http_4xx": [
+          {
+            "method": "GET",
+            "path": "/api/auth/me",
+            "status": 401,
+            "resourceType": "fetch",
+            "verdict": "allowlisted",
+            "classification": "http_401",
+            "allowlisted": true,
+            "reason": "白名单命中 auth-off-me-401：AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          }
+        ],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 1,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            }
+          ],
+          "hits": [
+            {
+              "rule_id": "auth-off-me-401",
+              "kind": "auth_off",
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。",
+              "route": "/fixture/http",
+              "page": "/fixture/http",
+              "viewport": "900x700",
+              "group": "auth-off-me-401-allowlisted",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "body_excerpt": "{\"error\":\"未登录或会话已过期，请重新登录\"}"
+            }
+          ]
+        },
+        "console_errors": [
+          {
+            "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+            "verdict": "explained_allowlisted_http",
+            "reason": "对应白名单响应 auth-off-me-401（GET /api/auth/me → 401），浏览器资源错误日志属预期",
+            "path": "/api/auth/me"
+          }
+        ],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "other-401-fails",
+      "name": "其它 401 不自动放行：GET /api/other-401 → 失败",
+      "ok": true,
+      "checks": [
+        {
+          "name": "other-401 判定 fail（不被 auth-off-me 规则误放行）",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "failures 含 http_401",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "allowlist hits=0",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 2,
+          "responses": 2,
+          "responses_ok": 1,
+          "responses_4xx": 1,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 1,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 1,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 1,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [
+          {
+            "kind": "http_401",
+            "message": "HTTP 401 GET /api/other-401（http_401）：HTTP 401 默认失败（不在白名单）；body: {\"error\":\"other unauthorized (not allowlisted)\"}（viewport=900x700, route=/fixture/http, group=other-401-fails）",
+            "method": "GET",
+            "path": "/api/other-401",
+            "status": 401
+          }
+        ],
+        "warnings": [],
+        "http_4xx": [
+          {
+            "method": "GET",
+            "path": "/api/other-401",
+            "status": 401,
+            "resourceType": "fetch",
+            "verdict": "fail",
+            "classification": "http_401",
+            "allowlisted": false,
+            "reason": "HTTP 401 默认失败（不在白名单）",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          }
+        ],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            }
+          ],
+          "hits": []
+        },
+        "console_errors": [
+          {
+            "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+            "verdict": "correlated_http_failure",
+            "reason": "与已计入失败的 HTTP 响应同源（GET /api/other-401 → 401），不重复计为独立失败",
+            "path": "/api/other-401"
+          }
+        ],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "allowlist-method-query-status-exact",
+      "name": "白名单精确匹配：POST /api/auth/me 401、GET /api/auth/me?x=1 401 均失败；AUTH=on 不自动放行",
+      "ok": true,
+      "checks": [
+        {
+          "name": "两条 401 都未被放行（allowlisted=0, failures=2）",
+          "ok": true,
+          "detail": "[\"POST /api/auth/me fail\",\"GET /api/auth/me?x=1 fail\"]"
+        },
+        {
+          "name": "method/query 不匹配原因明确",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 3,
+          "responses": 3,
+          "responses_ok": 1,
+          "responses_4xx": 2,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 2,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 2,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 2,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [
+          {
+            "kind": "http_401",
+            "message": "HTTP 401 POST /api/auth/me（http_401）：HTTP 401 默认失败（不在白名单）；body: {\"error\":\"未登录或会话已过期，请重新登录\"}（viewport=900x700, route=/fixture/http, group=allowlist-method-query-status-exact）",
+            "method": "POST",
+            "path": "/api/auth/me",
+            "status": 401
+          },
+          {
+            "kind": "http_401",
+            "message": "HTTP 401 GET /api/auth/me?x=1（http_401）：HTTP 401 默认失败（不在白名单）；body: {\"error\":\"未登录或会话已过期，请重新登录\"}（viewport=900x700, route=/fixture/http, group=allowlist-method-query-status-exact）",
+            "method": "GET",
+            "path": "/api/auth/me?x=1",
+            "status": 401
+          }
+        ],
+        "warnings": [],
+        "http_4xx": [
+          {
+            "method": "POST",
+            "path": "/api/auth/me",
+            "status": 401,
+            "resourceType": "fetch",
+            "verdict": "fail",
+            "classification": "http_401",
+            "allowlisted": false,
+            "reason": "HTTP 401 默认失败（不在白名单）",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          },
+          {
+            "method": "GET",
+            "path": "/api/auth/me?x=1",
+            "status": 401,
+            "resourceType": "fetch",
+            "verdict": "fail",
+            "classification": "http_401",
+            "allowlisted": false,
+            "reason": "HTTP 401 默认失败（不在白名单）",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          }
+        ],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            }
+          ],
+          "hits": []
+        },
+        "console_errors": [
+          {
+            "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+            "verdict": "correlated_http_failure",
+            "reason": "与已计入失败的 HTTP 响应同源（GET /api/auth/me?x=1 → 401），不重复计为独立失败",
+            "path": "/api/auth/me"
+          },
+          {
+            "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+            "verdict": "correlated_http_failure",
+            "reason": "与已计入失败的 HTTP 响应同源（GET /api/auth/me?x=1 → 401），不重复计为独立失败",
+            "path": "/api/auth/me?x=1"
+          }
+        ],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "auth-on-me-401-not-auto-allowed",
+      "name": "AUTH=on 环境不自动放行 /api/auth/me 401（未登录态需显式 fixture 规则）",
+      "ok": true,
+      "checks": [
+        {
+          "name": "AUTH=on 下 allowlist 规则为空",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "401 判定 fail",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 2,
+          "responses": 2,
+          "responses_ok": 1,
+          "responses_4xx": 1,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 1,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 1,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 1,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [
+          {
+            "kind": "http_401",
+            "message": "HTTP 401 GET /api/auth/me（http_401）：HTTP 401 默认失败（不在白名单）；body: {\"error\":\"未登录或会话已过期，请重新登录\"}（viewport=900x700, route=/fixture/http, group=auth-on-me-401-not-auto-allowed）",
+            "method": "GET",
+            "path": "/api/auth/me",
+            "status": 401
+          }
+        ],
+        "warnings": [],
+        "http_4xx": [
+          {
+            "method": "GET",
+            "path": "/api/auth/me",
+            "status": 401,
+            "resourceType": "fetch",
+            "verdict": "fail",
+            "classification": "http_401",
+            "allowlisted": false,
+            "reason": "HTTP 401 默认失败（不在白名单）",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          }
+        ],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [],
+          "hits": []
+        },
+        "console_errors": [
+          {
+            "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+            "verdict": "correlated_http_failure",
+            "reason": "与已计入失败的 HTTP 响应同源（GET /api/auth/me → 401），不重复计为独立失败",
+            "path": "/api/auth/me"
+          }
+        ],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "api-404-classified",
+      "name": "API 404 被识别为 api_404 并指明 endpoint（GET /api/missing）",
+      "ok": true,
+      "checks": [
+        {
+          "name": "404 被归类 api_404 且 fail",
+          "ok": true,
+          "detail": "api_404"
+        },
+        {
+          "name": "失败明细包含 endpoint（GET /api/missing）",
+          "ok": true,
+          "detail": "HTTP 404 GET /api/missing（api_404）：API 404（未命中白名单）：GET /api/missing；body: {\"error\":\"not found: fixture api\"}（viewport=900x700, route=/fixture/http, group=api-404-classified）"
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 2,
+          "responses": 2,
+          "responses_ok": 1,
+          "responses_4xx": 1,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 1,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 1,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 1,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [
+          {
+            "kind": "api_404",
+            "message": "HTTP 404 GET /api/missing（api_404）：API 404（未命中白名单）：GET /api/missing；body: {\"error\":\"not found: fixture api\"}（viewport=900x700, route=/fixture/http, group=api-404-classified）",
+            "method": "GET",
+            "path": "/api/missing",
+            "status": 404
+          }
+        ],
+        "warnings": [],
+        "http_4xx": [
+          {
+            "method": "GET",
+            "path": "/api/missing",
+            "status": 404,
+            "resourceType": "fetch",
+            "verdict": "fail",
+            "classification": "api_404",
+            "allowlisted": false,
+            "reason": "API 404（未命中白名单）：GET /api/missing",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          }
+        ],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            }
+          ],
+          "hits": []
+        },
+        "console_errors": [
+          {
+            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+            "verdict": "correlated_http_failure",
+            "reason": "与已计入失败的 HTTP 响应同源（GET /api/missing → 404），不重复计为独立失败",
+            "path": "/api/missing"
+          }
+        ],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "asset-404-and-spa-fallback-distinguished",
+      "name": "404 分类区分：SPA 文档 fallback 200 不算错；静态资源 404=asset_404；文档 404=spa_fallback_missing",
+      "ok": true,
+      "checks": [
+        {
+          "name": "SPA 正常 history fallback 返回 200，无 404",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "缺失静态资源归类 asset_404",
+          "ok": true,
+          "detail": "asset_404"
+        },
+        {
+          "name": "文档导航 404 归类 spa_fallback_missing",
+          "ok": true,
+          "detail": "spa_fallback_missing"
+        },
+        {
+          "name": "不存在 api_404 误分类",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 3,
+          "responses": 3,
+          "responses_ok": 1,
+          "responses_4xx": 2,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 2,
+          "requestfailed_total": 1,
+          "requestfailed_failed": 0,
+          "canceled": 1,
+          "console_errors_total": 2,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 2,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [
+          {
+            "kind": "asset_404",
+            "message": "HTTP 404 GET /assets/missing.js（asset_404）：静态资源 404（未命中白名单）：GET /assets/missing.js（viewport=900x700, route=/spa/any/route, group=asset-404-and-spa-fallback-distinguished）",
+            "method": "GET",
+            "path": "/assets/missing.js",
+            "status": 404
+          },
+          {
+            "kind": "spa_fallback_missing",
+            "message": "HTTP 404 GET /spa/missing-404（spa_fallback_missing）：SPA history fallback 缺失：文档导航 GET /spa/missing-404 返回 404（未命中白名单）；body: <!doctype html><html><body>fixture document 404</body></html>（viewport=900x700, route=/spa/any/route, page=/spa/missing-404, group=asset-404-and-spa-fallback-distinguished）",
+            "method": "GET",
+            "path": "/spa/missing-404",
+            "status": 404
+          }
+        ],
+        "warnings": [],
+        "http_4xx": [
+          {
+            "method": "GET",
+            "path": "/assets/missing.js",
+            "status": 404,
+            "resourceType": "script",
+            "verdict": "fail",
+            "classification": "asset_404",
+            "allowlisted": false,
+            "reason": "静态资源 404（未命中白名单）：GET /assets/missing.js",
+            "route": "/spa/any/route",
+            "page": "/spa/any/route"
+          },
+          {
+            "method": "GET",
+            "path": "/spa/missing-404",
+            "status": 404,
+            "resourceType": "document",
+            "verdict": "fail",
+            "classification": "spa_fallback_missing",
+            "allowlisted": false,
+            "reason": "SPA history fallback 缺失：文档导航 GET /spa/missing-404 返回 404（未命中白名单）",
+            "route": "/spa/any/route",
+            "page": "/spa/missing-404"
+          }
+        ],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": [
+            {
+              "method": "GET",
+              "path": "/assets/missing.js",
+              "failure": "net::ERR_ABORTED",
+              "verdict": "canceled",
+              "classification": "canceled_navigation_unload",
+              "canceled_reason": "navigation_unload",
+              "explicit_abort": null,
+              "reason": "导航卸载取消（→ http://127.0.0.1:52381/spa/missing-404）：页面切换时在途请求被浏览器中止，不计产品失败"
+            }
+          ]
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            }
+          ],
+          "hits": []
+        },
+        "console_errors": [
+          {
+            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+            "verdict": "correlated_http_failure",
+            "reason": "与已计入失败的 HTTP 响应同源（GET /assets/missing.js → 404），不重复计为独立失败",
+            "path": "/assets/missing.js"
+          },
+          {
+            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+            "verdict": "correlated_http_failure",
+            "reason": "与已计入失败的 HTTP 响应同源（GET /spa/missing-404 → 404），不重复计为独立失败",
+            "path": "/spa/missing-404"
+          }
+        ],
+        "page_errors": []
+      },
+      "documentStatus": 404
+    },
+    {
+      "id": "connection-refused-real-failure",
+      "name": "真实连接拒绝（关闭端口）被记录为 requestfailed 失败，不当作取消",
+      "ok": true,
+      "checks": [
+        {
+          "name": "requestfailed 记录 1 条 real failure（非 canceled）",
+          "ok": true,
+          "detail": "[\"net::ERR_CONNECTION_REFUSED\"]"
+        },
+        {
+          "name": "failure 文本为真实网络错误（ERR_CONNECTION_REFUSED/ERR_FAILED 等）",
+          "ok": true,
+          "detail": "net::ERR_CONNECTION_REFUSED"
+        },
+        {
+          "name": "进入 failures（kind=requestfailed）→ 退出码 1",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "记录 URL/method/route、failure 文本",
+          "ok": true,
+          "detail": "GET /api/unreachable route=/fixture/http"
+        },
+        {
+          "name": "console 的 NET 错误与 requestfailed 同源、不重复计 unexpected",
+          "ok": true,
+          "detail": "[\"correlated_requestfailed_failure\"]"
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 2,
+          "responses": 1,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 1,
+          "requestfailed_failed": 1,
+          "canceled": 0,
+          "console_errors_total": 1,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 1,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [
+          {
+            "kind": "requestfailed",
+            "message": "requestfailed GET /api/unreachable（net::ERR_CONNECTION_REFUSED）：真实网络失败 net::ERR_CONNECTION_REFUSED（非取消）（viewport=900x700, route=/fixture/http, group=connection-refused-real-failure）",
+            "method": "GET",
+            "path": "/api/unreachable",
+            "failure": "net::ERR_CONNECTION_REFUSED"
+          }
+        ],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [
+            {
+              "method": "GET",
+              "path": "/api/unreachable",
+              "failure": "net::ERR_CONNECTION_REFUSED",
+              "verdict": "failed",
+              "classification": "requestfailed",
+              "reason": "真实网络失败 net::ERR_CONNECTION_REFUSED（非取消）",
+              "route": "/fixture/http",
+              "page": "/fixture/http"
+            }
+          ],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            }
+          ],
+          "hits": []
+        },
+        "console_errors": [
+          {
+            "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+            "verdict": "correlated_requestfailed_failure",
+            "reason": "与已计入失败的真实 requestfailed 同源（net::ERR_CONNECTION_REFUSED），不重复计为独立失败",
+            "path": "/api/unreachable"
+          }
+        ],
+        "page_errors": []
+      },
+      "fetchError": "Failed to fetch",
+      "closedPort": 62651
+    },
+    {
+      "id": "route-abort-failed-is-failure",
+      "name": "route.abort('failed') 注入真实网络失败：记录并失败（不得被 ERR_ABORTED 逻辑吞掉）",
+      "ok": true,
+      "checks": [
+        {
+          "name": "net::ERR_FAILED 被记为 failed",
+          "ok": true,
+          "detail": "net::ERR_FAILED"
+        },
+        {
+          "name": "进入 failures → exitCode 1",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 2,
+          "responses": 1,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 1,
+          "requestfailed_failed": 1,
+          "canceled": 0,
+          "console_errors_total": 1,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 1,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [
+          {
+            "kind": "requestfailed",
+            "message": "requestfailed GET /api/route-fail（net::ERR_FAILED）：真实网络失败 net::ERR_FAILED（非取消）（viewport=900x700, route=/fixture/http, group=route-abort-failed-is-failure）",
+            "method": "GET",
+            "path": "/api/route-fail",
+            "failure": "net::ERR_FAILED"
+          }
+        ],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [
+            {
+              "method": "GET",
+              "path": "/api/route-fail",
+              "failure": "net::ERR_FAILED",
+              "verdict": "failed",
+              "classification": "requestfailed",
+              "reason": "真实网络失败 net::ERR_FAILED（非取消）",
+              "route": "/fixture/http",
+              "page": "/fixture/http"
+            }
+          ],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            }
+          ],
+          "hits": []
+        },
+        "console_errors": [
+          {
+            "text": "Failed to load resource: net::ERR_FAILED",
+            "verdict": "correlated_requestfailed_failure",
+            "reason": "与已计入失败的真实 requestfailed 同源（net::ERR_FAILED），不重复计为独立失败",
+            "path": "/api/route-fail"
+          }
+        ],
+        "page_errors": []
+      },
+      "fetchError": "Failed to fetch"
+    },
+    {
+      "id": "explicit-abort-canceled",
+      "name": "显式 AbortController 取消记录为 canceled（explicit_abort），不误报失败",
+      "ok": true,
+      "checks": [
+        {
+          "name": "requestfailed.canceled 记录 1 条",
+          "ok": true,
+          "detail": "[\"canceled_explicit_abort\"]"
+        },
+        {
+          "name": "分类 canceled_explicit_abort（explicit_abort 有证据）",
+          "ok": true,
+          "detail": "canceled_explicit_abort"
+        },
+        {
+          "name": "该取消不计失败：failures=0 / exitCode 0",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "没有真实响应失败",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 2,
+          "responses": 1,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 1,
+          "requestfailed_failed": 0,
+          "canceled": 1,
+          "console_errors_total": 0,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": [
+            {
+              "method": "GET",
+              "path": "/api/slow",
+              "failure": "net::ERR_ABORTED",
+              "verdict": "canceled",
+              "classification": "canceled_explicit_abort",
+              "canceled_reason": "explicit_abort",
+              "explicit_abort": {
+                "via": "fetch",
+                "ts": 1797500225249
+              },
+              "reason": "显式取消（fetch）：AbortController/XHR.abort 主动中止，不计产品失败"
+            }
+          ]
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            }
+          ],
+          "hits": []
+        },
+        "console_errors": [],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "console-error-separate-from-http",
+      "name": "console.error 与 HTTP 分别输出：仅 console.error 时 HTTP 无失败、console 单独失败",
+      "ok": true,
+      "checks": [
+        {
+          "name": "HTTP：无 4xx/5xx、无 failed response",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "console：记录 1 条 unexpected 且文本为 fixture marker",
+          "ok": true,
+          "detail": "[\"unexpected\"]"
+        },
+        {
+          "name": "failures 仅含 console_error（不产生 http_* 失败）",
+          "ok": true,
+          "detail": "console_error"
+        },
+        {
+          "name": "退出码=1 来自 console 信号",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "console_errors 与 http_4xx/http_5xx 是独立字段",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 2,
+          "responses": 2,
+          "responses_ok": 2,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 1,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 1,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [
+          {
+            "kind": "console_error",
+            "message": "console.error（未与白名单 HTTP/网络失败关联）：AUDIT_FIXTURE_CONSOLE_ONLY_MARKER（viewport=900x700, route=/fixture/http, group=console-error-separate-from-http）"
+          }
+        ],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            }
+          ],
+          "hits": []
+        },
+        "console_errors": [
+          {
+            "text": "AUDIT_FIXTURE_CONSOLE_ONLY_MARKER",
+            "verdict": "unexpected",
+            "reason": "未与白名单 HTTP 响应或已记录网络失败关联的 console.error（独立失败信号）",
+            "path": ""
+          }
+        ],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "qa-doris-allowlist-flag-on",
+      "name": "QA Doris 白名单仅显式 flag 生效；精确匹配 method+path+query+status+body 原因；命中可审计",
+      "ok": true,
+      "checks": [
+        {
+          "name": "2 条精确命中白名单（mv?db=SAPDATA、mv/base）",
+          "ok": true,
+          "detail": "[\"/api/mv?db=SAPDATA\",\"/api/mv/base\"]"
+        },
+        {
+          "name": "2 条不匹配（db=OTHER、错误响应体原因）仍失败",
+          "ok": true,
+          "detail": "[\"/api/mv?db=OTHER {\\\"error\\\":\\\"fixture: db=OTHER Doris failure (must NOT be allowlisted)\\\"}\",\"/api/mv?db=SAPDATA {\\\"error\\\":\\\"fixture: different 500 reason (must NOT be allowlisted)\\\"}\"]"
+        },
+        {
+          "name": "allowlist hits 可审计（含 rule_id/route/status）",
+          "ok": true,
+          "detail": "[\"qa-doris-mv-list\",\"qa-doris-mv-base\"]"
+        },
+        {
+          "name": "白名单规则 hit_count 分别为 1",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "failures 仅 2 条不匹配的 5xx",
+          "ok": true,
+          "detail": "HTTP 500 GET /api/mv?db=OTHER（http_5xx）：HTTP 500 默认失败（不在白名单）；body: {\"error\":\"fixture: db=OTHER Doris failure (must NOT be allowlisted)\"}（viewport=900x700, route=/fixture/http, group=qa-doris-allowlist-flag-on） | HTTP 500 GET /api/mv?db=SAPDATA（http_5xx）：HTTP 500 默认失败（不在白名单）；body: {\"error\":\"fixture: different 500 reason (must NOT be allowlisted)\"}（viewport=900x700, route=/fixture/http, group=qa-doris-allowlist-flag-on）"
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 5,
+          "responses": 5,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 4,
+          "allowlisted": 2,
+          "mocked_responses": 0,
+          "failed_responses": 2,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 4,
+          "console_errors_expected_allowlisted": 1,
+          "console_errors_correlated_http_failure": 3,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [
+          {
+            "kind": "http_5xx",
+            "message": "HTTP 500 GET /api/mv?db=OTHER（http_5xx）：HTTP 500 默认失败（不在白名单）；body: {\"error\":\"fixture: db=OTHER Doris failure (must NOT be allowlisted)\"}（viewport=900x700, route=/fixture/http, group=qa-doris-allowlist-flag-on）",
+            "method": "GET",
+            "path": "/api/mv?db=OTHER",
+            "status": 500
+          },
+          {
+            "kind": "http_5xx",
+            "message": "HTTP 500 GET /api/mv?db=SAPDATA（http_5xx）：HTTP 500 默认失败（不在白名单）；body: {\"error\":\"fixture: different 500 reason (must NOT be allowlisted)\"}（viewport=900x700, route=/fixture/http, group=qa-doris-allowlist-flag-on）",
+            "method": "GET",
+            "path": "/api/mv?db=SAPDATA",
+            "status": 500
+          }
+        ],
+        "warnings": [
+          "QA 白名单规则 qa-doris-runs-all-cursor 未命中任何响应（可能该接口本次未失败或已修复；规则仍记录在案）"
+        ],
+        "http_4xx": [],
+        "http_5xx": [
+          {
+            "method": "GET",
+            "path": "/api/mv?db=SAPDATA",
+            "status": 500,
+            "resourceType": "fetch",
+            "verdict": "allowlisted",
+            "classification": "http_5xx",
+            "allowlisted": true,
+            "reason": "白名单命中 qa-doris-mv-list：QA 无可用内网 Doris：Mv 页按 db=SAPDATA 读取物化视图列表，Doris 驱动 SSL 握手不匹配 → 500。仅精确放行该 GET+query+500+错误原因。",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          },
+          {
+            "method": "GET",
+            "path": "/api/mv/base",
+            "status": 500,
+            "resourceType": "fetch",
+            "verdict": "allowlisted",
+            "classification": "http_5xx",
+            "allowlisted": true,
+            "reason": "白名单命中 qa-doris-mv-base：QA 无可用内网 Doris：Modeling 页读取物化视图基线（/api/mv/base）失败 → 500。仅精确放行该 GET+空 query+500+错误原因。",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          },
+          {
+            "method": "GET",
+            "path": "/api/mv?db=OTHER",
+            "status": 500,
+            "resourceType": "fetch",
+            "verdict": "fail",
+            "classification": "http_5xx",
+            "allowlisted": false,
+            "reason": "HTTP 500 默认失败（不在白名单）",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          },
+          {
+            "method": "GET",
+            "path": "/api/mv?db=SAPDATA",
+            "status": 500,
+            "resourceType": "fetch",
+            "verdict": "fail",
+            "classification": "http_5xx",
+            "allowlisted": false,
+            "reason": "HTTP 500 默认失败（不在白名单）",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          }
+        ],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            },
+            {
+              "id": "qa-doris-mv-list",
+              "kind": "qa_unreachable_doris",
+              "method": "GET",
+              "path": "/api/mv",
+              "status": 500,
+              "hit_count": 1,
+              "comment": "QA 无可用内网 Doris：Mv 页按 db=SAPDATA 读取物化视图列表，Doris 驱动 SSL 握手不匹配 → 500。仅精确放行该 GET+query+500+错误原因。"
+            },
+            {
+              "id": "qa-doris-mv-base",
+              "kind": "qa_unreachable_doris",
+              "method": "GET",
+              "path": "/api/mv/base",
+              "status": 500,
+              "hit_count": 1,
+              "comment": "QA 无可用内网 Doris：Modeling 页读取物化视图基线（/api/mv/base）失败 → 500。仅精确放行该 GET+空 query+500+错误原因。"
+            },
+            {
+              "id": "qa-doris-runs-all-cursor",
+              "kind": "qa_unreachable_doris",
+              "method": "GET",
+              "path": "/api/runs/all",
+              "status": 503,
+              "hit_count": 0,
+              "comment": "QA 无可用内网 Doris：新 cursor 模式 kind=all/view 按契约 fail-closed 返回 503 source_unavailable（绝不返回部分结果）。仅精确放行该 GET + /api/runs/all + 503 + source_unavailable；旧 legacy 路径的其它 5xx 与任何其它 503 仍失败。"
+            }
+          ],
+          "hits": [
+            {
+              "rule_id": "qa-doris-mv-list",
+              "kind": "qa_unreachable_doris",
+              "comment": "QA 无可用内网 Doris：Mv 页按 db=SAPDATA 读取物化视图列表，Doris 驱动 SSL 握手不匹配 → 500。仅精确放行该 GET+query+500+错误原因。",
+              "route": "/fixture/http",
+              "page": "/fixture/http",
+              "viewport": "900x700",
+              "group": "qa-doris-allowlist-flag-on",
+              "method": "GET",
+              "path": "/api/mv?db=SAPDATA",
+              "status": 500,
+              "body_excerpt": "{\"error\":\"Driver error: `Client asked for SSL but server does not have this capability'\"}"
+            },
+            {
+              "rule_id": "qa-doris-mv-base",
+              "kind": "qa_unreachable_doris",
+              "comment": "QA 无可用内网 Doris：Modeling 页读取物化视图基线（/api/mv/base）失败 → 500。仅精确放行该 GET+空 query+500+错误原因。",
+              "route": "/fixture/http",
+              "page": "/fixture/http",
+              "viewport": "900x700",
+              "group": "qa-doris-allowlist-flag-on",
+              "method": "GET",
+              "path": "/api/mv/base",
+              "status": 500,
+              "body_excerpt": "{\"error\":\"Driver error: `Client asked for SSL but server does not have this capability'\"}"
+            }
+          ]
+        },
+        "console_errors": [
+          {
+            "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+            "verdict": "correlated_http_failure",
+            "reason": "与已计入失败的 HTTP 响应同源（GET /api/mv?db=SAPDATA → 500），不重复计为独立失败",
+            "path": "/api/mv?db=SAPDATA"
+          },
+          {
+            "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+            "verdict": "explained_allowlisted_http",
+            "reason": "对应白名单响应 qa-doris-mv-base（GET /api/mv/base → 500），浏览器资源错误日志属预期",
+            "path": "/api/mv/base"
+          },
+          {
+            "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+            "verdict": "correlated_http_failure",
+            "reason": "与已计入失败的 HTTP 响应同源（GET /api/mv?db=SAPDATA → 500），不重复计为独立失败",
+            "path": "/api/mv?db=OTHER"
+          },
+          {
+            "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+            "verdict": "correlated_http_failure",
+            "reason": "与已计入失败的 HTTP 响应同源（GET /api/mv?db=SAPDATA → 500），不重复计为独立失败",
+            "path": "/api/mv?db=SAPDATA"
+          }
+        ],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "qa-doris-allowlist-flag-off",
+      "name": "未传 --qa-allow-unreachable-doris 时，同样的 Doris 500 全部失败",
+      "ok": true,
+      "checks": [
+        {
+          "name": "未启用 QA flag：allowlisted=0",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "两条 500 均 fail → failures=2",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "规则未出现在 allowlist.rules",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 3,
+          "responses": 3,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 2,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 2,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 2,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 2,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [
+          {
+            "kind": "http_5xx",
+            "message": "HTTP 500 GET /api/mv?db=SAPDATA（http_5xx）：HTTP 500 默认失败（不在白名单）；body: {\"error\":\"Driver error: `Client asked for SSL but server does not have this capability'\"}（viewport=900x700, route=/fixture/http, group=qa-doris-allowlist-flag-off）",
+            "method": "GET",
+            "path": "/api/mv?db=SAPDATA",
+            "status": 500
+          },
+          {
+            "kind": "http_5xx",
+            "message": "HTTP 500 GET /api/mv/base（http_5xx）：HTTP 500 默认失败（不在白名单）；body: {\"error\":\"Driver error: `Client asked for SSL but server does not have this capability'\"}（viewport=900x700, route=/fixture/http, group=qa-doris-allowlist-flag-off）",
+            "method": "GET",
+            "path": "/api/mv/base",
+            "status": 500
+          }
+        ],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [
+          {
+            "method": "GET",
+            "path": "/api/mv?db=SAPDATA",
+            "status": 500,
+            "resourceType": "fetch",
+            "verdict": "fail",
+            "classification": "http_5xx",
+            "allowlisted": false,
+            "reason": "HTTP 500 默认失败（不在白名单）",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          },
+          {
+            "method": "GET",
+            "path": "/api/mv/base",
+            "status": 500,
+            "resourceType": "fetch",
+            "verdict": "fail",
+            "classification": "http_5xx",
+            "allowlisted": false,
+            "reason": "HTTP 500 默认失败（不在白名单）",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          }
+        ],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            }
+          ],
+          "hits": []
+        },
+        "console_errors": [
+          {
+            "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+            "verdict": "correlated_http_failure",
+            "reason": "与已计入失败的 HTTP 响应同源（GET /api/mv?db=SAPDATA → 500），不重复计为独立失败",
+            "path": "/api/mv?db=SAPDATA"
+          },
+          {
+            "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+            "verdict": "correlated_http_failure",
+            "reason": "与已计入失败的 HTTP 响应同源（GET /api/mv/base → 500），不重复计为独立失败",
+            "path": "/api/mv/base"
+          }
+        ],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "fixture-allowlist-expected-hits",
+      "name": "测试 fixture 白名单带 expected_hits：命中 1 次通过；命中次数不符即失败（防白名单吞掉更多错误）",
+      "ok": true,
+      "checks": [
+        {
+          "name": "两条都按规则 allowlisted（命中 2 次）",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "expected_hits=1 但实际 2 → allowlist_expectation 失败",
+          "ok": true,
+          "detail": "allowlist_expectation"
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 3,
+          "responses": 3,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 2,
+          "allowlisted": 2,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 2,
+          "console_errors_expected_allowlisted": 2,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [
+          {
+            "kind": "allowlist_expectation",
+            "message": "测试 fixture 白名单 selftest-fixture-500-once 实际命中 2 次，预期 1 次（GET /api/fixture-500 → 500）：selftest: 精确 fixture 500 白名单，预期恰好命中 1 次",
+            "method": "GET",
+            "path": "/api/fixture-500",
+            "status": 500
+          }
+        ],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [
+          {
+            "method": "GET",
+            "path": "/api/fixture-500",
+            "status": 500,
+            "resourceType": "fetch",
+            "verdict": "allowlisted",
+            "classification": "http_5xx",
+            "allowlisted": true,
+            "reason": "白名单命中 selftest-fixture-500-once：selftest: 精确 fixture 500 白名单，预期恰好命中 1 次",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          },
+          {
+            "method": "GET",
+            "path": "/api/fixture-500",
+            "status": 500,
+            "resourceType": "fetch",
+            "verdict": "allowlisted",
+            "classification": "http_5xx",
+            "allowlisted": true,
+            "reason": "白名单命中 selftest-fixture-500-once：selftest: 精确 fixture 500 白名单，预期恰好命中 1 次",
+            "route": "/fixture/http",
+            "page": "/fixture/http"
+          }
+        ],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            },
+            {
+              "id": "selftest-fixture-500-once",
+              "kind": "test_fixture",
+              "method": "GET",
+              "path": "/api/fixture-500",
+              "status": 500,
+              "expected_hits": 1,
+              "hit_count": 2,
+              "comment": "selftest: 精确 fixture 500 白名单，预期恰好命中 1 次"
+            }
+          ],
+          "hits": [
+            {
+              "rule_id": "selftest-fixture-500-once",
+              "kind": "test_fixture",
+              "comment": "selftest: 精确 fixture 500 白名单，预期恰好命中 1 次",
+              "route": "/fixture/http",
+              "page": "/fixture/http",
+              "viewport": "900x700",
+              "group": "fixture-allowlist-expected-hits",
+              "method": "GET",
+              "path": "/api/fixture-500",
+              "status": 500,
+              "body_excerpt": "{\"error\":\"fixture: ordinary API 500\"}"
+            },
+            {
+              "rule_id": "selftest-fixture-500-once",
+              "kind": "test_fixture",
+              "comment": "selftest: 精确 fixture 500 白名单，预期恰好命中 1 次",
+              "route": "/fixture/http",
+              "page": "/fixture/http",
+              "viewport": "900x700",
+              "group": "fixture-allowlist-expected-hits",
+              "method": "GET",
+              "path": "/api/fixture-500",
+              "status": 500,
+              "body_excerpt": "{\"error\":\"fixture: ordinary API 500\"}"
+            }
+          ]
+        },
+        "console_errors": [
+          {
+            "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+            "verdict": "explained_allowlisted_http",
+            "reason": "对应白名单响应 selftest-fixture-500-once（GET /api/fixture-500 → 500），浏览器资源错误日志属预期",
+            "path": "/api/fixture-500"
+          },
+          {
+            "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+            "verdict": "explained_allowlisted_http",
+            "reason": "对应白名单响应 selftest-fixture-500-once（GET /api/fixture-500 → 500），浏览器资源错误日志属预期",
+            "path": "/api/fixture-500"
+          }
+        ],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "pageerror-independent",
+      "name": "pageerror 独立记录（http.page_errors），不被当作 HTTP/console 失败重复计",
+      "ok": true,
+      "checks": [
+        {
+          "name": "page_errors 记录 1 条（含 marker）",
+          "ok": true,
+          "detail": "[\"AUDIT_FIXTURE_PAGE_ERROR_MARKER\"]"
+        },
+        {
+          "name": "http.failures 不包含 page_error（由脚本原 GLOBAL-1 断言负责）",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 1,
+          "responses": 1,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 0,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 1,
+          "pending_at_finalize": 0
+        },
+        "failures": [],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            }
+          ],
+          "hits": []
+        },
+        "console_errors": [],
+        "page_errors": [
+          {
+            "message": "AUDIT_FIXTURE_PAGE_ERROR_MARKER"
+          }
+        ]
+      }
+    },
+    {
+      "id": "clip-fixture",
+      "name": "裁切 fixture：装饰溢出不计文字裁切；硬裁切/ellipsis/boxOverflow/tableHScroll 正确分类",
+      "ok": true,
+      "checks": [
+        {
+          "name": "KPI .stat + .glow：记入 decorativeOverflow，不计 textClip",
+          "ok": true,
+          "detail": "[\"div.stat\"]"
+        },
+        {
+          "name": "KPI 内真实文字未被误报裁切",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "硬裁切 hardClip=2（nowrap + 固定高度 wrap）",
+          "ok": true,
+          "detail": "[\"div.hard-nowrap\",\"div.hard-wrap\"]"
+        },
+        {
+          "name": "ellipsis 有完整值=4（title、aria-label、clamp title、详情入口）",
+          "ok": true,
+          "detail": "[[\"div.ell\",\"title\"],[\"div.ell\",\"aria-label\"],[\"div.clamp\",\"title\"],[\"a.detail-link\",\"detail-entry\"]]"
+        },
+        {
+          "name": "ellipsisWithFullValue 识别 title / aria-label / detail-entry 三种入口",
+          "ok": true,
+          "detail": "[\"title\",\"aria-label\",\"detail-entry\"]"
+        },
+        {
+          "name": "ellipsis 无完整值=2（普通 ellipsis + line-clamp 无 title）",
+          "ok": true,
+          "detail": "[\"div.ell\",\"div.clamp\"]"
+        },
+        {
+          "name": "total textClip = 8（2 hard + 4 with + 2 nofull）",
+          "ok": true,
+          "detail": "textClipCount=8"
+        },
+        {
+          "name": "非装饰真实子元素内容溢出 → boxOverflow=1（.box-overflow）",
+          "ok": true,
+          "detail": "[\"div.box-overflow\"]"
+        },
+        {
+          "name": "表格局部横向滚动 → tableHScroll=1（.tbl-wrap），不误报 boxOverflow",
+          "ok": true,
+          "detail": "[\"div.tbl-wrap\"]"
+        },
+        {
+          "name": "sr-only 文本不被误报裁切",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "该 fixture 触发门禁失败（证明真实裁切不会静默通过）",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 1,
+          "responses": 1,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 0,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [],
+          "hits": []
+        },
+        "console_errors": [],
+        "page_errors": []
+      },
+      "clip": {
+        "counts": {
+          "textClip": 8,
+          "hardClip": 2,
+          "ellipsisWithFullValue": 4,
+          "ellipsisNoFullValue": 2,
+          "boxOverflow": 1,
+          "tableHScroll": 1,
+          "decorativeOverflow": 1
+        },
+        "scanned": {
+          "elements": 28,
+          "text_nodes": 18,
+          "text_nodes_in_clip_containers": 10
+        },
+        "samples": {
+          "hardClip": [
+            {
+              "el": "div.hard-nowrap",
+              "text": "Hard clipped headline that is far too long"
+            },
+            {
+              "el": "div.hard-wrap",
+              "text": "Wrapped paragraph line one that overflows the fixed height o"
+            }
+          ],
+          "ellipsisWithFullValue": [
+            {
+              "el": "div.ell",
+              "via": "title"
+            },
+            {
+              "el": "div.ell",
+              "via": "aria-label"
+            },
+            {
+              "el": "div.clamp",
+              "via": "title"
+            },
+            {
+              "el": "a.detail-link",
+              "via": "detail-entry"
+            }
+          ],
+          "ellipsisNoFullValue": [
+            {
+              "el": "div.ell",
+              "text": "Ellipsis without any full value accessible at all"
+            },
+            {
+              "el": "div.clamp",
+              "text": "Clamp without any full value available and extra words to fo"
+            }
+          ],
+          "decorativeOverflow": [
+            {
+              "el": "div.stat",
+              "reason": "all overflowing descendants are decorative layers"
+            }
+          ],
+          "tableHScroll": [
+            {
+              "el": "div.tbl-wrap",
+              "scrollWidth": 700,
+              "clientWidth": 238
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "clean-pages-http-pass",
+      "name": "干净 fixture 页面（200）通过：HTTP 门禁 failures=0、exitCode=0，无 cancellation 误报",
+      "ok": true,
+      "checks": [
+        {
+          "name": "clean 页面 HTTP 4xx/5xx=0、failed=0、failures=0",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "无 requestfailed 误报（含导航）",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "exitCode 推导 0",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 2,
+          "responses": 2,
+          "responses_ok": 2,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 0,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [
+            {
+              "id": "auth-off-me-401",
+              "kind": "auth_off",
+              "method": "GET",
+              "path": "/api/auth/me",
+              "status": 401,
+              "hit_count": 0,
+              "comment": "AUTH=off 的 QA 基线：前端启动会话探测 GET /api/auth/me 预期 401（未登录态）。仅精确放行该方法+路径+空 query+401；其它路径/方法/状态一律失败。"
+            }
+          ],
+          "hits": []
+        },
+        "console_errors": [],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "card-audit-positive",
+      "name": "正向 fixture：.stat.err 半透明 inline 徽标不误报；不透明 card/panel/modal/section/list card/content stat 全通过；非卡元素不触发 card 规则",
+      "ok": true,
+      "checks": [
+        {
+          "name": "正向：0 个透明内容面 + 0 个 glassy 内容面",
+          "ok": true,
+          "detail": "{\"t\":[],\"g\":[]}"
+        },
+        {
+          "name": "正向：识别 10 个内容面（content_card2 / content_panel2 / content_section1 / content_modal2 / list_card2 / content_stat1）",
+          "ok": true,
+          "detail": "{\"content_card\":2,\"content_panel\":2,\"content_section\":1,\"content_modal\":2,\"list_card\":2,\"content_stat\":1}"
+        },
+        {
+          "name": "`.stat.err` inline 徽标不在 content surfaces（不再被当内容卡）；同时被归类 inline badge",
+          "ok": true,
+          "detail": "[\"div#pos-stat-card.stat.content-stat\"]"
+        },
+        {
+          "name": "`.stat.err` 半透明徽标通过对比度/可见性/边界检查（不要求不透明）",
+          "ok": true,
+          "detail": "{\"tag\":\"span\",\"cls\":\"stat err\",\"el\":\"span#pos-stat-err.stat.err\",\"text\":\"5 最近失败\",\"contrast\":6.4,\"need\":4.5,\"font_size\":12,\"font_weight\":400,\"fg\":\"rgb(163, 36, 58)\",\"bg\":\"rgb(255,235,234)\",\"opacity\":1,\"visible\":true,\"in_viewport_x\":true,\"in_parent\":true,\"clipped\":false,\"rect\":{\"left\":117,\"right\":200,\"top\":55,\"bottom\":81},\"issues\":[]}"
+        },
+        {
+          "name": "3 个 hero-stats inline badge 全部 pass（inlineBadgeIssueCount=0）",
+          "ok": true,
+          "detail": "[{\"el\":\"span#pos-stat.stat\",\"ratio\":9.78,\"issues\":[]},{\"el\":\"span#pos-stat-err.stat.err\",\"ratio\":6.4,\"issues\":[]},{\"el\":\"span#pos-stat-run.stat.run\",\"ratio\":5.83,\"issues\":[]}]"
+        },
+        {
+          "name": "pill/tag/toast/tooltip/chrome sheet 不在 content surfaces（透明/玻璃不触发 card 规则）",
+          "ok": true,
+          "detail": "section#pos-hero.card.jobs-hero | section#pos-card.card | div#pos-panel.panel | div#pos-subpanel.subpanel | div#pos-section.content-section | section#pos-modal.modal | div#pos-modal-content.modal-cont"
+        },
+        {
+          "name": "excludedNonCards 统计到 pill/tag/toast/tooltip/chrome",
+          "ok": true,
+          "detail": "{\"pill\":1,\"tag\":1,\"badge\":0,\"chip\":0,\"toast\":1,\"tooltip\":2,\"chrome\":2}"
+        },
+        {
+          "name": "正向 fixture 门禁结果 = 0 failures（exit 0）",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 1,
+          "responses": 1,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 0,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [],
+          "hits": []
+        },
+        "console_errors": [],
+        "page_errors": []
+      },
+      "cardAudit": {
+        "counts": {
+          "content": 10,
+          "kinds": {
+            "content_card": 2,
+            "content_panel": 2,
+            "content_section": 1,
+            "content_modal": 2,
+            "list_card": 2,
+            "content_stat": 1
+          },
+          "transparent": 0,
+          "glassy": 0,
+          "inlineBadges": 3,
+          "inlineBadgeIssues": 0
+        },
+        "badges": [
+          {
+            "el": "span#pos-stat.stat",
+            "text": "12 个任务",
+            "contrast": 9.78,
+            "need": 4.5,
+            "opacity": 1,
+            "issues": []
+          },
+          {
+            "el": "span#pos-stat-err.stat.err",
+            "text": "5 最近失败",
+            "contrast": 6.4,
+            "need": 4.5,
+            "opacity": 1,
+            "issues": []
+          },
+          {
+            "el": "span#pos-stat-run.stat.run",
+            "text": "1 运行中",
+            "contrast": 5.83,
+            "need": 4.5,
+            "opacity": 1,
+            "issues": []
+          }
+        ],
+        "excludedNonCards": {
+          "pill": 1,
+          "tag": 1,
+          "badge": 0,
+          "chip": 0,
+          "toast": 1,
+          "tooltip": 2,
+          "chrome": 2
+        }
+      }
+    },
+    {
+      "id": "card-audit-transparent-card-fails",
+      "name": "负向：透明 .card 仍被 transparentCards 捕获；glassy .card 仍被 glassyCards 捕获 → 原有不透明/无 backdrop-filter 断言仍 fail",
+      "ok": true,
+      "checks": [
+        {
+          "name": "透明 .card 仍在 transparentCards（kind=content_card）",
+          "ok": true,
+          "detail": "[\"section#neg-card-transparent.card\",\"section#neg-card-with-badge.card\",\"div#neg-panel.panel\",\"div#neg-subpanel.subpanel\",\"div#neg-section.content-section\",\"div#neg-modal.modal\",\"div#neg-modal-content.modal-content\",\"div#neg-jobcard.jobcard\",\"article#neg-gcard.gcard\",\"div#neg-stat-card.stat.content-stat\"]"
+        },
+        {
+          "name": "glassy .card 仍在 glassyCards（backdrop-filter）",
+          "ok": true,
+          "detail": "[\"section#neg-card-glassy.card\"]"
+        },
+        {
+          "name": "原「内容卡非不透明」门禁对负向 fixture 会 fail（transparentCardCount>0）",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "原「backdrop-filter」门禁对负向 fixture 会 fail（glassyCards>0）",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 1,
+          "responses": 1,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 0,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [],
+          "hits": []
+        },
+        "console_errors": [],
+        "page_errors": []
+      },
+      "negative": {
+        "transparentEls": [
+          "section#neg-card-transparent.card",
+          "section#neg-card-with-badge.card",
+          "div#neg-panel.panel",
+          "div#neg-subpanel.subpanel",
+          "div#neg-section.content-section",
+          "div#neg-modal.modal",
+          "div#neg-modal-content.modal-content",
+          "div#neg-jobcard.jobcard",
+          "article#neg-gcard.gcard",
+          "div#neg-stat-card.stat.content-stat"
+        ],
+        "glassyEls": [
+          "section#neg-card-glassy.card"
+        ]
+      }
+    },
+    {
+      "id": "card-audit-nested-badge-independent",
+      "name": "负向：card 内嵌 badge 不覆盖父 card 判定（opaque 父通过；transparent 父仍被标；badge 自身不进 content surfaces）",
+      "ok": true,
+      "checks": [
+        {
+          "name": "opaque card + 半透明 badge：父 card 仍通过（不在 transparentCards，仍在 content surfaces）",
+          "ok": true,
+          "detail": "[\"section#neg-card-transparent.card\",\"section#neg-card-with-badge.card\",\"div#neg-panel.panel\",\"div#neg-subpanel.subpanel\",\"div#neg-section.content-section\",\"div#neg-modal.modal\",\"div#neg-modal-content.modal-content\",\"div#neg-jobcard.jobcard\",\"article#neg-gcard.gcard\",\"div#neg-stat-card.stat.content-stat\"]"
+        },
+        {
+          "name": "card 内嵌 badge（#echo-card-badge / #neg-card-badge）被归类 inline badge 且不在 content surfaces",
+          "ok": true,
+          "detail": "[\"section#echo-opaque-card-with-badge.card\",\"section#neg-card-with-badge.card\",\"section#neg-badge-stage.card\"]"
+        },
+        {
+          "name": "transparent card 内嵌 badge 不掩盖父 card：父仍进 transparentCards（kind=content_card）",
+          "ok": true,
+          "detail": "[\"section#neg-card-transparent.card\",\"section#neg-card-with-badge.card\",\"div#neg-jobcard.jobcard\",\"article#neg-gcard.gcard\",\"div#neg-stat-card.stat.content-stat\"]"
+        },
+        {
+          "name": "transparent card 仍在 content surfaces 中（独立判定，不被 badge 替代）",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 1,
+          "responses": 1,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 0,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [],
+          "hits": []
+        },
+        "console_errors": [],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "card-audit-noncard-exclusions",
+      "name": "负向：透明/玻璃 pill、tag、toast、tooltip、chrome sheet 不触发 card 规则（不在 content / transparent / glassy 列表）",
+      "ok": true,
+      "checks": [
+        {
+          "name": "6 个非卡元素均不在 content surfaces",
+          "ok": true,
+          "detail": "[]"
+        },
+        {
+          "name": "非卡元素不在 transparentCards / glassyCards",
+          "ok": true,
+          "detail": "{\"t\":[\"section#neg-card-transparent.card\",\"section#neg-card-with-badge.card\",\"div#neg-panel.panel\",\"div#neg-subpanel.subpanel\",\"div#neg-section.content-section\",\"div#neg-modal.modal\",\"div#neg-modal-content.modal-content\",\"div#neg-jobcard.jobcard\",\"article#neg-gcard.gcard\",\"div#neg-stat-card.stat.content-stat\"],\"g\":[\"section#neg-card-glassy.card\"]}"
+        },
+        {
+          "name": "excludedNonCards 记录 pill/tag/toast/tooltip/chrome",
+          "ok": true,
+          "detail": "{\"pill\":1,\"tag\":1,\"badge\":0,\"chip\":0,\"toast\":1,\"tooltip\":2,\"chrome\":1}"
+        },
+        {
+          "name": "透明/玻璃非卡元素没有扩大 transparentCardCount（仍=10：2 card + 8 其它内容面）",
+          "ok": true,
+          "detail": "transparentCardCount=10"
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 1,
+          "responses": 1,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 0,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [],
+          "hits": []
+        },
+        "console_errors": [],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "card-audit-transparent-panel-modal-section-fails",
+      "name": "负向：透明 .panel/.subpanel/.content-section/.modal/.modal-content/.jobcard/.gcard/非 inline div.stat 仍进 transparentCards → 真实内容面断言仍 fail",
+      "ok": true,
+      "checks": [
+        {
+          "name": "透明 #neg-panel 仍被标 transparent（kind=content_panel）",
+          "ok": true,
+          "detail": "[{\"el\":\"div#neg-panel.panel\",\"cls\":\"panel\",\"tag\":\"div\",\"kind\":\"content_panel\",\"bg\":\"rgba(0, 0, 0, 0)\"}]"
+        },
+        {
+          "name": "透明 #neg-subpanel 仍被标 transparent（kind=content_panel）",
+          "ok": true,
+          "detail": "[{\"el\":\"div#neg-subpanel.subpanel\",\"cls\":\"subpanel\",\"tag\":\"div\",\"kind\":\"content_panel\",\"bg\":\"rgba(0, 0, 0, 0)\"}]"
+        },
+        {
+          "name": "透明 #neg-section 仍被标 transparent（kind=content_section）",
+          "ok": true,
+          "detail": "[{\"el\":\"div#neg-section.content-section\",\"cls\":\"content-section\",\"tag\":\"div\",\"kind\":\"content_section\",\"bg\":\"rgba(0, 0, 0, 0)\"}]"
+        },
+        {
+          "name": "透明 #neg-modal 仍被标 transparent（kind=content_modal）",
+          "ok": true,
+          "detail": "[{\"el\":\"div#neg-modal.modal\",\"cls\":\"modal\",\"tag\":\"div\",\"kind\":\"content_modal\",\"bg\":\"rgba(0, 0, 0, 0)\"},{\"el\":\"div#neg-modal-content.modal-content\",\"cls\":\"modal-content\",\"tag\":\"div\",\"kind\":\"content_modal\",\"bg\":\"rgba(0, 0, 0, 0)\"}]"
+        },
+        {
+          "name": "透明 #neg-modal-content 仍被标 transparent（kind=content_modal）",
+          "ok": true,
+          "detail": "[{\"el\":\"div#neg-modal-content.modal-content\",\"cls\":\"modal-content\",\"tag\":\"div\",\"kind\":\"content_modal\",\"bg\":\"rgba(0, 0, 0, 0)\"}]"
+        },
+        {
+          "name": "透明 #neg-jobcard 仍被标 transparent（kind=list_card）",
+          "ok": true,
+          "detail": "[{\"el\":\"div#neg-jobcard.jobcard\",\"cls\":\"jobcard\",\"tag\":\"div\",\"kind\":\"list_card\",\"bg\":\"rgba(0, 0, 0, 0)\"}]"
+        },
+        {
+          "name": "透明 #neg-gcard 仍被标 transparent（kind=list_card）",
+          "ok": true,
+          "detail": "[{\"el\":\"article#neg-gcard.gcard\",\"cls\":\"gcard\",\"tag\":\"article\",\"kind\":\"list_card\",\"bg\":\"rgba(0, 0, 0, 0)\"}]"
+        },
+        {
+          "name": "透明 #neg-stat-card 仍被标 transparent（kind=content_stat）",
+          "ok": true,
+          "detail": "[{\"el\":\"div#neg-stat-card.stat.content-stat\",\"cls\":\"stat content-stat\",\"tag\":\"div\",\"kind\":\"content_stat\",\"bg\":\"rgba(0, 0, 0, 0)\"}]"
+        },
+        {
+          "name": "transparentCardCount=10（2 个 .card + 8 个上述内容面）",
+          "ok": true,
+          "detail": "transparentCardCount=10"
+        },
+        {
+          "name": "非 inline 的 div.stat 仍作为 content_stat 受检（未随 inline badge 一起被豁免）",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 1,
+          "responses": 1,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 0,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [],
+          "hits": []
+        },
+        "console_errors": [],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "card-audit-inline-badge-issues",
+      "name": "负向：inline badge 低对比度 / 低 opacity / 被裁切 / 越界 → inlineBadgeIssues 非空并使新增 inline badge 断言 fail",
+      "ok": true,
+      "checks": [
+        {
+          "name": "inlineBadgeCount=7（3 个通过：neg-badge-ok + 2 个 card 内嵌 badge；4 个负向）",
+          "ok": true,
+          "detail": "inlineBadgeCount=7: [\"span#neg-badge-ok.stat.err\",\"span#neg-badge-lowcontrast.stat\",\"span#neg-badge-opacity.stat\",\"span#neg-badge-clipped.stat\",\"span#neg-badge-outside.stat\",\"span#echo-card-badge.stat.err\",\"span#neg-card-badge.stat.err\"]"
+        },
+        {
+          "name": "合法 .stat.err 徽标（#neg-badge-ok）保持 0 issues 且对比度达标",
+          "ok": true,
+          "detail": "{\"tag\":\"span\",\"cls\":\"stat err\",\"el\":\"span#neg-badge-ok.stat.err\",\"text\":\"3 最近失败\",\"contrast\":6.4,\"need\":4.5,\"font_size\":12,\"font_weight\":400,\"fg\":\"rgb(163, 36, 58)\",\"bg\":\"rgb(255,235,234)\",\"opacity\":1,\"visible\":true,\"in_viewport_x\":true,\"in_parent\":true,\"clipped\":false,\"rect\":{\"left\":37,\"right\":116,\"top\":724,\"bottom\":750},\"issues\":[]}"
+        },
+        {
+          "name": "低对比度徽标被标 contrast 且 ratio < need",
+          "ok": true,
+          "detail": "{\"tag\":\"span\",\"cls\":\"stat\",\"el\":\"span#neg-badge-lowcontrast.stat\",\"text\":\"低对比度徽标\",\"contrast\":1.03,\"need\":4.5,\"font_size\":12,\"font_weight\":400,\"fg\":\"rgb(245, 245, 245)\",\"bg\":\"rgb(247,249,253)\",\"opacity\":1,\"visible\":true,\"in_viewport_x\":true,\"in_parent\":true,\"clipped\":false,\"rect\":{\"left\":122,\"right\":214,\"top\":724,\"bottom\":750},\"issues\":[\"contrast\"]}"
+        },
+        {
+          "name": "低 opacity 徽标被标 low_opacity",
+          "ok": true,
+          "detail": "{\"tag\":\"span\",\"cls\":\"stat\",\"el\":\"span#neg-badge-opacity.stat\",\"text\":\"低透明度徽标\",\"contrast\":9.78,\"need\":4.5,\"font_size\":12,\"font_weight\":400,\"fg\":\"rgb(55, 65, 81)\",\"bg\":\"rgb(247,249,253)\",\"opacity\":0.35,\"visible\":false,\"in_viewport_x\":true,\"in_parent\":true,\"clipped\":false,\"rect\":{\"left\":220,\"right\":312,\"top\":724,\"bottom\":750},\"issues\":[\"low_opacity\"]}"
+        },
+        {
+          "name": "被裁切徽标被标 clipped",
+          "ok": true,
+          "detail": "{\"tag\":\"span\",\"cls\":\"stat\",\"el\":\"span#neg-badge-clipped.stat\",\"text\":\"被裁切的长徽标文字内容很多很多\",\"contrast\":9.78,\"need\":4.5,\"font_size\":12,\"font_weight\":400,\"fg\":\"rgb(55, 65, 81)\",\"bg\":\"rgb(247,249,253)\",\"opacity\":1,\"visible\":true,\"in_viewport_x\":true,\"in_parent\":true,\"clipped\":true,\"rect\":{\"left\":318,\"right\":388,\"top\":724,\"bottom\":750},\"issues\":[\"clipped\"]}"
+        },
+        {
+          "name": "越界徽标被标 outside_viewport / outside_container",
+          "ok": true,
+          "detail": "{\"tag\":\"span\",\"cls\":\"stat\",\"el\":\"span#neg-badge-outside.stat\",\"text\":\"越界徽标\",\"contrast\":9.78,\"need\":4.5,\"font_size\":12,\"font_weight\":400,\"fg\":\"rgb(55, 65, 81)\",\"bg\":\"rgb(247,249,253)\",\"opacity\":1,\"visible\":true,\"in_viewport_x\":false,\"in_parent\":false,\"clipped\":false,\"rect\":{\"left\":1274,\"right\":1342,\"top\":724,\"bottom\":750},\"issues\":[\"outside_viewport\",\"outside_container\"]}"
+        },
+        {
+          "name": "inlineBadgeIssueCount=4 → 新 inline badge 断言会 fail",
+          "ok": true,
+          "detail": "inlineBadgeIssueCount=4"
+        },
+        {
+          "name": "负向 fixture 综合门禁 fail = true（证明真实透明面/badge 问题不会静默通过）",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "透明 .stat.err 背景本身不被判 fail（只按对比度/可见性/边界）",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 1,
+          "responses": 1,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 0,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [],
+          "hits": []
+        },
+        "console_errors": [],
+        "page_errors": []
+      }
+    },
+    {
+      "id": "card-audit-live-dom-state",
+      "name": "动态 DOM：opaque .card 改 transparent 后重判被捕获；.stat.err 改低对比色后被 inline badge 对比度检查捕获（实时 computed style，不缓存）",
+      "ok": true,
+      "checks": [
+        {
+          "name": "改前：pos-card 不在 transparentCards；改后：同一元素被标 transparent（仍 kind=content_card）",
+          "ok": true,
+          "detail": "[\"section#pos-card.card\"]"
+        },
+        {
+          "name": "改色后 .stat.err 仍归类 inline badge（未变 content card），且对比度 issue 被捕获",
+          "ok": true,
+          "detail": "{\"tag\":\"span\",\"cls\":\"stat err\",\"el\":\"span#pos-stat-err.stat.err\",\"text\":\"5 最近失败\",\"contrast\":1.08,\"need\":4.5,\"font_size\":12,\"font_weight\":400,\"fg\":\"rgb(247, 249, 253)\",\"bg\":\"rgb(255,235,234)\",\"opacity\":1,\"visible\":true,\"in_viewport_x\":true,\"in_parent\":true,\"clipped\":false,\"rect\":{\"left\":117,\"right\":200,\"top\":55,\"bottom\":81},\"issues\":[\"contrast\"]}"
+        }
+      ],
+      "http": {
+        "totals": {
+          "requests": 1,
+          "responses": 1,
+          "responses_ok": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "allowlisted": 0,
+          "mocked_responses": 0,
+          "failed_responses": 0,
+          "requestfailed_total": 0,
+          "requestfailed_failed": 0,
+          "canceled": 0,
+          "console_errors_total": 0,
+          "console_errors_expected_allowlisted": 0,
+          "console_errors_correlated_http_failure": 0,
+          "console_errors_correlated_requestfailed": 0,
+          "console_errors_unexpected": 0,
+          "page_errors": 0,
+          "pending_at_finalize": 0
+        },
+        "failures": [],
+        "warnings": [],
+        "http_4xx": [],
+        "http_5xx": [],
+        "requestfailed": {
+          "failed": [],
+          "canceled": []
+        },
+        "allowlist": {
+          "rules": [],
+          "hits": []
+        },
+        "console_errors": [],
+        "page_errors": []
+      }
+    }
+  ],
+  "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+  "git_branch": "main",
+  "worktree_clean": true,
+  "source_state": "clean",
+  "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_bytes": 0,
+  "tracked_changed_files": [],
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_files": [],
+  "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
+  "source_stable": true,
+  "source": {
+    "collected_at": "2026-12-17T09:36:19.259Z",
+    "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_bytes": 0,
+    "tracked_changed_files": [],
+    "untracked_files_count": 0,
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-review.md",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-round3-final.json",
+      "docs/audit",
+      "data/_testtmp",
+      "docs/audit/frontend-audit-selftest-round5-final.json"
+    ],
+    "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec"
+  },
+  "source_end": {
+    "collected_at": "2026-12-17T09:38:04.045Z",
+    "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
+    "untracked_files_count": 0
+  },
+  "summary": {
+    "total": 107,
+    "passed": 107,
+    "failed": 0,
+    "scenario_total": 24,
+    "scenario_passed": 24,
+    "scenario_failed": 0,
+    "ok": true
+  },
+  "status": "passed",
+  "finished_at": "2026-12-17T09:38:04.045Z",
+  "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+  "data_source": "mock",
+  "environment_id": "env-c040104a7915",
+  "mock_signals": {
+    "data_source": "mock",
+    "categories": [
+      {
+        "category": "fixture_response",
+        "detail": "fixture_server 对象（base,requests_served）",
+        "evidence": "auto"
+      },
+      {
+        "category": "fixture_response",
+        "detail": "selftest 本地 HTTP fixture + 合成 HTML 页面（负向/正向审计判定）",
+        "evidence": "spec"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "合成审计 fixture 数据，不是生产页面",
+        "evidence": "spec"
+      }
+    ],
+    "real_components": [],
+    "composition_note": "mock：合成 fixture 驱动的 audit 判定/负向测试；非生产页面证据",
+    "auto_detected_categories": [
+      "fixture_response"
+    ],
+    "source": "round5 producer wrapper（raw evidence 自动扫描 + spec.mock_composition 声明）"
+  },
+  "evidence_schema": "data2x.round5-evidence/v1"
+}

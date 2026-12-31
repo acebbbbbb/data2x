@@ -1,0 +1,324 @@
+{
+  "at": "2026-12-17T09:42:08.467Z",
+  "audit_schema": "data2x.frontend-draft-concurrency/v1",
+  "base": "http://127.0.0.1:18877",
+  "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+  "git_branch": "main",
+  "worktree_clean": true,
+  "source_state": "clean",
+  "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_bytes": 0,
+  "tracked_changed_files": [],
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_files": [],
+  "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
+  "source_stable": true,
+  "source": {
+    "collected_at": "2026-12-17T09:36:11.603Z",
+    "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_bytes": 0,
+    "tracked_changed_files": [],
+    "untracked_files_count": 0,
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit/frontend-draft-concurrency-round5-final.json",
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-review.md",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-round3-final.json",
+      "docs/audit",
+      "data/_testtmp"
+    ],
+    "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec"
+  },
+  "source_end": {
+    "collected_at": "2026-12-17T09:42:08.467Z",
+    "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
+    "untracked_files_count": 0
+  },
+  "command": [
+    "C:\\Program Files\\nodejs\\node.exe",
+    "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_draft_concurrency.mjs",
+    "--base=http://127.0.0.1:18877",
+    "--json=docs/audit/frontend-draft-concurrency-round5-final.json"
+  ],
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": {
+      "version": "1.60.0-alpha-1774999321000",
+      "module": "playwright"
+    },
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+    "browser": {
+      "name": "Microsoft Edge (Playwright Chromium)",
+      "executable": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+      "version": "159.0.4402.55"
+    }
+  },
+  "total": 14,
+  "passed": 14,
+  "failed": 0,
+  "exit_code": 0,
+  "results": [
+    {
+      "id": "LOCK-01",
+      "name": "A 获得 Web Lock+租约（held）；B 打开同任务 blocked 只读不写 IDB；A 草稿 writer/revision/name 保持",
+      "ok": true,
+      "detail": "A held(tab=tab-2e2c6577-7891-… rev=1)；B blocked/只读；B 程序化输入 700ms 后 IDB 仍 writer=A/rev=1/name=qa_dcon_mxrd6wyb_A_draft_1",
+      "ms": 18196
+    },
+    {
+      "id": "LOCK-02",
+      "name": "A 连续修改（revision 递增、最新值）；B 旧快照不写回；A 保存成功广播 → B 进入 stale 需刷新，不写旧草稿",
+      "ok": true,
+      "detail": "A 保存→服务端=A_draft_2/草稿删除；B stale(reason=external-saved) 不写 IDB/不覆盖服务端；B refresh→表单最新值+takeover→接管 held→写入 writer=B rev=1",
+      "ms": 12972
+    },
+    {
+      "id": "LOCK-04",
+      "name": "A 强关（page.close，Web Lock 自动释放）→ B 从 blocked 进入 takeover；接管后恢复 A 草稿并继续写入 writer=B",
+      "ok": true,
+      "detail": "A 写草稿 rev=1→close；B blocked→takeover→restore→改名→persisted rev=4, writer=B；服务端未变",
+      "ms": 20061
+    },
+    {
+      "id": "LOCK-05",
+      "name": "A 页面冻结（主线程忙等 > TTL，Web Lock 仍被占）→ B 租约过期进入 takeover 并写入；A 恢复后自动让出为 blocked 且不再写",
+      "ok": true,
+      "detail": "A 冻结 5s（TTL 1.2s）→B takeover(reason=lease-expired)→held mode=lease-only→写 rev=2；A 恢复后 blocked/只读，IDB 保持 B 值",
+      "ms": 24111
+    },
+    {
+      "id": "LOCK-06",
+      "name": "用户 A 与用户 B（/api/auth/me mock）同浏览器同任务：草稿 key/租约/BroadcastChannel 隔离，各自 held、互不阻塞",
+      "ok": true,
+      "detail": "A key(…ft::user%3A9201::job:801) / B key(…ft::user%3A9202::job:801) 各自 held；两份草稿/租约独立；A 关闭后 B 仍 held 可写",
+      "ms": 19136
+    },
+    {
+      "id": "LOCK-07",
+      "name": "弹框模式同规则：A 弹框 held；B 弹框 blocked 不写；A 保存关闭 → B stale → 刷新 → 接管 → 写入",
+      "ok": true,
+      "detail": "弹框 A held→B blocked 只读不写；A 保存→B stale→不写/不覆盖→refresh→takeover→接管 held→writer=B rev=1",
+      "ms": 28780
+    },
+    {
+      "id": "LOCK-08",
+      "name": "反复打开/关闭弹框 4 轮 + 页面 2 轮：每轮后无残留租约/诊断/活跃协调器，之后仍可编辑写入",
+      "ok": true,
+      "detail": "弹框 4 轮 + 页面 2 轮：每轮 lease=null、live=0、diag=null；最终重新打开仍 held 并可写入 persisted",
+      "ms": 61883
+    },
+    {
+      "id": "LOCK-09",
+      "name": "注入 navigator.locks 不可用：降级为本机租约（lease-only，明确提示）；B 仍 blocked 不覆盖；A 关闭后租约过期 B 可接管写入",
+      "ok": true,
+      "detail": "navigator.locks 移除→A lease-only held（提示可见）→B blocked 不写→A 关闭→B 等租约过期 takeover→held→writer=B rev=3",
+      "ms": 27220
+    },
+    {
+      "id": "LOCK-10",
+      "name": "注入 navigator.locks 不可用 + IndexedDB 抛错：uncoordinated 明确无法协调提示、表单只读、不写草稿、不崩溃",
+      "ok": true,
+      "detail": "navigator.locks 无 + IDB 抛错→uncoordinated/只读/无草稿/提示明确：无法协调多标签页编辑 当前浏览器同时禁用了 Web Locks 与本机 IndexedDB 存储，无法保证多个标签页不会互相覆盖。为避免并发覆盖，本页已暂停编辑…",
+      "ms": 10560
+    },
+    {
+      "id": "LOCK-11",
+      "name": "A 编辑中外部 API 更新 job → B 点接管：先重新 GET 比较基线，检测更新→刷新服务端并保持未接管；再次确认后才 force 接管，旧草稿进入 conflict 不静默覆盖",
+      "ok": true,
+      "detail": "外部更新=qa_dcon_mxrd6wyb_J_EXTERNAL_new；B 首次接管→重新 GET 发现基线变化→刷新服务端/保持 blocked，未写草稿/服务器；二次接管→force held→旧草稿 conflict（服务端仍新值）→load-server→B 写入 writer=B rev=1",
+      "ms": 25576
+    },
+    {
+      "id": "PERSIST-01",
+      "name": "最后一次输入后 0/50/100/200/500ms 真实 reload：区分“已确认持久化”与未持久化；未确认路径由 beforeunload 保护，不谎报 persisted",
+      "ok": true,
+      "detail": "0ms: pre=dirty/idbNew=false→unconfirmed→not-persisted→none(server value) | 50ms: pre=dirty/idbNew=false→unconfirmed→not-persisted→none(server value) | 100ms: pre=dirty/idbNew=false→unconfirmed→pagehide-flush→available(qa_dcon_mxrd6wyb_K_100ms_d0m6)→discard | 200ms: pre=persisted/idbNew=true→confirmed→available→restore(qa_dcon_mxrd6wyb_K_200ms_dba2) | 500ms: pre=persisted/idbNew=true→confirmed→available→restore(qa_dcon_mxrd6wyb_K_500ms_dnzu)；恢复后再修改→persisted rev=3",
+      "ms": 68104
+    },
+    {
+      "id": "PERSIST-02",
+      "name": "写入事务进行中（注入 open 延迟 2s，状态 saving-local）时 IDB 仍是旧值；此时 reload：不得显示 persisted，结果只能无草稿或 pagehide flush 落盘的新值",
+      "ok": true,
+      "detail": "saving-local 时 IDB 仍旧值（null）；reload 耗时 1716ms→state=none/persist=clean/draft=null；未谎报 persisted",
+      "ms": 10662
+    },
+    {
+      "id": "PERSIST-03",
+      "name": "首次写入 QuotaExceededError、第二次事务 abort → 非阻断告警/storage-error、不谎报 persisted、可继续编辑；随后正常写入成功并 UI/IDB 一致",
+      "ok": true,
+      "detail": "put#1 QuotaExceededError→storage-error/unavailable/告警含“配额”；put#2 abort→仍 storage-error/无记录；put#3 成功→persisted rev=1, writer=tab, 告警清除",
+      "ms": 6448
+    },
+    {
+      "id": "PERSIST-04",
+      "name": "防抖调到 5s：blur、visibilitychange(hidden)、pagehide 均立即 flush（<1.5s 落盘，不等防抖）；快速连续输入最终值为最新、revision 单调",
+      "ok": true,
+      "detail": "防抖 5s：blur 895ms、hidden 567ms、pagehide 951ms 即落盘；4 连输入+blur→IDB 最终=qa_dcon_mxrd6wyb_K_rapid_4，rev=3→4（无旧写覆盖）",
+      "ms": 11994
+    }
+  ],
+  "pageErrors": [],
+  "browserDialogs": [
+    {
+      "page": "persist01-0",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797500434252
+    },
+    {
+      "page": "persist01-50",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797500445260
+    },
+    {
+      "page": "persist01-100",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797500457129
+    },
+    {
+      "page": "persist01-200",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797500472202
+    },
+    {
+      "page": "persist01-500",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797500488046
+    },
+    {
+      "page": "persist02",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797500502169
+    }
+  ],
+  "nativeDialogs": [],
+  "beforeunloadCount": 6,
+  "expectedBeforeunloadCount": 6,
+  "leftoverIds": [],
+  "status": "passed",
+  "started_at": "2026-12-17T09:36:11.603Z",
+  "finished_at": "2026-12-17T09:42:08.467Z",
+  "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+  "data_source": "mixed",
+  "environment_id": "env-f73bff572aae",
+  "mock_signals": {
+    "data_source": "mixed",
+    "categories": [
+      {
+        "category": "page_route",
+        "detail": "LOCK-06 page.route mock /api/auth/me 模拟双用户",
+        "evidence": "spec"
+      }
+    ],
+    "real_components": [
+      {
+        "component": "真实 QA 18877 页面/IndexedDB 租约并发",
+        "detail": "真实草稿租约/并发保护流程",
+        "evidence": "spec"
+      }
+    ],
+    "composition_note": "mixed：真实页面/IndexedDB + 1 个 auth page.route mock",
+    "auto_detected_categories": [],
+    "source": "round5 producer wrapper（raw evidence 自动扫描 + spec.mock_composition 声明）"
+  },
+  "evidence_schema": "data2x.round5-evidence/v1"
+}

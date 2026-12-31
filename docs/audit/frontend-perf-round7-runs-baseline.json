@@ -1,0 +1,3031 @@
+{
+  "scenarios": [
+    {
+      "id": "runs-a-loaded-1000-desktop",
+      "kind": "loaded",
+      "viewport": "desktop",
+      "viewport_size": {
+        "width": 1440,
+        "height": 900,
+        "name": "desktop"
+      },
+      "warmup_runs": 1,
+      "measured_runs_planned": 10,
+      "measured_runs_completed": 10,
+      "measured_runs_ok": 10,
+      "metrics": {
+        "load_ms": {
+          "n": 10,
+          "min": 1066,
+          "median": 1852,
+          "p75": 2176,
+          "p95": 3018,
+          "max": 3018
+        },
+        "heap_after_load_mb": {
+          "n": 10,
+          "min": 7.99,
+          "median": 8.3,
+          "p75": 8.71,
+          "p95": 8.74,
+          "max": 8.74
+        },
+        "heap_after_scroll_mb": {
+          "n": 10,
+          "min": 9.37,
+          "median": 10.65,
+          "p75": 11.39,
+          "p95": 11.5,
+          "max": 11.5
+        },
+        "dom_after_load_nodes": {
+          "n": 10,
+          "min": 725,
+          "median": 725,
+          "p75": 725,
+          "p95": 725,
+          "max": 725
+        },
+        "dom_after_scroll_nodes": {
+          "n": 10,
+          "min": 725,
+          "median": 725,
+          "p75": 725,
+          "p95": 725,
+          "max": 725
+        },
+        "loaded_after_load": {
+          "n": 10,
+          "min": 1000,
+          "median": 1000,
+          "p75": 1000,
+          "p95": 1000,
+          "max": 1000
+        },
+        "loaded_after_scroll": {
+          "n": 10,
+          "min": 1000,
+          "median": 1000,
+          "p75": 1000,
+          "p95": 1000,
+          "max": 1000
+        },
+        "entries_after_load": {
+          "n": 10,
+          "min": 1003,
+          "median": 1003,
+          "p75": 1003,
+          "p95": 1003,
+          "max": 1003
+        },
+        "entries_after_scroll": {
+          "n": 10,
+          "min": 1003,
+          "median": 1003,
+          "p75": 1003,
+          "p95": 1003,
+          "max": 1003
+        },
+        "measuredKeyCount_after_load": {
+          "n": 10,
+          "min": 17,
+          "median": 17,
+          "p75": 17,
+          "p95": 17,
+          "max": 17
+        },
+        "measuredKeyCount_after_scroll": {
+          "n": 10,
+          "min": 113,
+          "median": 113,
+          "p75": 113,
+          "p95": 113,
+          "max": 113
+        },
+        "scroll_frames": {
+          "n": 10,
+          "min": 25,
+          "median": 32,
+          "p75": 34,
+          "p95": 35,
+          "max": 35
+        },
+        "scroll_duration_ms": {
+          "n": 10,
+          "min": 1457,
+          "median": 2905,
+          "p75": 3401,
+          "p95": 3660,
+          "max": 3660
+        },
+        "scroll_blank_frames": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_blank_ratio": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_max_consecutive_blank_frames": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_duplicate_frames": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_overlap_frames": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_max_rendered_rows": {
+          "n": 10,
+          "min": 25,
+          "median": 25,
+          "p75": 25,
+          "p95": 25,
+          "max": 25
+        },
+        "scroll_max_visible_rows": {
+          "n": 10,
+          "min": 11,
+          "median": 11,
+          "p75": 11,
+          "p95": 11,
+          "max": 11
+        },
+        "scroll_max_dom_nodes": {
+          "n": 10,
+          "min": 963,
+          "median": 963,
+          "p75": 963,
+          "p95": 963,
+          "max": 963
+        },
+        "scroll_frame_gap_median_ms": {
+          "n": 10,
+          "min": 47.5,
+          "median": 51.05,
+          "p75": 70.1,
+          "p95": 91.35,
+          "max": 91.35
+        },
+        "scroll_frame_gap_p75_ms": {
+          "n": 10,
+          "min": 51.5,
+          "median": 119,
+          "p75": 133.8,
+          "p95": 202.4,
+          "max": 202.4
+        },
+        "scroll_frame_gap_p95_ms": {
+          "n": 10,
+          "min": 62.2,
+          "median": 201.3,
+          "p75": 253.7,
+          "p95": 566.3,
+          "max": 566.3
+        },
+        "scroll_frame_gap_max_ms": {
+          "n": 10,
+          "min": 142,
+          "median": 265.55,
+          "p75": 328.1,
+          "p95": 937.6,
+          "max": 937.6
+        },
+        "scroll_wheel_steps": {
+          "n": 10,
+          "min": 4,
+          "median": 4,
+          "p75": 4,
+          "p95": 4,
+          "max": 4
+        },
+        "scroll_wheel_total_px": {
+          "n": 10,
+          "min": 59536,
+          "median": 59536,
+          "p75": 59536,
+          "p95": 59536,
+          "max": 59536
+        },
+        "scroll_probe_blank_frames": {
+          "n": 10,
+          "min": 9,
+          "median": 16.5,
+          "p75": 17,
+          "p95": 21,
+          "max": 21
+        },
+        "scroll_probe_frame_gap_max_ms": {
+          "n": 10,
+          "min": 260,
+          "median": 315.5,
+          "p75": 367,
+          "p95": 534,
+          "max": 534
+        },
+        "scroll_probe_frames": {
+          "n": 10,
+          "min": 11,
+          "median": 18.5,
+          "p75": 19,
+          "p95": 23,
+          "max": 23
+        },
+        "trace_long_task_max_ms": {
+          "n": 10,
+          "min": 231.51,
+          "median": 463.33,
+          "p75": 601.32,
+          "p95": 1219.14,
+          "max": 1219.14
+        },
+        "trace_long_task_total_ms": {
+          "n": 10,
+          "min": 1357.8,
+          "median": 2258.46,
+          "p75": 2573.09,
+          "p95": 3900.62,
+          "max": 3900.62
+        },
+        "trace_script_self_ms": {
+          "n": 10,
+          "min": 525.66,
+          "median": 771.96,
+          "p75": 1209.88,
+          "p95": 1602.39,
+          "max": 1602.39
+        },
+        "trace_style_layout_self_ms": {
+          "n": 10,
+          "min": 260.99,
+          "median": 384.61,
+          "p75": 570.22,
+          "p95": 1554.66,
+          "max": 1554.66
+        },
+        "trace_long_task_count": {
+          "n": 10,
+          "min": 8,
+          "median": 13,
+          "p75": 16,
+          "p95": 19,
+          "max": 19
+        }
+      },
+      "memory_sample_median_rep": {
+        "after_load": {
+          "heapMB": 8.69,
+          "domNodes": 725,
+          "domRows": 16,
+          "loadedCount": 1000,
+          "entriesCount": 1003,
+          "groupCount": 3,
+          "measuredKeyCount": 17,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 0,
+            "scrollHandlerTotalMs": 0,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 2,
+            "renderedTotalMs": 0.3,
+            "renderedLastMs": 0.1,
+            "stickyEvaluations": 2,
+            "stickyTotalMs": 0.2,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 1,
+            "visibleTotalMs": 0.1,
+            "visibleLastMs": 0.1,
+            "roCallbacks": 1,
+            "roEntries": 18,
+            "heightFlushes": 1,
+            "heightFlushTotalMs": 0.3,
+            "anchorCompensations": 0,
+            "renderUpdates": 1,
+            "versionIncrements": 2
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 1000,
+            "entriesCount": 1003,
+            "groupCount": 3,
+            "rowTotal": 1000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 1003,
+              "rowCount": 1000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_scroll": {
+          "heapMB": 10.68,
+          "domNodes": 725,
+          "domRows": 16,
+          "loadedCount": 1000,
+          "entriesCount": 1003,
+          "groupCount": 3,
+          "measuredKeyCount": 113,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 11,
+            "scrollHandlerTotalMs": 0.2,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 19,
+            "renderedTotalMs": 0.9,
+            "renderedLastMs": 0,
+            "stickyEvaluations": 19,
+            "stickyTotalMs": 0.5,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 5,
+            "visibleTotalMs": 0.2,
+            "visibleLastMs": 0,
+            "roCallbacks": 8,
+            "roEntries": 131,
+            "heightFlushes": 8,
+            "heightFlushTotalMs": 0.8,
+            "anchorCompensations": 4,
+            "renderUpdates": 18,
+            "versionIncrements": 8
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 1000,
+            "entriesCount": 1003,
+            "groupCount": 3,
+            "rowTotal": 1000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 1003,
+              "rowCount": 1000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_probe": {
+          "heapMB": 7.95,
+          "domNodes": 725,
+          "domRows": 16,
+          "loadedCount": 1000,
+          "entriesCount": 1003,
+          "groupCount": 3,
+          "measuredKeyCount": 369,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 27,
+            "scrollHandlerTotalMs": 0.5,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 48,
+            "renderedTotalMs": 1.7,
+            "renderedLastMs": 0,
+            "stickyEvaluations": 48,
+            "stickyTotalMs": 0.5,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 6,
+            "visibleTotalMs": 0.2,
+            "visibleLastMs": 0,
+            "roCallbacks": 23,
+            "roEntries": 482,
+            "heightFlushes": 23,
+            "heightFlushTotalMs": 1.2,
+            "anchorCompensations": 13,
+            "renderUpdates": 47,
+            "versionIncrements": 21
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 1000,
+            "entriesCount": 1003,
+            "groupCount": 3,
+            "rowTotal": 1000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 1003,
+              "rowCount": 1000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_flow": null
+      },
+      "traces": [],
+      "samples": [],
+      "reused_same_build_baseline": true,
+      "reused_source": "docs/audit/frontend-perf-round6-runs-after.json (same build BDKH8P8M, head 04e9ced, real wheel n=10; non-fresh R7 sample)",
+      "reused_n_note": null,
+      "reused_source_build": {
+        "git_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+        "served": {
+          "base": "http://127.0.0.1:18877",
+          "index_html_sha256": "857e3abe6ac89c8419193229aecdf5de7ec9ea799de8c0f5c6238b76bdfd0033",
+          "index_js_path": "/assets/index-BDKH8P8M.js",
+          "index_js_sha256": "e08dcdeb7427f9d6b3674c5ad3ad7d3607ab965718c779de0f3211b8d825c003",
+          "index_js_bytes": 195176
+        },
+        "source_state": "clean",
+        "source_stable": true
+      }
+    },
+    {
+      "id": "runs-a-loaded-5000-desktop",
+      "kind": "loaded",
+      "viewport": "desktop",
+      "viewport_size": {
+        "width": 1440,
+        "height": 900,
+        "name": "desktop"
+      },
+      "warmup_runs": 1,
+      "measured_runs_planned": 10,
+      "measured_runs_completed": 10,
+      "measured_runs_ok": 10,
+      "metrics": {
+        "load_ms": {
+          "n": 10,
+          "min": 1139,
+          "median": 1796,
+          "p75": 2702,
+          "p95": 3527,
+          "max": 3527
+        },
+        "heap_after_load_mb": {
+          "n": 10,
+          "min": 18,
+          "median": 18.03,
+          "p75": 18.04,
+          "p95": 18.61,
+          "max": 18.61
+        },
+        "heap_after_scroll_mb": {
+          "n": 10,
+          "min": 19.21,
+          "median": 24.26,
+          "p75": 24.31,
+          "p95": 24.32,
+          "max": 24.32
+        },
+        "dom_after_load_nodes": {
+          "n": 10,
+          "min": 725,
+          "median": 725,
+          "p75": 725,
+          "p95": 725,
+          "max": 725
+        },
+        "dom_after_scroll_nodes": {
+          "n": 10,
+          "min": 725,
+          "median": 725,
+          "p75": 725,
+          "p95": 725,
+          "max": 725
+        },
+        "loaded_after_load": {
+          "n": 10,
+          "min": 5000,
+          "median": 5000,
+          "p75": 5000,
+          "p95": 5000,
+          "max": 5000
+        },
+        "loaded_after_scroll": {
+          "n": 10,
+          "min": 5000,
+          "median": 5000,
+          "p75": 5000,
+          "p95": 5000,
+          "max": 5000
+        },
+        "entries_after_load": {
+          "n": 10,
+          "min": 5014,
+          "median": 5014,
+          "p75": 5014,
+          "p95": 5014,
+          "max": 5014
+        },
+        "entries_after_scroll": {
+          "n": 10,
+          "min": 5014,
+          "median": 5014,
+          "p75": 5014,
+          "p95": 5014,
+          "max": 5014
+        },
+        "measuredKeyCount_after_load": {
+          "n": 10,
+          "min": 17,
+          "median": 17,
+          "p75": 17,
+          "p95": 17,
+          "max": 17
+        },
+        "measuredKeyCount_after_scroll": {
+          "n": 10,
+          "min": 112,
+          "median": 112,
+          "p75": 112,
+          "p95": 112,
+          "max": 112
+        },
+        "scroll_frames": {
+          "n": 10,
+          "min": 21,
+          "median": 30.5,
+          "p75": 33,
+          "p95": 36,
+          "max": 36
+        },
+        "scroll_duration_ms": {
+          "n": 10,
+          "min": 1331,
+          "median": 2509,
+          "p75": 2789,
+          "p95": 6169,
+          "max": 6169
+        },
+        "scroll_blank_frames": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_blank_ratio": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_max_consecutive_blank_frames": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_duplicate_frames": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_overlap_frames": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_max_rendered_rows": {
+          "n": 10,
+          "min": 25,
+          "median": 25,
+          "p75": 25,
+          "p95": 25,
+          "max": 25
+        },
+        "scroll_max_visible_rows": {
+          "n": 10,
+          "min": 11,
+          "median": 11,
+          "p75": 11,
+          "p95": 11,
+          "max": 11
+        },
+        "scroll_max_dom_nodes": {
+          "n": 10,
+          "min": 937,
+          "median": 963,
+          "p75": 963,
+          "p95": 963,
+          "max": 963
+        },
+        "scroll_frame_gap_median_ms": {
+          "n": 10,
+          "min": 48.2,
+          "median": 51,
+          "p75": 56.15,
+          "p95": 169.8,
+          "max": 169.8
+        },
+        "scroll_frame_gap_p75_ms": {
+          "n": 10,
+          "min": 52.6,
+          "median": 84.75,
+          "p75": 175.1,
+          "p95": 306.9,
+          "max": 306.9
+        },
+        "scroll_frame_gap_p95_ms": {
+          "n": 10,
+          "min": 148.4,
+          "median": 237.6,
+          "p75": 396.8,
+          "p95": 498.8,
+          "max": 498.8
+        },
+        "scroll_frame_gap_max_ms": {
+          "n": 10,
+          "min": 165.9,
+          "median": 316.15,
+          "p75": 479.3,
+          "p95": 535.9,
+          "max": 535.9
+        },
+        "scroll_wheel_steps": {
+          "n": 10,
+          "min": 4,
+          "median": 4,
+          "p75": 4,
+          "p95": 4,
+          "max": 4
+        },
+        "scroll_wheel_total_px": {
+          "n": 10,
+          "min": 299900,
+          "median": 299900,
+          "p75": 299900,
+          "p95": 299900,
+          "max": 299900
+        },
+        "scroll_probe_blank_frames": {
+          "n": 10,
+          "min": 10,
+          "median": 16,
+          "p75": 21,
+          "p95": 23,
+          "max": 23
+        },
+        "scroll_probe_frame_gap_max_ms": {
+          "n": 10,
+          "min": 173,
+          "median": 317,
+          "p75": 393,
+          "p95": 744,
+          "max": 744
+        },
+        "scroll_probe_frames": {
+          "n": 10,
+          "min": 12,
+          "median": 18,
+          "p75": 23,
+          "p95": 25,
+          "max": 25
+        },
+        "trace_long_task_max_ms": {
+          "n": 10,
+          "min": 281.42,
+          "median": 497.66,
+          "p75": 727.06,
+          "p95": 1092.07,
+          "max": 1092.07
+        },
+        "trace_long_task_total_ms": {
+          "n": 10,
+          "min": 1222,
+          "median": 2049.79,
+          "p75": 2512.16,
+          "p95": 4995.02,
+          "max": 4995.02
+        },
+        "trace_script_self_ms": {
+          "n": 10,
+          "min": 481.23,
+          "median": 924.42,
+          "p75": 1113.3,
+          "p95": 2099.07,
+          "max": 2099.07
+        },
+        "trace_style_layout_self_ms": {
+          "n": 10,
+          "min": 230.18,
+          "median": 493.74,
+          "p75": 553.9,
+          "p95": 1309.45,
+          "max": 1309.45
+        },
+        "trace_long_task_count": {
+          "n": 10,
+          "min": 6,
+          "median": 10,
+          "p75": 12,
+          "p95": 19,
+          "max": 19
+        }
+      },
+      "memory_sample_median_rep": {
+        "after_load": {
+          "heapMB": 18.03,
+          "domNodes": 725,
+          "domRows": 16,
+          "loadedCount": 5000,
+          "entriesCount": 5014,
+          "groupCount": 14,
+          "measuredKeyCount": 17,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 0,
+            "scrollHandlerTotalMs": 0,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 2,
+            "renderedTotalMs": 0.3,
+            "renderedLastMs": 0.1,
+            "stickyEvaluations": 2,
+            "stickyTotalMs": 0.1,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 1,
+            "visibleTotalMs": 0.1,
+            "visibleLastMs": 0.1,
+            "roCallbacks": 1,
+            "roEntries": 18,
+            "heightFlushes": 1,
+            "heightFlushTotalMs": 0.7,
+            "anchorCompensations": 0,
+            "renderUpdates": 1,
+            "versionIncrements": 2
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 5000,
+            "entriesCount": 5014,
+            "groupCount": 14,
+            "rowTotal": 5000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 5014,
+              "rowCount": 5000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_scroll": {
+          "heapMB": 19.24,
+          "domNodes": 725,
+          "domRows": 16,
+          "loadedCount": 5000,
+          "entriesCount": 5014,
+          "groupCount": 14,
+          "measuredKeyCount": 112,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 11,
+            "scrollHandlerTotalMs": 0.2,
+            "scrollHandlerLastMs": 0.1,
+            "renderedEvaluations": 18,
+            "renderedTotalMs": 0.9,
+            "renderedLastMs": 0,
+            "stickyEvaluations": 18,
+            "stickyTotalMs": 0.5,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 5,
+            "visibleTotalMs": 0.4,
+            "visibleLastMs": 0.1,
+            "roCallbacks": 7,
+            "roEntries": 130,
+            "heightFlushes": 7,
+            "heightFlushTotalMs": 1.3,
+            "anchorCompensations": 4,
+            "renderUpdates": 17,
+            "versionIncrements": 7
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 5000,
+            "entriesCount": 5014,
+            "groupCount": 14,
+            "rowTotal": 5000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 5014,
+              "rowCount": 5000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_probe": {
+          "heapMB": 17.71,
+          "domNodes": 725,
+          "domRows": 16,
+          "loadedCount": 5000,
+          "entriesCount": 5014,
+          "groupCount": 14,
+          "measuredKeyCount": 381,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 25,
+            "scrollHandlerTotalMs": 0.30000000000000004,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 43,
+            "renderedTotalMs": 1.2,
+            "renderedLastMs": 0,
+            "stickyEvaluations": 43,
+            "stickyTotalMs": 0.7,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 6,
+            "visibleTotalMs": 0.5,
+            "visibleLastMs": 0.1,
+            "roCallbacks": 20,
+            "roEntries": 433,
+            "heightFlushes": 20,
+            "heightFlushTotalMs": 2.1,
+            "anchorCompensations": 15,
+            "renderUpdates": 42,
+            "versionIncrements": 18
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 5000,
+            "entriesCount": 5014,
+            "groupCount": 14,
+            "rowTotal": 5000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 5014,
+              "rowCount": 5000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_flow": null
+      },
+      "traces": [],
+      "samples": [],
+      "reused_same_build_baseline": true,
+      "reused_source": "docs/audit/frontend-perf-round6-runs-after.json (same build BDKH8P8M, head 04e9ced, real wheel n=10; non-fresh R7 sample)",
+      "reused_n_note": null,
+      "reused_source_build": {
+        "git_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+        "served": {
+          "base": "http://127.0.0.1:18877",
+          "index_html_sha256": "857e3abe6ac89c8419193229aecdf5de7ec9ea799de8c0f5c6238b76bdfd0033",
+          "index_js_path": "/assets/index-BDKH8P8M.js",
+          "index_js_sha256": "e08dcdeb7427f9d6b3674c5ad3ad7d3607ab965718c779de0f3211b8d825c003",
+          "index_js_bytes": 195176
+        },
+        "source_state": "clean",
+        "source_stable": true
+      }
+    },
+    {
+      "id": "runs-a-loaded-10000-desktop",
+      "kind": "loaded",
+      "viewport": "desktop",
+      "viewport_size": {
+        "width": 1440,
+        "height": 900,
+        "name": "desktop"
+      },
+      "warmup_runs": 1,
+      "measured_runs_planned": 10,
+      "measured_runs_completed": 10,
+      "measured_runs_ok": 10,
+      "metrics": {
+        "load_ms": {
+          "n": 10,
+          "min": 1525,
+          "median": 2449,
+          "p75": 3189,
+          "p95": 3844,
+          "max": 3844
+        },
+        "heap_after_load_mb": {
+          "n": 10,
+          "min": 23.52,
+          "median": 23.68,
+          "p75": 23.69,
+          "p95": 23.77,
+          "max": 23.77
+        },
+        "heap_after_scroll_mb": {
+          "n": 10,
+          "min": 30.26,
+          "median": 30.6,
+          "p75": 30.62,
+          "p95": 30.72,
+          "max": 30.72
+        },
+        "dom_after_load_nodes": {
+          "n": 10,
+          "min": 725,
+          "median": 725,
+          "p75": 725,
+          "p95": 725,
+          "max": 725
+        },
+        "dom_after_scroll_nodes": {
+          "n": 10,
+          "min": 725,
+          "median": 725,
+          "p75": 725,
+          "p95": 725,
+          "max": 725
+        },
+        "loaded_after_load": {
+          "n": 10,
+          "min": 10000,
+          "median": 10000,
+          "p75": 10000,
+          "p95": 10000,
+          "max": 10000
+        },
+        "loaded_after_scroll": {
+          "n": 10,
+          "min": 10000,
+          "median": 10000,
+          "p75": 10000,
+          "p95": 10000,
+          "max": 10000
+        },
+        "entries_after_load": {
+          "n": 10,
+          "min": 10016,
+          "median": 10016,
+          "p75": 10016,
+          "p95": 10016,
+          "max": 10016
+        },
+        "entries_after_scroll": {
+          "n": 10,
+          "min": 10016,
+          "median": 10016,
+          "p75": 10016,
+          "p95": 10016,
+          "max": 10016
+        },
+        "measuredKeyCount_after_load": {
+          "n": 10,
+          "min": 17,
+          "median": 17,
+          "p75": 17,
+          "p95": 17,
+          "max": 17
+        },
+        "measuredKeyCount_after_scroll": {
+          "n": 10,
+          "min": 112,
+          "median": 112,
+          "p75": 112,
+          "p95": 112,
+          "max": 112
+        },
+        "scroll_frames": {
+          "n": 10,
+          "min": 23,
+          "median": 29.5,
+          "p75": 34,
+          "p95": 36,
+          "max": 36
+        },
+        "scroll_duration_ms": {
+          "n": 10,
+          "min": 1377,
+          "median": 2804.5,
+          "p75": 3334,
+          "p95": 4392,
+          "max": 4392
+        },
+        "scroll_blank_frames": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_blank_ratio": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_max_consecutive_blank_frames": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_duplicate_frames": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_overlap_frames": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_max_rendered_rows": {
+          "n": 10,
+          "min": 25,
+          "median": 25,
+          "p75": 25,
+          "p95": 25,
+          "max": 25
+        },
+        "scroll_max_visible_rows": {
+          "n": 10,
+          "min": 11,
+          "median": 11,
+          "p75": 11,
+          "p95": 11,
+          "max": 11
+        },
+        "scroll_max_dom_nodes": {
+          "n": 10,
+          "min": 939,
+          "median": 963,
+          "p75": 963,
+          "p95": 963,
+          "max": 963
+        },
+        "scroll_frame_gap_median_ms": {
+          "n": 10,
+          "min": 48.9,
+          "median": 53.72,
+          "p75": 64.1,
+          "p95": 138.45,
+          "max": 138.45
+        },
+        "scroll_frame_gap_p75_ms": {
+          "n": 10,
+          "min": 52.7,
+          "median": 138.75,
+          "p75": 156.1,
+          "p95": 178.8,
+          "max": 178.8
+        },
+        "scroll_frame_gap_p95_ms": {
+          "n": 10,
+          "min": 104.6,
+          "median": 235.4,
+          "p75": 286.2,
+          "p95": 611.7,
+          "max": 611.7
+        },
+        "scroll_frame_gap_max_ms": {
+          "n": 10,
+          "min": 169.4,
+          "median": 260.75,
+          "p75": 350.5,
+          "p95": 806.2,
+          "max": 806.2
+        },
+        "scroll_wheel_steps": {
+          "n": 10,
+          "min": 4,
+          "median": 4,
+          "p75": 4,
+          "p95": 4,
+          "max": 4
+        },
+        "scroll_wheel_total_px": {
+          "n": 10,
+          "min": 599964,
+          "median": 599964,
+          "p75": 599964,
+          "p95": 599964,
+          "max": 599964
+        },
+        "scroll_probe_blank_frames": {
+          "n": 10,
+          "min": 10,
+          "median": 18,
+          "p75": 20,
+          "p95": 22,
+          "max": 22
+        },
+        "scroll_probe_frame_gap_max_ms": {
+          "n": 10,
+          "min": 167,
+          "median": 326,
+          "p75": 400,
+          "p95": 512,
+          "max": 512
+        },
+        "scroll_probe_frames": {
+          "n": 10,
+          "min": 12,
+          "median": 20,
+          "p75": 22,
+          "p95": 24,
+          "max": 24
+        },
+        "trace_long_task_max_ms": {
+          "n": 10,
+          "min": 284.57,
+          "median": 626.13,
+          "p75": 816.22,
+          "p95": 1058.58,
+          "max": 1058.58
+        },
+        "trace_long_task_total_ms": {
+          "n": 10,
+          "min": 912.13,
+          "median": 2635.47,
+          "p75": 3287.36,
+          "p95": 3516.63,
+          "max": 3516.63
+        },
+        "trace_script_self_ms": {
+          "n": 10,
+          "min": 544.56,
+          "median": 1217.21,
+          "p75": 1442.52,
+          "p95": 1670.74,
+          "max": 1670.74
+        },
+        "trace_style_layout_self_ms": {
+          "n": 10,
+          "min": 258.59,
+          "median": 563.3,
+          "p75": 662.56,
+          "p95": 1057.87,
+          "max": 1057.87
+        },
+        "trace_long_task_count": {
+          "n": 10,
+          "min": 7,
+          "median": 15,
+          "p75": 16,
+          "p95": 21,
+          "max": 21
+        }
+      },
+      "memory_sample_median_rep": {
+        "after_load": {
+          "heapMB": 23.68,
+          "domNodes": 725,
+          "domRows": 16,
+          "loadedCount": 10000,
+          "entriesCount": 10016,
+          "groupCount": 16,
+          "measuredKeyCount": 17,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 0,
+            "scrollHandlerTotalMs": 0,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 2,
+            "renderedTotalMs": 0.4,
+            "renderedLastMs": 0.2,
+            "stickyEvaluations": 2,
+            "stickyTotalMs": 0.2,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 1,
+            "visibleTotalMs": 0,
+            "visibleLastMs": 0,
+            "roCallbacks": 1,
+            "roEntries": 18,
+            "heightFlushes": 1,
+            "heightFlushTotalMs": 1.1,
+            "anchorCompensations": 0,
+            "renderUpdates": 1,
+            "versionIncrements": 2
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 10000,
+            "entriesCount": 10016,
+            "groupCount": 16,
+            "rowTotal": 10000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 10016,
+              "rowCount": 10000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_scroll": {
+          "heapMB": 30.64,
+          "domNodes": 725,
+          "domRows": 16,
+          "loadedCount": 10000,
+          "entriesCount": 10016,
+          "groupCount": 16,
+          "measuredKeyCount": 112,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 11,
+            "scrollHandlerTotalMs": 0.2,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 19,
+            "renderedTotalMs": 1,
+            "renderedLastMs": 0,
+            "stickyEvaluations": 19,
+            "stickyTotalMs": 0.6,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 5,
+            "visibleTotalMs": 0,
+            "visibleLastMs": 0,
+            "roCallbacks": 8,
+            "roEntries": 130,
+            "heightFlushes": 8,
+            "heightFlushTotalMs": 2.1,
+            "anchorCompensations": 4,
+            "renderUpdates": 18,
+            "versionIncrements": 8
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 10000,
+            "entriesCount": 10016,
+            "groupCount": 16,
+            "rowTotal": 10000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 10016,
+              "rowCount": 10000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_probe": {
+          "heapMB": 31.33,
+          "domNodes": 725,
+          "domRows": 16,
+          "loadedCount": 10000,
+          "entriesCount": 10016,
+          "groupCount": 16,
+          "measuredKeyCount": 573,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 33,
+            "scrollHandlerTotalMs": 0.5,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 60,
+            "renderedTotalMs": 2.3,
+            "renderedLastMs": 0,
+            "stickyEvaluations": 60,
+            "stickyTotalMs": 0.8,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 6,
+            "visibleTotalMs": 0,
+            "visibleLastMs": 0,
+            "roCallbacks": 29,
+            "roEntries": 628,
+            "heightFlushes": 29,
+            "heightFlushTotalMs": 3.3,
+            "anchorCompensations": 23,
+            "renderUpdates": 59,
+            "versionIncrements": 27
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 10000,
+            "entriesCount": 10016,
+            "groupCount": 16,
+            "rowTotal": 10000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 10016,
+              "rowCount": 10000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_flow": null
+      },
+      "traces": [],
+      "samples": [],
+      "reused_same_build_baseline": true,
+      "reused_source": "docs/audit/frontend-perf-round6-runs-after.json (same build BDKH8P8M, head 04e9ced, real wheel n=10; non-fresh R7 sample)",
+      "reused_n_note": null,
+      "reused_source_build": {
+        "git_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+        "served": {
+          "base": "http://127.0.0.1:18877",
+          "index_html_sha256": "857e3abe6ac89c8419193229aecdf5de7ec9ea799de8c0f5c6238b76bdfd0033",
+          "index_js_path": "/assets/index-BDKH8P8M.js",
+          "index_js_sha256": "e08dcdeb7427f9d6b3674c5ad3ad7d3607ab965718c779de0f3211b8d825c003",
+          "index_js_bytes": 195176
+        },
+        "source_state": "clean",
+        "source_stable": true
+      }
+    },
+    {
+      "id": "runs-a-loaded-1000-mobile",
+      "kind": "loaded",
+      "viewport": "mobile",
+      "viewport_size": {
+        "width": 390,
+        "height": 844,
+        "name": "mobile"
+      },
+      "warmup_runs": 1,
+      "measured_runs_planned": 5,
+      "measured_runs_completed": 5,
+      "measured_runs_ok": 5,
+      "metrics": {
+        "load_ms": {
+          "n": 5,
+          "min": 912,
+          "median": 1473,
+          "p75": 1577,
+          "p95": 2434,
+          "max": 2434
+        },
+        "heap_after_load_mb": {
+          "n": 5,
+          "min": 6.76,
+          "median": 6.79,
+          "p75": 6.79,
+          "p95": 6.81,
+          "max": 6.81
+        },
+        "heap_after_scroll_mb": {
+          "n": 5,
+          "min": 9.98,
+          "median": 10.03,
+          "p75": 10.06,
+          "p95": 10.08,
+          "max": 10.08
+        },
+        "dom_after_load_nodes": {
+          "n": 5,
+          "min": 670,
+          "median": 670,
+          "p75": 670,
+          "p95": 670,
+          "max": 670
+        },
+        "dom_after_scroll_nodes": {
+          "n": 5,
+          "min": 807,
+          "median": 807,
+          "p75": 807,
+          "p95": 807,
+          "max": 807
+        },
+        "loaded_after_load": {
+          "n": 5,
+          "min": 1000,
+          "median": 1000,
+          "p75": 1000,
+          "p95": 1000,
+          "max": 1000
+        },
+        "loaded_after_scroll": {
+          "n": 5,
+          "min": 1000,
+          "median": 1000,
+          "p75": 1000,
+          "p95": 1000,
+          "max": 1000
+        },
+        "entries_after_load": {
+          "n": 5,
+          "min": 1003,
+          "median": 1003,
+          "p75": 1003,
+          "p95": 1003,
+          "max": 1003
+        },
+        "entries_after_scroll": {
+          "n": 5,
+          "min": 1003,
+          "median": 1003,
+          "p75": 1003,
+          "p95": 1003,
+          "max": 1003
+        },
+        "measuredKeyCount_after_load": {
+          "n": 5,
+          "min": 17,
+          "median": 17,
+          "p75": 17,
+          "p95": 17,
+          "max": 17
+        },
+        "measuredKeyCount_after_scroll": {
+          "n": 5,
+          "min": 36,
+          "median": 36,
+          "p75": 36,
+          "p95": 36,
+          "max": 36
+        },
+        "scroll_frames": {
+          "n": 5,
+          "min": 36,
+          "median": 44,
+          "p75": 52,
+          "p95": 53,
+          "max": 53
+        },
+        "scroll_duration_ms": {
+          "n": 5,
+          "min": 877,
+          "median": 1067,
+          "p75": 1387,
+          "p95": 1418,
+          "max": 1418
+        },
+        "scroll_blank_frames": {
+          "n": 5,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_blank_ratio": {
+          "n": 5,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_max_consecutive_blank_frames": {
+          "n": 5,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_duplicate_frames": {
+          "n": 5,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_overlap_frames": {
+          "n": 5,
+          "min": 1,
+          "median": 1,
+          "p75": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "scroll_max_rendered_rows": {
+          "n": 5,
+          "min": 19,
+          "median": 19,
+          "p75": 19,
+          "p95": 19,
+          "max": 19
+        },
+        "scroll_max_visible_rows": {
+          "n": 5,
+          "min": 10,
+          "median": 10,
+          "p75": 10,
+          "p95": 10,
+          "max": 10
+        },
+        "scroll_max_dom_nodes": {
+          "n": 5,
+          "min": 807,
+          "median": 807,
+          "p75": 807,
+          "p95": 807,
+          "max": 807
+        },
+        "scroll_frame_gap_median_ms": {
+          "n": 5,
+          "min": 16.6,
+          "median": 16.65,
+          "p75": 16.8,
+          "p95": 16.9,
+          "max": 16.9
+        },
+        "scroll_frame_gap_p75_ms": {
+          "n": 5,
+          "min": 17.1,
+          "median": 18.1,
+          "p75": 21.6,
+          "p95": 21.6,
+          "max": 21.6
+        },
+        "scroll_frame_gap_p95_ms": {
+          "n": 5,
+          "min": 18.1,
+          "median": 109.2,
+          "p75": 141.4,
+          "p95": 151.6,
+          "max": 151.6
+        },
+        "scroll_frame_gap_max_ms": {
+          "n": 5,
+          "min": 27.3,
+          "median": 153.8,
+          "p75": 155.1,
+          "p95": 213.9,
+          "max": 213.9
+        },
+        "scroll_wheel_steps": {
+          "n": 5,
+          "min": 4,
+          "median": 4,
+          "p75": 4,
+          "p95": 4,
+          "max": 4
+        },
+        "scroll_wheel_total_px": {
+          "n": 5,
+          "min": 59716,
+          "median": 59716,
+          "p75": 59716,
+          "p95": 59716,
+          "max": 59716
+        },
+        "trace_long_task_max_ms": {
+          "n": 5,
+          "min": 189.77,
+          "median": 320.05,
+          "p75": 369.62,
+          "p95": 378.94,
+          "max": 378.94
+        },
+        "trace_long_task_total_ms": {
+          "n": 5,
+          "min": 618.78,
+          "median": 1277.06,
+          "p75": 1309.25,
+          "p95": 1467.88,
+          "max": 1467.88
+        },
+        "trace_script_self_ms": {
+          "n": 5,
+          "min": 455.8,
+          "median": 642.73,
+          "p75": 691.47,
+          "p95": 1160.46,
+          "max": 1160.46
+        },
+        "trace_style_layout_self_ms": {
+          "n": 5,
+          "min": 190.36,
+          "median": 282.04,
+          "p75": 457.65,
+          "p95": 460.75,
+          "max": 460.75
+        },
+        "trace_long_task_count": {
+          "n": 5,
+          "min": 4,
+          "median": 6,
+          "p75": 8,
+          "p95": 8,
+          "max": 8
+        }
+      },
+      "memory_sample_median_rep": {
+        "after_load": {
+          "heapMB": 6.79,
+          "domNodes": 670,
+          "domRows": 14,
+          "loadedCount": 1000,
+          "entriesCount": 1003,
+          "groupCount": 3,
+          "measuredKeyCount": 17,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 0,
+            "scrollHandlerTotalMs": 0,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 3,
+            "renderedTotalMs": 0.5,
+            "renderedLastMs": 0.1,
+            "stickyEvaluations": 2,
+            "stickyTotalMs": 0.2,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 1,
+            "visibleTotalMs": 0.1,
+            "visibleLastMs": 0.1,
+            "roCallbacks": 1,
+            "roEntries": 18,
+            "heightFlushes": 1,
+            "heightFlushTotalMs": 0.3,
+            "anchorCompensations": 0,
+            "renderUpdates": 2,
+            "versionIncrements": 2
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 1000,
+            "entriesCount": 1003,
+            "groupCount": 3,
+            "rowTotal": 1000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 1003,
+              "rowCount": 1000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_scroll": {
+          "heapMB": 10.03,
+          "domNodes": 807,
+          "domRows": 19,
+          "loadedCount": 1000,
+          "entriesCount": 1003,
+          "groupCount": 3,
+          "measuredKeyCount": 36,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 4,
+            "scrollHandlerTotalMs": 0.1,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 9,
+            "renderedTotalMs": 0.7,
+            "renderedLastMs": 0,
+            "stickyEvaluations": 8,
+            "stickyTotalMs": 0.3,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 4,
+            "visibleTotalMs": 0.1,
+            "visibleLastMs": 0,
+            "roCallbacks": 4,
+            "roEntries": 54,
+            "heightFlushes": 4,
+            "heightFlushTotalMs": 0.8,
+            "anchorCompensations": 1,
+            "renderUpdates": 8,
+            "versionIncrements": 4
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 1000,
+            "entriesCount": 1003,
+            "groupCount": 3,
+            "rowTotal": 1000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 1003,
+              "rowCount": 1000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_probe": null,
+        "after_flow": null
+      },
+      "traces": [],
+      "samples": [],
+      "reused_same_build_baseline": true,
+      "reused_source": "docs/audit/frontend-perf-round6-runs-after.json (same build BDKH8P8M, head 04e9ced, real wheel n=5; non-fresh R7 sample)",
+      "reused_n_note": "R7 baseline mobile reused R6 after n=5; R7 after mobile n=10 -> n differs; values labelled reused_same_build_baseline",
+      "reused_source_build": {
+        "git_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+        "served": {
+          "base": "http://127.0.0.1:18877",
+          "index_html_sha256": "857e3abe6ac89c8419193229aecdf5de7ec9ea799de8c0f5c6238b76bdfd0033",
+          "index_js_path": "/assets/index-BDKH8P8M.js",
+          "index_js_sha256": "e08dcdeb7427f9d6b3674c5ad3ad7d3607ab965718c779de0f3211b8d825c003",
+          "index_js_bytes": 195176
+        },
+        "source_state": "clean",
+        "source_stable": true
+      }
+    },
+    {
+      "id": "runs-a-loaded-5000-mobile",
+      "kind": "loaded",
+      "viewport": "mobile",
+      "viewport_size": {
+        "width": 390,
+        "height": 844,
+        "name": "mobile"
+      },
+      "warmup_runs": 1,
+      "measured_runs_planned": 5,
+      "measured_runs_completed": 5,
+      "measured_runs_ok": 5,
+      "metrics": {
+        "load_ms": {
+          "n": 5,
+          "min": 715,
+          "median": 1153,
+          "p75": 1309,
+          "p95": 1830,
+          "max": 1830
+        },
+        "heap_after_load_mb": {
+          "n": 5,
+          "min": 18.41,
+          "median": 18.52,
+          "p75": 18.53,
+          "p95": 18.55,
+          "max": 18.55
+        },
+        "heap_after_scroll_mb": {
+          "n": 5,
+          "min": 21.91,
+          "median": 21.95,
+          "p75": 21.95,
+          "p95": 22.07,
+          "max": 22.07
+        },
+        "dom_after_load_nodes": {
+          "n": 5,
+          "min": 670,
+          "median": 670,
+          "p75": 670,
+          "p95": 670,
+          "max": 670
+        },
+        "dom_after_scroll_nodes": {
+          "n": 5,
+          "min": 807,
+          "median": 807,
+          "p75": 807,
+          "p95": 807,
+          "max": 807
+        },
+        "loaded_after_load": {
+          "n": 5,
+          "min": 5000,
+          "median": 5000,
+          "p75": 5000,
+          "p95": 5000,
+          "max": 5000
+        },
+        "loaded_after_scroll": {
+          "n": 5,
+          "min": 5000,
+          "median": 5000,
+          "p75": 5000,
+          "p95": 5000,
+          "max": 5000
+        },
+        "entries_after_load": {
+          "n": 5,
+          "min": 5014,
+          "median": 5014,
+          "p75": 5014,
+          "p95": 5014,
+          "max": 5014
+        },
+        "entries_after_scroll": {
+          "n": 5,
+          "min": 5014,
+          "median": 5014,
+          "p75": 5014,
+          "p95": 5014,
+          "max": 5014
+        },
+        "measuredKeyCount_after_load": {
+          "n": 5,
+          "min": 17,
+          "median": 17,
+          "p75": 17,
+          "p95": 17,
+          "max": 17
+        },
+        "measuredKeyCount_after_scroll": {
+          "n": 5,
+          "min": 36,
+          "median": 36,
+          "p75": 36,
+          "p95": 36,
+          "max": 36
+        },
+        "scroll_frames": {
+          "n": 5,
+          "min": 38,
+          "median": 51,
+          "p75": 52,
+          "p95": 52,
+          "max": 52
+        },
+        "scroll_duration_ms": {
+          "n": 5,
+          "min": 843,
+          "median": 852,
+          "p75": 958,
+          "p95": 1597,
+          "max": 1597
+        },
+        "scroll_blank_frames": {
+          "n": 5,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_blank_ratio": {
+          "n": 5,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_max_consecutive_blank_frames": {
+          "n": 5,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_duplicate_frames": {
+          "n": 5,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_overlap_frames": {
+          "n": 5,
+          "min": 1,
+          "median": 1,
+          "p75": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "scroll_max_rendered_rows": {
+          "n": 5,
+          "min": 19,
+          "median": 19,
+          "p75": 19,
+          "p95": 19,
+          "max": 19
+        },
+        "scroll_max_visible_rows": {
+          "n": 5,
+          "min": 9,
+          "median": 9,
+          "p75": 9,
+          "p95": 9,
+          "max": 9
+        },
+        "scroll_max_dom_nodes": {
+          "n": 5,
+          "min": 807,
+          "median": 807,
+          "p75": 807,
+          "p95": 807,
+          "max": 807
+        },
+        "scroll_frame_gap_median_ms": {
+          "n": 5,
+          "min": 16.5,
+          "median": 16.65,
+          "p75": 16.7,
+          "p95": 16.8,
+          "max": 16.8
+        },
+        "scroll_frame_gap_p75_ms": {
+          "n": 5,
+          "min": 17.1,
+          "median": 17.2,
+          "p75": 17.5,
+          "p95": 17.6,
+          "max": 17.6
+        },
+        "scroll_frame_gap_p95_ms": {
+          "n": 5,
+          "min": 17.6,
+          "median": 18,
+          "p75": 23.9,
+          "p95": 360.1,
+          "max": 360.1
+        },
+        "scroll_frame_gap_max_ms": {
+          "n": 5,
+          "min": 23.7,
+          "median": 26.8,
+          "p75": 95.5,
+          "p95": 376.7,
+          "max": 376.7
+        },
+        "scroll_wheel_steps": {
+          "n": 5,
+          "min": 4,
+          "median": 4,
+          "p75": 4,
+          "p95": 4,
+          "max": 4
+        },
+        "scroll_wheel_total_px": {
+          "n": 5,
+          "min": 300080,
+          "median": 300080,
+          "p75": 300080,
+          "p95": 300080,
+          "max": 300080
+        },
+        "trace_long_task_max_ms": {
+          "n": 5,
+          "min": 213.53,
+          "median": 336.28,
+          "p75": 338.64,
+          "p95": 454.68,
+          "max": 454.68
+        },
+        "trace_long_task_total_ms": {
+          "n": 5,
+          "min": 577.56,
+          "median": 714.75,
+          "p75": 907.9,
+          "p95": 1119.13,
+          "max": 1119.13
+        },
+        "trace_script_self_ms": {
+          "n": 5,
+          "min": 251.58,
+          "median": 409.77,
+          "p75": 504.18,
+          "p95": 733.29,
+          "max": 733.29
+        },
+        "trace_style_layout_self_ms": {
+          "n": 5,
+          "min": 176.9,
+          "median": 410.27,
+          "p75": 503.63,
+          "p95": 695.2,
+          "max": 695.2
+        },
+        "trace_long_task_count": {
+          "n": 5,
+          "min": 3,
+          "median": 4,
+          "p75": 4,
+          "p95": 4,
+          "max": 4
+        }
+      },
+      "memory_sample_median_rep": {
+        "after_load": {
+          "heapMB": 18.41,
+          "domNodes": 670,
+          "domRows": 14,
+          "loadedCount": 5000,
+          "entriesCount": 5014,
+          "groupCount": 14,
+          "measuredKeyCount": 17,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 0,
+            "scrollHandlerTotalMs": 0,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 3,
+            "renderedTotalMs": 0.3,
+            "renderedLastMs": 0.1,
+            "stickyEvaluations": 2,
+            "stickyTotalMs": 0.2,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 1,
+            "visibleTotalMs": 0.1,
+            "visibleLastMs": 0.1,
+            "roCallbacks": 1,
+            "roEntries": 18,
+            "heightFlushes": 1,
+            "heightFlushTotalMs": 0.7,
+            "anchorCompensations": 0,
+            "renderUpdates": 2,
+            "versionIncrements": 2
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 5000,
+            "entriesCount": 5014,
+            "groupCount": 14,
+            "rowTotal": 5000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 5014,
+              "rowCount": 5000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_scroll": {
+          "heapMB": 21.92,
+          "domNodes": 807,
+          "domRows": 19,
+          "loadedCount": 5000,
+          "entriesCount": 5014,
+          "groupCount": 14,
+          "measuredKeyCount": 36,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 4,
+            "scrollHandlerTotalMs": 0,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 9,
+            "renderedTotalMs": 0.5,
+            "renderedLastMs": 0.1,
+            "stickyEvaluations": 8,
+            "stickyTotalMs": 0.2,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 4,
+            "visibleTotalMs": 0.3,
+            "visibleLastMs": 0.1,
+            "roCallbacks": 4,
+            "roEntries": 54,
+            "heightFlushes": 4,
+            "heightFlushTotalMs": 1,
+            "anchorCompensations": 1,
+            "renderUpdates": 8,
+            "versionIncrements": 4
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 5000,
+            "entriesCount": 5014,
+            "groupCount": 14,
+            "rowTotal": 5000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 5014,
+              "rowCount": 5000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_probe": null,
+        "after_flow": null
+      },
+      "traces": [],
+      "samples": [],
+      "reused_same_build_baseline": true,
+      "reused_source": "docs/audit/frontend-perf-round6-runs-after.json (same build BDKH8P8M, head 04e9ced, real wheel n=5; non-fresh R7 sample)",
+      "reused_n_note": "R7 baseline mobile reused R6 after n=5; R7 after mobile n=10 -> n differs; values labelled reused_same_build_baseline",
+      "reused_source_build": {
+        "git_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+        "served": {
+          "base": "http://127.0.0.1:18877",
+          "index_html_sha256": "857e3abe6ac89c8419193229aecdf5de7ec9ea799de8c0f5c6238b76bdfd0033",
+          "index_js_path": "/assets/index-BDKH8P8M.js",
+          "index_js_sha256": "e08dcdeb7427f9d6b3674c5ad3ad7d3607ab965718c779de0f3211b8d825c003",
+          "index_js_bytes": 195176
+        },
+        "source_state": "clean",
+        "source_stable": true
+      }
+    },
+    {
+      "id": "runs-a-loaded-10000-mobile",
+      "kind": "loaded",
+      "viewport": "mobile",
+      "viewport_size": {
+        "width": 390,
+        "height": 844,
+        "name": "mobile"
+      },
+      "warmup_runs": 1,
+      "measured_runs_planned": 5,
+      "measured_runs_completed": 5,
+      "measured_runs_ok": 5,
+      "metrics": {
+        "load_ms": {
+          "n": 5,
+          "min": 1218,
+          "median": 1551,
+          "p75": 1675,
+          "p95": 2333,
+          "max": 2333
+        },
+        "heap_after_load_mb": {
+          "n": 5,
+          "min": 23.57,
+          "median": 23.62,
+          "p75": 23.63,
+          "p95": 23.63,
+          "max": 23.63
+        },
+        "heap_after_scroll_mb": {
+          "n": 5,
+          "min": 27.4,
+          "median": 27.41,
+          "p75": 27.42,
+          "p95": 27.53,
+          "max": 27.53
+        },
+        "dom_after_load_nodes": {
+          "n": 5,
+          "min": 670,
+          "median": 670,
+          "p75": 670,
+          "p95": 670,
+          "max": 670
+        },
+        "dom_after_scroll_nodes": {
+          "n": 5,
+          "min": 807,
+          "median": 807,
+          "p75": 807,
+          "p95": 807,
+          "max": 807
+        },
+        "loaded_after_load": {
+          "n": 5,
+          "min": 10000,
+          "median": 10000,
+          "p75": 10000,
+          "p95": 10000,
+          "max": 10000
+        },
+        "loaded_after_scroll": {
+          "n": 5,
+          "min": 10000,
+          "median": 10000,
+          "p75": 10000,
+          "p95": 10000,
+          "max": 10000
+        },
+        "entries_after_load": {
+          "n": 5,
+          "min": 10016,
+          "median": 10016,
+          "p75": 10016,
+          "p95": 10016,
+          "max": 10016
+        },
+        "entries_after_scroll": {
+          "n": 5,
+          "min": 10016,
+          "median": 10016,
+          "p75": 10016,
+          "p95": 10016,
+          "max": 10016
+        },
+        "measuredKeyCount_after_load": {
+          "n": 5,
+          "min": 17,
+          "median": 17,
+          "p75": 17,
+          "p95": 17,
+          "max": 17
+        },
+        "measuredKeyCount_after_scroll": {
+          "n": 5,
+          "min": 36,
+          "median": 36,
+          "p75": 36,
+          "p95": 36,
+          "max": 36
+        },
+        "scroll_frames": {
+          "n": 5,
+          "min": 41,
+          "median": 51,
+          "p75": 51,
+          "p95": 52,
+          "max": 52
+        },
+        "scroll_duration_ms": {
+          "n": 5,
+          "min": 848,
+          "median": 893,
+          "p75": 1205,
+          "p95": 1208,
+          "max": 1208
+        },
+        "scroll_blank_frames": {
+          "n": 5,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_blank_ratio": {
+          "n": 5,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_max_consecutive_blank_frames": {
+          "n": 5,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_duplicate_frames": {
+          "n": 5,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "scroll_overlap_frames": {
+          "n": 5,
+          "min": 1,
+          "median": 1,
+          "p75": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "scroll_max_rendered_rows": {
+          "n": 5,
+          "min": 19,
+          "median": 19,
+          "p75": 19,
+          "p95": 19,
+          "max": 19
+        },
+        "scroll_max_visible_rows": {
+          "n": 5,
+          "min": 9,
+          "median": 9,
+          "p75": 9,
+          "p95": 9,
+          "max": 9
+        },
+        "scroll_max_dom_nodes": {
+          "n": 5,
+          "min": 807,
+          "median": 807,
+          "p75": 807,
+          "p95": 807,
+          "max": 807
+        },
+        "scroll_frame_gap_median_ms": {
+          "n": 5,
+          "min": 16.5,
+          "median": 16.7,
+          "p75": 16.75,
+          "p95": 16.75,
+          "max": 16.75
+        },
+        "scroll_frame_gap_p75_ms": {
+          "n": 5,
+          "min": 17.1,
+          "median": 17.3,
+          "p75": 17.3,
+          "p95": 17.3,
+          "max": 17.3
+        },
+        "scroll_frame_gap_p95_ms": {
+          "n": 5,
+          "min": 17.7,
+          "median": 25.5,
+          "p75": 71.3,
+          "p95": 111.7,
+          "max": 111.7
+        },
+        "scroll_frame_gap_max_ms": {
+          "n": 5,
+          "min": 24.4,
+          "median": 53.9,
+          "p75": 275,
+          "p95": 304.4,
+          "max": 304.4
+        },
+        "scroll_wheel_steps": {
+          "n": 5,
+          "min": 4,
+          "median": 4,
+          "p75": 4,
+          "p95": 4,
+          "max": 4
+        },
+        "scroll_wheel_total_px": {
+          "n": 5,
+          "min": 600148,
+          "median": 600148,
+          "p75": 600148,
+          "p95": 600148,
+          "max": 600148
+        },
+        "trace_long_task_max_ms": {
+          "n": 5,
+          "min": 333.2,
+          "median": 367.18,
+          "p75": 507.54,
+          "p95": 925.96,
+          "max": 925.96
+        },
+        "trace_long_task_total_ms": {
+          "n": 5,
+          "min": 911.19,
+          "median": 1470.47,
+          "p75": 1639.79,
+          "p95": 1800.43,
+          "max": 1800.43
+        },
+        "trace_script_self_ms": {
+          "n": 5,
+          "min": 392.53,
+          "median": 882.83,
+          "p75": 1004.42,
+          "p95": 1604.9,
+          "max": 1604.9
+        },
+        "trace_style_layout_self_ms": {
+          "n": 5,
+          "min": 177.24,
+          "median": 259.32,
+          "p75": 359.67,
+          "p95": 401.59,
+          "max": 401.59
+        },
+        "trace_long_task_count": {
+          "n": 5,
+          "min": 3,
+          "median": 6,
+          "p75": 6,
+          "p95": 7,
+          "max": 7
+        }
+      },
+      "memory_sample_median_rep": {
+        "after_load": {
+          "heapMB": 23.57,
+          "domNodes": 670,
+          "domRows": 14,
+          "loadedCount": 10000,
+          "entriesCount": 10016,
+          "groupCount": 16,
+          "measuredKeyCount": 17,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 0,
+            "scrollHandlerTotalMs": 0,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 3,
+            "renderedTotalMs": 0.4,
+            "renderedLastMs": 0.1,
+            "stickyEvaluations": 2,
+            "stickyTotalMs": 0.2,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 1,
+            "visibleTotalMs": 0,
+            "visibleLastMs": 0,
+            "roCallbacks": 1,
+            "roEntries": 18,
+            "heightFlushes": 1,
+            "heightFlushTotalMs": 259.5,
+            "anchorCompensations": 0,
+            "renderUpdates": 2,
+            "versionIncrements": 2
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 10000,
+            "entriesCount": 10016,
+            "groupCount": 16,
+            "rowTotal": 10000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 10016,
+              "rowCount": 10000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_scroll": {
+          "heapMB": 27.41,
+          "domNodes": 807,
+          "domRows": 19,
+          "loadedCount": 10000,
+          "entriesCount": 10016,
+          "groupCount": 16,
+          "measuredKeyCount": 36,
+          "rowViews": null,
+          "rowViewsAllocated": null,
+          "rowViewCount": null,
+          "mapSizes": null,
+          "offsetDiag": null,
+          "scrollProfile": {
+            "scrollEvents": 4,
+            "scrollHandlerTotalMs": 0.2,
+            "scrollHandlerLastMs": 0,
+            "renderedEvaluations": 9,
+            "renderedTotalMs": 0.4,
+            "renderedLastMs": 0,
+            "stickyEvaluations": 8,
+            "stickyTotalMs": 0.6,
+            "stickyLastMs": 0,
+            "visibleEvaluations": 4,
+            "visibleTotalMs": 0.2,
+            "visibleLastMs": 0.1,
+            "roCallbacks": 4,
+            "roEntries": 54,
+            "heightFlushes": 4,
+            "heightFlushTotalMs": 259.7,
+            "anchorCompensations": 1,
+            "renderUpdates": 8,
+            "versionIncrements": 4
+          },
+          "session": {
+            "revision": 2,
+            "resetToken": 2,
+            "generation": 1,
+            "rowCount": 10000,
+            "entriesCount": 10016,
+            "groupCount": 16,
+            "rowTotal": 10000,
+            "expandedKey": null,
+            "fallbackCount": 0,
+            "fallbacks": [],
+            "lastAppend": null,
+            "cumulative": {
+              "appendBatches": 0,
+              "fallbackBatches": 0,
+              "incomingItemsProcessed": 0,
+              "incomingRowsAdded": 0,
+              "duplicatesSkipped": 0,
+              "groupsTouched": 0,
+              "groupsCreated": 0,
+              "existingHistoryItemsScanned": 0,
+              "existingEntriesScanned": 0,
+              "existingRowViewsRebuilt": 0,
+              "existingKeysCopied": 0,
+              "prefixComparisons": 0,
+              "rowEntriesCreated": 0,
+              "groupEntriesCreated": 0,
+              "entriesAdded": 0,
+              "offsetsComputed": 0,
+              "appendDurationMs": 0
+            },
+            "lastTransition": {
+              "kind": "reset",
+              "reason": "query",
+              "revision": 2,
+              "resetToken": 2,
+              "entriesFrom": 0,
+              "entriesTo": 10016,
+              "rowCount": 10000,
+              "expandedKey": null
+            },
+            "appendBatches": 0
+          }
+        },
+        "after_probe": null,
+        "after_flow": null
+      },
+      "traces": [],
+      "samples": [],
+      "reused_same_build_baseline": true,
+      "reused_source": "docs/audit/frontend-perf-round6-runs-after.json (same build BDKH8P8M, head 04e9ced, real wheel n=5; non-fresh R7 sample)",
+      "reused_n_note": "R7 baseline mobile reused R6 after n=5; R7 after mobile n=10 -> n differs; values labelled reused_same_build_baseline",
+      "reused_source_build": {
+        "git_head": "04e9ced8732a3021e335dc699f6bfc4dcf0b3769",
+        "served": {
+          "base": "http://127.0.0.1:18877",
+          "index_html_sha256": "857e3abe6ac89c8419193229aecdf5de7ec9ea799de8c0f5c6238b76bdfd0033",
+          "index_js_path": "/assets/index-BDKH8P8M.js",
+          "index_js_sha256": "e08dcdeb7427f9d6b3674c5ad3ad7d3607ab965718c779de0f3211b8d825c003",
+          "index_js_bytes": 195176
+        },
+        "source_state": "clean",
+        "source_stable": true
+      }
+    }
+  ],
+  "failures": [],
+  "summary": {
+    "scenarios_total": 6,
+    "valid_measured_samples": 45,
+    "traces": 0,
+    "reused_scenarios": 6,
+    "fresh_scenarios": 0,
+    "missing_scenarios": 4
+  },
+  "schema": "data2x.frontend-perf-round7-runs/v1",
+  "baseline_reuse": {
+    "runs_desktop_loaded": "reused_same_build_baseline: R6 after JSON (BDKH8P8M = r7-baseline-dist; same real-wheel method, n=10; non-fresh R7 sample)",
+    "runs_mobile_loaded": "reused_same_build_baseline: R6 after JSON (same build BDKH8P8M; same real-wheel method; n=5) — R7 after mobile n=10; n differs; labelled reused_same_build_baseline",
+    "flow_25k": "NOT SAMPLED in R7 baseline (R7 baseline runs file has no flow/25k scenarios; R6 after has no equivalent flow/25k loaded-state; baseline n/a in compare, not fabricated)",
+    "reused_scenarios": [
+      "runs-a-loaded-1000-desktop",
+      "runs-a-loaded-5000-desktop",
+      "runs-a-loaded-10000-desktop",
+      "runs-a-loaded-1000-mobile",
+      "runs-a-loaded-5000-mobile",
+      "runs-a-loaded-10000-mobile"
+    ],
+    "fresh_scenarios": [],
+    "missing_scenarios": [
+      "runs-a-loaded-25000-desktop",
+      "runs-a-loaded-25000-mobile",
+      "runs-b-flow-1000-desktop",
+      "runs-b-flow-1000-mobile"
+    ]
+  }
+}

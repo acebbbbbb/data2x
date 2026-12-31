@@ -1,0 +1,97 @@
+{
+  "head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+  "recorded_at": "2026-12-18T01:02:15.2119109+08:00",
+  "status": "complete: Round7 Rust full lib 407 passed / 0 failed / 1 ignored (exit 0); fmt/clippy/sec01 pass; real-cursor evidence 21 passed / 0 failed / 1 blocked",
+  "env": {
+    "TEMP": "E:\\SW Upload\\DATA2X Project\\data2x\\data\\_testtmp\\rust-tmp",
+    "TMP": "E:\\SW Upload\\DATA2X Project\\data2x\\data\\_testtmp\\rust-tmp"
+  },
+  "rust_source_diff_since_04e9ced": "none (git diff --stat 04e9ced..d93c3e9 -- crates is empty; Round7 changes are web/scripts/docs only)",
+  "final_executable": {
+    "path": "target/debug/data2x.exe",
+    "mtime": "2026-12-17T11:39:24+08:00",
+    "size_bytes": 33576448,
+    "note": "v4 backend exe unchanged since Round4; Round7 Rust source unchanged, QA 18877 runs it. --lib/fmt/clippy did not overwrite it."
+  },
+  "checks": [
+    {
+      "name": "full_lib_tests",
+      "command": "cargo test --workspace --locked --lib --no-fail-fast",
+      "head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+      "started_at": "2026-12-18T00:47:15.6471657+08:00",
+      "finished_at": "2026-12-18T01:01:15.9265341+08:00",
+      "exit_code": 0,
+      "passed": 407,
+      "failed": 0,
+      "ignored": 1,
+      "test_time_seconds": 823.09,
+      "log": "data/_testtmp/r7-rust-final-lib-test.log",
+      "notes": "First Round7 full lib attempt; clean pass (no retries/flakes). No dataapi/mcp timing flakes this run."
+    },
+    {
+      "name": "fmt_check",
+      "command": "cargo fmt --all -- --check",
+      "head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+      "started_at": "2026-12-18T01:01:43.5948833+08:00",
+      "finished_at": "2026-12-18T01:01:56.5433513+08:00",
+      "exit_code": 0
+    },
+    {
+      "name": "clippy",
+      "command": "cargo clippy --workspace --locked -- -D warnings",
+      "head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+      "started_at": "2026-12-18T01:01:56.5560920+08:00",
+      "finished_at": "2026-12-18T01:02:10.0868769+08:00",
+      "exit_code": 0,
+      "compile_seconds": 10.58,
+      "log": "data/_testtmp/r7-rust-final-clippy.log"
+    },
+    {
+      "name": "integration_sec01_startup_prebuilt",
+      "command": "target/debug/build/data2x-server/b386364a230c65aa/out/sec01_startup-b386364a230c65aa.exe (prebuilt 2026-12-17T12:17:36+08:00; Rust source unchanged since then; direct run avoids bin relink while QA holds target/debug/data2x.exe)",
+      "started_at": "2026-12-18T01:02:11.7537237+08:00",
+      "finished_at": "2026-12-18T01:02:15.2119109+08:00",
+      "exit_code": 0,
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "test_time_seconds": 3.12
+    }
+  ],
+  "summary": {
+    "full_lib": "407 passed / 0 failed / 1 ignored (exit 0; 823.09s; 00:47:15→01:01:15)",
+    "fmt": "exit 0",
+    "clippy": "exit 0",
+    "integration_sec01": "4 passed / 0 failed (exit 0; 3.12s; prebuilt)",
+    "total_passed": 411,
+    "total_failed": 0,
+    "total_ignored": 1,
+    "head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd"
+  },
+  "real_cursor_evidence": {
+    "json": "docs/audit/frontend-real-cursor-round7.json",
+    "log": "docs/audit/frontend-real-cursor-round7.log",
+    "trace_zip": "docs/audit/frontend-real-cursor-round7-traces/jobs-runs-real-cursor-trace.zip",
+    "head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+    "served_frontend_script": "/assets/index-rDJHpseP.js",
+    "served_frontend_script_sha256": "61aa440df863cd7d8441386c0b94326d6358a02d6184dac365f22aed9a3d87f4",
+    "finished_at": "2026-12-18T00:46:02+08:00",
+    "result": "21 passed / 0 failed / 1 blocked (exit 0; 93s)",
+    "segments": {
+      "REAL_BACKEND_HTTP": 11,
+      "REAL_BACKEND_BROWSER_QA": 6,
+      "REAL_BACKEND_BROWSER_FAULT_INJECTION": 4,
+      "BLOCKED_NOT_VERIFIED": 1
+    },
+    "blocked": [
+      "Runs cursor kind=view / kind=all → 503 source_unavailable (QA Doris view source unavailable); marked blocked/not_verified; no mock substituted; chain(324)/table(1713) real cursor covered."
+    ],
+    "fault_injection": "Explicitly labeled transport-level fault injection on real backend responses (duplicate cross-page real entry/item, first load-more abort, delayed stale filter response); not mock datasets."
+  },
+  "notes": [
+    "Round7 Rust source has no diff since 04e9ced (git diff --stat 04e9ced..d93c3e9 -- crates empty); full lib run clean at first attempt, no retry needed.",
+    "Full lib ran 00:47:15–01:01:15 (823.09s); clippy 10.58s; sec01 prebuilt 4/4 passed; fmt passed.",
+    "Real-cursor integration final run on d93c3e9/new dist index-rDJHpseP.js: 21 passed / 0 failed / 1 blocked. Harness fix for Runs duplicate injection (fresh browser context per fault page to avoid Chromium HTTP cache) was committed in ba95662 and used in final run.",
+    "pagination-rust did not commit/push; final evidence docs/audit/frontend-real-cursor-round7.{json,log}, traces and docs/audit/r7-rust-final-result.json are untracked deliverables for lead/evidence to commit. QA 18877 was not restarted/built by pagination-rust."
+  ]
+}

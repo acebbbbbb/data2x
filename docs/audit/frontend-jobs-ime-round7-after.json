@@ -1,0 +1,448 @@
+{
+  "schema": "data2x.frontend-jobs-ime-round7/v1",
+  "phase": "after",
+  "started_at": "2026-12-17T16:26:10.022Z",
+  "generated_at": "2026-12-17T16:26:37.233Z",
+  "data_source": "real",
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": {
+      "version": "1.60.0-alpha-1774999321000",
+      "module": "C:\\Users\\Administrator\\AppData\\Roaming\\npm\\node_modules\\@playwright\\mcp\\node_modules\\playwright"
+    },
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x"
+  },
+  "served_frontend": {
+    "base": "http://127.0.0.1:18877",
+    "index_name": "index-rDJHpseP.js",
+    "index_html_sha256": "c485a4a59f809ffbf1b9d536a91ce0f4e5ca76a87664cef71e83e7bcb7ea1291",
+    "index_sha256": "61aa440df863cd7d8441386c0b94326d6358a02d6184dac365f22aed9a3d87f4",
+    "index_bytes": 198353
+  },
+  "git_head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+  "git_branch": "main",
+  "worktree_clean": true,
+  "source_state": "clean",
+  "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_bytes": 0,
+  "tracked_changed_files": [],
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_files": [],
+  "source_fingerprint_sha256": "e87ff99c32032b8ca32a4d8ccd920e91a1d3443bca6c142ab62739a6bd191f87",
+  "source_stable": true,
+  "source": {
+    "collected_at": "2026-12-17T16:26:09.979Z",
+    "git_head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_bytes": 0,
+    "tracked_changed_files": [],
+    "untracked_files_count": 0,
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit/frontend-jobs-ime-round7-after.json",
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-review.md",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-round3-final.json",
+      "docs/audit",
+      "data/_testtmp"
+    ],
+    "source_fingerprint_sha256": "e87ff99c32032b8ca32a4d8ccd920e91a1d3443bca6c142ab62739a6bd191f87"
+  },
+  "source_end": {
+    "collected_at": "2026-12-17T16:26:37.233Z",
+    "git_head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "e87ff99c32032b8ca32a4d8ccd920e91a1d3443bca6c142ab62739a6bd191f87",
+    "untracked_files_count": 0
+  },
+  "method": {
+    "ime": "CDP Input.imeSetComposition (real compositionstart/compositionupdate/compositionend + input in Chromium) + Input.insertText 提交最终中文；keyboard press Enter/Escape 为真实 Playwright 键盘事件",
+    "events_captured": [
+      "compositionstart",
+      "compositionupdate",
+      "compositionend",
+      "beforeinput",
+      "input",
+      "keydown",
+      "keyup",
+      "focusin",
+      "focusout",
+      "click"
+    ],
+    "checks_note": "baseline（旧 dist BDKH8P8M）预期部分失败；after（含 composing 修复的新 dist）应全部通过；不把失败样本删除。",
+    "debounce_ms": 240,
+    "keywords": {
+      "cjk": "同步",
+      "plain": "x"
+    }
+  },
+  "cases": [
+    {
+      "case": "composition_intermediate_no_query_and_final_once",
+      "checks": {
+        "no_query_during_composition": true,
+        "composition_events_seen_mid": true,
+        "composition_end_seen": true,
+        "final_text_in_input": true,
+        "final_text_single_emit": true,
+        "final_url_q": true,
+        "no_duplicate_final_request": true,
+        "plain_enter_commits": true,
+        "plain_enter_immediate": true
+      },
+      "detail": {
+        "composition_input_value": "tongbu",
+        "url_mid": "/jobs?perf=1&perf-interval=60000",
+        "events_mid": [
+          "focusin::",
+          "click::",
+          "compositionstart::",
+          "compositionupdate::",
+          "beforeinput(comp)::",
+          "input(comp):tong:",
+          "compositionupdate:tong:",
+          "beforeinput(comp):tong:",
+          "input(comp):tongbu:"
+        ],
+        "requests_mid": [],
+        "composition_input_after_commit": "同步",
+        "url_after_commit": "/jobs?q=%E5%90%8C%E6%AD%A5",
+        "requests_after_commit": [
+          {
+            "t": 5568.099999904633,
+            "url": "/api/jobs/groups?pagination=cursor&limit=50&keyword=%E5%90%8C%E6%AD%A5&sort=default",
+            "keyword": "同步",
+            "status": "",
+            "cursor": false
+          }
+        ],
+        "composition_end_events": [
+          "compositionend:同步:"
+        ],
+        "final_keyword_fetch_count": 1,
+        "final_keyword_fetch_count_settled": 1,
+        "requests_after_plain_enter": [
+          {
+            "t": 6858.199999809265,
+            "url": "/api/jobs/groups?pagination=cursor&limit=50&keyword=x&sort=default",
+            "keyword": "x",
+            "status": "",
+            "cursor": false
+          }
+        ],
+        "url_after_plain_enter": "/jobs?q=x",
+        "plain_enter_fetch_delay_ms": 3
+      },
+      "page_errors": []
+    },
+    {
+      "case": "escape_during_composition_does_not_clear",
+      "checks": {
+        "escape_cancelled_composition": true,
+        "input_preserved": true,
+        "url_q_preserved": true,
+        "no_clear_request_without_keyword": true
+      },
+      "detail": {
+        "initial_input": "同步",
+        "initial_url": "/jobs?perf=1&perf-interval=60000&q=%E5%90%8C%E6%AD%A5",
+        "composition_input": "同步tongbu",
+        "after_escape_input": "同步",
+        "after_escape_url": "/jobs?perf=1&perf-interval=60000&q=%E5%90%8C%E6%AD%A5",
+        "after_escape_events": [
+          "compositionstart:同步:",
+          "compositionupdate:同步:",
+          "beforeinput(comp):同步:",
+          "input(comp):同步tongbu:",
+          "keydown(comp):同步tongbu:Escape",
+          "input::",
+          "keyup:同步:Escape"
+        ],
+        "after_escape_fetches": [],
+        "escape_cancel_event": "non_composing_input_after_escape"
+      },
+      "page_errors": []
+    },
+    {
+      "case": "enter_during_composition_commits_ime_not_stale_app_query",
+      "checks": {
+        "composition_end_after_enter": true,
+        "no_stale_intermediate_query": true,
+        "no_premature_request_before_compositionend": true,
+        "final_url_matches_final_text_or_empty": true,
+        "request_not_before_compositionend": true
+      },
+      "detail": {
+        "t_before_enter": 1972,
+        "composition_end_t": 1974,
+        "finalize_event_type": "beforeinput",
+        "events": [
+          "compositionstart::",
+          "compositionupdate::",
+          "beforeinput(comp)::",
+          "input(comp):tongbu:",
+          "keydown(comp):tongbu:Enter",
+          "beforeinput:tongbu:",
+          "keyup(comp):tongbu:Enter"
+        ],
+        "fetches": [
+          {
+            "t": 2216.9000000953674,
+            "url": "/api/jobs/groups?pagination=cursor&limit=50&keyword=tongbu&sort=default",
+            "keyword": "tongbu",
+            "status": "",
+            "cursor": false
+          }
+        ],
+        "final_input": "tongbu",
+        "final_url": "/jobs?q=tongbu"
+      },
+      "page_errors": []
+    },
+    {
+      "case": "normal_clear_backfill_reset",
+      "checks": {
+        "url_backfill_value": true,
+        "debounce_applied_input_kept": true,
+        "clear_button_clears": true,
+        "reset_clears_status": true
+      },
+      "detail": {
+        "after_debounce_input": "Moc",
+        "after_clear_input": "",
+        "after_clear_url": "/jobs?status=enabled",
+        "after_reset_url": "/jobs"
+      },
+      "page_errors": []
+    }
+  ],
+  "summary": {
+    "total_checks": 22,
+    "passed": 22,
+    "failed": 0,
+    "checks": [
+      {
+        "case": "composition_intermediate_no_query_and_final_once",
+        "check": "no_query_during_composition",
+        "ok": true
+      },
+      {
+        "case": "composition_intermediate_no_query_and_final_once",
+        "check": "composition_events_seen_mid",
+        "ok": true
+      },
+      {
+        "case": "composition_intermediate_no_query_and_final_once",
+        "check": "composition_end_seen",
+        "ok": true
+      },
+      {
+        "case": "composition_intermediate_no_query_and_final_once",
+        "check": "final_text_in_input",
+        "ok": true
+      },
+      {
+        "case": "composition_intermediate_no_query_and_final_once",
+        "check": "final_text_single_emit",
+        "ok": true
+      },
+      {
+        "case": "composition_intermediate_no_query_and_final_once",
+        "check": "final_url_q",
+        "ok": true
+      },
+      {
+        "case": "composition_intermediate_no_query_and_final_once",
+        "check": "no_duplicate_final_request",
+        "ok": true
+      },
+      {
+        "case": "composition_intermediate_no_query_and_final_once",
+        "check": "plain_enter_commits",
+        "ok": true
+      },
+      {
+        "case": "composition_intermediate_no_query_and_final_once",
+        "check": "plain_enter_immediate",
+        "ok": true
+      },
+      {
+        "case": "escape_during_composition_does_not_clear",
+        "check": "escape_cancelled_composition",
+        "ok": true
+      },
+      {
+        "case": "escape_during_composition_does_not_clear",
+        "check": "input_preserved",
+        "ok": true
+      },
+      {
+        "case": "escape_during_composition_does_not_clear",
+        "check": "url_q_preserved",
+        "ok": true
+      },
+      {
+        "case": "escape_during_composition_does_not_clear",
+        "check": "no_clear_request_without_keyword",
+        "ok": true
+      },
+      {
+        "case": "enter_during_composition_commits_ime_not_stale_app_query",
+        "check": "composition_end_after_enter",
+        "ok": true
+      },
+      {
+        "case": "enter_during_composition_commits_ime_not_stale_app_query",
+        "check": "no_stale_intermediate_query",
+        "ok": true
+      },
+      {
+        "case": "enter_during_composition_commits_ime_not_stale_app_query",
+        "check": "no_premature_request_before_compositionend",
+        "ok": true
+      },
+      {
+        "case": "enter_during_composition_commits_ime_not_stale_app_query",
+        "check": "final_url_matches_final_text_or_empty",
+        "ok": true
+      },
+      {
+        "case": "enter_during_composition_commits_ime_not_stale_app_query",
+        "check": "request_not_before_compositionend",
+        "ok": true
+      },
+      {
+        "case": "normal_clear_backfill_reset",
+        "check": "url_backfill_value",
+        "ok": true
+      },
+      {
+        "case": "normal_clear_backfill_reset",
+        "check": "debounce_applied_input_kept",
+        "ok": true
+      },
+      {
+        "case": "normal_clear_backfill_reset",
+        "check": "clear_button_clears",
+        "ok": true
+      },
+      {
+        "case": "normal_clear_backfill_reset",
+        "check": "reset_clears_status",
+        "ok": true
+      }
+    ]
+  },
+  "verdict": {
+    "status": "PASS",
+    "checks_passed": 22,
+    "checks_total": 22
+  },
+  "errors": [],
+  "warnings": [],
+  "command": [
+    "C:\\Program Files\\nodejs\\node.exe",
+    "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_jobs_ime_round7.mjs",
+    "--base=http://127.0.0.1:18877",
+    "--phase=after",
+    "--json=docs/audit/frontend-jobs-ime-round7-after.json"
+  ],
+  "exit_code": 0,
+  "status": "passed",
+  "finished_at": "2026-12-17T16:26:37.233Z",
+  "code_head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+  "environment_id": "env-38ebfb8dfb7f",
+  "mock_signals": {
+    "data_source": "real",
+    "categories": [],
+    "real_components": [],
+    "composition_note": "真实 QA 18877 只读 /api/jobs/groups + 真实 Chromium composition 事件（CDP Input.imeSetComposition / compositionstart/update/end）；搜索/清空/重置不发写请求；mock 不用于本 IME 测试；不代表全部真实中文输入法（仅浏览器 composition 事件模拟）",
+    "auto_detected_categories": [],
+    "source": "round7 producer wrapper（raw evidence 自动扫描 + spec.mock_composition 声明）"
+  },
+  "evidence_schema": "data2x.round7-evidence/v1"
+}

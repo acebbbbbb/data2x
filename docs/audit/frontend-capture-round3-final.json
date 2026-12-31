@@ -1,0 +1,863 @@
+{
+  "audit_schema": "data2x.frontend-capture/v1",
+  "generatedAt": "2026-12-16T16:37:22.914Z",
+  "started_at": "2026-12-16T16:35:59.369Z",
+  "completed_at": "2026-12-16T16:37:22.914Z",
+  "base": "http://127.0.0.1:18877",
+  "context": {
+    "locale": "zh-CN",
+    "color_scheme": "light",
+    "device_scale_factor": 1,
+    "reduced_motion": "no-preference",
+    "headless": true,
+    "viewports": [
+      {
+        "name": "1440x900",
+        "width": 1440,
+        "height": 900
+      },
+      {
+        "name": "390x844",
+        "width": 390,
+        "height": 844
+      }
+    ]
+  },
+  "overlays_requested": [
+    {
+      "id": "job-modal-new",
+      "label": "任务新建 modal"
+    },
+    {
+      "id": "job-modal-edit",
+      "label": "任务编辑 modal"
+    },
+    {
+      "id": "target-table-picker",
+      "label": "目标表 picker"
+    },
+    {
+      "id": "run-detail",
+      "label": "运行详情"
+    },
+    {
+      "id": "history-detail",
+      "label": "HistoryDetail"
+    },
+    {
+      "id": "sql-editor",
+      "label": "SQL 编辑器（Modeling）"
+    },
+    {
+      "id": "modeling-delete-menu",
+      "label": "Modeling 删除菜单"
+    },
+    {
+      "id": "confirm-model-delete",
+      "label": "Confirm（建模删除确认）"
+    },
+    {
+      "id": "datahealth-contract-editor",
+      "label": "DataHealth 契约编辑器"
+    }
+  ],
+  "screenshots": [
+    {
+      "viewport": "1440x900",
+      "overlay": "job-modal-new",
+      "label": "任务新建 modal",
+      "page": "/jobs",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-job-modal-new.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 522006
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "job-modal-edit",
+      "label": "任务编辑 modal",
+      "page": "/jobs",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-job-modal-edit.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 526911
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "target-table-picker",
+      "label": "目标表 picker",
+      "page": "/jobs",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-target-table-picker.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 552656
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "run-detail",
+      "label": "运行详情",
+      "page": "/runs",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-run-detail.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 434497
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "history-detail",
+      "label": "HistoryDetail",
+      "page": "/runs",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-history-detail.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 460413
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "sql-editor",
+      "label": "SQL 编辑器（Modeling）",
+      "page": "/modeling",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-sql-editor.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 405048
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "modeling-delete-menu",
+      "label": "Modeling 删除菜单",
+      "page": "/modeling",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-modeling-delete-menu.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 523363
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "confirm-model-delete",
+      "label": "Confirm（建模删除确认）",
+      "page": "/modeling",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-confirm-model-delete.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 494911
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "datahealth-contract-editor",
+      "label": "DataHealth 契约编辑器",
+      "page": "/health",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-datahealth-contract-editor.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 570702
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "job-modal-new",
+      "label": "任务新建 modal",
+      "page": "/jobs",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-job-modal-new.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 153173
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "job-modal-edit",
+      "label": "任务编辑 modal",
+      "page": "/jobs",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-job-modal-edit.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 155278
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "target-table-picker",
+      "label": "目标表 picker",
+      "page": "/jobs",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-target-table-picker.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 165658
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "run-detail",
+      "label": "运行详情",
+      "page": "/runs",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-run-detail.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 183556
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "history-detail",
+      "label": "HistoryDetail",
+      "page": "/runs",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-history-detail.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 149564
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "sql-editor",
+      "label": "SQL 编辑器（Modeling）",
+      "page": "/modeling",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-sql-editor.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 108375
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "modeling-delete-menu",
+      "label": "Modeling 删除菜单",
+      "page": "/modeling",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-modeling-delete-menu.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 158373
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "confirm-model-delete",
+      "label": "Confirm（建模删除确认）",
+      "page": "/modeling",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-confirm-model-delete.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 174015
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "datahealth-contract-editor",
+      "label": "DataHealth 契约编辑器",
+      "page": "/health",
+      "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-datahealth-contract-editor.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 159765
+    }
+  ],
+  "results": [
+    {
+      "viewport": "1440x900",
+      "overlay": "job-modal-new",
+      "label": "任务新建 modal",
+      "ok": true,
+      "ms": 6667,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "1440x900",
+          "overlay": "job-modal-new",
+          "label": "任务新建 modal",
+          "page": "/jobs",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-job-modal-new.png",
+          "width": 1440,
+          "height": 900,
+          "bytes": 522006
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "job-modal-edit",
+      "label": "任务编辑 modal",
+      "ok": true,
+      "ms": 5703,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "1440x900",
+          "overlay": "job-modal-edit",
+          "label": "任务编辑 modal",
+          "page": "/jobs",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-job-modal-edit.png",
+          "width": 1440,
+          "height": 900,
+          "bytes": 526911
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "target-table-picker",
+      "label": "目标表 picker",
+      "ok": true,
+      "ms": 6662,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "1440x900",
+          "overlay": "target-table-picker",
+          "label": "目标表 picker",
+          "page": "/jobs",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-target-table-picker.png",
+          "width": 1440,
+          "height": 900,
+          "bytes": 552656
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "run-detail",
+      "label": "运行详情",
+      "ok": true,
+      "ms": 4011,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "1440x900",
+          "overlay": "run-detail",
+          "label": "运行详情",
+          "page": "/runs",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-run-detail.png",
+          "width": 1440,
+          "height": 900,
+          "bytes": 434497
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "history-detail",
+      "label": "HistoryDetail",
+      "ok": true,
+      "ms": 4620,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "1440x900",
+          "overlay": "history-detail",
+          "label": "HistoryDetail",
+          "page": "/runs",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-history-detail.png",
+          "width": 1440,
+          "height": 900,
+          "bytes": 460413
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "sql-editor",
+      "label": "SQL 编辑器（Modeling）",
+      "ok": true,
+      "ms": 6386,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "1440x900",
+          "overlay": "sql-editor",
+          "label": "SQL 编辑器（Modeling）",
+          "page": "/modeling",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-sql-editor.png",
+          "width": 1440,
+          "height": 900,
+          "bytes": 405048
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "modeling-delete-menu",
+      "label": "Modeling 删除菜单",
+      "ok": true,
+      "ms": 3988,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "1440x900",
+          "overlay": "modeling-delete-menu",
+          "label": "Modeling 删除菜单",
+          "page": "/modeling",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-modeling-delete-menu.png",
+          "width": 1440,
+          "height": 900,
+          "bytes": 523363
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "confirm-model-delete",
+      "label": "Confirm（建模删除确认）",
+      "ok": true,
+      "ms": 3886,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "1440x900",
+          "overlay": "confirm-model-delete",
+          "label": "Confirm（建模删除确认）",
+          "page": "/modeling",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-confirm-model-delete.png",
+          "width": 1440,
+          "height": 900,
+          "bytes": 494911
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "1440x900",
+      "overlay": "datahealth-contract-editor",
+      "label": "DataHealth 契约编辑器",
+      "ok": true,
+      "ms": 4518,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "1440x900",
+          "overlay": "datahealth-contract-editor",
+          "label": "DataHealth 契约编辑器",
+          "page": "/health",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/1440x900-datahealth-contract-editor.png",
+          "width": 1440,
+          "height": 900,
+          "bytes": 570702
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "job-modal-new",
+      "label": "任务新建 modal",
+      "ok": true,
+      "ms": 3059,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "390x844",
+          "overlay": "job-modal-new",
+          "label": "任务新建 modal",
+          "page": "/jobs",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-job-modal-new.png",
+          "width": 390,
+          "height": 844,
+          "bytes": 153173
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "job-modal-edit",
+      "label": "任务编辑 modal",
+      "ok": true,
+      "ms": 3587,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "390x844",
+          "overlay": "job-modal-edit",
+          "label": "任务编辑 modal",
+          "page": "/jobs",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-job-modal-edit.png",
+          "width": 390,
+          "height": 844,
+          "bytes": 155278
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "target-table-picker",
+      "label": "目标表 picker",
+      "ok": true,
+      "ms": 4329,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "390x844",
+          "overlay": "target-table-picker",
+          "label": "目标表 picker",
+          "page": "/jobs",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-target-table-picker.png",
+          "width": 390,
+          "height": 844,
+          "bytes": 165658
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "run-detail",
+      "label": "运行详情",
+      "ok": true,
+      "ms": 4611,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "390x844",
+          "overlay": "run-detail",
+          "label": "运行详情",
+          "page": "/runs",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-run-detail.png",
+          "width": 390,
+          "height": 844,
+          "bytes": 183556
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "history-detail",
+      "label": "HistoryDetail",
+      "ok": true,
+      "ms": 3667,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "390x844",
+          "overlay": "history-detail",
+          "label": "HistoryDetail",
+          "page": "/runs",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-history-detail.png",
+          "width": 390,
+          "height": 844,
+          "bytes": 149564
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "sql-editor",
+      "label": "SQL 编辑器（Modeling）",
+      "ok": true,
+      "ms": 2758,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "390x844",
+          "overlay": "sql-editor",
+          "label": "SQL 编辑器（Modeling）",
+          "page": "/modeling",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-sql-editor.png",
+          "width": 390,
+          "height": 844,
+          "bytes": 108375
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "modeling-delete-menu",
+      "label": "Modeling 删除菜单",
+      "ok": true,
+      "ms": 2498,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "390x844",
+          "overlay": "modeling-delete-menu",
+          "label": "Modeling 删除菜单",
+          "page": "/modeling",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-modeling-delete-menu.png",
+          "width": 390,
+          "height": 844,
+          "bytes": 158373
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "confirm-model-delete",
+      "label": "Confirm（建模删除确认）",
+      "ok": true,
+      "ms": 3299,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "390x844",
+          "overlay": "confirm-model-delete",
+          "label": "Confirm（建模删除确认）",
+          "page": "/modeling",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-confirm-model-delete.png",
+          "width": 390,
+          "height": 844,
+          "bytes": 174015
+        }
+      ],
+      "page_errors": []
+    },
+    {
+      "viewport": "390x844",
+      "overlay": "datahealth-contract-editor",
+      "label": "DataHealth 契约编辑器",
+      "ok": true,
+      "ms": 3351,
+      "error": null,
+      "screenshots": [
+        {
+          "viewport": "390x844",
+          "overlay": "datahealth-contract-editor",
+          "label": "DataHealth 契约编辑器",
+          "page": "/health",
+          "file": "docs/audit/frontend-screenshots-round3-final/overlays/390x844-datahealth-contract-editor.png",
+          "width": 390,
+          "height": 844,
+          "bytes": 159765
+        }
+      ],
+      "page_errors": []
+    }
+  ],
+  "failures": [],
+  "cleanup_errors": [],
+  "page_errors": [],
+  "console_errors": [
+    "1440x900/job-modal-new: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "1440x900/job-modal-new: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/job-modal-edit: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "1440x900/job-modal-edit: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/job-modal-edit: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+    "1440x900/job-modal-edit: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/job-modal-edit: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/job-modal-edit: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/job-modal-edit: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/target-table-picker: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "1440x900/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/target-table-picker: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+    "1440x900/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/run-detail: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "1440x900/history-detail: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "1440x900/sql-editor: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "1440x900/sql-editor: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/modeling-delete-menu: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "1440x900/modeling-delete-menu: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/confirm-model-delete: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "1440x900/confirm-model-delete: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "1440x900/datahealth-contract-editor: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "390x844/job-modal-new: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "390x844/job-modal-new: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/job-modal-edit: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "390x844/job-modal-edit: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/job-modal-edit: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+    "390x844/job-modal-edit: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/job-modal-edit: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/job-modal-edit: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/job-modal-edit: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/target-table-picker: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "390x844/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/target-table-picker: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+    "390x844/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/target-table-picker: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/run-detail: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "390x844/history-detail: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "390x844/sql-editor: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "390x844/sql-editor: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/modeling-delete-menu: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "390x844/modeling-delete-menu: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/confirm-model-delete: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "390x844/confirm-model-delete: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "390x844/datahealth-contract-editor: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ],
+  "exit_code": 0,
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": {
+      "version": "1.60.0-alpha-1774999321000",
+      "module": "C:\\Users\\Administrator\\AppData\\Roaming\\npm\\node_modules\\@playwright\\mcp\\node_modules\\playwright"
+    },
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+    "browser": {
+      "name": "chromium",
+      "version": "159.0.4402.55",
+      "executable": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+      "headless": true
+    },
+    "context": {
+      "locale": "zh-CN",
+      "color_scheme": "light",
+      "device_scale_factor": 1,
+      "reduced_motion": "no-preference",
+      "headless": true,
+      "viewports": [
+        {
+          "name": "1440x900",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "name": "390x844",
+          "width": 390,
+          "height": 844
+        }
+      ]
+    }
+  },
+  "git_head": "550c030c27d94c88d7a5d31d2dc1b171e4594509",
+  "git_branch": "main",
+  "worktree_clean": true,
+  "source_state": "clean",
+  "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_bytes": 0,
+  "tracked_changed_files": [],
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_files": [],
+  "source_fingerprint_sha256": "b19126b0863c90260700917dd29da00a00a3a19076fec43e963c42d83ef3fa06",
+  "source_stable": true,
+  "source": {
+    "collected_at": "2026-12-16T16:36:00.665Z",
+    "git_head": "550c030c27d94c88d7a5d31d2dc1b171e4594509",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_bytes": 0,
+    "tracked_changed_files": [],
+    "untracked_files_count": 0,
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-review.md",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-round3-final.json",
+      "docs/audit/frontend-screenshots-round3-final/overlays",
+      "docs/audit/frontend-capture-round3-final.json"
+    ],
+    "source_fingerprint_sha256": "b19126b0863c90260700917dd29da00a00a3a19076fec43e963c42d83ef3fa06"
+  },
+  "source_end": {
+    "collected_at": "2026-12-16T16:37:22.914Z",
+    "git_head": "550c030c27d94c88d7a5d31d2dc1b171e4594509",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "b19126b0863c90260700917dd29da00a00a3a19076fec43e963c42d83ef3fa06",
+    "untracked_files_count": 0
+  },
+  "warnings": [],
+  "command": {
+    "script": "scripts/frontend_capture.mjs",
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_capture.mjs",
+      "--base=http://127.0.0.1:18877",
+      "--out=docs/audit/frontend-screenshots-round3-final/overlays",
+      "--json=docs/audit/frontend-capture-round3-final.json"
+    ],
+    "argv_masked": true,
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x"
+  },
+  "summary": {
+    "total_results": 18,
+    "passed": 18,
+    "failed": 0,
+    "screenshots": 18,
+    "requested_overlays": 9,
+    "viewports": 2,
+    "cleanup_errors": 0,
+    "page_errors": 0,
+    "console_errors": 54,
+    "ok": true
+  }
+}

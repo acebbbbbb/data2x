@@ -1,0 +1,457 @@
+{
+  "at": "2026-12-17T16:54:14.590Z",
+  "audit_schema": "data2x.frontend-draft-recovery/v1",
+  "base": "http://127.0.0.1:18877",
+  "git_head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+  "git_branch": "main",
+  "worktree_clean": true,
+  "source_state": "clean",
+  "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_bytes": 0,
+  "tracked_changed_files": [],
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_files": [],
+  "source_fingerprint_sha256": "e87ff99c32032b8ca32a4d8ccd920e91a1d3443bca6c142ab62739a6bd191f87",
+  "source_stable": true,
+  "source": {
+    "collected_at": "2026-12-17T16:50:27.566Z",
+    "git_head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_bytes": 0,
+    "tracked_changed_files": [],
+    "untracked_files_count": 0,
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit/frontend-draft-recovery-round7-final.json",
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-review.md",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-round3-final.json",
+      "docs/audit",
+      "data/_testtmp"
+    ],
+    "source_fingerprint_sha256": "e87ff99c32032b8ca32a4d8ccd920e91a1d3443bca6c142ab62739a6bd191f87"
+  },
+  "source_end": {
+    "collected_at": "2026-12-17T16:54:14.590Z",
+    "git_head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "e87ff99c32032b8ca32a4d8ccd920e91a1d3443bca6c142ab62739a6bd191f87",
+    "untracked_files_count": 0
+  },
+  "command": [
+    "C:\\Program Files\\nodejs\\node.exe",
+    "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_draft_recovery.mjs",
+    "--base=http://127.0.0.1:18877",
+    "--json=docs/audit/frontend-draft-recovery-round7-final.json"
+  ],
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": {
+      "version": "1.60.0-alpha-1774999321000",
+      "module": "playwright"
+    },
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+    "browser": {
+      "name": "Microsoft Edge (Playwright Chromium)",
+      "executable": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+      "version": "159.0.4402.55"
+    }
+  },
+  "total": 16,
+  "passed": 16,
+  "failed": 0,
+  "exit_code": 0,
+  "results": [
+    {
+      "id": "PAGE-UNLOAD-01",
+      "name": "整页模式修改任务后刷新 → 原生 beforeunload；取消刷新后内容保留",
+      "ok": true,
+      "detail": "真实 page.reload() 触发 beforeunload 1 次；取消后 URL=/jobs/A、输入与 dirty 保留",
+      "ms": 8037
+    },
+    {
+      "id": "DRAFT-01",
+      "name": "编辑主体字段→防抖自动保存→刷新确认离开→出现恢复条→恢复原值且 dirty 正确",
+      "ok": true,
+      "detail": "自动保存→刷新（确认离开）→ available（不自动覆盖）→ restore 恢复原值；dirty=1/bodyDirty=1/depsDirty=0",
+      "ms": 6631
+    },
+    {
+      "id": "DRAFT-03",
+      "name": "放弃草稿→还原服务端值并删除草稿；重新打开不再出现该草稿",
+      "ok": true,
+      "detail": "restored→放弃：还原服务端值、dirty=0、IDB 删除；再次编辑→刷新→available→放弃；重开 state=none 且无恢复条",
+      "ms": 10124
+    },
+    {
+      "id": "DIALOG-UNLOAD-01",
+      "name": "弹框模式修改任务后刷新 → 原生 beforeunload；确认离开后重开弹框可从草稿恢复",
+      "ok": true,
+      "detail": "弹框模式真实 beforeunload；确认离开→重开弹框 available→恢复名称（dirty=1）；服务端未改；放弃后还原 clean 且弹框保持打开",
+      "ms": 16716
+    },
+    {
+      "id": "DIALOG-UNLOAD-02",
+      "name": "弹框模式未修改（clean）时刷新 → 不触发 beforeunload",
+      "ok": true,
+      "detail": "clean 的弹框模式刷新：0 次 beforeunload，正常重载回 /jobs",
+      "ms": 1744
+    },
+    {
+      "id": "DRAFT-02",
+      "name": "仅修改上游依赖→刷新→恢复依赖且 depsDirty=1 / bodyDirty=0（body/deps 分离）",
+      "ok": true,
+      "detail": "仅依赖改动→saveState=deps-pending；刷新恢复后 depsDirty=1/bodyDirty=0，服务端依赖未被自动改写；放弃后还原并删除",
+      "ms": 10295
+    },
+    {
+      "id": "DRAFT-04",
+      "name": "完整保存成功→清理草稿、不触发 beforeunload；重新打开不出现过期草稿",
+      "ok": true,
+      "detail": "保存成功→IDB 草稿删除、0 次 beforeunload、PUT 主体 1 次；重新打开 state=none 且无恢复条",
+      "ms": 12202
+    },
+    {
+      "id": "DRAFT-05",
+      "name": "主体保存成功+依赖 PUT 失败→只保留未保存依赖草稿（新 job 基线/deps-pending）；刷新恢复后独立重试成功",
+      "ok": true,
+      "detail": "主体 PUT 成功+依赖 PUT 500→草稿 rebase 到新 job（deps-pending、仅依赖 A）；刷新后 available→restore（bodyDirty=0/depsDirty=1）；仅保存依赖 PUT 1 次、主体 PUT 0 次→dirty=0/state=saved，草稿清理",
+      "ms": 13298
+    },
+    {
+      "id": "DRAFT-06",
+      "name": "服务端版本比草稿基线新→冲突提示且不静默覆盖；支持载入服务端版本与恢复本地草稿（仅进表单）",
+      "ok": true,
+      "detail": "两轮冲突：load-server 删除草稿并保持服务端新值；restore 仅填入表单（dirty=1），服务端仍为外部新值（未静默覆盖）；放弃后还原 clean",
+      "ms": 21299
+    },
+    {
+      "id": "DRAFT-07",
+      "name": "IndexedDB 不可用→非阻断告警、仍可编辑保存、beforeunload 仍在（beforeunload 不依赖 IDB）",
+      "ok": true,
+      "detail": "indexedDB.open 抛错：state=unavailable+非阻断告警；编辑/保存成功（服务端 PUT 生效）；beforeunload 仍触发；刷新后无草稿",
+      "ms": 18359
+    },
+    {
+      "id": "DRAFT-08",
+      "name": "切换登录用户不恢复其他用户草稿（userScope / draftKey 隔离）；切回原用户仍可恢复",
+      "ok": true,
+      "detail": "A key(...::user%3A9101::job:850) 记录 userScope=user:9101；切到 user:9102 后 state=none、无恢复条、输入为服务端原值（A 草稿仍在 A key）；切回 A 仍 available 可恢复；放弃后删除",
+      "ms": 19761
+    },
+    {
+      "id": "DRAFT-09",
+      "name": "IDB 记录白名单：不含 password/token/secret/authorization；篡改记录被忽略并提示，重写后净化",
+      "ok": true,
+      "detail": "正常记录仅含 12 个白名单键、无敏感字段名；篡改 record+body 后恢复：忽略并提示未知/敏感字段，合法名称恢复；重写后注入字段/值全部消失",
+      "ms": 12124
+    },
+    {
+      "id": "DRAFT-10",
+      "name": "旧 schema 迁移；非法 JSON / 过期 / 未来 schema 记录安全丢弃，页面不崩溃、不弹恢复",
+      "ok": true,
+      "detail": "v0 自动迁移并写回 v2→available→放弃删除；非法 JSON/过期/未来 schema 均 state=none、无恢复条、记录丢弃、无崩溃",
+      "ms": 19396
+    },
+    {
+      "id": "DRAFT-NEW-01",
+      "name": "整页新建 /jobs/new 草稿 key 固定 new:page：刷新后可恢复；放弃后清理",
+      "ok": true,
+      "detail": "key 固定 new:page、jobId=null/tempId=new:page；刷新恢复名称、dirty=1；放弃后还原空表单并删除草稿",
+      "ms": 10741
+    },
+    {
+      "id": "DRAFT-NEW-02",
+      "name": "弹框新建作用域 new:dialog：刷新后重开新建弹框可恢复；放弃后清理",
+      "ok": true,
+      "detail": "key=new:dialog；刷新后重开新建弹框 available→restore 恢复名称；放弃后还原空表单、删除草稿并以 clean 状态关闭弹框",
+      "ms": 14391
+    },
+    {
+      "id": "DRAFT-COPY-01",
+      "name": "弹框复制作用域 copy:<srcId>:dialog：刷新后重开复制弹框可恢复；放弃后清理",
+      "ok": true,
+      "detail": "key=copy:<srcId>:dialog；刷新重开复制弹框 available→restore 恢复名称；放弃后还原副本默认名、删除草稿并以 clean 状态关闭弹框",
+      "ms": 13689
+    }
+  ],
+  "pageErrors": [],
+  "browserDialogs": [
+    {
+      "page": "main",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "dismiss",
+      "at": 1797526242664
+    },
+    {
+      "page": "main",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526243863
+    },
+    {
+      "page": "main",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526253565
+    },
+    {
+      "page": "main",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526267216
+    },
+    {
+      "page": "main",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526283754
+    },
+    {
+      "page": "main",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526306105
+    },
+    {
+      "page": "main",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526320936
+    },
+    {
+      "page": "main",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526328547
+    },
+    {
+      "page": "draft07",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526349587
+    },
+    {
+      "page": "draft08",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526365094
+    },
+    {
+      "page": "main",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526380085
+    },
+    {
+      "page": "main",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526391056
+    },
+    {
+      "page": "main",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526410505
+    },
+    {
+      "page": "main",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526422931
+    },
+    {
+      "page": "main",
+      "type": "beforeunload",
+      "message": "",
+      "decision": "accept",
+      "at": 1797526436145
+    }
+  ],
+  "nativeDialogs": [],
+  "beforeunloadCount": 15,
+  "expectedBeforeunloadCount": 15,
+  "leftoverIds": [],
+  "status": "passed",
+  "started_at": "2026-12-17T16:50:27.566Z",
+  "finished_at": "2026-12-17T16:54:14.590Z",
+  "code_head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+  "data_source": "mixed",
+  "environment_id": "env-f73bff572aae",
+  "mock_signals": {
+    "data_source": "mixed",
+    "categories": [
+      {
+        "category": "mocked_data",
+        "detail": "mock_composition_provenance=adopt-structured-from-spec",
+        "evidence": "auto"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "draft recovery 草稿恢复负向场景 mock",
+        "evidence": "spec"
+      },
+      {
+        "category": "page_route",
+        "detail": "page.route mock 存储失败/草稿场景",
+        "evidence": "spec"
+      }
+    ],
+    "real_components": [
+      {
+        "component": "真实 QA 18877 页面/只读接口",
+        "detail": "真实 QA 页面壳/只读接口；非生产",
+        "evidence": "spec"
+      }
+    ],
+    "composition_note": "draft recovery E2E（16/16）：mock 负向 + 真实 QA；mixed；非生产。",
+    "auto_detected_categories": [
+      "mocked_data"
+    ],
+    "source": "round7 producer wrapper（raw evidence 自动扫描 + spec.mock_composition 声明）",
+    "composition_manifest": {
+      "schema": "data2x.mock-composition/v1",
+      "data_source": "mixed",
+      "endpoint_count": 2,
+      "provenance": "adopt-structured-from-spec"
+    }
+  },
+  "evidence_schema": "data2x.round7-evidence/v1",
+  "mock_composition_manifest": {
+    "schema": "data2x.mock-composition/v1",
+    "data_source": "mixed",
+    "categories": [
+      {
+        "category": "mocked_data",
+        "detail": "draft recovery 草稿恢复负向场景 mock"
+      },
+      {
+        "category": "page_route",
+        "detail": "page.route mock 存储失败/草稿场景"
+      }
+    ],
+    "real_components": [
+      {
+        "component": "真实 QA 18877 页面/只读接口",
+        "detail": "真实 QA 页面壳/只读接口；非生产"
+      }
+    ],
+    "endpoints": [
+      {
+        "endpoint": "mock endpoints（page.route / fixture responses / mocked_data）",
+        "source": "mock",
+        "mechanism": "page.route/fixture",
+        "detail": "draft recovery E2E（16/16）：mock 负向 + 真实 QA；mixed；非生产。"
+      },
+      {
+        "endpoint": "真实 QA 18877 页面/只读接口",
+        "source": "real",
+        "mechanism": "QA read-only",
+        "detail": "真实 QA 页面壳/只读接口；非生产"
+      }
+    ],
+    "fixtures": [],
+    "note": "draft recovery E2E（16/16）：mock 负向 + 真实 QA；mixed；非生产。",
+    "provenance": "adopt-structured-from-spec"
+  },
+  "mock_composition_provenance": "adopt-structured-from-spec"
+}

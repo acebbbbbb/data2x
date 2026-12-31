@@ -1,0 +1,3617 @@
+{
+  "audit_schema": "data2x.frontend-visual-metrics/v1",
+  "generatedAt": "2026-12-16T12:21:38.712Z",
+  "started_at": "2026-12-16T12:21:38.712Z",
+  "base": "http://127.0.0.1:18877",
+  "browser": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "viewports": [
+    {
+      "viewport": "1440x900",
+      "routes": [
+        {
+          "route": "/",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 67,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 6,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "a.btn.btn-primary",
+                "w": 96,
+                "h": 28,
+                "text": "新建同步任务"
+              },
+              {
+                "sel": "a.btn.btn-sm",
+                "w": 72,
+                "h": 28,
+                "text": "运行监控"
+              },
+              {
+                "sel": "a.btn.btn-sm",
+                "w": 72,
+                "h": 28,
+                "text": "连接管理"
+              },
+              {
+                "sel": "a.btn.btn-sm",
+                "w": 72,
+                "h": 28,
+                "text": "任务列表"
+              },
+              {
+                "sel": "a.btn.btn-ghost",
+                "w": 87,
+                "h": 28,
+                "text": "运行监控 →"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "概览",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 126,
+          "name": "dashboard"
+        },
+        {
+          "route": "/connections",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 61,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 17,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "测试"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 70,
+                "h": 28,
+                "text": "Schema"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "编辑"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "删除"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "连接管理",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 113,
+          "name": "connections"
+        },
+        {
+          "route": "/catalog",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 39,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 2,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "全部"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "资产目录",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 99,
+          "name": "catalog"
+        },
+        {
+          "route": "/health",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 50,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 1,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据健康",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 140,
+          "name": "health"
+        },
+        {
+          "route": "/jobs",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 37,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 1,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "同步任务",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 109,
+          "name": "jobs"
+        },
+        {
+          "route": "/runs?kind=all&from=2026-12-10&to=2026-12-16",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 95,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 17,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "刷新"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 72,
+                "h": 28,
+                "text": "重新查询"
+              },
+              {
+                "sel": "button.seg.on",
+                "w": 67,
+                "h": 28,
+                "text": "全部0"
+              },
+              {
+                "sel": "button.seg",
+                "w": 80,
+                "h": 28,
+                "text": "表同步0"
+              },
+              {
+                "sel": "button.seg",
+                "w": 94,
+                "h": 28,
+                "text": "视图同步0"
+              },
+              {
+                "sel": "button.seg",
+                "w": 94,
+                "h": 28,
+                "text": "变更队列0"
+              },
+              {
+                "sel": "button.chip",
+                "w": 56,
+                "h": 31,
+                "text": "今天"
+              },
+              {
+                "sel": "button.chip.on",
+                "w": 70,
+                "h": 31,
+                "text": "近 7 天"
+              },
+              {
+                "sel": "button.chip",
+                "w": 78,
+                "h": 31,
+                "text": "近 30 天"
+              },
+              {
+                "sel": "button.chip.hstatus-chip",
+                "w": 72,
+                "h": 26,
+                "text": "全部状态"
+              },
+              {
+                "sel": "button.chip.hstatus-chip",
+                "w": 48,
+                "h": 26,
+                "text": "成功"
+              },
+              {
+                "sel": "button.chip.hstatus-chip",
+                "w": 48,
+                "h": 26,
+                "text": "失败"
+              },
+              {
+                "sel": "button.chip.hstatus-chip",
+                "w": 60,
+                "h": 26,
+                "text": "运行中"
+              },
+              {
+                "sel": "button.chip.hstatus-chip",
+                "w": 60,
+                "h": 26,
+                "text": "已停止"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "对账"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "运行监控",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": null,
+          "name": "runs"
+        },
+        {
+          "route": "/mv",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 44,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 2,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "input.input.input-sm",
+                "w": 130,
+                "h": 28,
+                "text": ""
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "物化视图",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": null,
+          "name": "mv"
+        },
+        {
+          "route": "/lineage",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 31,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 2,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "刷新"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "血缘",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": null,
+          "name": "lineage"
+        },
+        {
+          "route": "/modeling",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 61,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 7,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 83,
+                "h": 28,
+                "text": "dbt debug"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 94,
+                "h": 28,
+                "text": "生成 sources"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "新建"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 72,
+                "h": 28,
+                "text": "构建全部"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 68,
+                "h": 28,
+                "text": "dbt test"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "刷新"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "建模台",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 553,
+          "name": "modeling"
+        },
+        {
+          "route": "/dataapi",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 52,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 7,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.seg.on",
+                "w": 95,
+                "h": 28,
+                "text": "接口列表 1"
+              },
+              {
+                "sel": "button.seg",
+                "w": 82,
+                "h": 28,
+                "text": "接口编排"
+              },
+              {
+                "sel": "button.seg",
+                "w": 82,
+                "h": 28,
+                "text": "调用密钥"
+              },
+              {
+                "sel": "button.seg",
+                "w": 82,
+                "h": 28,
+                "text": "最近调用"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "刷新"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "编辑"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据接口",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 139,
+          "name": "dataapi"
+        },
+        {
+          "route": "/metric-definitions",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 40,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 3,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "刷新"
+              },
+              {
+                "sel": "button.btn.btn-primary",
+                "w": 72,
+                "h": 28,
+                "text": "新建指标"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "指标（语义层）",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 125,
+          "name": "metrics"
+        },
+        {
+          "route": "/quality",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 45,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 3,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "刷新"
+              },
+              {
+                "sel": "button.btn.btn-primary",
+                "w": 84,
+                "h": 28,
+                "text": "新建检查项"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据质量",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 372,
+          "name": "quality"
+        },
+        {
+          "route": "/notify",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 61,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 16,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.seg.on",
+                "w": 82,
+                "h": 28,
+                "text": "失败通知"
+              },
+              {
+                "sel": "button.seg",
+                "w": 82,
+                "h": 28,
+                "text": "成功通知"
+              },
+              {
+                "sel": "button.seg",
+                "w": 82,
+                "h": 28,
+                "text": "变更通知"
+              },
+              {
+                "sel": "button.tok",
+                "w": 66,
+                "h": 25,
+                "text": "{任务名}"
+              },
+              {
+                "sel": "button.tok",
+                "w": 54,
+                "h": 25,
+                "text": "{状态}"
+              },
+              {
+                "sel": "button.tok",
+                "w": 78,
+                "h": 25,
+                "text": "{状态中文}"
+              },
+              {
+                "sel": "button.tok",
+                "w": 66,
+                "h": 25,
+                "text": "{总表数}"
+              },
+              {
+                "sel": "button.tok",
+                "w": 78,
+                "h": 25,
+                "text": "{成功表数}"
+              },
+              {
+                "sel": "button.tok",
+                "w": 78,
+                "h": 25,
+                "text": "{失败表数}"
+              },
+              {
+                "sel": "button.tok",
+                "w": 78,
+                "h": 25,
+                "text": "{写入行数}"
+              },
+              {
+                "sel": "button.tok",
+                "w": 54,
+                "h": 25,
+                "text": "{耗时}"
+              },
+              {
+                "sel": "button.tok",
+                "w": 78,
+                "h": 25,
+                "text": "{开始时间}"
+              },
+              {
+                "sel": "button.tok",
+                "w": 78,
+                "h": 25,
+                "text": "{失败明细}"
+              },
+              {
+                "sel": "button.tok",
+                "w": 78,
+                "h": 25,
+                "text": "{运行编号}"
+              },
+              {
+                "sel": "button.tok",
+                "w": 78,
+                "h": 25,
+                "text": "{同步类型}"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "推送设置",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 109,
+          "name": "notify"
+        },
+        {
+          "route": "/settings",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "viewScrollWidth": 1136,
+          "viewClientWidth": 1136,
+          "contrast": {
+            "checked": 39,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 6,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.seg.on",
+                "w": 82,
+                "h": 28,
+                "text": "告警规则"
+              },
+              {
+                "sel": "button.seg",
+                "w": 54,
+                "h": 28,
+                "text": "备份"
+              },
+              {
+                "sel": "button.seg",
+                "w": 54,
+                "h": 28,
+                "text": "权限"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "刷新"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 72,
+                "h": 28,
+                "text": "新建规则"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "设置",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 157,
+          "name": "settings"
+        }
+      ]
+    },
+    {
+      "viewport": "1280x720",
+      "routes": [
+        {
+          "route": "/",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 56,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 6,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "a.btn.btn-primary",
+                "w": 96,
+                "h": 28,
+                "text": "新建同步任务"
+              },
+              {
+                "sel": "a.btn.btn-sm",
+                "w": 72,
+                "h": 28,
+                "text": "运行监控"
+              },
+              {
+                "sel": "a.btn.btn-sm",
+                "w": 72,
+                "h": 28,
+                "text": "连接管理"
+              },
+              {
+                "sel": "a.btn.btn-sm",
+                "w": 72,
+                "h": 28,
+                "text": "任务列表"
+              },
+              {
+                "sel": "a.btn.btn-ghost",
+                "w": 87,
+                "h": 28,
+                "text": "运行监控 →"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "概览",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 126,
+          "name": "dashboard"
+        },
+        {
+          "route": "/connections",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 57,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 17,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "测试"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 70,
+                "h": 28,
+                "text": "Schema"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "编辑"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "删除"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "连接管理",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 113,
+          "name": "connections"
+        },
+        {
+          "route": "/catalog",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 35,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 2,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "全部"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "资产目录",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 99,
+          "name": "catalog"
+        },
+        {
+          "route": "/health",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 46,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 1,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据健康",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 140,
+          "name": "health"
+        },
+        {
+          "route": "/jobs",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 71,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 10,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 54,
+                "h": 28,
+                "text": "运行"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 40,
+                "h": 28,
+                "text": "启用"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 40,
+                "h": 28,
+                "text": "编辑"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "同步任务",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 109,
+          "name": "jobs"
+        },
+        {
+          "route": "/runs?kind=all&from=2026-12-10&to=2026-12-16",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 53,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 15,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "刷新"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 72,
+                "h": 28,
+                "text": "重新查询"
+              },
+              {
+                "sel": "button.seg.on",
+                "w": 67,
+                "h": 28,
+                "text": "全部0"
+              },
+              {
+                "sel": "button.seg",
+                "w": 80,
+                "h": 28,
+                "text": "表同步0"
+              },
+              {
+                "sel": "button.seg",
+                "w": 94,
+                "h": 28,
+                "text": "视图同步0"
+              },
+              {
+                "sel": "button.seg",
+                "w": 94,
+                "h": 28,
+                "text": "变更队列0"
+              },
+              {
+                "sel": "button.chip",
+                "w": 56,
+                "h": 31,
+                "text": "今天"
+              },
+              {
+                "sel": "button.chip.on",
+                "w": 70,
+                "h": 31,
+                "text": "近 7 天"
+              },
+              {
+                "sel": "button.chip",
+                "w": 78,
+                "h": 31,
+                "text": "近 30 天"
+              },
+              {
+                "sel": "button.chip.hstatus-chip",
+                "w": 72,
+                "h": 26,
+                "text": "全部状态"
+              },
+              {
+                "sel": "button.chip.hstatus-chip",
+                "w": 48,
+                "h": 26,
+                "text": "成功"
+              },
+              {
+                "sel": "button.chip.hstatus-chip",
+                "w": 48,
+                "h": 26,
+                "text": "失败"
+              },
+              {
+                "sel": "button.chip.hstatus-chip",
+                "w": 60,
+                "h": 26,
+                "text": "运行中"
+              },
+              {
+                "sel": "button.chip.hstatus-chip",
+                "w": 60,
+                "h": 26,
+                "text": "已停止"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "运行监控",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": null,
+          "name": "runs"
+        },
+        {
+          "route": "/mv",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 40,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 2,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "input.input.input-sm",
+                "w": 130,
+                "h": 28,
+                "text": ""
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "物化视图",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": null,
+          "name": "mv"
+        },
+        {
+          "route": "/lineage",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 27,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 2,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "刷新"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "血缘",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": null,
+          "name": "lineage"
+        },
+        {
+          "route": "/modeling",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 50,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 6,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 83,
+                "h": 28,
+                "text": "dbt debug"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 94,
+                "h": 28,
+                "text": "生成 sources"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "新建"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 72,
+                "h": 28,
+                "text": "构建全部"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 68,
+                "h": 28,
+                "text": "dbt test"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "建模台",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 594,
+          "name": "modeling"
+        },
+        {
+          "route": "/dataapi",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 48,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 7,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.seg.on",
+                "w": 95,
+                "h": 28,
+                "text": "接口列表 1"
+              },
+              {
+                "sel": "button.seg",
+                "w": 82,
+                "h": 28,
+                "text": "接口编排"
+              },
+              {
+                "sel": "button.seg",
+                "w": 82,
+                "h": 28,
+                "text": "调用密钥"
+              },
+              {
+                "sel": "button.seg",
+                "w": 82,
+                "h": 28,
+                "text": "最近调用"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "刷新"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "编辑"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据接口",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 139,
+          "name": "dataapi"
+        },
+        {
+          "route": "/metric-definitions",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 36,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 3,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "刷新"
+              },
+              {
+                "sel": "button.btn.btn-primary",
+                "w": 72,
+                "h": 28,
+                "text": "新建指标"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "指标（语义层）",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 125,
+          "name": "metrics"
+        },
+        {
+          "route": "/quality",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 39,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 3,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "刷新"
+              },
+              {
+                "sel": "button.btn.btn-primary",
+                "w": 84,
+                "h": 28,
+                "text": "新建检查项"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据质量",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 372,
+          "name": "quality"
+        },
+        {
+          "route": "/notify",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 45,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 4,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.seg.on",
+                "w": 82,
+                "h": 28,
+                "text": "失败通知"
+              },
+              {
+                "sel": "button.seg",
+                "w": 82,
+                "h": 28,
+                "text": "成功通知"
+              },
+              {
+                "sel": "button.seg",
+                "w": 82,
+                "h": 28,
+                "text": "变更通知"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "推送设置",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 109,
+          "name": "notify"
+        },
+        {
+          "route": "/settings",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "viewScrollWidth": 976,
+          "viewClientWidth": 976,
+          "contrast": {
+            "checked": 35,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 6,
+            "sample": [
+              {
+                "sel": "button.rail-icon-btn",
+                "w": 30,
+                "h": 30,
+                "text": "折叠侧栏导航"
+              },
+              {
+                "sel": "button.seg.on",
+                "w": 82,
+                "h": 28,
+                "text": "告警规则"
+              },
+              {
+                "sel": "button.seg",
+                "w": 54,
+                "h": 28,
+                "text": "备份"
+              },
+              {
+                "sel": "button.seg",
+                "w": 54,
+                "h": 28,
+                "text": "权限"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 48,
+                "h": 28,
+                "text": "刷新"
+              },
+              {
+                "sel": "button.btn.btn-sm",
+                "w": 72,
+                "h": 28,
+                "text": "新建规则"
+              }
+            ]
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "设置",
+                "fs": 17,
+                "left": 300,
+                "top": 39,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 300,
+            "firstLeft": 300,
+            "delta": 0,
+            "topbarLeft": 300
+          },
+          "primaryTop": 157,
+          "name": "settings"
+        }
+      ]
+    },
+    {
+      "viewport": "1024x768",
+      "routes": [
+        {
+          "route": "/",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 25,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "概览",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 108,
+          "name": "dashboard"
+        },
+        {
+          "route": "/connections",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 38,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "连接管理",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 92,
+          "name": "connections"
+        },
+        {
+          "route": "/catalog",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 16,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "资产目录",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 78,
+          "name": "catalog"
+        },
+        {
+          "route": "/health",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 26,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据健康",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 116,
+          "name": "health"
+        },
+        {
+          "route": "/jobs",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 43,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "同步任务",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 91,
+          "name": "jobs"
+        },
+        {
+          "route": "/runs?kind=all&from=2026-12-10&to=2026-12-16",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 45,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "运行监控",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": null,
+          "name": "runs"
+        },
+        {
+          "route": "/mv",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 21,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "物化视图",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": null,
+          "name": "mv"
+        },
+        {
+          "route": "/lineage",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 8,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "血缘",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": null,
+          "name": "lineage"
+        },
+        {
+          "route": "/modeling",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 34,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "建模台",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 545,
+          "name": "modeling"
+        },
+        {
+          "route": "/dataapi",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 27,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据接口",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 115,
+          "name": "dataapi"
+        },
+        {
+          "route": "/metric-definitions",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 17,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "指标（语义层）",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 95,
+          "name": "metrics"
+        },
+        {
+          "route": "/quality",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 18,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据质量",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 497,
+          "name": "quality"
+        },
+        {
+          "route": "/notify",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 26,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "推送设置",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 91,
+          "name": "notify"
+        },
+        {
+          "route": "/settings",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "viewScrollWidth": 994,
+          "viewClientWidth": 994,
+          "contrast": {
+            "checked": 16,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "设置",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 145,
+          "name": "settings"
+        }
+      ]
+    },
+    {
+      "viewport": "768x1024",
+      "routes": [
+        {
+          "route": "/",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 30,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "概览",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 108,
+          "name": "dashboard"
+        },
+        {
+          "route": "/connections",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 3,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "连接管理",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 100,
+          "name": "connections"
+        },
+        {
+          "route": "/catalog",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 16,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "资产目录",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 87,
+          "name": "catalog"
+        },
+        {
+          "route": "/health",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 27,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据健康",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 116,
+          "name": "health"
+        },
+        {
+          "route": "/jobs",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 56,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "同步任务",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 91,
+          "name": "jobs"
+        },
+        {
+          "route": "/runs?kind=all&from=2026-12-10&to=2026-12-16",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 62,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "运行监控",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": null,
+          "name": "runs"
+        },
+        {
+          "route": "/mv",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 21,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "物化视图",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": null,
+          "name": "mv"
+        },
+        {
+          "route": "/lineage",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 8,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "血缘",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": null,
+          "name": "lineage"
+        },
+        {
+          "route": "/modeling",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 38,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "建模台",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 643,
+          "name": "modeling"
+        },
+        {
+          "route": "/dataapi",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 25,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据接口",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 165,
+          "name": "dataapi"
+        },
+        {
+          "route": "/metric-definitions",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 17,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "指标（语义层）",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 95,
+          "name": "metrics"
+        },
+        {
+          "route": "/quality",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 22,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据质量",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 497,
+          "name": "quality"
+        },
+        {
+          "route": "/notify",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 38,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "推送设置",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 91,
+          "name": "notify"
+        },
+        {
+          "route": "/settings",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "viewScrollWidth": 738,
+          "viewClientWidth": 738,
+          "contrast": {
+            "checked": 16,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "设置",
+                "fs": 17,
+                "left": 76,
+                "top": 28,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 22,
+            "firstLeft": 22,
+            "delta": 0,
+            "topbarLeft": 76
+          },
+          "primaryTop": 145,
+          "name": "settings"
+        }
+      ]
+    },
+    {
+      "viewport": "390x844",
+      "routes": [
+        {
+          "route": "/",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 21,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "概览",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": 128,
+          "name": "dashboard"
+        },
+        {
+          "route": "/connections",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 38,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "连接管理",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": 147,
+          "name": "connections"
+        },
+        {
+          "route": "/catalog",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 16,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "资产目录",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": 86,
+          "name": "catalog"
+        },
+        {
+          "route": "/health",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 24,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据健康",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": 180,
+          "name": "health"
+        },
+        {
+          "route": "/jobs",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 35,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "同步任务",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": 264,
+          "name": "jobs"
+        },
+        {
+          "route": "/runs?kind=all&from=2026-12-10&to=2026-12-16",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 33,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "运行监控",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": null,
+          "name": "runs"
+        },
+        {
+          "route": "/mv",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 20,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "物化视图",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": null,
+          "name": "mv"
+        },
+        {
+          "route": "/lineage",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 8,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "血缘",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": null,
+          "name": "lineage"
+        },
+        {
+          "route": "/modeling",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 24,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "建模台",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": null,
+          "name": "modeling"
+        },
+        {
+          "route": "/dataapi",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 19,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据接口",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": 173,
+          "name": "dataapi"
+        },
+        {
+          "route": "/metric-definitions",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 17,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "指标（语义层）",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": 147,
+          "name": "metrics"
+        },
+        {
+          "route": "/quality",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 16,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "数据质量",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": 750,
+          "name": "quality"
+        },
+        {
+          "route": "/notify",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 24,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "推送设置",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": 166,
+          "name": "notify"
+        },
+        {
+          "route": "/settings",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "viewScrollWidth": 364,
+          "viewClientWidth": 364,
+          "contrast": {
+            "checked": 14,
+            "badCount": 0,
+            "sample": []
+          },
+          "touch": {
+            "badCount": 0,
+            "sample": []
+          },
+          "headings": {
+            "h1s": [
+              {
+                "text": "设置",
+                "fs": 17,
+                "left": 66,
+                "top": 22,
+                "inView": false,
+                "inTopbar": true
+              }
+            ],
+            "h1Count": 1
+          },
+          "align": {
+            "contentLeft": 18,
+            "firstLeft": 18,
+            "delta": 0,
+            "topbarLeft": 66
+          },
+          "primaryTop": 276,
+          "name": "settings"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "routeChecks": 70,
+    "contrastBadTotal": 0,
+    "touchBadTotal": 0,
+    "desktopCompactControls": 174,
+    "h1Missing": [],
+    "h1Duplicate": [],
+    "alignMismatch": [],
+    "overflow": [],
+    "touchBadMobile": [],
+    "contrastTop": []
+  },
+  "route_checks": 70,
+  "route_checks_expected": 70,
+  "failures": [],
+  "exit_code": 0,
+  "completed_at": "2026-12-16T12:23:10.974Z",
+  "command": {
+    "script": "scripts/frontend_visual_metrics.mjs",
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_visual_metrics.mjs",
+      "--base=http://127.0.0.1:18877",
+      "--json=docs/audit/frontend-visual-metrics-remediation-final.json"
+    ],
+    "argv_masked": true,
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x"
+  },
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": {
+      "version": "1.60.0-alpha-1774999321000",
+      "module": "playwright"
+    },
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+    "browser": {
+      "name": "Microsoft Edge (Playwright Chromium)",
+      "executable": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+      "version": "159.0.4402.55"
+    },
+    "context": {
+      "locale": "zh-CN",
+      "colorScheme": "light",
+      "deviceScaleFactor": 1,
+      "viewports": [
+        "1440x900",
+        "1280x720",
+        "1024x768",
+        "768x1024",
+        "390x844"
+      ]
+    }
+  },
+  "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+  "git_branch": "main",
+  "worktree_clean": true,
+  "source_state": "clean",
+  "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_bytes": 0,
+  "tracked_changed_files": [],
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_files": [],
+  "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d",
+  "source_stable": true,
+  "source": {
+    "collected_at": "2026-12-16T12:21:38.710Z",
+    "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_bytes": 0,
+    "tracked_changed_files": [],
+    "untracked_files_count": 0,
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit/frontend-visual-metrics-remediation-final.json"
+    ],
+    "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d"
+  },
+  "source_end": {
+    "collected_at": "2026-12-16T12:23:13.562Z",
+    "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d",
+    "untracked_files_count": 0
+  }
+}

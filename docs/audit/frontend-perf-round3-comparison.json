@@ -1,0 +1,2830 @@
+{
+  "audit_schema": "data2x.frontend-perf-round3-comparison/v1",
+  "generatedAt": "2026-12-16T16:22:17.275Z",
+  "baseline_file": "docs/audit/frontend-perf-baseline-round3-final.json",
+  "after_file": "docs/audit/frontend-perf-after-round3-final.json",
+  "environment": {
+    "baseline": {
+      "git_head": "b80b10469ce28348ff4cf16d4645b594bb097823",
+      "source_state": "dirty",
+      "source_stable": false,
+      "served_index": "/assets/index-BcLho6YF.js",
+      "served_index_sha256": "df42368742162d7d803f2616a39d7ba0391704e1a582e133a68f7def605ad60b",
+      "served_assets_stable": true,
+      "rendering": "software",
+      "gpu_verified": false,
+      "browser": "159.0.4402.55",
+      "dpr": 1,
+      "base_url": "http://127.0.0.1:18879"
+    },
+    "after": {
+      "git_head": "550c030c27d94c88d7a5d31d2dc1b171e4594509",
+      "source_state": "clean",
+      "source_stable": true,
+      "served_index": "/assets/index-CwvKSD9e.js",
+      "served_index_sha256": "9b587a94c2dd7687f7f305a1654be99c0602f4c11624fe02d9c8e7fe0beed026",
+      "served_assets_stable": true,
+      "rendering": "software",
+      "gpu_verified": false,
+      "browser": "159.0.4402.55",
+      "dpr": 1,
+      "base_url": "http://127.0.0.1:18877"
+    }
+  },
+  "flags": {
+    "same_browser": true,
+    "same_rendering": true,
+    "same_dpr": true,
+    "baseline_source_stable": false,
+    "after_source_stable": true,
+    "baseline_served_assets_stable": true,
+    "after_served_assets_stable": true,
+    "same_served_index": false,
+    "baseline_index_note": "baseline 旧 dist 被覆盖，改用 git archive HEAD(b80b104) 仓外重建的旧前端 + 18879 反代到旧后端；基线 served_index 是重建产物，与旧 QA index-BKlIusGy.js 同源码同字节数（内容 hash 可能因构建非确定性不同）。",
+    "comparable": true
+  },
+  "comparable_note": "同一浏览器/同一软件渲染/同一 DPR/两边 served assets 稳定/前后 bundle 不同 → 可作为同环境前后对比；仍为 headless 软件渲染实验室数据，不是真实用户 P75。",
+  "metric_notes": {
+    "phase_stats": "阶段墙钟（ms）：load=导航到列表/表单就绪；search-input=点击搜索框→键入→防抖/URL/重渲染完成；status-filter=select 切换→URL/重渲染；load-more-N=点「加载更早」→第 N+1 批 DOM 完成；keyword-search=在历史输入框键入关键词；status-filter(Runs)=点状态 chip。",
+    "inp": "web_vitals_onINP=window.__d2xPerf.snapshot().inp.value；per_sample_max_interaction=Event Timing(interactionId!=0) 每样本最大 duration（inputDelay+processing+presentation）；均来自真实可执行交互。",
+    "long_tasks": "Long Tasks API（浏览器 PerformanceObserver longtask）；trace 中另一个口径为顶层 RunTask(ThreadControllerImpl::RunTask) + BlinkScheduler_PerformMicrotaskCheckpoint 的 >=50ms 任务，见各场景 trace。",
+    "api_wait": "load_api_wait_sum_ms=load 阶段内所有 /api/* 请求 duration 之和（Node 侧，不含 /api/diag），不等于墙钟；并发时 sum 可大于墙钟。",
+    "cpu_profile": "V8 CPU Profiler 1ms 采样，仅每场景第 1 个 measured 样本（与 trace 同一样本）；详细 top_self/by_phase 在各报告 scenarios[].cpu_profile。",
+    "samples": "每场景 warmup 1 + measured 3（全新 context 冷缓存）；n=3 时 P95=max；P75/P95 仅作实验室参考。"
+  },
+  "limitations": [
+    "headless 软件渲染（gpu_verified=false），不是真实 GPU 性能；不代表生产用户 P75。",
+    "Mock 数据（Jobs 2000 条、Doris 2500/120 张表）与真实 QA 数据分场景标注；不代表真实 Doris/HANA 延迟。",
+    "390×844 为视口模拟，不是真实触屏/移动 CPU。",
+    "baseline 为 b80b104 HEAD 重建的旧前端 + 18879 反代旧后端；旧 QA dist 在采集前被其他 agent 的 build 覆盖，无法原样重放旧 bundle（同源码重建）。baseline 采集期间主工作区有其它 agent 未提交改动，故 worktree_clean/source_stable=false；基线 served assets 自身稳定（served_assets_stable=true）。",
+    "after 若后端仍是旧二进制，/api/runs/all cursor 请求会得到旧响应并自动回退 legacy 按天分页，Runs 的 API 数量/长任务未必体现 cursor 收益；需在 after 证据的 backend/qa 字段核对。",
+    "共享机器上其它 agent 构建/测试会带来噪声；每场景保留全部原始 samples（见两份 JSON）。"
+  ],
+  "rows": [
+    {
+      "id": "jobs-list-2000-mock",
+      "title": "Jobs 列表（mock 2000 条任务）+ 真实搜索键入 + 状态筛选",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "data_source": {
+        "kind": "mocked",
+        "mocked": [
+          "GET /api/jobs → 2000 条合成任务（克隆真实 QA 任务形状）"
+        ],
+        "real": [
+          "/api/chains",
+          "/api/runs?limit=80",
+          "/api/job-graph",
+          "/api/connections"
+        ],
+        "note": "任务列表为 Mock；其余接口/页面代码为真实 QA"
+      },
+      "phases": {
+        "load": {
+          "baseline": {
+            "n": 3,
+            "median": 16579,
+            "p75": 18716,
+            "p95": 18716,
+            "max": 18716
+          },
+          "after": {
+            "n": 3,
+            "median": 2099,
+            "p75": 2554,
+            "p95": 2554,
+            "max": 2554
+          },
+          "median": {
+            "baseline": 16579,
+            "after": 2099,
+            "delta": -14480,
+            "change_pct": -87.3
+          },
+          "p75": {
+            "baseline": 18716,
+            "after": 2554,
+            "delta": -16162,
+            "change_pct": -86.4
+          },
+          "max": {
+            "baseline": 18716,
+            "after": 2554,
+            "delta": -16162,
+            "change_pct": -86.4
+          }
+        },
+        "search-input": {
+          "baseline": {
+            "n": 3,
+            "median": 2172,
+            "p75": 2460,
+            "p95": 2460,
+            "max": 2460
+          },
+          "after": {
+            "n": 3,
+            "median": 956,
+            "p75": 972,
+            "p95": 972,
+            "max": 972
+          },
+          "median": {
+            "baseline": 2172,
+            "after": 956,
+            "delta": -1216,
+            "change_pct": -56
+          },
+          "p75": {
+            "baseline": 2460,
+            "after": 972,
+            "delta": -1488,
+            "change_pct": -60.5
+          },
+          "max": {
+            "baseline": 2460,
+            "after": 972,
+            "delta": -1488,
+            "change_pct": -60.5
+          }
+        },
+        "status-filter": {
+          "baseline": {
+            "n": 3,
+            "median": 1075,
+            "p75": 1159,
+            "p95": 1159,
+            "max": 1159
+          },
+          "after": {
+            "n": 3,
+            "median": 176,
+            "p75": 328,
+            "p95": 328,
+            "max": 328
+          },
+          "median": {
+            "baseline": 1075,
+            "after": 176,
+            "delta": -899,
+            "change_pct": -83.6
+          },
+          "p75": {
+            "baseline": 1159,
+            "after": 328,
+            "delta": -831,
+            "change_pct": -71.7
+          },
+          "max": {
+            "baseline": 1159,
+            "after": 328,
+            "delta": -831,
+            "change_pct": -71.7
+          }
+        }
+      },
+      "metrics": {
+        "web_vitals_onINP_median": {
+          "baseline": 704,
+          "after": 184,
+          "median": {
+            "baseline": 704,
+            "after": 184,
+            "delta": -520,
+            "change_pct": -73.9
+          }
+        },
+        "per_sample_max_interaction_median": {
+          "baseline": 704,
+          "after": 184,
+          "median": {
+            "baseline": 704,
+            "after": 184,
+            "delta": -520,
+            "change_pct": -73.9
+          }
+        },
+        "interaction_event_median": {
+          "baseline": 704,
+          "after": 184,
+          "median": {
+            "baseline": 704,
+            "after": 184,
+            "delta": -520,
+            "change_pct": -73.9
+          }
+        },
+        "long_task_count_median": {
+          "baseline": 7,
+          "after": 5,
+          "median": {
+            "baseline": 7,
+            "after": 5,
+            "delta": -2,
+            "change_pct": -28.6
+          }
+        },
+        "long_task_max_median": {
+          "baseline": 12946,
+          "after": 249,
+          "median": {
+            "baseline": 12946,
+            "after": 249,
+            "delta": -12697,
+            "change_pct": -98.1
+          }
+        },
+        "long_task_max_of_max": {
+          "baseline": 13328,
+          "after": 543,
+          "median": {
+            "baseline": 13328,
+            "after": 543,
+            "delta": -12785,
+            "change_pct": -95.9
+          }
+        },
+        "long_task_total_median": {
+          "baseline": 15245,
+          "after": 1057,
+          "median": {
+            "baseline": 15245,
+            "after": 1057,
+            "delta": -14188,
+            "change_pct": -93.1
+          }
+        },
+        "loaf_max_median": {
+          "baseline": 13284,
+          "after": 460.8,
+          "median": {
+            "baseline": 13284,
+            "after": 460.8,
+            "delta": -12823.2,
+            "change_pct": -96.5
+          }
+        },
+        "loaf_blocking_max_median": {
+          "baseline": 13216.6,
+          "after": 377.8,
+          "median": {
+            "baseline": 13216.6,
+            "after": 377.8,
+            "delta": -12838.8,
+            "change_pct": -97.1
+          }
+        },
+        "api_count_median": {
+          "baseline": 8,
+          "after": 8,
+          "median": {
+            "baseline": 8,
+            "after": 8,
+            "delta": 0,
+            "change_pct": 0
+          }
+        },
+        "load_api_wait_sum_median": {
+          "baseline": 1842,
+          "after": 1405,
+          "median": {
+            "baseline": 1842,
+            "after": 1405,
+            "delta": -437,
+            "change_pct": -23.7
+          }
+        },
+        "dom_nodes_median": {
+          "baseline": 533,
+          "after": 533,
+          "median": {
+            "baseline": 533,
+            "after": 533,
+            "delta": 0,
+            "change_pct": 0
+          }
+        },
+        "memory_used_mb_median": {
+          "baseline": 13.27,
+          "after": 14.24,
+          "median": {
+            "baseline": 13.27,
+            "after": 14.24,
+            "delta": 0.97,
+            "change_pct": 7.3
+          }
+        }
+      },
+      "after_measured_ok": "3/3",
+      "baseline_measured_ok": "3/3",
+      "after_trace_files": [
+        {
+          "scenario": "jobs-list-2000-mock",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "after-jobs-list-2000-mock-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/after-jobs-list-2000-mock-desktop.trace.json.gz",
+            "raw_bytes": 7687373,
+            "gz_bytes": 698475,
+            "events": 36246
+          }
+        }
+      ],
+      "baseline_trace_files": [
+        {
+          "scenario": "jobs-list-2000-mock",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "baseline-jobs-list-2000-mock-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/baseline-jobs-list-2000-mock-desktop.trace.json.gz",
+            "raw_bytes": 8692315,
+            "gz_bytes": 789692,
+            "events": 40084
+          }
+        }
+      ],
+      "notes": null
+    },
+    {
+      "id": "jobs-list-real",
+      "title": "Jobs 列表（真实 QA 数据）+ 真实搜索键入 + 状态筛选",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "data_source": {
+        "kind": "real",
+        "mocked": [],
+        "real": [
+          "/api/jobs（真实 QA 全部 123 条）",
+          "/api/chains",
+          "/api/runs?limit=80",
+          "/api/job-graph",
+          "/api/connections"
+        ],
+        "note": "全部真实 QA 数据，只读"
+      },
+      "phases": {
+        "load": {
+          "baseline": {
+            "n": 3,
+            "median": 3822,
+            "p75": 5129,
+            "p95": 5129,
+            "max": 5129
+          },
+          "after": {
+            "n": 3,
+            "median": 2206,
+            "p75": 2618,
+            "p95": 2618,
+            "max": 2618
+          },
+          "median": {
+            "baseline": 3822,
+            "after": 2206,
+            "delta": -1616,
+            "change_pct": -42.3
+          },
+          "p75": {
+            "baseline": 5129,
+            "after": 2618,
+            "delta": -2511,
+            "change_pct": -49
+          },
+          "max": {
+            "baseline": 5129,
+            "after": 2618,
+            "delta": -2511,
+            "change_pct": -49
+          }
+        },
+        "search-input": {
+          "baseline": {
+            "n": 3,
+            "median": 3328,
+            "p75": 3874,
+            "p95": 3874,
+            "max": 3874
+          },
+          "after": {
+            "n": 3,
+            "median": 1081,
+            "p75": 1565,
+            "p95": 1565,
+            "max": 1565
+          },
+          "median": {
+            "baseline": 3328,
+            "after": 1081,
+            "delta": -2247,
+            "change_pct": -67.5
+          },
+          "p75": {
+            "baseline": 3874,
+            "after": 1565,
+            "delta": -2309,
+            "change_pct": -59.6
+          },
+          "max": {
+            "baseline": 3874,
+            "after": 1565,
+            "delta": -2309,
+            "change_pct": -59.6
+          }
+        },
+        "status-filter": {
+          "baseline": {
+            "n": 3,
+            "median": 904,
+            "p75": 970,
+            "p95": 970,
+            "max": 970
+          },
+          "after": {
+            "n": 3,
+            "median": 97,
+            "p75": 179,
+            "p95": 179,
+            "max": 179
+          },
+          "median": {
+            "baseline": 904,
+            "after": 97,
+            "delta": -807,
+            "change_pct": -89.3
+          },
+          "p75": {
+            "baseline": 970,
+            "after": 179,
+            "delta": -791,
+            "change_pct": -81.5
+          },
+          "max": {
+            "baseline": 970,
+            "after": 179,
+            "delta": -791,
+            "change_pct": -81.5
+          }
+        }
+      },
+      "metrics": {
+        "web_vitals_onINP_median": {
+          "baseline": 2080,
+          "after": 416,
+          "median": {
+            "baseline": 2080,
+            "after": 416,
+            "delta": -1664,
+            "change_pct": -80
+          }
+        },
+        "per_sample_max_interaction_median": {
+          "baseline": 2080,
+          "after": 416,
+          "median": {
+            "baseline": 2080,
+            "after": 416,
+            "delta": -1664,
+            "change_pct": -80
+          }
+        },
+        "interaction_event_median": {
+          "baseline": 1168,
+          "after": 272,
+          "median": {
+            "baseline": 1168,
+            "after": 272,
+            "delta": -896,
+            "change_pct": -76.7
+          }
+        },
+        "long_task_count_median": {
+          "baseline": 8,
+          "after": 5,
+          "median": {
+            "baseline": 8,
+            "after": 5,
+            "delta": -3,
+            "change_pct": -37.5
+          }
+        },
+        "long_task_max_median": {
+          "baseline": 1327,
+          "after": 580,
+          "median": {
+            "baseline": 1327,
+            "after": 580,
+            "delta": -747,
+            "change_pct": -56.3
+          }
+        },
+        "long_task_max_of_max": {
+          "baseline": 1691,
+          "after": 750,
+          "median": {
+            "baseline": 1691,
+            "after": 750,
+            "delta": -941,
+            "change_pct": -55.6
+          }
+        },
+        "long_task_total_median": {
+          "baseline": 3393,
+          "after": 992,
+          "median": {
+            "baseline": 3393,
+            "after": 992,
+            "delta": -2401,
+            "change_pct": -70.8
+          }
+        },
+        "loaf_max_median": {
+          "baseline": 1350.4,
+          "after": 662.5,
+          "median": {
+            "baseline": 1350.4,
+            "after": 662.5,
+            "delta": -687.9,
+            "change_pct": -50.9
+          }
+        },
+        "loaf_blocking_max_median": {
+          "baseline": 1282,
+          "after": 533.4,
+          "median": {
+            "baseline": 1282,
+            "after": 533.4,
+            "delta": -748.6,
+            "change_pct": -58.4
+          }
+        },
+        "api_count_median": {
+          "baseline": 8,
+          "after": 8,
+          "median": {
+            "baseline": 8,
+            "after": 8,
+            "delta": 0,
+            "change_pct": 0
+          }
+        },
+        "load_api_wait_sum_median": {
+          "baseline": 2202,
+          "after": 313,
+          "median": {
+            "baseline": 2202,
+            "after": 313,
+            "delta": -1889,
+            "change_pct": -85.8
+          }
+        },
+        "dom_nodes_median": {
+          "baseline": 280,
+          "after": 280,
+          "median": {
+            "baseline": 280,
+            "after": 280,
+            "delta": 0,
+            "change_pct": 0
+          }
+        },
+        "memory_used_mb_median": {
+          "baseline": 7.41,
+          "after": 7.38,
+          "median": {
+            "baseline": 7.41,
+            "after": 7.38,
+            "delta": -0.03,
+            "change_pct": -0.4
+          }
+        }
+      },
+      "after_measured_ok": "3/3",
+      "baseline_measured_ok": "3/3",
+      "after_trace_files": [
+        {
+          "scenario": "jobs-list-real",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "after-jobs-list-real-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/after-jobs-list-real-desktop.trace.json.gz",
+            "raw_bytes": 7805458,
+            "gz_bytes": 706733,
+            "events": 36016
+          }
+        }
+      ],
+      "baseline_trace_files": [
+        {
+          "scenario": "jobs-list-real",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "baseline-jobs-list-real-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/baseline-jobs-list-real-desktop.trace.json.gz",
+            "raw_bytes": 8437583,
+            "gz_bytes": 779210,
+            "events": 38802
+          }
+        }
+      ],
+      "notes": null
+    },
+    {
+      "id": "jobs-list-2000-mock-mobile",
+      "title": "Jobs 列表（mock 2000 条任务）@390×844 + 搜索 + 状态筛选",
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844
+      },
+      "data_source": {
+        "kind": "mocked",
+        "mocked": [
+          "GET /api/jobs → 2000 条合成任务"
+        ],
+        "real": [
+          "其余配套接口与页面代码"
+        ],
+        "note": "390×844 视口模拟（非真实触屏/移动 CPU）"
+      },
+      "phases": {
+        "load": {
+          "baseline": {
+            "n": 3,
+            "median": 16346,
+            "p75": 22054,
+            "p95": 22054,
+            "max": 22054
+          },
+          "after": {
+            "n": 3,
+            "median": 1303,
+            "p75": 1553,
+            "p95": 1553,
+            "max": 1553
+          },
+          "median": {
+            "baseline": 16346,
+            "after": 1303,
+            "delta": -15043,
+            "change_pct": -92
+          },
+          "p75": {
+            "baseline": 22054,
+            "after": 1553,
+            "delta": -20501,
+            "change_pct": -93
+          },
+          "max": {
+            "baseline": 22054,
+            "after": 1553,
+            "delta": -20501,
+            "change_pct": -93
+          }
+        },
+        "search-input": {
+          "baseline": {
+            "n": 3,
+            "median": 1863,
+            "p75": 2155,
+            "p95": 2155,
+            "max": 2155
+          },
+          "after": {
+            "n": 3,
+            "median": 548,
+            "p75": 885,
+            "p95": 885,
+            "max": 885
+          },
+          "median": {
+            "baseline": 1863,
+            "after": 548,
+            "delta": -1315,
+            "change_pct": -70.6
+          },
+          "p75": {
+            "baseline": 2155,
+            "after": 885,
+            "delta": -1270,
+            "change_pct": -58.9
+          },
+          "max": {
+            "baseline": 2155,
+            "after": 885,
+            "delta": -1270,
+            "change_pct": -58.9
+          }
+        },
+        "status-filter": {
+          "baseline": {
+            "n": 3,
+            "median": 855,
+            "p75": 882,
+            "p95": 882,
+            "max": 882
+          },
+          "after": {
+            "n": 3,
+            "median": 78,
+            "p75": 196,
+            "p95": 196,
+            "max": 196
+          },
+          "median": {
+            "baseline": 855,
+            "after": 78,
+            "delta": -777,
+            "change_pct": -90.9
+          },
+          "p75": {
+            "baseline": 882,
+            "after": 196,
+            "delta": -686,
+            "change_pct": -77.8
+          },
+          "max": {
+            "baseline": 882,
+            "after": 196,
+            "delta": -686,
+            "change_pct": -77.8
+          }
+        }
+      },
+      "metrics": {
+        "web_vitals_onINP_median": {
+          "baseline": 24,
+          "after": 40,
+          "median": {
+            "baseline": 24,
+            "after": 40,
+            "delta": 16,
+            "change_pct": 66.7
+          }
+        },
+        "per_sample_max_interaction_median": {
+          "baseline": 24,
+          "after": 40,
+          "median": {
+            "baseline": 24,
+            "after": 40,
+            "delta": 16,
+            "change_pct": 66.7
+          }
+        },
+        "interaction_event_median": {
+          "baseline": 24,
+          "after": 40,
+          "median": {
+            "baseline": 24,
+            "after": 40,
+            "delta": 16,
+            "change_pct": 66.7
+          }
+        },
+        "long_task_count_median": {
+          "baseline": 10,
+          "after": 3,
+          "median": {
+            "baseline": 10,
+            "after": 3,
+            "delta": -7,
+            "change_pct": -70
+          }
+        },
+        "long_task_max_median": {
+          "baseline": 11721,
+          "after": 252,
+          "median": {
+            "baseline": 11721,
+            "after": 252,
+            "delta": -11469,
+            "change_pct": -97.9
+          }
+        },
+        "long_task_max_of_max": {
+          "baseline": 16473,
+          "after": 338,
+          "median": {
+            "baseline": 16473,
+            "after": 338,
+            "delta": -16135,
+            "change_pct": -97.9
+          }
+        },
+        "long_task_total_median": {
+          "baseline": 14916,
+          "after": 512,
+          "median": {
+            "baseline": 14916,
+            "after": 512,
+            "delta": -14404,
+            "change_pct": -96.6
+          }
+        },
+        "loaf_max_median": {
+          "baseline": 12049.8,
+          "after": 363.4,
+          "median": {
+            "baseline": 12049.8,
+            "after": 363.4,
+            "delta": -11686.4,
+            "change_pct": -97
+          }
+        },
+        "loaf_blocking_max_median": {
+          "baseline": 11985.6,
+          "after": 312,
+          "median": {
+            "baseline": 11985.6,
+            "after": 312,
+            "delta": -11673.6,
+            "change_pct": -97.4
+          }
+        },
+        "api_count_median": {
+          "baseline": 8,
+          "after": 8,
+          "median": {
+            "baseline": 8,
+            "after": 8,
+            "delta": 0,
+            "change_pct": 0
+          }
+        },
+        "load_api_wait_sum_median": {
+          "baseline": 3355,
+          "after": 1380,
+          "median": {
+            "baseline": 3355,
+            "after": 1380,
+            "delta": -1975,
+            "change_pct": -58.9
+          }
+        },
+        "dom_nodes_median": {
+          "baseline": 534,
+          "after": 534,
+          "median": {
+            "baseline": 534,
+            "after": 534,
+            "delta": 0,
+            "change_pct": 0
+          }
+        },
+        "memory_used_mb_median": {
+          "baseline": 14.06,
+          "after": 12.13,
+          "median": {
+            "baseline": 14.06,
+            "after": 12.13,
+            "delta": -1.93,
+            "change_pct": -13.7
+          }
+        }
+      },
+      "after_measured_ok": "3/3",
+      "baseline_measured_ok": "3/3",
+      "after_trace_files": [
+        {
+          "scenario": "jobs-list-2000-mock-mobile",
+          "viewport": "mobile",
+          "rep": 1,
+          "file": {
+            "name": "after-jobs-list-2000-mock-mobile-mobile.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/after-jobs-list-2000-mock-mobile-mobile.trace.json.gz",
+            "raw_bytes": 7401845,
+            "gz_bytes": 649486,
+            "events": 34638
+          }
+        }
+      ],
+      "baseline_trace_files": [
+        {
+          "scenario": "jobs-list-2000-mock-mobile",
+          "viewport": "mobile",
+          "rep": 1,
+          "file": {
+            "name": "baseline-jobs-list-2000-mock-mobile-mobile.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/baseline-jobs-list-2000-mock-mobile-mobile.trace.json.gz",
+            "raw_bytes": 9971398,
+            "gz_bytes": 869843,
+            "events": 44903
+          }
+        }
+      ],
+      "notes": null
+    },
+    {
+      "id": "job-open-real",
+      "title": "Jobs 列表 → 点击「编辑」打开任务表单弹窗（真实数据）",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "data_source": {
+        "kind": "real",
+        "mocked": [],
+        "real": [
+          "/api/jobs、/api/jobs/:id、/api/chains 等真实 QA 只读"
+        ],
+        "note": "从真实任务列表点击第一张普通任务卡片的「编辑」；只读打开不保存"
+      },
+      "phases": {
+        "load-list": {
+          "baseline": {
+            "n": 3,
+            "median": 4083,
+            "p75": 4973,
+            "p95": 4973,
+            "max": 4973
+          },
+          "after": {
+            "n": 3,
+            "median": 2419,
+            "p75": 3089,
+            "p95": 3089,
+            "max": 3089
+          },
+          "median": {
+            "baseline": 4083,
+            "after": 2419,
+            "delta": -1664,
+            "change_pct": -40.8
+          },
+          "p75": {
+            "baseline": 4973,
+            "after": 3089,
+            "delta": -1884,
+            "change_pct": -37.9
+          },
+          "max": {
+            "baseline": 4973,
+            "after": 3089,
+            "delta": -1884,
+            "change_pct": -37.9
+          }
+        },
+        "click-edit-to-form-ready": {
+          "baseline": {
+            "n": 3,
+            "median": 4529,
+            "p75": 5395,
+            "p95": 5395,
+            "max": 5395
+          },
+          "after": {
+            "n": 3,
+            "median": 2453,
+            "p75": 2663,
+            "p95": 2663,
+            "max": 2663
+          },
+          "median": {
+            "baseline": 4529,
+            "after": 2453,
+            "delta": -2076,
+            "change_pct": -45.8
+          },
+          "p75": {
+            "baseline": 5395,
+            "after": 2663,
+            "delta": -2732,
+            "change_pct": -50.6
+          },
+          "max": {
+            "baseline": 5395,
+            "after": 2663,
+            "delta": -2732,
+            "change_pct": -50.6
+          }
+        },
+        "close-dialog": {
+          "baseline": {
+            "n": 3,
+            "median": 1451,
+            "p75": 1894,
+            "p95": 1894,
+            "max": 1894
+          },
+          "after": {
+            "n": 3,
+            "median": 416,
+            "p75": 1137,
+            "p95": 1137,
+            "max": 1137
+          },
+          "median": {
+            "baseline": 1451,
+            "after": 416,
+            "delta": -1035,
+            "change_pct": -71.3
+          },
+          "p75": {
+            "baseline": 1894,
+            "after": 1137,
+            "delta": -757,
+            "change_pct": -40
+          },
+          "max": {
+            "baseline": 1894,
+            "after": 1137,
+            "delta": -757,
+            "change_pct": -40
+          }
+        }
+      },
+      "metrics": {
+        "web_vitals_onINP_median": {
+          "baseline": 704,
+          "after": 520,
+          "median": {
+            "baseline": 704,
+            "after": 520,
+            "delta": -184,
+            "change_pct": -26.1
+          }
+        },
+        "per_sample_max_interaction_median": {
+          "baseline": 704,
+          "after": 520,
+          "median": {
+            "baseline": 704,
+            "after": 520,
+            "delta": -184,
+            "change_pct": -26.1
+          }
+        },
+        "interaction_event_median": {
+          "baseline": 552,
+          "after": 520,
+          "median": {
+            "baseline": 552,
+            "after": 520,
+            "delta": -32,
+            "change_pct": -5.8
+          }
+        },
+        "long_task_count_median": {
+          "baseline": 7,
+          "after": 8,
+          "median": {
+            "baseline": 7,
+            "after": 8,
+            "delta": 1,
+            "change_pct": 14.3
+          }
+        },
+        "long_task_max_median": {
+          "baseline": 1226,
+          "after": 1053,
+          "median": {
+            "baseline": 1226,
+            "after": 1053,
+            "delta": -173,
+            "change_pct": -14.1
+          }
+        },
+        "long_task_max_of_max": {
+          "baseline": 1418,
+          "after": 1182,
+          "median": {
+            "baseline": 1418,
+            "after": 1182,
+            "delta": -236,
+            "change_pct": -16.6
+          }
+        },
+        "long_task_total_median": {
+          "baseline": 2454,
+          "after": 2343,
+          "median": {
+            "baseline": 2454,
+            "after": 2343,
+            "delta": -111,
+            "change_pct": -4.5
+          }
+        },
+        "loaf_max_median": {
+          "baseline": 1758.4,
+          "after": 1168.8,
+          "median": {
+            "baseline": 1758.4,
+            "after": 1168.8,
+            "delta": -589.6,
+            "change_pct": -33.5
+          }
+        },
+        "loaf_blocking_max_median": {
+          "baseline": 1181.5,
+          "after": 1007.9,
+          "median": {
+            "baseline": 1181.5,
+            "after": 1007.9,
+            "delta": -173.6,
+            "change_pct": -14.7
+          }
+        },
+        "api_count_median": {
+          "baseline": 17,
+          "after": 17,
+          "median": {
+            "baseline": 17,
+            "after": 17,
+            "delta": 0,
+            "change_pct": 0
+          }
+        },
+        "load_api_wait_sum_median": {
+          "baseline": null,
+          "after": null,
+          "median": null
+        },
+        "dom_nodes_median": {
+          "baseline": 1037,
+          "after": 1037,
+          "median": {
+            "baseline": 1037,
+            "after": 1037,
+            "delta": 0,
+            "change_pct": 0
+          }
+        },
+        "memory_used_mb_median": {
+          "baseline": 8.41,
+          "after": 8.85,
+          "median": {
+            "baseline": 8.41,
+            "after": 8.85,
+            "delta": 0.44,
+            "change_pct": 5.2
+          }
+        }
+      },
+      "after_measured_ok": "3/3",
+      "baseline_measured_ok": "3/3",
+      "after_trace_files": [
+        {
+          "scenario": "job-open-real",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "after-job-open-real-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/after-job-open-real-desktop.trace.json.gz",
+            "raw_bytes": 9005263,
+            "gz_bytes": 799236,
+            "events": 41685
+          }
+        }
+      ],
+      "baseline_trace_files": [
+        {
+          "scenario": "job-open-real",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "baseline-job-open-real-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/baseline-job-open-real-desktop.trace.json.gz",
+            "raw_bytes": 9112612,
+            "gz_bytes": 833027,
+            "events": 41903
+          }
+        }
+      ],
+      "notes": null
+    },
+    {
+      "id": "tables-search",
+      "title": "任务表单 → 目标表 picker 键入 T_18 → 选择建议 T_1800 → 写入已有表加载字段（mock 2500 张表）",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "data_source": {
+        "kind": "mixed",
+        "mocked": [
+          "GET /api/connections → 真实连接 + mock Doris 999",
+          "GET .../connections/3/schemas/warehouses/tables → mock 2500 张表",
+          "columns / column-map mock"
+        ],
+        "real": [
+          "临时任务真实 POST 创建、GET 打开、结束 DELETE；页面为真实构建"
+        ],
+        "note": "Doris 元数据 mock；临时任务结束删除"
+      },
+      "phases": {
+        "open-editor": {
+          "baseline": {
+            "n": 3,
+            "median": 3898,
+            "p75": 4710,
+            "p95": 4710,
+            "max": 4710
+          },
+          "after": {
+            "n": 3,
+            "median": 2429,
+            "p75": 2727,
+            "p95": 2727,
+            "max": 2727
+          },
+          "median": {
+            "baseline": 3898,
+            "after": 2429,
+            "delta": -1469,
+            "change_pct": -37.7
+          },
+          "p75": {
+            "baseline": 4710,
+            "after": 2727,
+            "delta": -1983,
+            "change_pct": -42.1
+          },
+          "max": {
+            "baseline": 4710,
+            "after": 2727,
+            "delta": -1983,
+            "change_pct": -42.1
+          }
+        },
+        "picker-click-and-type-T_18-to-suggestions": {
+          "baseline": {
+            "n": 3,
+            "median": 2256,
+            "p75": 3239,
+            "p95": 3239,
+            "max": 3239
+          },
+          "after": {
+            "n": 3,
+            "median": 974,
+            "p75": 1247,
+            "p95": 1247,
+            "max": 1247
+          },
+          "median": {
+            "baseline": 2256,
+            "after": 974,
+            "delta": -1282,
+            "change_pct": -56.8
+          },
+          "p75": {
+            "baseline": 3239,
+            "after": 1247,
+            "delta": -1992,
+            "change_pct": -61.5
+          },
+          "max": {
+            "baseline": 3239,
+            "after": 1247,
+            "delta": -1992,
+            "change_pct": -61.5
+          }
+        },
+        "select-suggestion-to-applied": {
+          "baseline": {
+            "n": 3,
+            "median": 1245,
+            "p75": 1358,
+            "p95": 1358,
+            "max": 1358
+          },
+          "after": {
+            "n": 3,
+            "median": 245,
+            "p75": 667,
+            "p95": 667,
+            "max": 667
+          },
+          "median": {
+            "baseline": 1245,
+            "after": 245,
+            "delta": -1000,
+            "change_pct": -80.3
+          },
+          "p75": {
+            "baseline": 1358,
+            "after": 667,
+            "delta": -691,
+            "change_pct": -50.9
+          },
+          "max": {
+            "baseline": 1358,
+            "after": 667,
+            "delta": -691,
+            "change_pct": -50.9
+          }
+        },
+        "apply-existing-to-columns-loaded": {
+          "baseline": {
+            "n": 3,
+            "median": 1126,
+            "p75": 1236,
+            "p95": 1236,
+            "max": 1236
+          },
+          "after": {
+            "n": 3,
+            "median": 661,
+            "p75": 822,
+            "p95": 822,
+            "max": 822
+          },
+          "median": {
+            "baseline": 1126,
+            "after": 661,
+            "delta": -465,
+            "change_pct": -41.3
+          },
+          "p75": {
+            "baseline": 1236,
+            "after": 822,
+            "delta": -414,
+            "change_pct": -33.5
+          },
+          "max": {
+            "baseline": 1236,
+            "after": 822,
+            "delta": -414,
+            "change_pct": -33.5
+          }
+        }
+      },
+      "metrics": {
+        "web_vitals_onINP_median": {
+          "baseline": 1048,
+          "after": 416,
+          "median": {
+            "baseline": 1048,
+            "after": 416,
+            "delta": -632,
+            "change_pct": -60.3
+          }
+        },
+        "per_sample_max_interaction_median": {
+          "baseline": 1048,
+          "after": 416,
+          "median": {
+            "baseline": 1048,
+            "after": 416,
+            "delta": -632,
+            "change_pct": -60.3
+          }
+        },
+        "interaction_event_median": {
+          "baseline": 712,
+          "after": 280,
+          "median": {
+            "baseline": 712,
+            "after": 280,
+            "delta": -432,
+            "change_pct": -60.7
+          }
+        },
+        "long_task_count_median": {
+          "baseline": 7,
+          "after": 7,
+          "median": {
+            "baseline": 7,
+            "after": 7,
+            "delta": 0,
+            "change_pct": 0
+          }
+        },
+        "long_task_max_median": {
+          "baseline": 843,
+          "after": 520,
+          "median": {
+            "baseline": 843,
+            "after": 520,
+            "delta": -323,
+            "change_pct": -38.3
+          }
+        },
+        "long_task_max_of_max": {
+          "baseline": 1115,
+          "after": 715,
+          "median": {
+            "baseline": 1115,
+            "after": 715,
+            "delta": -400,
+            "change_pct": -35.9
+          }
+        },
+        "long_task_total_median": {
+          "baseline": 2824,
+          "after": 1508,
+          "median": {
+            "baseline": 2824,
+            "after": 1508,
+            "delta": -1316,
+            "change_pct": -46.6
+          }
+        },
+        "loaf_max_median": {
+          "baseline": 929.5,
+          "after": 724.9,
+          "median": {
+            "baseline": 929.5,
+            "after": 724.9,
+            "delta": -204.6,
+            "change_pct": -22
+          }
+        },
+        "loaf_blocking_max_median": {
+          "baseline": 816.6,
+          "after": 616.3,
+          "median": {
+            "baseline": 816.6,
+            "after": 616.3,
+            "delta": -200.3,
+            "change_pct": -24.5
+          }
+        },
+        "api_count_median": {
+          "baseline": 24,
+          "after": 20,
+          "median": {
+            "baseline": 24,
+            "after": 20,
+            "delta": -4,
+            "change_pct": -16.7
+          }
+        },
+        "load_api_wait_sum_median": {
+          "baseline": null,
+          "after": null,
+          "median": null
+        },
+        "dom_nodes_median": {
+          "baseline": 1478,
+          "after": 1482,
+          "median": {
+            "baseline": 1478,
+            "after": 1482,
+            "delta": 4,
+            "change_pct": 0.3
+          }
+        },
+        "memory_used_mb_median": {
+          "baseline": 8.42,
+          "after": 10.44,
+          "median": {
+            "baseline": 8.42,
+            "after": 10.44,
+            "delta": 2.02,
+            "change_pct": 24
+          }
+        }
+      },
+      "after_measured_ok": "3/3",
+      "baseline_measured_ok": "3/3",
+      "after_trace_files": [
+        {
+          "scenario": "tables-search",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "after-tables-search-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/after-tables-search-desktop.trace.json.gz",
+            "raw_bytes": 11254737,
+            "gz_bytes": 1045404,
+            "events": 51643
+          }
+        }
+      ],
+      "baseline_trace_files": [
+        {
+          "scenario": "tables-search",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "baseline-tables-search-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/baseline-tables-search-desktop.trace.json.gz",
+            "raw_bytes": 11546577,
+            "gz_bytes": 1083849,
+            "events": 52420
+          }
+        }
+      ],
+      "notes": null
+    },
+    {
+      "id": "target-switch",
+      "title": "任务表单 → 目标连接切到 mock Doris 999 → 触发新库目标表搜索",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "data_source": {
+        "kind": "mixed",
+        "mocked": [
+          "GET /api/connections → 真实 + mock 999",
+          "connections/999/schemas/warehouses2/tables → mock 120 张表"
+        ],
+        "real": [
+          "临时任务真实创建/打开；页面真实构建"
+        ],
+        "note": "连接 999 与其元数据为 mock；临时任务结束删除"
+      },
+      "phases": {
+        "open-editor": {
+          "baseline": {
+            "n": 3,
+            "median": 4477,
+            "p75": 5062,
+            "p95": 5062,
+            "max": 5062
+          },
+          "after": {
+            "n": 3,
+            "median": 2229,
+            "p75": 2606,
+            "p95": 2606,
+            "max": 2606
+          },
+          "median": {
+            "baseline": 4477,
+            "after": 2229,
+            "delta": -2248,
+            "change_pct": -50.2
+          },
+          "p75": {
+            "baseline": 5062,
+            "after": 2606,
+            "delta": -2456,
+            "change_pct": -48.5
+          },
+          "max": {
+            "baseline": 5062,
+            "after": 2606,
+            "delta": -2456,
+            "change_pct": -48.5
+          }
+        },
+        "change-connection-to-999-ready": {
+          "baseline": {
+            "n": 3,
+            "median": 250,
+            "p75": 606,
+            "p95": 606,
+            "max": 606
+          },
+          "after": {
+            "n": 3,
+            "median": 83,
+            "p75": 84,
+            "p95": 84,
+            "max": 84
+          },
+          "median": {
+            "baseline": 250,
+            "after": 83,
+            "delta": -167,
+            "change_pct": -66.8
+          },
+          "p75": {
+            "baseline": 606,
+            "after": 84,
+            "delta": -522,
+            "change_pct": -86.1
+          },
+          "max": {
+            "baseline": 606,
+            "after": 84,
+            "delta": -522,
+            "change_pct": -86.1
+          }
+        }
+      },
+      "metrics": {
+        "web_vitals_onINP_median": {
+          "baseline": null,
+          "after": null,
+          "median": null
+        },
+        "per_sample_max_interaction_median": {
+          "baseline": null,
+          "after": null,
+          "median": null
+        },
+        "interaction_event_median": {
+          "baseline": null,
+          "after": null,
+          "median": null
+        },
+        "long_task_count_median": {
+          "baseline": 6,
+          "after": 5,
+          "median": {
+            "baseline": 6,
+            "after": 5,
+            "delta": -1,
+            "change_pct": -16.7
+          }
+        },
+        "long_task_max_median": {
+          "baseline": 592,
+          "after": 541,
+          "median": {
+            "baseline": 592,
+            "after": 541,
+            "delta": -51,
+            "change_pct": -8.6
+          }
+        },
+        "long_task_max_of_max": {
+          "baseline": 837,
+          "after": 644,
+          "median": {
+            "baseline": 837,
+            "after": 644,
+            "delta": -193,
+            "change_pct": -23.1
+          }
+        },
+        "long_task_total_median": {
+          "baseline": 1721,
+          "after": 964,
+          "median": {
+            "baseline": 1721,
+            "after": 964,
+            "delta": -757,
+            "change_pct": -44
+          }
+        },
+        "loaf_max_median": {
+          "baseline": 933.3,
+          "after": 877.6,
+          "median": {
+            "baseline": 933.3,
+            "after": 877.6,
+            "delta": -55.7,
+            "change_pct": -6
+          }
+        },
+        "loaf_blocking_max_median": {
+          "baseline": 547.4,
+          "after": 600.2,
+          "median": {
+            "baseline": 547.4,
+            "after": 600.2,
+            "delta": 52.8,
+            "change_pct": 9.6
+          }
+        },
+        "api_count_median": {
+          "baseline": 15,
+          "after": 15,
+          "median": {
+            "baseline": 15,
+            "after": 15,
+            "delta": 0,
+            "change_pct": 0
+          }
+        },
+        "load_api_wait_sum_median": {
+          "baseline": null,
+          "after": null,
+          "median": null
+        },
+        "dom_nodes_median": {
+          "baseline": 1469,
+          "after": 1473,
+          "median": {
+            "baseline": 1469,
+            "after": 1473,
+            "delta": 4,
+            "change_pct": 0.3
+          }
+        },
+        "memory_used_mb_median": {
+          "baseline": 7.29,
+          "after": 7.78,
+          "median": {
+            "baseline": 7.29,
+            "after": 7.78,
+            "delta": 0.49,
+            "change_pct": 6.7
+          }
+        }
+      },
+      "after_measured_ok": "3/3",
+      "baseline_measured_ok": "3/3",
+      "after_trace_files": [
+        {
+          "scenario": "target-switch",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "after-target-switch-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/after-target-switch-desktop.trace.json.gz",
+            "raw_bytes": 7351645,
+            "gz_bytes": 669765,
+            "events": 34615
+          }
+        }
+      ],
+      "baseline_trace_files": [
+        {
+          "scenario": "target-switch",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "baseline-target-switch-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/baseline-target-switch-desktop.trace.json.gz",
+            "raw_bytes": 7393242,
+            "gz_bytes": 680937,
+            "events": 34453
+          }
+        }
+      ],
+      "notes": null
+    },
+    {
+      "id": "edit-save",
+      "title": "编辑任务页 → 改名 → 点击保存（真实 PUT，/jobs/:id 整页）",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "data_source": {
+        "kind": "mixed",
+        "mocked": [
+          "Doris 元数据 mock（与旧脚本一致，避免真实 Doris 噪声）"
+        ],
+        "real": [
+          "临时任务真实创建、改名为唯一名称、真实 PUT 保存、GET 回读、结束 DELETE"
+        ],
+        "note": "落库只写 qa_r3_* 临时任务"
+      },
+      "phases": {
+        "open-editor": {
+          "baseline": {
+            "n": 3,
+            "median": 7043,
+            "p75": 7467,
+            "p95": 7467,
+            "max": 7467
+          },
+          "after": {
+            "n": 3,
+            "median": 2485,
+            "p75": 3569,
+            "p95": 3569,
+            "max": 3569
+          },
+          "median": {
+            "baseline": 7043,
+            "after": 2485,
+            "delta": -4558,
+            "change_pct": -64.7
+          },
+          "p75": {
+            "baseline": 7467,
+            "after": 3569,
+            "delta": -3898,
+            "change_pct": -52.2
+          },
+          "max": {
+            "baseline": 7467,
+            "after": 3569,
+            "delta": -3898,
+            "change_pct": -52.2
+          }
+        },
+        "fill-name": {
+          "baseline": {
+            "n": 3,
+            "median": 245,
+            "p75": 246,
+            "p95": 246,
+            "max": 246
+          },
+          "after": {
+            "n": 3,
+            "median": 26,
+            "p75": 183,
+            "p95": 183,
+            "max": 183
+          },
+          "median": {
+            "baseline": 245,
+            "after": 26,
+            "delta": -219,
+            "change_pct": -89.4
+          },
+          "p75": {
+            "baseline": 246,
+            "after": 183,
+            "delta": -63,
+            "change_pct": -25.6
+          },
+          "max": {
+            "baseline": 246,
+            "after": 183,
+            "delta": -63,
+            "change_pct": -25.6
+          }
+        },
+        "click-save-to-jobs-list": {
+          "baseline": {
+            "n": 3,
+            "median": 4635,
+            "p75": 5427,
+            "p95": 5427,
+            "max": 5427
+          },
+          "after": {
+            "n": 3,
+            "median": 1674,
+            "p75": 1796,
+            "p95": 1796,
+            "max": 1796
+          },
+          "median": {
+            "baseline": 4635,
+            "after": 1674,
+            "delta": -2961,
+            "change_pct": -63.9
+          },
+          "p75": {
+            "baseline": 5427,
+            "after": 1796,
+            "delta": -3631,
+            "change_pct": -66.9
+          },
+          "max": {
+            "baseline": 5427,
+            "after": 1796,
+            "delta": -3631,
+            "change_pct": -66.9
+          }
+        }
+      },
+      "metrics": {
+        "web_vitals_onINP_median": {
+          "baseline": 760,
+          "after": 360,
+          "median": {
+            "baseline": 760,
+            "after": 360,
+            "delta": -400,
+            "change_pct": -52.6
+          }
+        },
+        "per_sample_max_interaction_median": {
+          "baseline": 760,
+          "after": 360,
+          "median": {
+            "baseline": 760,
+            "after": 360,
+            "delta": -400,
+            "change_pct": -52.6
+          }
+        },
+        "interaction_event_median": {
+          "baseline": 760,
+          "after": 360,
+          "median": {
+            "baseline": 760,
+            "after": 360,
+            "delta": -400,
+            "change_pct": -52.6
+          }
+        },
+        "long_task_count_median": {
+          "baseline": 10,
+          "after": 8,
+          "median": {
+            "baseline": 10,
+            "after": 8,
+            "delta": -2,
+            "change_pct": -20
+          }
+        },
+        "long_task_max_median": {
+          "baseline": 1265,
+          "after": 499,
+          "median": {
+            "baseline": 1265,
+            "after": 499,
+            "delta": -766,
+            "change_pct": -60.6
+          }
+        },
+        "long_task_max_of_max": {
+          "baseline": 1568,
+          "after": 584,
+          "median": {
+            "baseline": 1568,
+            "after": 584,
+            "delta": -984,
+            "change_pct": -62.8
+          }
+        },
+        "long_task_total_median": {
+          "baseline": 4502,
+          "after": 1465,
+          "median": {
+            "baseline": 4502,
+            "after": 1465,
+            "delta": -3037,
+            "change_pct": -67.5
+          }
+        },
+        "loaf_max_median": {
+          "baseline": 1479.3,
+          "after": 665.5,
+          "median": {
+            "baseline": 1479.3,
+            "after": 665.5,
+            "delta": -813.8,
+            "change_pct": -55
+          }
+        },
+        "loaf_blocking_max_median": {
+          "baseline": 1426.1,
+          "after": 537.1,
+          "median": {
+            "baseline": 1426.1,
+            "after": 537.1,
+            "delta": -889,
+            "change_pct": -62.3
+          }
+        },
+        "api_count_median": {
+          "baseline": 19,
+          "after": 19,
+          "median": {
+            "baseline": 19,
+            "after": 19,
+            "delta": 0,
+            "change_pct": 0
+          }
+        },
+        "load_api_wait_sum_median": {
+          "baseline": null,
+          "after": null,
+          "median": null
+        },
+        "dom_nodes_median": {
+          "baseline": 1053,
+          "after": 1053,
+          "median": {
+            "baseline": 1053,
+            "after": 1053,
+            "delta": 0,
+            "change_pct": 0
+          }
+        },
+        "memory_used_mb_median": {
+          "baseline": 9.03,
+          "after": 10.52,
+          "median": {
+            "baseline": 9.03,
+            "after": 10.52,
+            "delta": 1.49,
+            "change_pct": 16.5
+          }
+        }
+      },
+      "after_measured_ok": "3/3",
+      "baseline_measured_ok": "3/3",
+      "after_trace_files": [
+        {
+          "scenario": "edit-save",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "after-edit-save-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/after-edit-save-desktop.trace.json.gz",
+            "raw_bytes": 10515228,
+            "gz_bytes": 955390,
+            "events": 47862
+          }
+        }
+      ],
+      "baseline_trace_files": [
+        {
+          "scenario": "edit-save",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "baseline-edit-save-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/baseline-edit-save-desktop.trace.json.gz",
+            "raw_bytes": 11134078,
+            "gz_bytes": 1031094,
+            "events": 50331
+          }
+        }
+      ],
+      "notes": null
+    },
+    {
+      "id": "runs-history",
+      "title": "Runs 同步历史（真实 QA，2026-11-01→2026-12-16）→ 连续「加载更早记录」→ 搜索/状态筛选",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "data_source": {
+        "kind": "real",
+        "mocked": [],
+        "real": [
+          "/api/runs/all（真实 QA 500 条历史，11-18..11-27）",
+          "/api/runs?limit=100",
+          "/api/runs/stats 等真实接口"
+        ],
+        "note": "真实 QA 运行历史；只读，不触发运行"
+      },
+      "phases": {
+        "load": {
+          "baseline": {
+            "n": 3,
+            "median": 6403,
+            "p75": 6872,
+            "p95": 6872,
+            "max": 6872
+          },
+          "after": {
+            "n": 3,
+            "median": 2385,
+            "p75": 2545,
+            "p95": 2545,
+            "max": 2545
+          },
+          "median": {
+            "baseline": 6403,
+            "after": 2385,
+            "delta": -4018,
+            "change_pct": -62.8
+          },
+          "p75": {
+            "baseline": 6872,
+            "after": 2545,
+            "delta": -4327,
+            "change_pct": -63
+          },
+          "max": {
+            "baseline": 6872,
+            "after": 2545,
+            "delta": -4327,
+            "change_pct": -63
+          }
+        },
+        "load-more-1": {
+          "baseline": {
+            "n": 3,
+            "min": 2512,
+            "median": 3864,
+            "p75": 4366,
+            "p95": 4366,
+            "max": 4366,
+            "mean": 3580.67,
+            "samples": [
+              2512,
+              3864,
+              4366
+            ],
+            "percentile_method": "nearest-rank; n<20 时 P95 = max，仅作实验室参考"
+          },
+          "after": null,
+          "missing_in_after": true
+        },
+        "load-more-2": {
+          "baseline": {
+            "n": 3,
+            "min": 2177,
+            "median": 2473,
+            "p75": 3081,
+            "p95": 3081,
+            "max": 3081,
+            "mean": 2577,
+            "samples": [
+              2177,
+              2473,
+              3081
+            ],
+            "percentile_method": "nearest-rank; n<20 时 P95 = max，仅作实验室参考"
+          },
+          "after": null,
+          "missing_in_after": true
+        },
+        "load-more-3": {
+          "baseline": {
+            "n": 3,
+            "min": 3176,
+            "median": 3254,
+            "p75": 3411,
+            "p95": 3411,
+            "max": 3411,
+            "mean": 3280.33,
+            "samples": [
+              3176,
+              3254,
+              3411
+            ],
+            "percentile_method": "nearest-rank; n<20 时 P95 = max，仅作实验室参考"
+          },
+          "after": null,
+          "missing_in_after": true
+        },
+        "load-more-4": {
+          "baseline": {
+            "n": 3,
+            "min": 3820,
+            "median": 4742,
+            "p75": 5545,
+            "p95": 5545,
+            "max": 5545,
+            "mean": 4702.33,
+            "samples": [
+              3820,
+              4742,
+              5545
+            ],
+            "percentile_method": "nearest-rank; n<20 时 P95 = max，仅作实验室参考"
+          },
+          "after": null,
+          "missing_in_after": true
+        },
+        "load-more-5": {
+          "baseline": {
+            "n": 3,
+            "min": 3750,
+            "median": 5524,
+            "p75": 6009,
+            "p95": 6009,
+            "max": 6009,
+            "mean": 5094.33,
+            "samples": [
+              3750,
+              5524,
+              6009
+            ],
+            "percentile_method": "nearest-rank; n<20 时 P95 = max，仅作实验室参考"
+          },
+          "after": null,
+          "missing_in_after": true
+        },
+        "keyword-search": {
+          "baseline": {
+            "n": 3,
+            "min": 5075,
+            "median": 5449,
+            "p75": 5629,
+            "p95": 5629,
+            "max": 5629,
+            "mean": 5384.33,
+            "samples": [
+              5075,
+              5449,
+              5629
+            ],
+            "percentile_method": "nearest-rank; n<20 时 P95 = max，仅作实验室参考"
+          },
+          "after": null,
+          "missing_in_after": true
+        },
+        "status-filter": {
+          "baseline": {
+            "n": 3,
+            "min": 1507,
+            "median": 1573,
+            "p75": 1670,
+            "p95": 1670,
+            "max": 1670,
+            "mean": 1583.33,
+            "samples": [
+              1507,
+              1573,
+              1670
+            ],
+            "percentile_method": "nearest-rank; n<20 时 P95 = max，仅作实验室参考"
+          },
+          "after": null,
+          "missing_in_after": true
+        }
+      },
+      "metrics": {
+        "web_vitals_onINP_median": {
+          "baseline": 1984,
+          "after": null,
+          "median": null
+        },
+        "per_sample_max_interaction_median": {
+          "baseline": 1984,
+          "after": null,
+          "median": null
+        },
+        "interaction_event_median": {
+          "baseline": 1080,
+          "after": null,
+          "median": null
+        },
+        "long_task_count_median": {
+          "baseline": 28,
+          "after": 4,
+          "median": {
+            "baseline": 28,
+            "after": 4,
+            "delta": -24,
+            "change_pct": -85.7
+          }
+        },
+        "long_task_max_median": {
+          "baseline": 1706,
+          "after": 729,
+          "median": {
+            "baseline": 1706,
+            "after": 729,
+            "delta": -977,
+            "change_pct": -57.3
+          }
+        },
+        "long_task_max_of_max": {
+          "baseline": 1911,
+          "after": 768,
+          "median": {
+            "baseline": 1911,
+            "after": 768,
+            "delta": -1143,
+            "change_pct": -59.8
+          }
+        },
+        "long_task_total_median": {
+          "baseline": 15057,
+          "after": 768,
+          "median": {
+            "baseline": 15057,
+            "after": 768,
+            "delta": -14289,
+            "change_pct": -94.9
+          }
+        },
+        "loaf_max_median": {
+          "baseline": 2462.5,
+          "after": 783.8,
+          "median": {
+            "baseline": 2462.5,
+            "after": 783.8,
+            "delta": -1678.7,
+            "change_pct": -68.2
+          }
+        },
+        "loaf_blocking_max_median": {
+          "baseline": 2400.1,
+          "after": 684.5,
+          "median": {
+            "baseline": 2400.1,
+            "after": 684.5,
+            "delta": -1715.6,
+            "change_pct": -71.5
+          }
+        },
+        "api_count_median": {
+          "baseline": 23,
+          "after": 6,
+          "median": {
+            "baseline": 23,
+            "after": 6,
+            "delta": -17,
+            "change_pct": -73.9
+          }
+        },
+        "load_api_wait_sum_median": {
+          "baseline": 798,
+          "after": 277,
+          "median": {
+            "baseline": 798,
+            "after": 277,
+            "delta": -521,
+            "change_pct": -65.3
+          }
+        },
+        "dom_nodes_median": {
+          "baseline": 2090,
+          "after": 1988,
+          "median": {
+            "baseline": 2090,
+            "after": 1988,
+            "delta": -102,
+            "change_pct": -4.9
+          }
+        },
+        "memory_used_mb_median": {
+          "baseline": 27.15,
+          "after": 6.18,
+          "median": {
+            "baseline": 27.15,
+            "after": 6.18,
+            "delta": -20.97,
+            "change_pct": -77.2
+          }
+        }
+      },
+      "after_measured_ok": "3/3",
+      "baseline_measured_ok": "3/3",
+      "after_trace_files": [
+        {
+          "scenario": "runs-history",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "after-runs-history-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/after-runs-history-desktop.trace.json.gz",
+            "raw_bytes": 4973356,
+            "gz_bytes": 441393,
+            "events": 23356
+          }
+        }
+      ],
+      "baseline_trace_files": [
+        {
+          "scenario": "runs-history",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "baseline-runs-history-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/baseline-runs-history-desktop.trace.json.gz",
+            "raw_bytes": 16231760,
+            "gz_bytes": 1478135,
+            "events": 71453
+          }
+        }
+      ],
+      "notes": null
+    },
+    {
+      "id": "runs-history-table",
+      "title": "Runs 同步历史 kind=table（真实 QA，2026-11-01→2026-12-16，游标前后对比用）→ 加载 5 批 → 搜索/状态筛选",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "data_source": {
+        "kind": "real",
+        "mocked": [],
+        "real": [
+          "/api/runs/all?kind=table（真实 QA 表同步历史；旧后端按天回退，新后端 cursor）",
+          "/api/runs?limit=100",
+          "/api/runs/stats 等真实接口"
+        ],
+        "note": "真实 QA 表同步历史；只读。kind=table 在新旧后端都可用，适合做游标分页/渲染的前后同动作对比。"
+      },
+      "phases": {
+        "load": {
+          "baseline": {
+            "n": 3,
+            "median": 5966,
+            "p75": 6328,
+            "p95": 6328,
+            "max": 6328
+          },
+          "after": {
+            "n": 3,
+            "median": 2445,
+            "p75": 3005,
+            "p95": 3005,
+            "max": 3005
+          },
+          "median": {
+            "baseline": 5966,
+            "after": 2445,
+            "delta": -3521,
+            "change_pct": -59
+          },
+          "p75": {
+            "baseline": 6328,
+            "after": 3005,
+            "delta": -3323,
+            "change_pct": -52.5
+          },
+          "max": {
+            "baseline": 6328,
+            "after": 3005,
+            "delta": -3323,
+            "change_pct": -52.5
+          }
+        },
+        "load-more-1": {
+          "baseline": {
+            "n": 3,
+            "median": 2826,
+            "p75": 3370,
+            "p95": 3370,
+            "max": 3370
+          },
+          "after": {
+            "n": 3,
+            "median": 998,
+            "p75": 1024,
+            "p95": 1024,
+            "max": 1024
+          },
+          "median": {
+            "baseline": 2826,
+            "after": 998,
+            "delta": -1828,
+            "change_pct": -64.7
+          },
+          "p75": {
+            "baseline": 3370,
+            "after": 1024,
+            "delta": -2346,
+            "change_pct": -69.6
+          },
+          "max": {
+            "baseline": 3370,
+            "after": 1024,
+            "delta": -2346,
+            "change_pct": -69.6
+          }
+        },
+        "load-more-2": {
+          "baseline": {
+            "n": 3,
+            "median": 1582,
+            "p75": 2366,
+            "p95": 2366,
+            "max": 2366
+          },
+          "after": {
+            "n": 3,
+            "median": 814,
+            "p75": 959,
+            "p95": 959,
+            "max": 959
+          },
+          "median": {
+            "baseline": 1582,
+            "after": 814,
+            "delta": -768,
+            "change_pct": -48.5
+          },
+          "p75": {
+            "baseline": 2366,
+            "after": 959,
+            "delta": -1407,
+            "change_pct": -59.5
+          },
+          "max": {
+            "baseline": 2366,
+            "after": 959,
+            "delta": -1407,
+            "change_pct": -59.5
+          }
+        },
+        "load-more-3": {
+          "baseline": {
+            "n": 3,
+            "median": 2840,
+            "p75": 3324,
+            "p95": 3324,
+            "max": 3324
+          },
+          "after": {
+            "n": 3,
+            "median": 455,
+            "p75": 469,
+            "p95": 469,
+            "max": 469
+          },
+          "median": {
+            "baseline": 2840,
+            "after": 455,
+            "delta": -2385,
+            "change_pct": -84
+          },
+          "p75": {
+            "baseline": 3324,
+            "after": 469,
+            "delta": -2855,
+            "change_pct": -85.9
+          },
+          "max": {
+            "baseline": 3324,
+            "after": 469,
+            "delta": -2855,
+            "change_pct": -85.9
+          }
+        },
+        "load-more-4": {
+          "baseline": {
+            "n": 3,
+            "median": 2629,
+            "p75": 3020,
+            "p95": 3020,
+            "max": 3020
+          },
+          "after": {
+            "n": 3,
+            "median": 501,
+            "p75": 527,
+            "p95": 527,
+            "max": 527
+          },
+          "median": {
+            "baseline": 2629,
+            "after": 501,
+            "delta": -2128,
+            "change_pct": -80.9
+          },
+          "p75": {
+            "baseline": 3020,
+            "after": 527,
+            "delta": -2493,
+            "change_pct": -82.5
+          },
+          "max": {
+            "baseline": 3020,
+            "after": 527,
+            "delta": -2493,
+            "change_pct": -82.5
+          }
+        },
+        "load-more-5": {
+          "baseline": {
+            "n": 3,
+            "median": 2400,
+            "p75": 3147,
+            "p95": 3147,
+            "max": 3147
+          },
+          "after": {
+            "n": 3,
+            "median": 665,
+            "p75": 807,
+            "p95": 807,
+            "max": 807
+          },
+          "median": {
+            "baseline": 2400,
+            "after": 665,
+            "delta": -1735,
+            "change_pct": -72.3
+          },
+          "p75": {
+            "baseline": 3147,
+            "after": 807,
+            "delta": -2340,
+            "change_pct": -74.4
+          },
+          "max": {
+            "baseline": 3147,
+            "after": 807,
+            "delta": -2340,
+            "change_pct": -74.4
+          }
+        },
+        "keyword-search": {
+          "baseline": {
+            "n": 3,
+            "median": 3520,
+            "p75": 3778,
+            "p95": 3778,
+            "max": 3778
+          },
+          "after": {
+            "n": 3,
+            "median": 1677,
+            "p75": 2923,
+            "p95": 2923,
+            "max": 2923
+          },
+          "median": {
+            "baseline": 3520,
+            "after": 1677,
+            "delta": -1843,
+            "change_pct": -52.4
+          },
+          "p75": {
+            "baseline": 3778,
+            "after": 2923,
+            "delta": -855,
+            "change_pct": -22.6
+          },
+          "max": {
+            "baseline": 3778,
+            "after": 2923,
+            "delta": -855,
+            "change_pct": -22.6
+          }
+        },
+        "status-filter": {
+          "baseline": {
+            "n": 3,
+            "median": 1439,
+            "p75": 1808,
+            "p95": 1808,
+            "max": 1808
+          },
+          "after": {
+            "n": 3,
+            "median": 829,
+            "p75": 869,
+            "p95": 869,
+            "max": 869
+          },
+          "median": {
+            "baseline": 1439,
+            "after": 829,
+            "delta": -610,
+            "change_pct": -42.4
+          },
+          "p75": {
+            "baseline": 1808,
+            "after": 869,
+            "delta": -939,
+            "change_pct": -51.9
+          },
+          "max": {
+            "baseline": 1808,
+            "after": 869,
+            "delta": -939,
+            "change_pct": -51.9
+          }
+        }
+      },
+      "metrics": {
+        "web_vitals_onINP_median": {
+          "baseline": 1272,
+          "after": 816,
+          "median": {
+            "baseline": 1272,
+            "after": 816,
+            "delta": -456,
+            "change_pct": -35.8
+          }
+        },
+        "per_sample_max_interaction_median": {
+          "baseline": 1272,
+          "after": 816,
+          "median": {
+            "baseline": 1272,
+            "after": 816,
+            "delta": -456,
+            "change_pct": -35.8
+          }
+        },
+        "interaction_event_median": {
+          "baseline": 768,
+          "after": 224,
+          "median": {
+            "baseline": 768,
+            "after": 224,
+            "delta": -544,
+            "change_pct": -70.8
+          }
+        },
+        "long_task_count_median": {
+          "baseline": 24,
+          "after": 11,
+          "median": {
+            "baseline": 24,
+            "after": 11,
+            "delta": -13,
+            "change_pct": -54.2
+          }
+        },
+        "long_task_max_median": {
+          "baseline": 1476,
+          "after": 514,
+          "median": {
+            "baseline": 1476,
+            "after": 514,
+            "delta": -962,
+            "change_pct": -65.2
+          }
+        },
+        "long_task_max_of_max": {
+          "baseline": 2088,
+          "after": 1312,
+          "median": {
+            "baseline": 2088,
+            "after": 1312,
+            "delta": -776,
+            "change_pct": -37.2
+          }
+        },
+        "long_task_total_median": {
+          "baseline": 8100,
+          "after": 3613,
+          "median": {
+            "baseline": 8100,
+            "after": 3613,
+            "delta": -4487,
+            "change_pct": -55.4
+          }
+        },
+        "loaf_max_median": {
+          "baseline": 2097,
+          "after": 732.3,
+          "median": {
+            "baseline": 2097,
+            "after": 732.3,
+            "delta": -1364.7,
+            "change_pct": -65.1
+          }
+        },
+        "loaf_blocking_max_median": {
+          "baseline": 1802.9,
+          "after": 469.4,
+          "median": {
+            "baseline": 1802.9,
+            "after": 469.4,
+            "delta": -1333.5,
+            "change_pct": -74
+          }
+        },
+        "api_count_median": {
+          "baseline": 17,
+          "after": 13,
+          "median": {
+            "baseline": 17,
+            "after": 13,
+            "delta": -4,
+            "change_pct": -23.5
+          }
+        },
+        "load_api_wait_sum_median": {
+          "baseline": 1689,
+          "after": 225,
+          "median": {
+            "baseline": 1689,
+            "after": 225,
+            "delta": -1464,
+            "change_pct": -86.7
+          }
+        },
+        "dom_nodes_median": {
+          "baseline": 2087,
+          "after": 2327,
+          "median": {
+            "baseline": 2087,
+            "after": 2327,
+            "delta": 240,
+            "change_pct": 11.5
+          }
+        },
+        "memory_used_mb_median": {
+          "baseline": 29.33,
+          "after": 8.27,
+          "median": {
+            "baseline": 29.33,
+            "after": 8.27,
+            "delta": -21.06,
+            "change_pct": -71.8
+          }
+        }
+      },
+      "after_measured_ok": "3/3",
+      "baseline_measured_ok": "3/3",
+      "after_trace_files": [
+        {
+          "scenario": "runs-history-table",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "after-runs-history-table-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/after-runs-history-table-desktop.trace.json.gz",
+            "raw_bytes": 14533003,
+            "gz_bytes": 1290637,
+            "events": 63753
+          }
+        }
+      ],
+      "baseline_trace_files": [
+        {
+          "scenario": "runs-history-table",
+          "viewport": "desktop",
+          "rep": 1,
+          "file": {
+            "name": "baseline-runs-history-table-desktop.trace.json.gz",
+            "rel": "docs/audit/frontend-perf-traces-round3/baseline-runs-history-table-desktop.trace.json.gz",
+            "raw_bytes": 15330799,
+            "gz_bytes": 1448608,
+            "events": 68543
+          }
+        }
+      ],
+      "notes": null
+    }
+  ]
+}

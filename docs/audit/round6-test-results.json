@@ -1,0 +1,79 @@
+{
+  "schema": "data2x.round6-test-results/v1",
+  "generated_at": "2026-12-17T12:46:27.228Z",
+  "note": "Web/Rust/selftest 实测结果汇总（lead/owner 提供；日志见 docs/audit/ 或 data/_testtmp/ 对应文件）。Rust attempt2 final 407/0/1 + sec01 4 = 411 passed；attempt1 2 timing flakes 保留。Round6 无后端 Rust 源码变更（crates/data2x-server/src 06d2cee..04e9ced 无 diff）。Web check 203 warnings 保留不隐藏；selftests 新入口 negtive 全过。",
+  "test_results": [
+    {
+      "suite": "Web Vitest（npm test）",
+      "result": "555/555 tests passed",
+      "exit_code": 0,
+      "log": "docs/audit/web-vitest-round6-final.log"
+    },
+    {
+      "suite": "Web check（npm run check；vue-tsc + eslint）",
+      "result": "exit 0；0 errors / 203 warnings",
+      "exit_code": 0,
+      "log": "docs/audit/web-check-round6-final.log"
+    },
+    {
+      "suite": "Web build（npm run build）",
+      "result": "exit 0；index-BDKH8P8M.js 195176B（sha E08DCDEB…）",
+      "exit_code": 0,
+      "log": "docs/audit/web-build-round6-final.log"
+    },
+    {
+      "suite": "Rust cargo test --workspace --locked --lib --no-fail-fast（attempt2 final）",
+      "result": "407 passed / 0 failed / 1 ignored",
+      "exit_code": 0,
+      "log": "docs/audit/rust-round6-final-lib-test2.log"
+    },
+    {
+      "suite": "Rust attempt1（保留的 timing flakes）",
+      "result": "405 passed / 2 failed / 1 ignored（dataapi deadline / mcp QPS under heavy parallel load）",
+      "exit_code": 101,
+      "log": "docs/audit/rust-round6-final-lib-test1-flake.log"
+    },
+    {
+      "suite": "Rust fmt / clippy",
+      "result": "fmt exit 0；clippy exit 0",
+      "exit_code": 0,
+      "log": "docs/audit/rust-round6-final-clippy.log"
+    },
+    {
+      "suite": "Rust isolated retries（mcp batch QPS passed；dataapi deadline still failed under residual load）",
+      "result": "mcp QPS 1/1 pass；dataapi deadline 0/1（1.707s>1.6s）；保留不改写",
+      "exit_code": 101,
+      "log": "docs/audit/rust-round6-final-isolated-dataapi-deadline.log"
+    },
+    {
+      "suite": "Rust integration sec01 startup prebuilt",
+      "result": "4 passed / 0 failed",
+      "exit_code": 0,
+      "log": "docs/audit/rust-round6-final-result.json"
+    },
+    {
+      "suite": "Round6 prep selftests（report-claims/audit-records/mock-composition/revision-context）",
+      "result": "11/0、21/0、15/0、16/0 passed（exit 0）",
+      "exit_code": 0,
+      "log": "docs/audit/round6-prep-selftests.log"
+    },
+    {
+      "suite": "Audit producer selftest（with live audit records）",
+      "result": "27/27 scenarios、134/134 checks（含 assertion-records-live-audit 7/7、schema/tamper 20 项）",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-audit-selftest-round6-final.log"
+    },
+    {
+      "suite": "Audit producer standalone selftest",
+      "result": "26/27 scenarios、127/127 checks（不含 live audit 场景）",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-audit-selftest-round6-standalone-final.log"
+    },
+    {
+      "suite": "Capture selftest",
+      "result": "9/9 passed（local-deterministic-fixtures + formal-producer-empty-list-negative + mock_composition）",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-capture-round6-selftest.json"
+    }
+  ]
+}

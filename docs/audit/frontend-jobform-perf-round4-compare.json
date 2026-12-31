@@ -1,0 +1,3743 @@
+{
+  "compare_schema": "data2x.frontend-jobs-jobform-perf-round4-compare/v1",
+  "generated_at": "2026-12-17T04:19:37.341Z",
+  "suite": "jobform",
+  "title": "JobForm 新建/编辑/依赖加载/保存/依赖失败重试：round3 旧 JobForm baseline vs round4 拆分后 after（全 mock API）",
+  "build": {
+    "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+    "code_head_branch": "main",
+    "product_code_diff_vs_code_head": [],
+    "note": "after 证据在 code_head 9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0 上采集；产品代码无改动。注意：为修正 build identity 扫描（不请求旧 baseline 路径，避免 SPA fallback 把 index.html 当 JS），我在 after 采集期间修改了本模块两个 benchmark 脚本（scripts/frontend_jobs_perf_round4.mjs、scripts/frontend_jobform_perf_round4.mjs），因此 `git diff 9465bf6` 当前仅这两个脚本有 diff；JobForm after 的 `source_stable=false` 正是这一 harness-only 修改导致（source_start 时 clean、source_end 时仅这两个脚本 dirty；git_head 仍 9465bf6；product code 未变）。Jobs after 在这之前完成，source_stable=true。",
+    "baseline_served": {
+      "source": "data/_testtmp/r4-baseline-dist snapshot / QA 18877 old build at capture time",
+      "index_chunk": "index-CwvKSD9e.js",
+      "index_js_sha256": "93a638ee26ee17600250e8b9a480628b1538daf43ab73080e31f44802ff5966d",
+      "index_html_sha256": "9b587a94c2dd7687f7f305a1654be99c0602f4c11624fe02d9c8e7fe0beed026",
+      "baseline_manifest": {
+        "file": "docs/audit/frontend-jobform-perf-round4-baseline.json",
+        "phase": "baseline",
+        "exit_code": 0,
+        "git_head": "973f62af65d48f2de958cab7008fb17bbdf7ffd2",
+        "worktree_clean": false,
+        "source_stable": false,
+        "merge": [
+          "jobform-edit|desktop",
+          "jobform-deps-load|desktop"
+        ],
+        "build_integrity_incident": null
+      }
+    },
+    "after_served": {
+      "source": "QA 18877 final build after lead final rebuild",
+      "index_chunk": "index-CL5yjbTK.js",
+      "index_js_sha256": "133c117d6e96920613a2629d203be914b06e763e82544623107e693e2af803f1",
+      "index_js_bytes": 195043,
+      "index_html_sha256": "00650f7742c3c7d2a6a5a5177db5e4b497bce8c025fa3d94e3972a2f541639bc",
+      "matches_baseline_snapshot": false,
+      "served_asset_scan_note": "after JSON 的 build_identity.served.assets 因旧实现传入了 baseline assetPaths，旧路径被 SPA fallback 以 200 返回 index.html（880B / HTML sha）；不能把该 HTML 当 JS hash。实际当前 index JS 从 index.html 引用的 /assets/index-*.js 取得（本 compare 中 after_served.index_js_sha256）。两个 after JSON 的 per-sample `index_chunk` 均= index-CL5yjbTK.js；harness 已改为 after 不请求旧 baseline 路径。",
+      "after_file": "docs/audit/frontend-jobform-perf-round4-after.json",
+      "after_git_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+      "after_git_branch": "main",
+      "after_worktree_clean": true,
+      "after_source_stable": false,
+      "after_source_note": "source_stable=false 仅因采集期间修改了两个 benchmark harness 脚本（见 common build note）；git_head=9465bf6；采集开始时 clean；产品代码未改。",
+      "per_sample_index_chunks": [
+        "index-CL5yjbTK.js"
+      ]
+    },
+    "jobs_after": {
+      "index_chunk": "index-CL5yjbTK.js",
+      "index_js_sha256": "133c117d6e96920613a2629d203be914b06e763e82544623107e693e2af803f1",
+      "source_stable": true
+    },
+    "jobform_after": {
+      "index_chunk": "index-CL5yjbTK.js",
+      "index_js_sha256": "133c117d6e96920613a2629d203be914b06e763e82544623107e693e2af803f1",
+      "source_stable": false
+    }
+  },
+  "environment": {
+    "browser": "Microsoft Edge (Playwright Chromium) 159.0.4402.55, headless",
+    "launch_args": [
+      "--disable-gpu",
+      "--force-device-scale-factor=1"
+    ],
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "cpu": "16 logical CPUs",
+    "total_memory_mb": 49152,
+    "node": "v26.12.1",
+    "playwright": "1.60.0-alpha-1774999321000",
+    "locale": "zh-CN",
+    "color_scheme": "light",
+    "viewport": "1440x900 desktop",
+    "dpr": 1,
+    "real_gpu": false,
+    "rendering": "software (SwiftShader / ANGLE)",
+    "webgl_renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "navigator_gpu_present": false,
+    "warmup_runs": 1,
+    "measured_runs": 5,
+    "fresh_context_per_sample": true,
+    "statistics": "median; P75/P95 nearest-rank (ceil(p*n)-1; n=5 → P95=max, lab reference only); not real-user P75",
+    "trace": "CDP Tracing gzip per measured sample (devtools.timeline,toplevel,ipc,v8.execute,blink.user_timing,loading,disabled-by-default-v8.compile)"
+  },
+  "data_source": {
+    "kind": "mocked",
+    "mocked": [
+      "connections/schemas/tables(2500)/columns/column-map",
+      "GET /api/jobs（allJobs mock 1+4 候选）",
+      "GET /api/jobs/:id、GET/PUT /api/jobs/:id/deps、PUT /api/jobs/:id",
+      "deps 150ms 延迟注入、deps PUT 首次 500 故障注入"
+    ],
+    "real": [
+      "JobForm/JobDesigner 页面代码与静态资源（旧 dist 快照 / 新 final build）",
+      "少量辅助接口（auth/me、overview、chains、runs、job-graph、health）可能由静态服务/新后端响应；不影响 measured 流程"
+    ],
+    "note": "全部业务 API mock；不写 QA/Doris；不是真实 Doris 集成或真实后端写入性能"
+  },
+  "extra_source_notes": null,
+  "scenarios": [
+    {
+      "id": "jobform-new",
+      "kind": null,
+      "size": null,
+      "viewport": "desktop",
+      "title": "新建：打开 /jobs/new → 表单 ready · desktop 1440×900",
+      "data_source": {
+        "kind": "mocked",
+        "mocked": [
+          "GET /api/jobs（全量任务清单，供上游依赖候选）= 1 个 mock 任务 + 4 个 mock 候选",
+          "GET /api/jobs/:id、GET/PUT /api/jobs/:id/deps、PUT /api/jobs/:id（保存响应）",
+          "GET /api/connections、/schemas、/tables(2500)、/columns、POST /api/jobs/column-map（Doris 元数据 mock）"
+        ],
+        "real": [
+          "JobForm/JobDesigner 页面代码（QA 18877 提供的构建）"
+        ],
+        "note": "全部接口为 mock，不写真实 QA/Doris；任务对象与 2500 表 mock 结构沿用 round3 job_safety。"
+      },
+      "before_warmup_runs": 1,
+      "after_warmup_runs": 1,
+      "before_measured_runs_ok": 5,
+      "after_measured_runs_ok": 5,
+      "before_anomalies": [],
+      "after_anomalies": [],
+      "before_trace_files": 5,
+      "after_trace_files": 5,
+      "before_trace_top_functions": [
+        {
+          "key": "l @ index-CwvKSD9e.js:28",
+          "name": "l",
+          "url": "index-CwvKSD9e.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 1.19,
+          "count": 4
+        },
+        {
+          "key": "next @ ?:26",
+          "name": "next",
+          "url": "",
+          "line": 26,
+          "kind": "FunctionCall",
+          "self_ms": 0.23,
+          "count": 4
+        },
+        {
+          "key": "entries @ ?:1",
+          "name": "entries",
+          "url": "",
+          "line": 1,
+          "kind": "FunctionCall",
+          "self_ms": 0.15,
+          "count": 2
+        },
+        {
+          "key": "createHTML @ index-CwvKSD9e.js:19",
+          "name": "createHTML",
+          "url": "index-CwvKSD9e.js",
+          "line": 19,
+          "kind": "FunctionCall",
+          "self_ms": 0.11,
+          "count": 5
+        },
+        {
+          "key": "next @ ?:1",
+          "name": "next",
+          "url": "",
+          "line": 1,
+          "kind": "FunctionCall",
+          "self_ms": 0.06,
+          "count": 4
+        },
+        {
+          "key": "(anonymous) @ index-CwvKSD9e.js:28",
+          "name": "(anonymous)",
+          "url": "index-CwvKSD9e.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 0.04,
+          "count": 4
+        }
+      ],
+      "after_trace_top_functions": [
+        {
+          "key": "l @ index-CL5yjbTK.js:28",
+          "name": "l",
+          "url": "index-CL5yjbTK.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 0.45,
+          "count": 4
+        },
+        {
+          "key": "next @ ?:26",
+          "name": "next",
+          "url": "",
+          "line": 26,
+          "kind": "FunctionCall",
+          "self_ms": 0.27,
+          "count": 4
+        },
+        {
+          "key": "entries @ ?:1",
+          "name": "entries",
+          "url": "",
+          "line": 1,
+          "kind": "FunctionCall",
+          "self_ms": 0.24,
+          "count": 3
+        },
+        {
+          "key": "createHTML @ index-CL5yjbTK.js:19",
+          "name": "createHTML",
+          "url": "index-CL5yjbTK.js",
+          "line": 19,
+          "kind": "FunctionCall",
+          "self_ms": 0.1,
+          "count": 5
+        },
+        {
+          "key": "next @ ?:1",
+          "name": "next",
+          "url": "",
+          "line": 1,
+          "kind": "FunctionCall",
+          "self_ms": 0.08,
+          "count": 6
+        },
+        {
+          "key": "(anonymous) @ index-CL5yjbTK.js:28",
+          "name": "(anonymous)",
+          "url": "index-CL5yjbTK.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 0.05,
+          "count": 4
+        }
+      ],
+      "metrics": {
+        "primary_phase_ms": {
+          "label": "ready_ms（goto → 表单 ready）",
+          "before": {
+            "n": 5,
+            "median": 4847,
+            "p95": 5532,
+            "max": 5532,
+            "samples": [
+              3947,
+              4190,
+              4847,
+              5006,
+              5532
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1722,
+            "p95": 3000,
+            "max": 3000,
+            "samples": [
+              1598,
+              1671,
+              1722,
+              2139,
+              3000
+            ]
+          },
+          "delta_median_abs": -3125,
+          "delta_median_pct": -64.5,
+          "delta_max_abs": -2532
+        },
+        "open_ms": {
+          "label": "open_ms（goto → 表单根节点出现）",
+          "before": {
+            "n": 5,
+            "median": 2789,
+            "p95": 2834,
+            "max": 2834,
+            "samples": [
+              1748,
+              2667,
+              2789,
+              2822,
+              2834
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 916,
+            "p95": 1694,
+            "max": 1694,
+            "samples": [
+              698,
+              733,
+              916,
+              956,
+              1694
+            ]
+          },
+          "delta_median_abs": -1873,
+          "delta_median_pct": -67.2,
+          "delta_max_abs": -1140
+        },
+        "ready_ms": {
+          "label": "ready_ms（goto → 表单 ready：cards + saving=0 + deps settled）",
+          "before": {
+            "n": 5,
+            "median": 4847,
+            "p95": 5532,
+            "max": 5532,
+            "samples": [
+              3947,
+              4190,
+              4847,
+              5006,
+              5532
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1722,
+            "p95": 3000,
+            "max": 3000,
+            "samples": [
+              1598,
+              1671,
+              1722,
+              2139,
+              3000
+            ]
+          },
+          "delta_median_abs": -3125,
+          "delta_median_pct": -64.5,
+          "delta_max_abs": -2532
+        },
+        "deps_phase_ms": {
+          "label": "deps 阶段（根节点 → deps loaded/error）",
+          "before": {
+            "n": 5,
+            "median": 1136,
+            "p95": 1385,
+            "max": 1385,
+            "samples": [
+              930,
+              1126,
+              1136,
+              1355,
+              1385
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 721,
+            "p95": 978,
+            "max": 978,
+            "samples": [
+              656,
+              697,
+              721,
+              911,
+              978
+            ]
+          },
+          "delta_median_abs": -415,
+          "delta_median_pct": -36.5,
+          "delta_max_abs": -407
+        },
+        "deps_loaded_ms": {
+          "label": "deps_loaded_ms（goto → deps loaded/error）",
+          "before": {
+            "n": 5,
+            "median": 3960,
+            "p95": 4207,
+            "max": 4207,
+            "samples": [
+              2678,
+              3925,
+              3960,
+              4022,
+              4207
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1613,
+            "p95": 2605,
+            "max": 2605,
+            "samples": [
+              1389,
+              1419,
+              1613,
+              1934,
+              2605
+            ]
+          },
+          "delta_median_abs": -2347,
+          "delta_median_pct": -59.3,
+          "delta_max_abs": -1602
+        },
+        "deps_get_api_ms": {
+          "label": "GET /api/jobs/:id/deps 耗时",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "save_ms": {
+          "label": "save 阶段（点击保存 → 跳转/错误可见）",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "retry_ms": {
+          "label": "retry 阶段（点击重试依赖保存 → 错误消失）",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "save_api_wait_ms": {
+          "label": "save 阶段 API 等待合计",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "save_api_count": {
+          "label": "save 阶段 API 请求数",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "retry_api_wait_ms": {
+          "label": "retry 阶段 API 等待合计",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "retry_api_count": {
+          "label": "retry 阶段 API 请求数",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "inp_ms": {
+          "label": "web-vitals onINP（当前页面生命周期）",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "event_timing_max_ms": {
+          "label": "Event Timing 单样本最大交互 duration",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "long_task_max_ms": {
+          "label": "原始 LongTask 最大（≥50ms）",
+          "before": {
+            "n": 5,
+            "median": 1160,
+            "p95": 1720,
+            "max": 1720,
+            "samples": [
+              1020,
+              1117,
+              1160,
+              1615,
+              1720
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 409,
+            "p95": 707,
+            "max": 707,
+            "samples": [
+              219,
+              302,
+              409,
+              496,
+              707
+            ]
+          },
+          "delta_median_abs": -751,
+          "delta_median_pct": -64.7,
+          "delta_max_abs": -1013
+        },
+        "long_task_total_ms": {
+          "label": "原始 LongTask 总和",
+          "before": {
+            "n": 5,
+            "median": 2593,
+            "p95": 2795,
+            "max": 2795,
+            "samples": [
+              1992,
+              2020,
+              2593,
+              2622,
+              2795
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 830,
+            "p95": 1411,
+            "max": 1411,
+            "samples": [
+              427,
+              664,
+              830,
+              1031,
+              1411
+            ]
+          },
+          "delta_median_abs": -1763,
+          "delta_median_pct": -68,
+          "delta_max_abs": -1384
+        },
+        "long_task_count": {
+          "label": "原始 LongTask 个数",
+          "before": {
+            "n": 5,
+            "median": 4,
+            "p95": 5,
+            "max": 5,
+            "samples": [
+              3,
+              3,
+              4,
+              4,
+              5
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 4,
+            "p95": 5,
+            "max": 5,
+            "samples": [
+              3,
+              4,
+              4,
+              5,
+              5
+            ]
+          },
+          "delta_median_abs": 0,
+          "delta_median_pct": 0,
+          "delta_max_abs": 0
+        },
+        "loaf_max_ms": {
+          "label": "原始 LoAF 最大 duration",
+          "before": {
+            "n": 5,
+            "median": 1195.4,
+            "p95": 1767.2,
+            "max": 1767.2,
+            "samples": [
+              1025.5,
+              1127.6,
+              1195.4,
+              1665.1,
+              1767.2
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 501.8,
+            "p95": 728.7,
+            "max": 728.7,
+            "samples": [
+              232.6,
+              445.9,
+              501.8,
+              530.3,
+              728.7
+            ]
+          },
+          "delta_median_abs": -693.6,
+          "delta_median_pct": -58,
+          "delta_max_abs": -1038.5
+        },
+        "dom_nodes": {
+          "label": "采样结束 DOM 节点数",
+          "before": {
+            "n": 5,
+            "median": 666,
+            "p95": 666,
+            "max": 666,
+            "samples": [
+              666,
+              666,
+              666,
+              666,
+              666
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 666,
+            "p95": 666,
+            "max": 666,
+            "samples": [
+              666,
+              666,
+              666,
+              666,
+              666
+            ]
+          },
+          "delta_median_abs": 0,
+          "delta_median_pct": 0,
+          "delta_max_abs": 0
+        },
+        "js_heap_used_mb": {
+          "label": "JS Heap usedMB（performance.memory）",
+          "before": {
+            "n": 5,
+            "median": 6.93,
+            "p95": 6.98,
+            "max": 6.98,
+            "samples": [
+              6.83,
+              6.85,
+              6.93,
+              6.94,
+              6.98
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 6.94,
+            "p95": 7.03,
+            "max": 7.03,
+            "samples": [
+              6.81,
+              6.93,
+              6.94,
+              6.94,
+              7.03
+            ]
+          },
+          "delta_median_abs": 0.01,
+          "delta_median_pct": 0.1,
+          "delta_max_abs": 0.05
+        }
+      }
+    },
+    {
+      "id": "jobform-edit",
+      "kind": null,
+      "size": null,
+      "viewport": "desktop",
+      "title": "编辑：打开 /jobs/:id → 表单 ready（含依赖加载） · desktop 1440×900",
+      "data_source": {
+        "kind": "mocked",
+        "mocked": [
+          "GET /api/jobs（全量任务清单，供上游依赖候选）= 1 个 mock 任务 + 4 个 mock 候选",
+          "GET /api/jobs/:id、GET/PUT /api/jobs/:id/deps、PUT /api/jobs/:id（保存响应）",
+          "GET /api/connections、/schemas、/tables(2500)、/columns、POST /api/jobs/column-map（Doris 元数据 mock）"
+        ],
+        "real": [
+          "JobForm/JobDesigner 页面代码（QA 18877 提供的构建）"
+        ],
+        "note": "全部接口为 mock，不写真实 QA/Doris；任务对象与 2500 表 mock 结构沿用 round3 job_safety。"
+      },
+      "before_warmup_runs": 1,
+      "after_warmup_runs": 1,
+      "before_measured_runs_ok": 5,
+      "after_measured_runs_ok": 5,
+      "before_anomalies": [],
+      "after_anomalies": [],
+      "before_trace_files": 5,
+      "after_trace_files": 5,
+      "before_trace_top_functions": [
+        {
+          "key": "l @ index-CwvKSD9e.js:28",
+          "name": "l",
+          "url": "index-CwvKSD9e.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 2.22,
+          "count": 7
+        },
+        {
+          "key": "next @ ?:26",
+          "name": "next",
+          "url": "",
+          "line": 26,
+          "kind": "FunctionCall",
+          "self_ms": 0.6,
+          "count": 6
+        },
+        {
+          "key": "entries @ ?:1",
+          "name": "entries",
+          "url": "",
+          "line": 1,
+          "kind": "FunctionCall",
+          "self_ms": 0.22,
+          "count": 2
+        },
+        {
+          "key": "(anonymous) @ index-CwvKSD9e.js:28",
+          "name": "(anonymous)",
+          "url": "index-CwvKSD9e.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 0.21,
+          "count": 5
+        },
+        {
+          "key": "createHTML @ index-CwvKSD9e.js:19",
+          "name": "createHTML",
+          "url": "index-CwvKSD9e.js",
+          "line": 19,
+          "kind": "FunctionCall",
+          "self_ms": 0.18,
+          "count": 5
+        },
+        {
+          "key": "j.oncomplete @ JobForm-DCmbPKDs.js:2",
+          "name": "j.oncomplete",
+          "url": "JobForm-DCmbPKDs.js",
+          "line": 2,
+          "kind": "FunctionCall",
+          "self_ms": 0.11,
+          "count": 3
+        }
+      ],
+      "after_trace_top_functions": [
+        {
+          "key": "l @ index-CL5yjbTK.js:28",
+          "name": "l",
+          "url": "index-CL5yjbTK.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 284.97,
+          "count": 7
+        },
+        {
+          "key": "(anonymous) @ index-CL5yjbTK.js:28",
+          "name": "(anonymous)",
+          "url": "index-CL5yjbTK.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 171.78,
+          "count": 3
+        },
+        {
+          "key": "next @ ?:26",
+          "name": "next",
+          "url": "",
+          "line": 26,
+          "kind": "FunctionCall",
+          "self_ms": 0.27,
+          "count": 4
+        },
+        {
+          "key": "createHTML @ index-CL5yjbTK.js:19",
+          "name": "createHTML",
+          "url": "index-CL5yjbTK.js",
+          "line": 19,
+          "kind": "FunctionCall",
+          "self_ms": 0.1,
+          "count": 5
+        },
+        {
+          "key": "PerformanceObserver.observe.type @ ?:37",
+          "name": "PerformanceObserver.observe.type",
+          "url": "",
+          "line": 37,
+          "kind": "FunctionCall",
+          "self_ms": 0.03,
+          "count": 1
+        },
+        {
+          "key": "D.oncomplete @ JobForm-AJODDZEN.js:2",
+          "name": "D.oncomplete",
+          "url": "JobForm-AJODDZEN.js",
+          "line": 2,
+          "kind": "FunctionCall",
+          "self_ms": 0.03,
+          "count": 1
+        }
+      ],
+      "metrics": {
+        "primary_phase_ms": {
+          "label": "ready_ms（goto → 表单 ready）",
+          "before": {
+            "n": 5,
+            "median": 6197,
+            "p95": 7540,
+            "max": 7540,
+            "samples": [
+              3002,
+              5378,
+              6197,
+              7285,
+              7540
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 2704,
+            "p95": 3340,
+            "max": 3340,
+            "samples": [
+              1928,
+              2156,
+              2704,
+              3249,
+              3340
+            ]
+          },
+          "delta_median_abs": -3493,
+          "delta_median_pct": -56.4,
+          "delta_max_abs": -4200
+        },
+        "open_ms": {
+          "label": "open_ms（goto → 表单根节点出现）",
+          "before": {
+            "n": 5,
+            "median": 2944,
+            "p95": 3465,
+            "max": 3465,
+            "samples": [
+              1239,
+              1887,
+              2944,
+              2998,
+              3465
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1494,
+            "p95": 1746,
+            "max": 1746,
+            "samples": [
+              1066,
+              1135,
+              1494,
+              1657,
+              1746
+            ]
+          },
+          "delta_median_abs": -1450,
+          "delta_median_pct": -49.3,
+          "delta_max_abs": -1719
+        },
+        "ready_ms": {
+          "label": "ready_ms（goto → 表单 ready：cards + saving=0 + deps settled）",
+          "before": {
+            "n": 5,
+            "median": 6197,
+            "p95": 7540,
+            "max": 7540,
+            "samples": [
+              3002,
+              5378,
+              6197,
+              7285,
+              7540
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 2704,
+            "p95": 3340,
+            "max": 3340,
+            "samples": [
+              1928,
+              2156,
+              2704,
+              3249,
+              3340
+            ]
+          },
+          "delta_median_abs": -3493,
+          "delta_median_pct": -56.4,
+          "delta_max_abs": -4200
+        },
+        "deps_phase_ms": {
+          "label": "deps 阶段（根节点 → deps loaded/error）",
+          "before": {
+            "n": 5,
+            "median": 2109,
+            "p95": 3038,
+            "max": 3038,
+            "samples": [
+              945,
+              1228,
+              2109,
+              2439,
+              3038
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 707,
+            "p95": 1035,
+            "max": 1035,
+            "samples": [
+              139,
+              431,
+              707,
+              920,
+              1035
+            ]
+          },
+          "delta_median_abs": -1402,
+          "delta_median_pct": -66.5,
+          "delta_max_abs": -2003
+        },
+        "deps_loaded_ms": {
+          "label": "deps_loaded_ms（goto → deps loaded/error）",
+          "before": {
+            "n": 5,
+            "median": 4410,
+            "p95": 6036,
+            "max": 6036,
+            "samples": [
+              2467,
+              4326,
+              4410,
+              5053,
+              6036
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 2177,
+            "p95": 2692,
+            "max": 2692,
+            "samples": [
+              1274,
+              1773,
+              2177,
+              2414,
+              2692
+            ]
+          },
+          "delta_median_abs": -2233,
+          "delta_median_pct": -50.6,
+          "delta_max_abs": -3344
+        },
+        "deps_get_api_ms": {
+          "label": "GET /api/jobs/:id/deps 耗时",
+          "before": {
+            "n": 5,
+            "median": 6,
+            "p95": 11,
+            "max": 11,
+            "samples": [
+              3,
+              4,
+              6,
+              6,
+              11
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 72,
+            "p95": 192,
+            "max": 192,
+            "samples": [
+              3,
+              5,
+              72,
+              182,
+              192
+            ]
+          },
+          "delta_median_abs": 66,
+          "delta_median_pct": 1100,
+          "delta_max_abs": 181
+        },
+        "save_ms": {
+          "label": "save 阶段（点击保存 → 跳转/错误可见）",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "retry_ms": {
+          "label": "retry 阶段（点击重试依赖保存 → 错误消失）",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "save_api_wait_ms": {
+          "label": "save 阶段 API 等待合计",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "save_api_count": {
+          "label": "save 阶段 API 请求数",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "retry_api_wait_ms": {
+          "label": "retry 阶段 API 等待合计",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "retry_api_count": {
+          "label": "retry 阶段 API 请求数",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "inp_ms": {
+          "label": "web-vitals onINP（当前页面生命周期）",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "event_timing_max_ms": {
+          "label": "Event Timing 单样本最大交互 duration",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "long_task_max_ms": {
+          "label": "原始 LongTask 最大（≥50ms）",
+          "before": {
+            "n": 5,
+            "median": 1374,
+            "p95": 1615,
+            "max": 1615,
+            "samples": [
+              1104,
+              1356,
+              1374,
+              1531,
+              1615
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 634,
+            "p95": 913,
+            "max": 913,
+            "samples": [
+              252,
+              284,
+              634,
+              745,
+              913
+            ]
+          },
+          "delta_median_abs": -740,
+          "delta_median_pct": -53.9,
+          "delta_max_abs": -702
+        },
+        "long_task_total_ms": {
+          "label": "原始 LongTask 总和",
+          "before": {
+            "n": 5,
+            "median": 3447,
+            "p95": 4479,
+            "max": 4479,
+            "samples": [
+              1684,
+              2916,
+              3447,
+              3973,
+              4479
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1522,
+            "p95": 1967,
+            "max": 1967,
+            "samples": [
+              747,
+              767,
+              1522,
+              1652,
+              1967
+            ]
+          },
+          "delta_median_abs": -1925,
+          "delta_median_pct": -55.8,
+          "delta_max_abs": -2512
+        },
+        "long_task_count": {
+          "label": "原始 LongTask 个数",
+          "before": {
+            "n": 5,
+            "median": 5,
+            "p95": 7,
+            "max": 7,
+            "samples": [
+              2,
+              3,
+              5,
+              5,
+              7
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 4,
+            "p95": 5,
+            "max": 5,
+            "samples": [
+              3,
+              4,
+              4,
+              5,
+              5
+            ]
+          },
+          "delta_median_abs": -1,
+          "delta_median_pct": -20,
+          "delta_max_abs": -2
+        },
+        "loaf_max_ms": {
+          "label": "原始 LoAF 最大 duration",
+          "before": {
+            "n": 5,
+            "median": 1477.2,
+            "p95": 2206.3,
+            "max": 2206.3,
+            "samples": [
+              1103.5,
+              1423.8,
+              1477.2,
+              1757.5,
+              2206.3
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 644.7,
+            "p95": 1019.4,
+            "max": 1019.4,
+            "samples": [
+              306.8,
+              355.9,
+              644.7,
+              964.9,
+              1019.4
+            ]
+          },
+          "delta_median_abs": -832.5,
+          "delta_median_pct": -56.4,
+          "delta_max_abs": -1186.9
+        },
+        "dom_nodes": {
+          "label": "采样结束 DOM 节点数",
+          "before": {
+            "n": 5,
+            "median": 759,
+            "p95": 759,
+            "max": 759,
+            "samples": [
+              759,
+              759,
+              759,
+              759,
+              759
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 759,
+            "p95": 759,
+            "max": 759,
+            "samples": [
+              759,
+              759,
+              759,
+              759,
+              759
+            ]
+          },
+          "delta_median_abs": 0,
+          "delta_median_pct": 0,
+          "delta_max_abs": 0
+        },
+        "js_heap_used_mb": {
+          "label": "JS Heap usedMB（performance.memory）",
+          "before": {
+            "n": 5,
+            "median": 6.58,
+            "p95": 6.62,
+            "max": 6.62,
+            "samples": [
+              6.52,
+              6.58,
+              6.58,
+              6.6,
+              6.62
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 6.59,
+            "p95": 6.68,
+            "max": 6.68,
+            "samples": [
+              6.57,
+              6.58,
+              6.59,
+              6.6,
+              6.68
+            ]
+          },
+          "delta_median_abs": 0.01,
+          "delta_median_pct": 0.2,
+          "delta_max_abs": 0.06
+        }
+      }
+    },
+    {
+      "id": "jobform-deps-load",
+      "kind": null,
+      "size": null,
+      "viewport": "desktop",
+      "title": "依赖加载：deps GET 150ms 延迟 → loading→loaded · desktop 1440×900",
+      "data_source": {
+        "kind": "mocked",
+        "mocked": [
+          "GET /api/jobs（全量任务清单，供上游依赖候选）= 1 个 mock 任务 + 4 个 mock 候选",
+          "GET /api/jobs/:id、GET/PUT /api/jobs/:id/deps、PUT /api/jobs/:id（保存响应）",
+          "GET /api/connections、/schemas、/tables(2500)、/columns、POST /api/jobs/column-map（Doris 元数据 mock）"
+        ],
+        "real": [
+          "JobForm/JobDesigner 页面代码（QA 18877 提供的构建）"
+        ],
+        "note": "全部接口为 mock，不写真实 QA/Doris；任务对象与 2500 表 mock 结构沿用 round3 job_safety。"
+      },
+      "before_warmup_runs": 1,
+      "after_warmup_runs": 1,
+      "before_measured_runs_ok": 5,
+      "after_measured_runs_ok": 5,
+      "before_anomalies": [],
+      "after_anomalies": [],
+      "before_trace_files": 5,
+      "after_trace_files": 5,
+      "before_trace_top_functions": [
+        {
+          "key": "(anonymous) @ index-CwvKSD9e.js:28",
+          "name": "(anonymous)",
+          "url": "index-CwvKSD9e.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 388.61,
+          "count": 10
+        },
+        {
+          "key": "l @ index-CwvKSD9e.js:28",
+          "name": "l",
+          "url": "index-CwvKSD9e.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 357.68,
+          "count": 7
+        },
+        {
+          "key": "next @ ?:26",
+          "name": "next",
+          "url": "",
+          "line": 26,
+          "kind": "FunctionCall",
+          "self_ms": 0.52,
+          "count": 6
+        },
+        {
+          "key": "entries @ ?:1",
+          "name": "entries",
+          "url": "",
+          "line": 1,
+          "kind": "FunctionCall",
+          "self_ms": 0.27,
+          "count": 3
+        },
+        {
+          "key": "next @ ?:1",
+          "name": "next",
+          "url": "",
+          "line": 1,
+          "kind": "FunctionCall",
+          "self_ms": 0.16,
+          "count": 6
+        },
+        {
+          "key": "createHTML @ index-CwvKSD9e.js:19",
+          "name": "createHTML",
+          "url": "index-CwvKSD9e.js",
+          "line": 19,
+          "kind": "FunctionCall",
+          "self_ms": 0.12,
+          "count": 5
+        }
+      ],
+      "after_trace_top_functions": [
+        {
+          "key": "l @ index-CL5yjbTK.js:28",
+          "name": "l",
+          "url": "index-CL5yjbTK.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 0.52,
+          "count": 5
+        },
+        {
+          "key": "next @ ?:26",
+          "name": "next",
+          "url": "",
+          "line": 26,
+          "kind": "FunctionCall",
+          "self_ms": 0.26,
+          "count": 3
+        },
+        {
+          "key": "entries @ ?:1",
+          "name": "entries",
+          "url": "",
+          "line": 1,
+          "kind": "FunctionCall",
+          "self_ms": 0.24,
+          "count": 3
+        },
+        {
+          "key": "(anonymous) @ index-CL5yjbTK.js:28",
+          "name": "(anonymous)",
+          "url": "index-CL5yjbTK.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 0.18,
+          "count": 6
+        },
+        {
+          "key": "createHTML @ index-CL5yjbTK.js:19",
+          "name": "createHTML",
+          "url": "index-CL5yjbTK.js",
+          "line": 19,
+          "kind": "FunctionCall",
+          "self_ms": 0.1,
+          "count": 5
+        },
+        {
+          "key": "next @ ?:1",
+          "name": "next",
+          "url": "",
+          "line": 1,
+          "kind": "FunctionCall",
+          "self_ms": 0.07,
+          "count": 6
+        }
+      ],
+      "metrics": {
+        "primary_phase_ms": {
+          "label": "deps_loaded_ms（goto → 依赖 loaded）",
+          "before": {
+            "n": 5,
+            "median": 3474,
+            "p95": 5797,
+            "max": 5797,
+            "samples": [
+              2491,
+              2568,
+              3474,
+              4688,
+              5797
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1439,
+            "p95": 2793,
+            "max": 2793,
+            "samples": [
+              1244,
+              1342,
+              1439,
+              2260,
+              2793
+            ]
+          },
+          "delta_median_abs": -2035,
+          "delta_median_pct": -58.6,
+          "delta_max_abs": -3004
+        },
+        "open_ms": {
+          "label": "open_ms（goto → 表单根节点出现）",
+          "before": {
+            "n": 5,
+            "median": 2817,
+            "p95": 3650,
+            "max": 3650,
+            "samples": [
+              1782,
+              1932,
+              2817,
+              3253,
+              3650
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1099,
+            "p95": 1793,
+            "max": 1793,
+            "samples": [
+              926,
+              1004,
+              1099,
+              1687,
+              1793
+            ]
+          },
+          "delta_median_abs": -1718,
+          "delta_median_pct": -61,
+          "delta_max_abs": -1857
+        },
+        "ready_ms": {
+          "label": "ready_ms（goto → 表单 ready：cards + saving=0 + deps settled）",
+          "before": {
+            "n": 5,
+            "median": 4764,
+            "p95": 6750,
+            "max": 6750,
+            "samples": [
+              3113,
+              4201,
+              4764,
+              5667,
+              6750
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 2441,
+            "p95": 3224,
+            "max": 3224,
+            "samples": [
+              1690,
+              1906,
+              2441,
+              2616,
+              3224
+            ]
+          },
+          "delta_median_abs": -2323,
+          "delta_median_pct": -48.8,
+          "delta_max_abs": -3526
+        },
+        "deps_phase_ms": {
+          "label": "deps 阶段（根节点 → deps loaded/error）",
+          "before": {
+            "n": 5,
+            "median": 786,
+            "p95": 2147,
+            "max": 2147,
+            "samples": [
+              559,
+              657,
+              786,
+              1435,
+              2147
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 435,
+            "p95": 1106,
+            "max": 1106,
+            "samples": [
+              243,
+              318,
+              435,
+              467,
+              1106
+            ]
+          },
+          "delta_median_abs": -351,
+          "delta_median_pct": -44.7,
+          "delta_max_abs": -1041
+        },
+        "deps_loaded_ms": {
+          "label": "deps_loaded_ms（goto → deps loaded/error）",
+          "before": {
+            "n": 5,
+            "median": 3474,
+            "p95": 5797,
+            "max": 5797,
+            "samples": [
+              2491,
+              2568,
+              3474,
+              4688,
+              5797
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1439,
+            "p95": 2793,
+            "max": 2793,
+            "samples": [
+              1244,
+              1342,
+              1439,
+              2260,
+              2793
+            ]
+          },
+          "delta_median_abs": -2035,
+          "delta_median_pct": -58.6,
+          "delta_max_abs": -3004
+        },
+        "deps_get_api_ms": {
+          "label": "GET /api/jobs/:id/deps 耗时",
+          "before": {
+            "n": 5,
+            "median": 505,
+            "p95": 565,
+            "max": 565,
+            "samples": [
+              341,
+              449,
+              505,
+              559,
+              565
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 163,
+            "p95": 238,
+            "max": 238,
+            "samples": [
+              153,
+              154,
+              163,
+              201,
+              238
+            ]
+          },
+          "delta_median_abs": -342,
+          "delta_median_pct": -67.7,
+          "delta_max_abs": -327
+        },
+        "save_ms": {
+          "label": "save 阶段（点击保存 → 跳转/错误可见）",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "retry_ms": {
+          "label": "retry 阶段（点击重试依赖保存 → 错误消失）",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "save_api_wait_ms": {
+          "label": "save 阶段 API 等待合计",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "save_api_count": {
+          "label": "save 阶段 API 请求数",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "retry_api_wait_ms": {
+          "label": "retry 阶段 API 等待合计",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "retry_api_count": {
+          "label": "retry 阶段 API 请求数",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "inp_ms": {
+          "label": "web-vitals onINP（当前页面生命周期）",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "event_timing_max_ms": {
+          "label": "Event Timing 单样本最大交互 duration",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "long_task_max_ms": {
+          "label": "原始 LongTask 最大（≥50ms）",
+          "before": {
+            "n": 5,
+            "median": 1204,
+            "p95": 1242,
+            "max": 1242,
+            "samples": [
+              572,
+              1027,
+              1204,
+              1212,
+              1242
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 562,
+            "p95": 789,
+            "max": 789,
+            "samples": [
+              245,
+              437,
+              562,
+              586,
+              789
+            ]
+          },
+          "delta_median_abs": -642,
+          "delta_median_pct": -53.3,
+          "delta_max_abs": -453
+        },
+        "long_task_total_ms": {
+          "label": "原始 LongTask 总和",
+          "before": {
+            "n": 5,
+            "median": 2996,
+            "p95": 4387,
+            "max": 4387,
+            "samples": [
+              1814,
+              1828,
+              2996,
+              3111,
+              4387
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1140,
+            "p95": 1796,
+            "max": 1796,
+            "samples": [
+              841,
+              854,
+              1140,
+              1491,
+              1796
+            ]
+          },
+          "delta_median_abs": -1856,
+          "delta_median_pct": -61.9,
+          "delta_max_abs": -2591
+        },
+        "long_task_count": {
+          "label": "原始 LongTask 个数",
+          "before": {
+            "n": 5,
+            "median": 5,
+            "p95": 8,
+            "max": 8,
+            "samples": [
+              3,
+              4,
+              5,
+              5,
+              8
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 5,
+            "p95": 6,
+            "max": 6,
+            "samples": [
+              4,
+              4,
+              5,
+              5,
+              6
+            ]
+          },
+          "delta_median_abs": 0,
+          "delta_median_pct": 0,
+          "delta_max_abs": -2
+        },
+        "loaf_max_ms": {
+          "label": "原始 LoAF 最大 duration",
+          "before": {
+            "n": 5,
+            "median": 1451.3,
+            "p95": 1695.3,
+            "max": 1695.3,
+            "samples": [
+              645.5,
+              1218.8,
+              1451.3,
+              1667.5,
+              1695.3
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 568.6,
+            "p95": 827.2,
+            "max": 827.2,
+            "samples": [
+              246,
+              465.7,
+              568.6,
+              596,
+              827.2
+            ]
+          },
+          "delta_median_abs": -882.7,
+          "delta_median_pct": -60.8,
+          "delta_max_abs": -868.1
+        },
+        "dom_nodes": {
+          "label": "采样结束 DOM 节点数",
+          "before": {
+            "n": 5,
+            "median": 759,
+            "p95": 759,
+            "max": 759,
+            "samples": [
+              759,
+              759,
+              759,
+              759,
+              759
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 759,
+            "p95": 759,
+            "max": 759,
+            "samples": [
+              759,
+              759,
+              759,
+              759,
+              759
+            ]
+          },
+          "delta_median_abs": 0,
+          "delta_median_pct": 0,
+          "delta_max_abs": 0
+        },
+        "js_heap_used_mb": {
+          "label": "JS Heap usedMB（performance.memory）",
+          "before": {
+            "n": 5,
+            "median": 6.53,
+            "p95": 7.4,
+            "max": 7.4,
+            "samples": [
+              6.49,
+              6.51,
+              6.53,
+              6.53,
+              7.4
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 6.59,
+            "p95": 6.63,
+            "max": 6.63,
+            "samples": [
+              6.54,
+              6.54,
+              6.59,
+              6.59,
+              6.63
+            ]
+          },
+          "delta_median_abs": 0.06,
+          "delta_median_pct": 0.9,
+          "delta_max_abs": -0.77
+        }
+      }
+    },
+    {
+      "id": "jobform-save",
+      "kind": null,
+      "size": null,
+      "viewport": "desktop",
+      "title": "编辑改名 → 保存成功（PUT 200 → 跳转 /jobs） · desktop 1440×900",
+      "data_source": {
+        "kind": "mocked",
+        "mocked": [
+          "GET /api/jobs（全量任务清单，供上游依赖候选）= 1 个 mock 任务 + 4 个 mock 候选",
+          "GET /api/jobs/:id、GET/PUT /api/jobs/:id/deps、PUT /api/jobs/:id（保存响应）",
+          "GET /api/connections、/schemas、/tables(2500)、/columns、POST /api/jobs/column-map（Doris 元数据 mock）"
+        ],
+        "real": [
+          "JobForm/JobDesigner 页面代码（QA 18877 提供的构建）"
+        ],
+        "note": "全部接口为 mock，不写真实 QA/Doris；任务对象与 2500 表 mock 结构沿用 round3 job_safety。"
+      },
+      "before_warmup_runs": 1,
+      "after_warmup_runs": 1,
+      "before_measured_runs_ok": 5,
+      "after_measured_runs_ok": 5,
+      "before_anomalies": [],
+      "after_anomalies": [],
+      "before_trace_files": 5,
+      "after_trace_files": 5,
+      "before_trace_top_functions": [
+        {
+          "key": "n @ index-CwvKSD9e.js:19",
+          "name": "n",
+          "url": "index-CwvKSD9e.js",
+          "line": 19,
+          "kind": "FunctionCall",
+          "self_ms": 324.93,
+          "count": 5
+        },
+        {
+          "key": "(anonymous) @ JobForm-DCmbPKDs.js:2",
+          "name": "(anonymous)",
+          "url": "JobForm-DCmbPKDs.js",
+          "line": 2,
+          "kind": "FunctionCall",
+          "self_ms": 320.2,
+          "count": 1
+        },
+        {
+          "key": "l @ index-CwvKSD9e.js:28",
+          "name": "l",
+          "url": "index-CwvKSD9e.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 5.46,
+          "count": 12
+        },
+        {
+          "key": "next @ ?:26",
+          "name": "next",
+          "url": "",
+          "line": 26,
+          "kind": "FunctionCall",
+          "self_ms": 0.68,
+          "count": 6
+        },
+        {
+          "key": "listener @ ?:7578",
+          "name": "listener",
+          "url": "",
+          "line": 7578,
+          "kind": "FunctionCall",
+          "self_ms": 0.68,
+          "count": 20
+        },
+        {
+          "key": "(anonymous) @ index-CwvKSD9e.js:19",
+          "name": "(anonymous)",
+          "url": "index-CwvKSD9e.js",
+          "line": 19,
+          "kind": "FunctionCall",
+          "self_ms": 0.61,
+          "count": 1
+        }
+      ],
+      "after_trace_top_functions": [
+        {
+          "key": "(anonymous) @ JobForm-AJODDZEN.js:2",
+          "name": "(anonymous)",
+          "url": "JobForm-AJODDZEN.js",
+          "line": 2,
+          "kind": "FunctionCall",
+          "self_ms": 45.95,
+          "count": 1
+        },
+        {
+          "key": "l @ index-CL5yjbTK.js:28",
+          "name": "l",
+          "url": "index-CL5yjbTK.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 2.56,
+          "count": 11
+        },
+        {
+          "key": "entries @ ?:1",
+          "name": "entries",
+          "url": "",
+          "line": 1,
+          "kind": "FunctionCall",
+          "self_ms": 0.48,
+          "count": 5
+        },
+        {
+          "key": "n @ index-CL5yjbTK.js:19",
+          "name": "n",
+          "url": "index-CL5yjbTK.js",
+          "line": 19,
+          "kind": "FunctionCall",
+          "self_ms": 0.46,
+          "count": 2
+        },
+        {
+          "key": "(anonymous) @ index-CL5yjbTK.js:19",
+          "name": "(anonymous)",
+          "url": "index-CL5yjbTK.js",
+          "line": 19,
+          "kind": "FunctionCall",
+          "self_ms": 0.35,
+          "count": 1
+        },
+        {
+          "key": "next @ ?:26",
+          "name": "next",
+          "url": "",
+          "line": 26,
+          "kind": "FunctionCall",
+          "self_ms": 0.31,
+          "count": 5
+        }
+      ],
+      "metrics": {
+        "primary_phase_ms": {
+          "label": "save_ms（点击保存 → 依赖失败错误可见）",
+          "before": {
+            "n": 5,
+            "median": 3449,
+            "p95": 4851,
+            "max": 4851,
+            "samples": [
+              1856,
+              3408,
+              3449,
+              4289,
+              4851
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1481,
+            "p95": 2673,
+            "max": 2673,
+            "samples": [
+              1146,
+              1156,
+              1481,
+              1960,
+              2673
+            ]
+          },
+          "delta_median_abs": -1968,
+          "delta_median_pct": -57.1,
+          "delta_max_abs": -2178
+        },
+        "open_ms": {
+          "label": "open_ms（goto → 表单根节点出现）",
+          "before": {
+            "n": 5,
+            "median": 2776,
+            "p95": 3326,
+            "max": 3326,
+            "samples": [
+              2414,
+              2766,
+              2776,
+              3102,
+              3326
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1706,
+            "p95": 2248,
+            "max": 2248,
+            "samples": [
+              1514,
+              1686,
+              1706,
+              1718,
+              2248
+            ]
+          },
+          "delta_median_abs": -1070,
+          "delta_median_pct": -38.5,
+          "delta_max_abs": -1078
+        },
+        "ready_ms": {
+          "label": "ready_ms（goto → 表单 ready：cards + saving=0 + deps settled）",
+          "before": {
+            "n": 5,
+            "median": 5583,
+            "p95": 6039,
+            "max": 6039,
+            "samples": [
+              4872,
+              5235,
+              5583,
+              5730,
+              6039
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 3066,
+            "p95": 4662,
+            "max": 4662,
+            "samples": [
+              2556,
+              2686,
+              3066,
+              4211,
+              4662
+            ]
+          },
+          "delta_median_abs": -2517,
+          "delta_median_pct": -45.1,
+          "delta_max_abs": -1377
+        },
+        "deps_phase_ms": {
+          "label": "deps 阶段（根节点 → deps loaded/error）",
+          "before": {
+            "n": 5,
+            "median": 2024,
+            "p95": 2177,
+            "max": 2177,
+            "samples": [
+              1250,
+              1797,
+              2024,
+              2081,
+              2177
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 893,
+            "p95": 1693,
+            "max": 1693,
+            "samples": [
+              626,
+              832,
+              893,
+              1589,
+              1693
+            ]
+          },
+          "delta_median_abs": -1131,
+          "delta_median_pct": -55.9,
+          "delta_max_abs": -484
+        },
+        "deps_loaded_ms": {
+          "label": "deps_loaded_ms（goto → deps loaded/error）",
+          "before": {
+            "n": 5,
+            "median": 4563,
+            "p95": 5503,
+            "max": 5503,
+            "samples": [
+              4026,
+              4438,
+              4563,
+              5183,
+              5503
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 2611,
+            "p95": 3837,
+            "max": 3837,
+            "samples": [
+              2312,
+              2346,
+              2611,
+              3399,
+              3837
+            ]
+          },
+          "delta_median_abs": -1952,
+          "delta_median_pct": -42.8,
+          "delta_max_abs": -1666
+        },
+        "deps_get_api_ms": {
+          "label": "GET /api/jobs/:id/deps 耗时",
+          "before": {
+            "n": 5,
+            "median": 6,
+            "p95": 43,
+            "max": 43,
+            "samples": [
+              4,
+              5,
+              6,
+              22,
+              43
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 4,
+            "p95": 5,
+            "max": 5,
+            "samples": [
+              3,
+              4,
+              4,
+              5,
+              5
+            ]
+          },
+          "delta_median_abs": -2,
+          "delta_median_pct": -33.3,
+          "delta_max_abs": -38
+        },
+        "save_ms": {
+          "label": "save 阶段（点击保存 → 跳转/错误可见）",
+          "before": {
+            "n": 5,
+            "median": 3449,
+            "p95": 4851,
+            "max": 4851,
+            "samples": [
+              1856,
+              3408,
+              3449,
+              4289,
+              4851
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1481,
+            "p95": 2673,
+            "max": 2673,
+            "samples": [
+              1146,
+              1156,
+              1481,
+              1960,
+              2673
+            ]
+          },
+          "delta_median_abs": -1968,
+          "delta_median_pct": -57.1,
+          "delta_max_abs": -2178
+        },
+        "retry_ms": {
+          "label": "retry 阶段（点击重试依赖保存 → 错误消失）",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "save_api_wait_ms": {
+          "label": "save 阶段 API 等待合计",
+          "before": {
+            "n": 5,
+            "median": 242,
+            "p95": 1515,
+            "max": 1515,
+            "samples": [
+              89,
+              137,
+              242,
+              780,
+              1515
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 254,
+            "p95": 983,
+            "max": 983,
+            "samples": [
+              77,
+              210,
+              254,
+              756,
+              983
+            ]
+          },
+          "delta_median_abs": 12,
+          "delta_median_pct": 5,
+          "delta_max_abs": -532
+        },
+        "save_api_count": {
+          "label": "save 阶段 API 请求数",
+          "before": {
+            "n": 5,
+            "median": 6,
+            "p95": 6,
+            "max": 6,
+            "samples": [
+              6,
+              6,
+              6,
+              6,
+              6
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 6,
+            "p95": 6,
+            "max": 6,
+            "samples": [
+              6,
+              6,
+              6,
+              6,
+              6
+            ]
+          },
+          "delta_median_abs": 0,
+          "delta_median_pct": 0,
+          "delta_max_abs": 0
+        },
+        "retry_api_wait_ms": {
+          "label": "retry 阶段 API 等待合计",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "retry_api_count": {
+          "label": "retry 阶段 API 请求数",
+          "before": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "after": {
+            "n": 0,
+            "median": null,
+            "p95": null,
+            "max": null,
+            "samples": []
+          },
+          "delta_median_abs": null,
+          "delta_median_pct": null,
+          "delta_max_abs": null
+        },
+        "inp_ms": {
+          "label": "web-vitals onINP（当前页面生命周期）",
+          "before": {
+            "n": 5,
+            "median": 592,
+            "p95": 1160,
+            "max": 1160,
+            "samples": [
+              472,
+              520,
+              592,
+              632,
+              1160
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 384,
+            "p95": 440,
+            "max": 440,
+            "samples": [
+              280,
+              312,
+              384,
+              400,
+              440
+            ]
+          },
+          "delta_median_abs": -208,
+          "delta_median_pct": -35.1,
+          "delta_max_abs": -720
+        },
+        "event_timing_max_ms": {
+          "label": "Event Timing 单样本最大交互 duration",
+          "before": {
+            "n": 5,
+            "median": 592,
+            "p95": 1160,
+            "max": 1160,
+            "samples": [
+              472,
+              520,
+              592,
+              632,
+              1160
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 384,
+            "p95": 440,
+            "max": 440,
+            "samples": [
+              280,
+              312,
+              384,
+              400,
+              440
+            ]
+          },
+          "delta_median_abs": -208,
+          "delta_median_pct": -35.1,
+          "delta_max_abs": -720
+        },
+        "long_task_max_ms": {
+          "label": "原始 LongTask 最大（≥50ms）",
+          "before": {
+            "n": 5,
+            "median": 1065,
+            "p95": 1378,
+            "max": 1378,
+            "samples": [
+              790,
+              978,
+              1065,
+              1304,
+              1378
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 592,
+            "p95": 805,
+            "max": 805,
+            "samples": [
+              469,
+              582,
+              592,
+              711,
+              805
+            ]
+          },
+          "delta_median_abs": -473,
+          "delta_median_pct": -44.4,
+          "delta_max_abs": -573
+        },
+        "long_task_total_ms": {
+          "label": "原始 LongTask 总和",
+          "before": {
+            "n": 5,
+            "median": 4295,
+            "p95": 5572,
+            "max": 5572,
+            "samples": [
+              2544,
+              3578,
+              4295,
+              4641,
+              5572
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 2289,
+            "p95": 3342,
+            "max": 3342,
+            "samples": [
+              1385,
+              1905,
+              2289,
+              3004,
+              3342
+            ]
+          },
+          "delta_median_abs": -2006,
+          "delta_median_pct": -46.7,
+          "delta_max_abs": -2230
+        },
+        "long_task_count": {
+          "label": "原始 LongTask 个数",
+          "before": {
+            "n": 5,
+            "median": 12,
+            "p95": 12,
+            "max": 12,
+            "samples": [
+              4,
+              11,
+              12,
+              12,
+              12
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 10,
+            "p95": 14,
+            "max": 14,
+            "samples": [
+              7,
+              8,
+              10,
+              10,
+              14
+            ]
+          },
+          "delta_median_abs": -2,
+          "delta_median_pct": -16.7,
+          "delta_max_abs": 2
+        },
+        "loaf_max_ms": {
+          "label": "原始 LoAF 最大 duration",
+          "before": {
+            "n": 5,
+            "median": 1354.1,
+            "p95": 1640,
+            "max": 1640,
+            "samples": [
+              1078.7,
+              1276.2,
+              1354.1,
+              1547.6,
+              1640
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 843.3,
+            "p95": 1126.9,
+            "max": 1126.9,
+            "samples": [
+              474.7,
+              686.7,
+              843.3,
+              912.8,
+              1126.9
+            ]
+          },
+          "delta_median_abs": -510.8,
+          "delta_median_pct": -37.7,
+          "delta_max_abs": -513.1
+        },
+        "dom_nodes": {
+          "label": "采样结束 DOM 节点数",
+          "before": {
+            "n": 5,
+            "median": 488,
+            "p95": 488,
+            "max": 488,
+            "samples": [
+              488,
+              488,
+              488,
+              488,
+              488
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 2306,
+            "p95": 2306,
+            "max": 2306,
+            "samples": [
+              2293,
+              2306,
+              2306,
+              2306,
+              2306
+            ]
+          },
+          "delta_median_abs": 1818,
+          "delta_median_pct": 372.5,
+          "delta_max_abs": 1818
+        },
+        "js_heap_used_mb": {
+          "label": "JS Heap usedMB（performance.memory）",
+          "before": {
+            "n": 5,
+            "median": 7.69,
+            "p95": 8.17,
+            "max": 8.17,
+            "samples": [
+              7.67,
+              7.69,
+              7.69,
+              7.79,
+              8.17
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 9.13,
+            "p95": 9.22,
+            "max": 9.22,
+            "samples": [
+              9.09,
+              9.13,
+              9.13,
+              9.13,
+              9.22
+            ]
+          },
+          "delta_median_abs": 1.44,
+          "delta_median_pct": 18.7,
+          "delta_max_abs": 1.05
+        }
+      }
+    },
+    {
+      "id": "jobform-deps-fail-retry",
+      "kind": null,
+      "size": null,
+      "viewport": "desktop",
+      "title": "保存主体成功 + 依赖 PUT 首次 500 → 错误可见 → 重试依赖 PUT 200 成功 · desktop 1440×900",
+      "data_source": {
+        "kind": "mocked",
+        "mocked": [
+          "GET /api/jobs（全量任务清单，供上游依赖候选）= 1 个 mock 任务 + 4 个 mock 候选",
+          "GET /api/jobs/:id、GET/PUT /api/jobs/:id/deps、PUT /api/jobs/:id（保存响应）",
+          "GET /api/connections、/schemas、/tables(2500)、/columns、POST /api/jobs/column-map（Doris 元数据 mock）"
+        ],
+        "real": [
+          "JobForm/JobDesigner 页面代码（QA 18877 提供的构建）"
+        ],
+        "note": "全部接口为 mock，不写真实 QA/Doris；任务对象与 2500 表 mock 结构沿用 round3 job_safety。"
+      },
+      "before_warmup_runs": 1,
+      "after_warmup_runs": 1,
+      "before_measured_runs_ok": 5,
+      "after_measured_runs_ok": 5,
+      "before_anomalies": [],
+      "after_anomalies": [],
+      "before_trace_files": 5,
+      "after_trace_files": 5,
+      "before_trace_top_functions": [
+        {
+          "key": "(anonymous) @ JobForm-DCmbPKDs.js:2",
+          "name": "(anonymous)",
+          "url": "JobForm-DCmbPKDs.js",
+          "line": 2,
+          "kind": "FunctionCall",
+          "self_ms": 303.24,
+          "count": 2
+        },
+        {
+          "key": "n @ index-CwvKSD9e.js:19",
+          "name": "n",
+          "url": "index-CwvKSD9e.js",
+          "line": 19,
+          "kind": "FunctionCall",
+          "self_ms": 8.48,
+          "count": 7
+        },
+        {
+          "key": "l @ index-CwvKSD9e.js:28",
+          "name": "l",
+          "url": "index-CwvKSD9e.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 5.54,
+          "count": 19
+        },
+        {
+          "key": "listener @ ?:7578",
+          "name": "listener",
+          "url": "",
+          "line": 7578,
+          "kind": "FunctionCall",
+          "self_ms": 1.54,
+          "count": 40
+        },
+        {
+          "key": "next @ ?:26",
+          "name": "next",
+          "url": "",
+          "line": 26,
+          "kind": "FunctionCall",
+          "self_ms": 0.49,
+          "count": 7
+        },
+        {
+          "key": "createHTML @ index-CwvKSD9e.js:19",
+          "name": "createHTML",
+          "url": "index-CwvKSD9e.js",
+          "line": 19,
+          "kind": "FunctionCall",
+          "self_ms": 0.12,
+          "count": 5
+        }
+      ],
+      "after_trace_top_functions": [
+        {
+          "key": "L.onsuccess @ JobForm-AJODDZEN.js:2",
+          "name": "L.onsuccess",
+          "url": "JobForm-AJODDZEN.js",
+          "line": 2,
+          "kind": "FunctionCall",
+          "self_ms": 201.5,
+          "count": 1
+        },
+        {
+          "key": "(anonymous) @ index-CL5yjbTK.js:28",
+          "name": "(anonymous)",
+          "url": "index-CL5yjbTK.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 162.09,
+          "count": 9
+        },
+        {
+          "key": "l @ index-CL5yjbTK.js:28",
+          "name": "l",
+          "url": "index-CL5yjbTK.js",
+          "line": 28,
+          "kind": "FunctionCall",
+          "self_ms": 0.77,
+          "count": 9
+        },
+        {
+          "key": "n @ index-CL5yjbTK.js:19",
+          "name": "n",
+          "url": "index-CL5yjbTK.js",
+          "line": 19,
+          "kind": "FunctionCall",
+          "self_ms": 0.66,
+          "count": 2
+        },
+        {
+          "key": "next @ ?:26",
+          "name": "next",
+          "url": "",
+          "line": 26,
+          "kind": "FunctionCall",
+          "self_ms": 0.39,
+          "count": 6
+        },
+        {
+          "key": "listener @ ?:7578",
+          "name": "listener",
+          "url": "",
+          "line": 7578,
+          "kind": "FunctionCall",
+          "self_ms": 0.33,
+          "count": 10
+        }
+      ],
+      "metrics": {
+        "primary_phase_ms": {
+          "label": "save_ms（点击保存 → 依赖失败错误可见）",
+          "before": {
+            "n": 5,
+            "median": 3442,
+            "p95": 3886,
+            "max": 3886,
+            "samples": [
+              2382,
+              2553,
+              3442,
+              3625,
+              3886
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 802,
+            "p95": 1634,
+            "max": 1634,
+            "samples": [
+              291,
+              437,
+              802,
+              1437,
+              1634
+            ]
+          },
+          "delta_median_abs": -2640,
+          "delta_median_pct": -76.7,
+          "delta_max_abs": -2252
+        },
+        "open_ms": {
+          "label": "open_ms（goto → 表单根节点出现）",
+          "before": {
+            "n": 5,
+            "median": 2897,
+            "p95": 4631,
+            "max": 4631,
+            "samples": [
+              1927,
+              2583,
+              2897,
+              3113,
+              4631
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1527,
+            "p95": 2670,
+            "max": 2670,
+            "samples": [
+              1104,
+              1153,
+              1527,
+              1750,
+              2670
+            ]
+          },
+          "delta_median_abs": -1370,
+          "delta_median_pct": -47.3,
+          "delta_max_abs": -1961
+        },
+        "ready_ms": {
+          "label": "ready_ms（goto → 表单 ready：cards + saving=0 + deps settled）",
+          "before": {
+            "n": 5,
+            "median": 6191,
+            "p95": 8739,
+            "max": 8739,
+            "samples": [
+              3570,
+              5717,
+              6191,
+              6668,
+              8739
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 2928,
+            "p95": 3807,
+            "max": 3807,
+            "samples": [
+              1993,
+              2759,
+              2928,
+              3475,
+              3807
+            ]
+          },
+          "delta_median_abs": -3263,
+          "delta_median_pct": -52.7,
+          "delta_max_abs": -4932
+        },
+        "deps_phase_ms": {
+          "label": "deps 阶段（根节点 → deps loaded/error）",
+          "before": {
+            "n": 5,
+            "median": 2414,
+            "p95": 2908,
+            "max": 2908,
+            "samples": [
+              1156,
+              1985,
+              2414,
+              2616,
+              2908
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 981,
+            "p95": 1459,
+            "max": 1459,
+            "samples": [
+              757,
+              949,
+              981,
+              1109,
+              1459
+            ]
+          },
+          "delta_median_abs": -1433,
+          "delta_median_pct": -59.4,
+          "delta_max_abs": -1449
+        },
+        "deps_loaded_ms": {
+          "label": "deps_loaded_ms（goto → deps loaded/error）",
+          "before": {
+            "n": 5,
+            "median": 5491,
+            "p95": 7247,
+            "max": 7247,
+            "samples": [
+              3083,
+              4882,
+              5491,
+              5527,
+              7247
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 2699,
+            "p95": 3651,
+            "max": 3651,
+            "samples": [
+              1910,
+              2213,
+              2699,
+              2986,
+              3651
+            ]
+          },
+          "delta_median_abs": -2792,
+          "delta_median_pct": -50.8,
+          "delta_max_abs": -3596
+        },
+        "deps_get_api_ms": {
+          "label": "GET /api/jobs/:id/deps 耗时",
+          "before": {
+            "n": 5,
+            "median": 6,
+            "p95": 13,
+            "max": 13,
+            "samples": [
+              5,
+              6,
+              6,
+              7,
+              13
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 4,
+            "p95": 193,
+            "max": 193,
+            "samples": [
+              3,
+              3,
+              4,
+              5,
+              193
+            ]
+          },
+          "delta_median_abs": -2,
+          "delta_median_pct": -33.3,
+          "delta_max_abs": 180
+        },
+        "save_ms": {
+          "label": "save 阶段（点击保存 → 跳转/错误可见）",
+          "before": {
+            "n": 5,
+            "median": 3442,
+            "p95": 3886,
+            "max": 3886,
+            "samples": [
+              2382,
+              2553,
+              3442,
+              3625,
+              3886
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 802,
+            "p95": 1634,
+            "max": 1634,
+            "samples": [
+              291,
+              437,
+              802,
+              1437,
+              1634
+            ]
+          },
+          "delta_median_abs": -2640,
+          "delta_median_pct": -76.7,
+          "delta_max_abs": -2252
+        },
+        "retry_ms": {
+          "label": "retry 阶段（点击重试依赖保存 → 错误消失）",
+          "before": {
+            "n": 5,
+            "median": 1596,
+            "p95": 2242,
+            "max": 2242,
+            "samples": [
+              969,
+              1359,
+              1596,
+              2003,
+              2242
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 586,
+            "p95": 1175,
+            "max": 1175,
+            "samples": [
+              253,
+              566,
+              586,
+              654,
+              1175
+            ]
+          },
+          "delta_median_abs": -1010,
+          "delta_median_pct": -63.3,
+          "delta_max_abs": -1067
+        },
+        "save_api_wait_ms": {
+          "label": "save 阶段 API 等待合计",
+          "before": {
+            "n": 5,
+            "median": 202,
+            "p95": 298,
+            "max": 298,
+            "samples": [
+              9,
+              13,
+              202,
+              282,
+              298
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 17,
+            "p95": 101,
+            "max": 101,
+            "samples": [
+              8,
+              10,
+              17,
+              28,
+              101
+            ]
+          },
+          "delta_median_abs": -185,
+          "delta_median_pct": -91.6,
+          "delta_max_abs": -197
+        },
+        "save_api_count": {
+          "label": "save 阶段 API 请求数",
+          "before": {
+            "n": 5,
+            "median": 2,
+            "p95": 2,
+            "max": 2,
+            "samples": [
+              2,
+              2,
+              2,
+              2,
+              2
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 2,
+            "p95": 2,
+            "max": 2,
+            "samples": [
+              2,
+              2,
+              2,
+              2,
+              2
+            ]
+          },
+          "delta_median_abs": 0,
+          "delta_median_pct": 0,
+          "delta_max_abs": 0
+        },
+        "retry_api_wait_ms": {
+          "label": "retry 阶段 API 等待合计",
+          "before": {
+            "n": 5,
+            "median": 17,
+            "p95": 198,
+            "max": 198,
+            "samples": [
+              9,
+              10,
+              17,
+              42,
+              198
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 6,
+            "p95": 13,
+            "max": 13,
+            "samples": [
+              3,
+              6,
+              6,
+              8,
+              13
+            ]
+          },
+          "delta_median_abs": -11,
+          "delta_median_pct": -64.7,
+          "delta_max_abs": -185
+        },
+        "retry_api_count": {
+          "label": "retry 阶段 API 请求数",
+          "before": {
+            "n": 5,
+            "median": 1,
+            "p95": 1,
+            "max": 1,
+            "samples": [
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1,
+            "p95": 1,
+            "max": 1,
+            "samples": [
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "delta_median_abs": 0,
+          "delta_median_pct": 0,
+          "delta_max_abs": 0
+        },
+        "inp_ms": {
+          "label": "web-vitals onINP（当前页面生命周期）",
+          "before": {
+            "n": 5,
+            "median": 896,
+            "p95": 1448,
+            "max": 1448,
+            "samples": [
+              656,
+              888,
+              896,
+              1104,
+              1448
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 432,
+            "p95": 704,
+            "max": 704,
+            "samples": [
+              200,
+              272,
+              432,
+              512,
+              704
+            ]
+          },
+          "delta_median_abs": -464,
+          "delta_median_pct": -51.8,
+          "delta_max_abs": -744
+        },
+        "event_timing_max_ms": {
+          "label": "Event Timing 单样本最大交互 duration",
+          "before": {
+            "n": 5,
+            "median": 896,
+            "p95": 1448,
+            "max": 1448,
+            "samples": [
+              656,
+              888,
+              896,
+              1104,
+              1448
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 432,
+            "p95": 704,
+            "max": 704,
+            "samples": [
+              200,
+              272,
+              432,
+              512,
+              704
+            ]
+          },
+          "delta_median_abs": -464,
+          "delta_median_pct": -51.8,
+          "delta_max_abs": -744
+        },
+        "long_task_max_ms": {
+          "label": "原始 LongTask 最大（≥50ms）",
+          "before": {
+            "n": 5,
+            "median": 1265,
+            "p95": 1481,
+            "max": 1481,
+            "samples": [
+              998,
+              1198,
+              1265,
+              1453,
+              1481
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 643,
+            "p95": 777,
+            "max": 777,
+            "samples": [
+              309,
+              543,
+              643,
+              729,
+              777
+            ]
+          },
+          "delta_median_abs": -622,
+          "delta_median_pct": -49.2,
+          "delta_max_abs": -704
+        },
+        "long_task_total_ms": {
+          "label": "原始 LongTask 总和",
+          "before": {
+            "n": 5,
+            "median": 4877,
+            "p95": 5326,
+            "max": 5326,
+            "samples": [
+              2734,
+              3888,
+              4877,
+              5143,
+              5326
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 1582,
+            "p95": 2416,
+            "max": 2416,
+            "samples": [
+              545,
+              1304,
+              1582,
+              2280,
+              2416
+            ]
+          },
+          "delta_median_abs": -3295,
+          "delta_median_pct": -67.6,
+          "delta_max_abs": -2910
+        },
+        "long_task_count": {
+          "label": "原始 LongTask 个数",
+          "before": {
+            "n": 5,
+            "median": 11,
+            "p95": 11,
+            "max": 11,
+            "samples": [
+              5,
+              8,
+              11,
+              11,
+              11
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 5,
+            "p95": 8,
+            "max": 8,
+            "samples": [
+              2,
+              4,
+              5,
+              8,
+              8
+            ]
+          },
+          "delta_median_abs": -6,
+          "delta_median_pct": -54.5,
+          "delta_max_abs": -3
+        },
+        "loaf_max_ms": {
+          "label": "原始 LoAF 最大 duration",
+          "before": {
+            "n": 5,
+            "median": 1805.1,
+            "p95": 2104.1,
+            "max": 2104.1,
+            "samples": [
+              1050.8,
+              1501.5,
+              1805.1,
+              1839.4,
+              2104.1
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 716.7,
+            "p95": 1194.5,
+            "max": 1194.5,
+            "samples": [
+              424.6,
+              548,
+              716.7,
+              789.9,
+              1194.5
+            ]
+          },
+          "delta_median_abs": -1088.4,
+          "delta_median_pct": -60.3,
+          "delta_max_abs": -909.6
+        },
+        "dom_nodes": {
+          "label": "采样结束 DOM 节点数",
+          "before": {
+            "n": 5,
+            "median": 759,
+            "p95": 759,
+            "max": 759,
+            "samples": [
+              759,
+              759,
+              759,
+              759,
+              759
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 772,
+            "p95": 772,
+            "max": 772,
+            "samples": [
+              759,
+              759,
+              772,
+              772,
+              772
+            ]
+          },
+          "delta_median_abs": 13,
+          "delta_median_pct": 1.7,
+          "delta_max_abs": 13
+        },
+        "js_heap_used_mb": {
+          "label": "JS Heap usedMB（performance.memory）",
+          "before": {
+            "n": 5,
+            "median": 7.8,
+            "p95": 7.83,
+            "max": 7.83,
+            "samples": [
+              7.76,
+              7.77,
+              7.8,
+              7.82,
+              7.83
+            ]
+          },
+          "after": {
+            "n": 5,
+            "median": 8.53,
+            "p95": 8.6,
+            "max": 8.6,
+            "samples": [
+              8.12,
+              8.51,
+              8.53,
+              8.59,
+              8.6
+            ]
+          },
+          "delta_median_abs": 0.73,
+          "delta_median_pct": 9.4,
+          "delta_max_abs": 0.77
+        }
+      }
+    }
+  ],
+  "targets": [
+    {
+      "requirement": "JobForm 交互/保存行为与拆分前一致（行为等价，本基准覆盖路径）",
+      "status": "PASS（本基准 mock 路径）",
+      "evidence": "5/5 场景 5 样本均成功：new/edit/deps-load ready；save 5/5 跳转 /jobs；deps-fail-retry 5/5 首次 500 错误可见→重试 200→错误消失（evidence_summary 全 true）。功能行为完整回归由 large-split 的 job-safety/draft E2E 负责。"
+    },
+    {
+      "requirement": "JobForm 拆分后 ready/open 不退化（性能）",
+      "status": "PASS（显著改善）",
+      "evidence": "new ready 4847→1722ms（-64.5%，P95 5532→3000）；edit ready 6197→2704ms（-56.4%，P95 7540→3340）；deps-load deps_loaded 3474→1439ms（-58.6%）。"
+    },
+    {
+      "requirement": "保存耗时/依赖失败重试不退化",
+      "status": "PASS（显著改善）",
+      "evidence": "save 3449→1481ms（-57.1%，P95 4851→2673，max 4851→2673）；deps-fail-retry save 3442→802ms（-76.7%），retry 1596→586ms（-63.3%）；INP save 592→384ms，retry 场景 896→432ms。"
+    },
+    {
+      "requirement": "LongTask 降低",
+      "status": "PASS（改善）",
+      "evidence": "5 场景 LongTask max：1720→707、1427→913、1428→789、1378→805、1481→777ms；LongTask total 亦下降。"
+    },
+    {
+      "requirement": "DOM/Heap 不劣化（表单）",
+      "status": "PASS（基本不变）",
+      "evidence": "new 666→666；edit 759→759；deps-load 759→759；deps-fail-retry 759→772；Heap 6.53–7.8→6.59–9.13MB（save 后停留新 /jobs 页，Heap 7.69→9.13 含新 Jobs 首屏数据）。save 后 DOM 2306 因跳到新 /jobs 50 条页，见 caveat。"
+    },
+    {
+      "requirement": "真实后端/真实 Doris JobForm 保存性能 / 真实 GPU",
+      "status": "未验证（本基准全 mock、软件渲染）",
+      "evidence": "所有 JobForm API mock；headless SwiftShader real_gpu=false；不代表真实 Doris 延迟或真实 GPU。"
+    }
+  ],
+  "caveats": [
+    "**数据来源**：JobForm baseline/after 的 5 个场景、所有业务 API 均为脚本 route mock（connections/schemas/tables 2500/columns/column-map/jobs/job 详情/deps/PUT）；不写真实 QA/Doris，不是真实 Doris/真实后端写入性能。after 静态资源来自最终 QA 18877 build（`index-CL5yjbTK.js`），baseline 来自 `r4-baseline-dist` 旧 dist 快照（`index-CwvKSD9e.js`，sha 93a638ee…）；旧场景重跑使用 18880 旧 dist 静态服务 + 全 mock API。",
+    "**jobform-deps-load** 的 deps GET 150ms 延迟为 mock 注入；**jobform-deps-fail-retry** 的依赖 PUT 首次 500 为受控故障注入（5/5 样本错误可见→重试 200→错误消失）；**jobform-new** 只测打开 /jobs/new → ready，不提交创建。保存场景的 save 耗时为点击保存→跳转 `/jobs`（成功）或错误可见（失败），不含之后 /jobs 列表加载完成。",
+    "**DOM**：jobform-save 的 DOM 488→2306 是因为 after 保存后跳转到新 /jobs 页面（默认 50 条/页，页面渲染更多节点）而 baseline 旧 /jobs 8 条/页；不是 JobForm 表单本身 DOM 增大。new/edit/deps-load 表单 DOM 完全一致（666 / 759 / 759）；deps-fail-retry 759→772（+13，来自拆分后少量节点/提示差异）。",
+    "**JobForm after source_stable=false**：采集期间（12:11:33–12:15:24）我只修改了 benchmark harness 两个脚本（build identity 扫描修正，非产品代码）；source_start clean、source_end 仅这两个脚本 dirty；git_head 仍 9465bf6；产品代码未改。Jobs after（更早完成）source_stable=true。所有 after 样本 index_chunk=`index-CL5yjbTK.js`。",
+    "**INP**：new/edit/deps-load 无用户交互 → no-interaction/null（不伪造 0）；save / deps-fail-retry 有真实 fill/click 交互，INP 可用（n=5）。INP 为 web-vitals onINP 当前页面生命周期值，非真实用户 P75。",
+    "**环境**：同上（headless Edge 159、--disable-gpu、SwiftShader、real_gpu=false、1440×900、DPR=1、16 logical CPUs、49152MB RAM）；n=5 measured + 1 warmup、每样本新 context 冷缓存、每 measured 一条 gzip trace。实验室值≠真实用户 P75 / 真实 GPU。",
+    "**JobForm baseline 事故**：首轮 10:10–10:18 在 18877 采集时 QA 构建被换为非 baseline `index-DbLTuh7W.js`（污染 jobform-edit 部分、jobform-deps-load 全部）且 18877 在 10:16:30 挂掉（save 4/6、deps-fail-retry 全部失败）。已弃用被污染样本，改用 18880 旧 dist 静态快照 + 全 mock API 重跑 edit/deps-load/save/deps-fail-retry 后 merge；最终 5 场景全部 trace 均为旧 chunk `index-CwvKSD9e.js`。详见 baseline JSON `merge`/`build_integrity` 与 `data/_testtmp/perf-jobform-round4-baseline*.log`。"
+  ],
+  "anomalies": {
+    "jobs_baseline": [],
+    "jobs_after": [],
+    "jobform_baseline": [],
+    "jobform_after": [],
+    "note": "有效样本均无执行错误；baseline JobForm 首轮被非 baseline 构建污染/因 QA 挂掉失败的样本已由旧 dist 重跑替换（见 baseline build_integrity & data/_testtmp/perf-jobform-round4-baseline*.log），不用于本对比；原始日志保留在 data/_testtmp。Jobs after / JobForm after 所有 40/25 measured 样本 ok（0 anomalies）。"
+  },
+  "trace_paths": {
+    "jobs_baseline": "docs/audit/frontend-perf-round4-traces/jobs/baseline-*.trace.json.gz",
+    "jobs_after": "docs/audit/frontend-perf-round4-traces/jobs/after-*.trace.json.gz",
+    "jobform_baseline": "docs/audit/frontend-perf-round4-traces/jobform/baseline-*.trace.json.gz",
+    "jobform_after": "docs/audit/frontend-perf-round4-traces/jobform/after-*.trace.json.gz"
+  },
+  "exit_code": 0,
+  "overall": {
+    "before_valid_measured": 25,
+    "after_valid_measured": 25,
+    "before_trace_files": 25,
+    "after_trace_files": 25,
+    "before_exit_code": 0,
+    "after_exit_code": 0,
+    "before_failures": 0,
+    "after_failures": 0
+  }
+}

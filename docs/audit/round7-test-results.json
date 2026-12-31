@@ -1,0 +1,163 @@
+{
+  "schema": "data2x.round7-test-results/v1",
+  "generated_at": "2026-12-17T17:09:13.887Z",
+  "note": "Round7 实测汇总（d93c3e9）：Web 594/594、check 0 errors/202 warnings、build index-rDJHpseP.js 198353B sha 61AA440D…；Rust 411/0/1；audit 805/805；capture 18/18；review 80/80；visual 70/70；E2E 全绿；IME after 22/22；Jobs INP after evidence valid target 2/5 NOT_MET；Runs INP after owner evidence 4/5 NOT_MET；pipeline after 8/8 但 harness 15/16 check 口径 bug exit1；CI blocked。",
+  "test_results": [
+    {
+      "suite": "Web Vitest（npm test）",
+      "result": "594/594 tests passed（42 test files；含 IME/Fenwick/memory/Jobs 单元）",
+      "exit_code": 0,
+      "log": "docs/audit/web-vitest-round7-final.log"
+    },
+    {
+      "suite": "Web check（npm run check；vue-tsc + eslint）",
+      "result": "exit 0；0 errors / 202 warnings（R7 从 203→202：清理 1 条 stale eslint-disable；其余历史 warning 进入 disposition）",
+      "exit_code": 0,
+      "log": "docs/audit/web-check-round7-final.log"
+    },
+    {
+      "suite": "Web build（npm run build）",
+      "result": "exit 0；dist/assets/index-rDJHpseP.js 198353B；sha256 61AA440DF863CD7D8441386C0B94326D6358A02D6184DAC365F22AED9A3D87F4",
+      "exit_code": 0,
+      "log": "docs/audit/web-build-round7-final.log"
+    },
+    {
+      "suite": "Rust full lib test（cargo test --lib）",
+      "result": "407 passed / 0 failed / 1 ignored（exit 0；823.09s）",
+      "exit_code": 0,
+      "log": "docs/audit/rust-round7-final-lib-test.log"
+    },
+    {
+      "suite": "Rust integration sec01 + fmt/clippy",
+      "result": "sec01 4 passed / 0 failed；fmt exit0；clippy exit0；总计 411 passed / 0 failed / 1 ignored",
+      "exit_code": 0,
+      "log": "docs/audit/rust-round7-final-result.json"
+    },
+    {
+      "suite": "Round7 audit（真实 QA 18877 assert records）",
+      "result": "805/805 passed；exit0；warnings 77（70 tiny-fonts + 5 ellipsis + 2 diag-abort）",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-audit-round7-final.json"
+    },
+    {
+      "suite": "Round7 audit selftest（含 live-audit）",
+      "result": "27/27 scenarios、134/134 checks、exit0",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-audit-selftest-round7-final.json"
+    },
+    {
+      "suite": "Round7 audit selftest standalone",
+      "result": "26/26 scenarios、127/127 checks、exit0",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-audit-selftest-round7-standalone-final.json"
+    },
+    {
+      "suite": "Round7 capture（双视口 overlay）",
+      "result": "18/18 passed（9 overlays × 2 viewports；18 screenshots；exit0）",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-capture-round7-final.json"
+    },
+    {
+      "suite": "Round7 review checks",
+      "result": "80/80 passed；exit0",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-review-round7-final.json"
+    },
+    {
+      "suite": "Round7 visual metrics",
+      "result": "70/70 routeChecks passed；contrastBad=0 / touchBad=0；exit0",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-visual-metrics-round7-final.json"
+    },
+    {
+      "suite": "Round7 visual metrics selftest",
+      "result": "21/21 checks、5/5 scenarios；exit0",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-visual-metrics-selftest-round7-final.json"
+    },
+    {
+      "suite": "Round7 Jobs virtual E2E",
+      "result": "25/25 passed；exit0",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-jobs-virtual-round7-final.json"
+    },
+    {
+      "suite": "Round7 Jobs cursor E2E",
+      "result": "16/16 passed；exit0",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-jobs-cursor-round7-final.json"
+    },
+    {
+      "suite": "Round7 behavior E2E",
+      "result": "72/72 passed（legacy 69/69 + audit 3/3）；exit0",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-behavior-round7-final.json"
+    },
+    {
+      "suite": "Round7 pagination E2E（real cursor）",
+      "result": "20/20 passed；exit0",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-pagination-round7-final.json"
+    },
+    {
+      "suite": "Round7 job safety E2E",
+      "result": "19/19 passed；exit0",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-job-safety-round7-final.json"
+    },
+    {
+      "suite": "Round7 draft recovery E2E",
+      "result": "16/16 passed；exit0",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-draft-recovery-round7-final.json"
+    },
+    {
+      "suite": "Round7 draft concurrency E2E",
+      "result": "14/14 passed；exit0",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-draft-concurrency-round7-final.json"
+    },
+    {
+      "suite": "Round7 IME after（真实 Chromium composition 事件；ba95662/d93c3e9 修复后）",
+      "result": "22/22 checks passed；exit0；verdict PASS；baseline 旧 dist 13/21 预期失败（extra）",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-jobs-ime-round7-after.json"
+    },
+    {
+      "suite": "Round7 Jobs INP after（d93c3e9 clean）",
+      "result": "五类 n_valid=20/20 完整测量 → evidence_validation_status=passed；target_verdict=NOT_MET（2/5 PASS：load-more/reset；search/status-filter/rapid LT 382–486 未达）；不写成达标",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-jobs-inp-round7-after.json"
+    },
+    {
+      "suite": "Round7 Runs INP after（owner evidence；raw head ba95662，Runs 源码与 d93c3e9 无 diff）",
+      "result": "五类 n_valid=20/20 完整 → evidence_validation_status=passed；target_verdict=NOT_MET（4/5 PASS；search LT244/P95 512 未达）；不写成达标",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-runs-inp-round7-after.json"
+    },
+    {
+      "suite": "Round7 Runs pipeline after（owner evidence；d93c3e9 clean；8/8 combos 完整）",
+      "result": "8/8 combos 覆盖；checks 120/128（每个 scenario 15/16；唯一 failed=tree-no-suffix-rebuild 口径 bug：legacy cumulative 初始 fullRebuild 被误当 suffix；实际 lastHeight/lastStructure rebuilds=0 / legacy suffixRebuilds=0）；exit1，不写成 pass；G4 数据完整但 harness check 如实保留",
+      "exit_code": 1,
+      "log": "docs/audit/frontend-runs-pipeline-round7-after.json"
+    },
+    {
+      "suite": "Round7 real backend cursor（真实 QA 18877 + SQLite）",
+      "result": "21 passed / 0 failed / 1 blocked；exit0；blocked=view/all 503（Doris 不可达），真实 cursor HTTP/浏览器/故障注入检查其余通过；作为 owner evidence/extra",
+      "exit_code": 0,
+      "log": "docs/audit/frontend-real-cursor-round7.json"
+    },
+    {
+      "suite": "Round7 selftests：R7-05 jobs_inp adapter / Runs IME adapter / report gate claims",
+      "result": "48/0、10/0、9/0 passed；另 Round6 旧 selftest 21/0、15/0 不回归",
+      "exit_code": 0,
+      "log": "docs/audit/round7-jobs-inp-adapter-selftest.log"
+    },
+    {
+      "suite": "GitHub Actions CI（workflow push/run）",
+      "result": "blocked：workflow scope 缺失；.github/workflows/ci.yml 未进 main；无 run id；CI 不通过/未运行（如实 blocked，不写成 pass）",
+      "exit_code": null,
+      "log": "docs/audit/round7-ci-run.json"
+    }
+  ]
+}

@@ -1,0 +1,4634 @@
+{
+  "generatedAt": "2026-12-16T06:06:53.424Z",
+  "base": "http://127.0.0.1:18877",
+  "authBase": "http://127.0.0.1:18888",
+  "browser": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "viewports": [
+    {
+      "viewport": "1440x900",
+      "routes": [
+        {
+          "url": "/",
+          "title": "Data2X · 数据同步平台",
+          "h1": "概览",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 1441,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            },
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 1441,
+              "clientHeight": 872
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 12,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle mono",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "mono",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "muted",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 11,
+          "clipped": [
+            {
+              "tag": "div",
+              "cls": "stat",
+              "text": "今日失败0需要关注",
+              "scrollWidth": 292,
+              "clientWidth": 262
+            }
+          ],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "dashboard",
+          "expectedH1": true
+        },
+        {
+          "url": "/connections",
+          "title": "Data2X · 数据同步平台",
+          "h1": "连接管理",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 872,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "tag",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 7,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "connections",
+          "expectedH1": true
+        },
+        {
+          "url": "/catalog",
+          "title": "Data2X · 数据同步平台",
+          "h1": "资产目录",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 872,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 2,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 8,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "catalog",
+          "expectedH1": true
+        },
+        {
+          "url": "/health",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据健康",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 872,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 9,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 3,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 5,
+          "route": "health",
+          "expectedH1": true
+        },
+        {
+          "url": "/jobs",
+          "title": "Data2X · 数据同步平台",
+          "h1": "同步任务",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 2629,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            },
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 2629,
+              "clientHeight": 872
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "stat",
+              "fs": 11
+            },
+            {
+              "tag": "b",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "ff-label",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "mono jr-id",
+              "fs": 11
+            },
+            {
+              "tag": "button",
+              "cls": "btn btn-sm btn-primary jr-run",
+              "fs": 11
+            },
+            {
+              "tag": "button",
+              "cls": "btn btn-sm btn-ghost",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 50,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "jobs",
+          "expectedH1": true
+        },
+        {
+          "url": "/runs?kind=all&from=2026-12-10&to=2026-12-16",
+          "title": "Data2X · 数据同步平台",
+          "h1": "运行监控",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 5697,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            },
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 5697,
+              "clientHeight": 872
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 3,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "code",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "hscope-tag is-done",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "c-act",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 23,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 4,
+          "route": "runs",
+          "expectedH1": true
+        },
+        {
+          "url": "/mv",
+          "title": "Data2X · 数据同步平台",
+          "h1": "物化视图",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 872,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 6,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 3,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "mv",
+          "expectedH1": true
+        },
+        {
+          "url": "/lineage",
+          "title": "Data2X · 数据同步平台",
+          "h1": "血缘",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 872,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 1,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 3,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "lineage",
+          "expectedH1": true
+        },
+        {
+          "url": "/modeling",
+          "title": "Data2X · 数据同步平台",
+          "h1": "建模台",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 936,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            },
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 936,
+              "clientHeight": 872
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill mono",
+              "fs": 11
+            },
+            {
+              "tag": "label",
+              "cls": "field-label",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 14,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "modeling",
+          "expectedH1": true
+        },
+        {
+          "url": "/dataapi",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据接口",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 872,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "col-method",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "col-path",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "col-params",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "num col-limit",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "num col-timeout",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "verb get",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 12,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 7,
+          "route": "dataapi",
+          "expectedH1": true
+        },
+        {
+          "url": "/metric-definitions",
+          "title": "Data2X · 数据同步平台",
+          "h1": "指标（语义层）",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 872,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 2,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 3,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "metrics",
+          "expectedH1": true
+        },
+        {
+          "url": "/quality",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据质量",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 908,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            },
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 908,
+              "clientHeight": 872
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 6,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 3,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "quality",
+          "expectedH1": true
+        },
+        {
+          "url": "/notify",
+          "title": "Data2X · 数据同步平台",
+          "h1": "推送设置",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 1605,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            },
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 1605,
+              "clientHeight": 872
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 3,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 8,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 3,
+          "route": "notify",
+          "expectedH1": true
+        },
+        {
+          "url": "/settings",
+          "title": "Data2X · 数据同步平台",
+          "h1": "设置",
+          "innerWidth": 1440,
+          "docScrollWidth": 1440,
+          "bodyScrollWidth": 1440,
+          "docScrollHeight": 900,
+          "mainView": {
+            "clientHeight": 872,
+            "scrollHeight": 872,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 745
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 1,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 7,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 4,
+          "route": "settings",
+          "expectedH1": true
+        }
+      ],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+      ],
+      "pageErrors": []
+    },
+    {
+      "viewport": "1280x720",
+      "routes": [
+        {
+          "url": "/",
+          "title": "Data2X · 数据同步平台",
+          "h1": "概览",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 1441,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            },
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 1441,
+              "clientHeight": 692
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 12,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle mono",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "mono",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "muted",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 11,
+          "clipped": [
+            {
+              "tag": "div",
+              "cls": "stat",
+              "text": "进程内存0.0 MBCPU 0.0% · 可用 0 MB",
+              "scrollWidth": 252,
+              "clientWidth": 222
+            }
+          ],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "dashboard",
+          "expectedH1": true
+        },
+        {
+          "url": "/connections",
+          "title": "Data2X · 数据同步平台",
+          "h1": "连接管理",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 692,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "tag",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 7,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "connections",
+          "expectedH1": true
+        },
+        {
+          "url": "/catalog",
+          "title": "Data2X · 数据同步平台",
+          "h1": "资产目录",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 692,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 2,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 8,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "catalog",
+          "expectedH1": true
+        },
+        {
+          "url": "/health",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据健康",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 739,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            },
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 739,
+              "clientHeight": 692
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 9,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 3,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 5,
+          "route": "health",
+          "expectedH1": true
+        },
+        {
+          "url": "/jobs",
+          "title": "Data2X · 数据同步平台",
+          "h1": "同步任务",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 2702,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            },
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 2702,
+              "clientHeight": 692
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "stat",
+              "fs": 11
+            },
+            {
+              "tag": "b",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "ff-label",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "mono jr-id",
+              "fs": 11
+            },
+            {
+              "tag": "button",
+              "cls": "btn btn-sm btn-primary jr-run",
+              "fs": 11
+            },
+            {
+              "tag": "button",
+              "cls": "btn btn-sm btn-ghost",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 32,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "jobs",
+          "expectedH1": true
+        },
+        {
+          "url": "/runs?kind=all&from=2026-12-10&to=2026-12-16",
+          "title": "Data2X · 数据同步平台",
+          "h1": "运行监控",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 5756,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            },
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 5756,
+              "clientHeight": 692
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 3,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "code",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "hscope-tag is-done",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 5,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 4,
+          "route": "runs",
+          "expectedH1": true
+        },
+        {
+          "url": "/mv",
+          "title": "Data2X · 数据同步平台",
+          "h1": "物化视图",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 692,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 6,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 3,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "mv",
+          "expectedH1": true
+        },
+        {
+          "url": "/lineage",
+          "title": "Data2X · 数据同步平台",
+          "h1": "血缘",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 692,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 1,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 3,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "lineage",
+          "expectedH1": true
+        },
+        {
+          "url": "/modeling",
+          "title": "Data2X · 数据同步平台",
+          "h1": "建模台",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 1002,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            },
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 1002,
+              "clientHeight": 692
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill mono",
+              "fs": 11
+            },
+            {
+              "tag": "label",
+              "cls": "field-label",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 14,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "modeling",
+          "expectedH1": true
+        },
+        {
+          "url": "/dataapi",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据接口",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 692,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "col-method",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "col-path",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "col-params",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "num col-limit",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "num col-timeout",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "verb get",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 12,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 7,
+          "route": "dataapi",
+          "expectedH1": true
+        },
+        {
+          "url": "/metric-definitions",
+          "title": "Data2X · 数据同步平台",
+          "h1": "指标（语义层）",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 692,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 2,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 3,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "metrics",
+          "expectedH1": true
+        },
+        {
+          "url": "/quality",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据质量",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 908,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            },
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 908,
+              "clientHeight": 692
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 6,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 3,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "quality",
+          "expectedH1": true
+        },
+        {
+          "url": "/notify",
+          "title": "Data2X · 数据同步平台",
+          "h1": "推送设置",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 1672,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            },
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 1672,
+              "clientHeight": 692
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 3,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 8,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 3,
+          "route": "notify",
+          "expectedH1": true
+        },
+        {
+          "url": "/settings",
+          "title": "Data2X · 数据同步平台",
+          "h1": "设置",
+          "innerWidth": 1280,
+          "docScrollWidth": 1280,
+          "bodyScrollWidth": 1280,
+          "docScrollHeight": 720,
+          "mainView": {
+            "clientHeight": 692,
+            "scrollHeight": 692,
+            "paddingTop": 76,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 76,
+            "top": 14
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "div",
+              "cls": "rail-scroll",
+              "scrollHeight": 830,
+              "clientHeight": 565
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 1,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill ok rail-status",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 7,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 4,
+          "route": "settings",
+          "expectedH1": true
+        }
+      ],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+      ],
+      "pageErrors": []
+    },
+    {
+      "viewport": "1024x768",
+      "routes": [
+        {
+          "url": "/",
+          "title": "Data2X · 数据同步平台",
+          "h1": "概览",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 2030,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 2030,
+              "clientHeight": 748
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 12,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle mono",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "mono",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "muted",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 8,
+          "clipped": [
+            {
+              "tag": "div",
+              "cls": "stat",
+              "text": "进程内存0.0 MBCPU 0.0% · 可用 0 MB",
+              "scrollWidth": 506,
+              "clientWidth": 476
+            }
+          ],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "dashboard",
+          "expectedH1": true
+        },
+        {
+          "url": "/connections",
+          "title": "Data2X · 数据同步平台",
+          "h1": "连接管理",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 748,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "tag",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 6,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "connections",
+          "expectedH1": true
+        },
+        {
+          "url": "/catalog",
+          "title": "Data2X · 数据同步平台",
+          "h1": "资产目录",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 748,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 2,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 7,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "catalog",
+          "expectedH1": true
+        },
+        {
+          "url": "/health",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据健康",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 866,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 866,
+              "clientHeight": 748
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 9,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 5,
+          "route": "health",
+          "expectedH1": true
+        },
+        {
+          "url": "/jobs",
+          "title": "Data2X · 数据同步平台",
+          "h1": "同步任务",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 748,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 3,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "ff-label",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 7,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "jobs",
+          "expectedH1": true
+        },
+        {
+          "url": "/runs?kind=all&from=2026-12-10&to=2026-12-16",
+          "title": "Data2X · 数据同步平台",
+          "h1": "运行监控",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 5679,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 5679,
+              "clientHeight": 748
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 3,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "code",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "hscope-tag is-done",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 10,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 4,
+          "route": "runs",
+          "expectedH1": true
+        },
+        {
+          "url": "/mv",
+          "title": "Data2X · 数据同步平台",
+          "h1": "物化视图",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 748,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 6,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "mv",
+          "expectedH1": true
+        },
+        {
+          "url": "/lineage",
+          "title": "Data2X · 数据同步平台",
+          "h1": "血缘",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 748,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 1,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "lineage",
+          "expectedH1": true
+        },
+        {
+          "url": "/modeling",
+          "title": "Data2X · 数据同步平台",
+          "h1": "建模台",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 956,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 956,
+              "clientHeight": 748
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill mono",
+              "fs": 11
+            },
+            {
+              "tag": "label",
+              "cls": "field-label",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 13,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "modeling",
+          "expectedH1": true
+        },
+        {
+          "url": "/dataapi",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据接口",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 748,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "col-method",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "col-params",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "num col-limit",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "num col-timeout",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "verb get",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 10,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 7,
+          "route": "dataapi",
+          "expectedH1": true
+        },
+        {
+          "url": "/metric-definitions",
+          "title": "Data2X · 数据同步平台",
+          "h1": "指标（语义层）",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 748,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 2,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "metrics",
+          "expectedH1": true
+        },
+        {
+          "url": "/quality",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据质量",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 1037,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 1037,
+              "clientHeight": 748
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 6,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "quality",
+          "expectedH1": true
+        },
+        {
+          "url": "/notify",
+          "title": "Data2X · 数据同步平台",
+          "h1": "推送设置",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 1618,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 1618,
+              "clientHeight": 748
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 3,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 7,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 3,
+          "route": "notify",
+          "expectedH1": true
+        },
+        {
+          "url": "/settings",
+          "title": "Data2X · 数据同步平台",
+          "h1": "设置",
+          "innerWidth": 1024,
+          "docScrollWidth": 1024,
+          "bodyScrollWidth": 1024,
+          "docScrollHeight": 768,
+          "mainView": {
+            "clientHeight": 748,
+            "scrollHeight": 748,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 1,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 6,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 4,
+          "route": "settings",
+          "expectedH1": true
+        }
+      ],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+      ],
+      "pageErrors": []
+    },
+    {
+      "viewport": "768x1024",
+      "routes": [
+        {
+          "url": "/",
+          "title": "Data2X · 数据同步平台",
+          "h1": "概览",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 2049,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 2049,
+              "clientHeight": 1004
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 12,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle mono",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "mono",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "muted",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 10,
+          "clipped": [
+            {
+              "tag": "div",
+              "cls": "stat",
+              "text": "进程内存0.0 MBCPU 0.0% · 可用 0 MB",
+              "scrollWidth": 378,
+              "clientWidth": 348
+            }
+          ],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "dashboard",
+          "expectedH1": true
+        },
+        {
+          "url": "/connections",
+          "title": "Data2X · 数据同步平台",
+          "h1": "连接管理",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 1004,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "tag",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 6,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "connections",
+          "expectedH1": true
+        },
+        {
+          "url": "/catalog",
+          "title": "Data2X · 数据同步平台",
+          "h1": "资产目录",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 1004,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 2,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 7,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "catalog",
+          "expectedH1": true
+        },
+        {
+          "url": "/health",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据健康",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 1004,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 9,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 5,
+          "route": "health",
+          "expectedH1": true
+        },
+        {
+          "url": "/jobs",
+          "title": "Data2X · 数据同步平台",
+          "h1": "同步任务",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 1004,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 3,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "ff-label",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 7,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "jobs",
+          "expectedH1": true
+        },
+        {
+          "url": "/runs?kind=all&from=2026-12-10&to=2026-12-16",
+          "title": "Data2X · 数据同步平台",
+          "h1": "运行监控",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 15050,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 15050,
+              "clientHeight": 1004
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 3,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "code",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "hscope-tag is-done",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 14,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 4,
+          "route": "runs",
+          "expectedH1": true
+        },
+        {
+          "url": "/mv",
+          "title": "Data2X · 数据同步平台",
+          "h1": "物化视图",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 1004,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 6,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "mv",
+          "expectedH1": true
+        },
+        {
+          "url": "/lineage",
+          "title": "Data2X · 数据同步平台",
+          "h1": "血缘",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 1004,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 1,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "lineage",
+          "expectedH1": true
+        },
+        {
+          "url": "/modeling",
+          "title": "Data2X · 数据同步平台",
+          "h1": "建模台",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 1084,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 1084,
+              "clientHeight": 1004
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill mono",
+              "fs": 11
+            },
+            {
+              "tag": "label",
+              "cls": "field-label",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 13,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "modeling",
+          "expectedH1": true
+        },
+        {
+          "url": "/dataapi",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据接口",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 1004,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "col-method",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "num col-limit",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "num col-timeout",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "verb get",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 9,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 7,
+          "route": "dataapi",
+          "expectedH1": true
+        },
+        {
+          "url": "/metric-definitions",
+          "title": "Data2X · 数据同步平台",
+          "h1": "指标（语义层）",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 1004,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 2,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "metrics",
+          "expectedH1": true
+        },
+        {
+          "url": "/quality",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据质量",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 1037,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 1037,
+              "clientHeight": 1004
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 6,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "quality",
+          "expectedH1": true
+        },
+        {
+          "url": "/notify",
+          "title": "Data2X · 数据同步平台",
+          "h1": "推送设置",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 1885,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 1885,
+              "clientHeight": 1004
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 3,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 7,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 3,
+          "route": "notify",
+          "expectedH1": true
+        },
+        {
+          "url": "/settings",
+          "title": "Data2X · 数据同步平台",
+          "h1": "设置",
+          "innerWidth": 768,
+          "docScrollWidth": 768,
+          "bodyScrollWidth": 768,
+          "docScrollHeight": 1024,
+          "mainView": {
+            "clientHeight": 1004,
+            "scrollHeight": 1004,
+            "paddingTop": 62,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 62,
+            "top": 10
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 1,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 6,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 4,
+          "route": "settings",
+          "expectedH1": true
+        }
+      ],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+      ],
+      "pageErrors": []
+    },
+    {
+      "viewport": "390x844",
+      "routes": [
+        {
+          "url": "/",
+          "title": "Data2X · 数据同步平台",
+          "h1": "概览",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 3059,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 3059,
+              "clientHeight": 828
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 12,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle mono",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 4,
+          "clipped": [
+            {
+              "tag": "div",
+              "cls": "stat",
+              "text": "进程内存0.0 MBCPU 0.0% · 可用 0 MB",
+              "scrollWidth": 372,
+              "clientWidth": 342
+            }
+          ],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "dashboard",
+          "expectedH1": true
+        },
+        {
+          "url": "/connections",
+          "title": "Data2X · 数据同步平台",
+          "h1": "连接管理",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 847,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 847,
+              "clientHeight": 828
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "tag",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 6,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "connections",
+          "expectedH1": true
+        },
+        {
+          "url": "/catalog",
+          "title": "Data2X · 数据同步平台",
+          "h1": "资产目录",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 828,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 2,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 7,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "catalog",
+          "expectedH1": true
+        },
+        {
+          "url": "/health",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据健康",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 1035,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 1035,
+              "clientHeight": 828
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 9,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 5,
+          "route": "health",
+          "expectedH1": true
+        },
+        {
+          "url": "/jobs",
+          "title": "Data2X · 数据同步平台",
+          "h1": "同步任务",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 6073,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 6073,
+              "clientHeight": 828
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 7,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "stat",
+              "fs": 11
+            },
+            {
+              "tag": "b",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "ff-label",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "mono jr-id",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 17,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "jobs",
+          "expectedH1": true
+        },
+        {
+          "url": "/runs?kind=all&from=2026-12-10&to=2026-12-16",
+          "title": "Data2X · 数据同步平台",
+          "h1": "运行监控",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 15427,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 15427,
+              "clientHeight": 828
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 3,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "code",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "hscope-tag is-done",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 4,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 4,
+          "route": "runs",
+          "expectedH1": true
+        },
+        {
+          "url": "/mv",
+          "title": "Data2X · 数据同步平台",
+          "h1": "物化视图",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 894,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 894,
+              "clientHeight": 828
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 6,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "mv",
+          "expectedH1": true
+        },
+        {
+          "url": "/lineage",
+          "title": "Data2X · 数据同步平台",
+          "h1": "血缘",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 828,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 1,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "lineage",
+          "expectedH1": true
+        },
+        {
+          "url": "/modeling",
+          "title": "Data2X · 数据同步平台",
+          "h1": "建模台",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 2032,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 2032,
+              "clientHeight": 828
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill mono",
+              "fs": 11
+            },
+            {
+              "tag": "label",
+              "cls": "field-label",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 13,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "modeling",
+          "expectedH1": true
+        },
+        {
+          "url": "/dataapi",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据接口",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 828,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 5,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill ok",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 5,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 7,
+          "route": "dataapi",
+          "expectedH1": true
+        },
+        {
+          "url": "/metric-definitions",
+          "title": "Data2X · 数据同步平台",
+          "h1": "指标（语义层）",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 828,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 2,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "metrics",
+          "expectedH1": true
+        },
+        {
+          "url": "/quality",
+          "title": "Data2X · 数据同步平台",
+          "h1": "数据质量",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 1298,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 1298,
+              "clientHeight": 828
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 6,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 2,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 0,
+          "route": "quality",
+          "expectedH1": true
+        },
+        {
+          "url": "/notify",
+          "title": "Data2X · 数据同步平台",
+          "h1": "推送设置",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 3222,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [
+            {
+              "tag": "main",
+              "cls": "view",
+              "scrollHeight": 3222,
+              "clientHeight": 828
+            }
+          ],
+          "nonMainVerticalScrollers": [],
+          "cards": 3,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 7,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 3,
+          "route": "notify",
+          "expectedH1": true
+        },
+        {
+          "url": "/settings",
+          "title": "Data2X · 数据同步平台",
+          "h1": "设置",
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "docScrollHeight": 844,
+          "mainView": {
+            "clientHeight": 828,
+            "scrollHeight": 828,
+            "paddingTop": 54,
+            "overflowY": "auto",
+            "nestedViewCount": 0
+          },
+          "topbar": {
+            "height": 54,
+            "top": 8
+          },
+          "navLinks": 14,
+          "verticalScrollers": [],
+          "nonMainVerticalScrollers": [],
+          "cards": 1,
+          "glassyCards": [],
+          "transparentCards": [],
+          "overflowEls": [],
+          "tinyFonts": [
+            {
+              "tag": "span",
+              "cls": "pill idle",
+              "fs": 11
+            },
+            {
+              "tag": "span",
+              "cls": "pill idle version-pill",
+              "fs": 11
+            },
+            {
+              "tag": "th",
+              "cls": "",
+              "fs": 11
+            }
+          ],
+          "tinyFontCount": 4,
+          "clipped": [],
+          "bodyFont": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "tablist": 4,
+          "route": "settings",
+          "expectedH1": true
+        }
+      ],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+      ],
+      "pageErrors": []
+    }
+  ],
+  "failures": [],
+  "warnings": [
+    "[1440x900] /: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill ok\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle mono\",\"fs\":11}]",
+    "[1440x900] /connections: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"tag\",\"fs\":11}]",
+    "[1440x900] /catalog: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[1440x900] /health: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1440x900] /jobs: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"stat\",\"fs\":11}]",
+    "[1440x900] /runs: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"code\",\"cls\":\"\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"hscope-tag is-done\",\"fs\":11}]",
+    "[1440x900] /mv: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1440x900] /lineage: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1440x900] /modeling: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill ok\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill\",\"fs\":11}]",
+    "[1440x900] /dataapi: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"col-method\",\"fs\":11}]",
+    "[1440x900] /metric-definitions: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1440x900] /quality: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1440x900] /notify: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[1440x900] /settings: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[1280x720] /: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill ok\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle mono\",\"fs\":11}]",
+    "[1280x720] /connections: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"tag\",\"fs\":11}]",
+    "[1280x720] /catalog: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[1280x720] /health: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1280x720] /jobs: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"stat\",\"fs\":11}]",
+    "[1280x720] /runs: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"code\",\"cls\":\"\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"hscope-tag is-done\",\"fs\":11}]",
+    "[1280x720] /mv: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1280x720] /lineage: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1280x720] /modeling: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill ok\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill\",\"fs\":11}]",
+    "[1280x720] /dataapi: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"col-method\",\"fs\":11}]",
+    "[1280x720] /metric-definitions: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1280x720] /quality: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1280x720] /notify: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[1280x720] /settings: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill ok rail-status\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[1024x768] /: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill ok\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle mono\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"mono\",\"fs\":11}]",
+    "[1024x768] /connections: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"tag\",\"fs\":11}]",
+    "[1024x768] /catalog: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[1024x768] /health: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1024x768] /jobs: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"ff-label\",\"fs\":11}]",
+    "[1024x768] /runs: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"code\",\"cls\":\"\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"hscope-tag is-done\",\"fs\":11}]",
+    "[1024x768] /mv: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1024x768] /lineage: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1024x768] /modeling: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill ok\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill mono\",\"fs\":11}]",
+    "[1024x768] /dataapi: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"col-method\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"col-params\",\"fs\":11}]",
+    "[1024x768] /metric-definitions: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1024x768] /quality: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[1024x768] /notify: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[1024x768] /settings: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[768x1024] /: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill ok\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle mono\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"mono\",\"fs\":11}]",
+    "[768x1024] /connections: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"tag\",\"fs\":11}]",
+    "[768x1024] /catalog: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[768x1024] /health: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[768x1024] /jobs: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"ff-label\",\"fs\":11}]",
+    "[768x1024] /runs: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"code\",\"cls\":\"\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"hscope-tag is-done\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill ok\",\"fs\":11}]",
+    "[768x1024] /mv: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[768x1024] /lineage: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[768x1024] /modeling: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill ok\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill mono\",\"fs\":11}]",
+    "[768x1024] /dataapi: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"col-method\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"num col-limit\",\"fs\":11}]",
+    "[768x1024] /metric-definitions: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[768x1024] /quality: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[768x1024] /notify: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[768x1024] /settings: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[390x844] /: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill ok\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle mono\",\"fs\":11}]",
+    "[390x844] /connections: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"tag\",\"fs\":11}]",
+    "[390x844] /catalog: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[390x844] /health: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[390x844] /jobs: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"stat\",\"fs\":11},{\"tag\":\"b\",\"cls\":\"\",\"fs\":11}]",
+    "[390x844] /runs: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"code\",\"cls\":\"\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"hscope-tag is-done\",\"fs\":11}]",
+    "[390x844] /mv: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[390x844] /lineage: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[390x844] /modeling: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill ok\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill mono\",\"fs\":11}]",
+    "[390x844] /dataapi: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill ok\",\"fs\":11}]",
+    "[390x844] /metric-definitions: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[390x844] /quality: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11}]",
+    "[390x844] /notify: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]",
+    "[390x844] /settings: <12px 文本 [{\"tag\":\"span\",\"cls\":\"pill idle\",\"fs\":11},{\"tag\":\"span\",\"cls\":\"pill idle version-pill\",\"fs\":11},{\"tag\":\"th\",\"cls\":\"\",\"fs\":11}]"
+  ],
+  "auth": {
+    "base": "http://127.0.0.1:18888",
+    "steps": [
+      {
+        "name": "未登录重定向到登录页",
+        "ok": true,
+        "detail": "http://127.0.0.1:18888/login?next=/settings"
+      },
+      {
+        "name": "登录提示不提供默认口令",
+        "ok": true,
+        "detail": "账号与口令由部署方初始化，不提供公开默认口令。首次登录请查看部署启动日志中的初始凭据，或联系部署管理员。"
+      },
+      {
+        "name": "错误口令有明确错误提示且留在登录页",
+        "ok": true,
+        "detail": "账号或口令不对"
+      },
+      {
+        "name": "正确口令登录并回到 next",
+        "ok": true,
+        "detail": "http://127.0.0.1:18888/settings"
+      },
+      {
+        "name": "刷新后会话保持",
+        "ok": true,
+        "detail": "http://127.0.0.1:18888/settings"
+      },
+      {
+        "name": "登录态可见退出按钮",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "退出后到登录页",
+        "ok": true,
+        "detail": "http://127.0.0.1:18888/login"
+      },
+      {
+        "name": "退出后受保护页再次被拦截",
+        "ok": true,
+        "detail": "http://127.0.0.1:18888/login?next=/runs"
+      }
+    ],
+    "ok": true,
+    "consoleErrors": [
+      "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    ],
+    "pageErrors": []
+  }
+}

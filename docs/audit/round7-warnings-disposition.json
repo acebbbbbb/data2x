@@ -1,0 +1,951 @@
+{
+  "schema": "data2x.round7-warnings-disposition/v1",
+  "round": "Round7",
+  "task": "R7-08",
+  "generated_at": "2026-12-17T17:02:59.432Z",
+  "phase": "round7-final",
+  "repo_head": "d93c3e95f15ae0a3f9cb52c64bd3962672f6efcd",
+  "working_tree_snapshot": {
+    "tracked_modified": [],
+    "untracked": [
+      "docs/audit/frontend-audit-round7-final.json",
+      "docs/audit/frontend-audit-selftest-round7-final.json",
+      "docs/audit/frontend-audit-selftest-round7-standalone-final.json",
+      "docs/audit/frontend-behavior-round7-final.json",
+      "docs/audit/frontend-capture-round7-final.json",
+      "docs/audit/frontend-draft-concurrency-round7-final.json",
+      "docs/audit/frontend-draft-recovery-round7-final.json",
+      "docs/audit/frontend-job-safety-round7-final.json",
+      "docs/audit/frontend-jobs-cursor-round7-final.json",
+      "docs/audit/frontend-jobs-ime-round7-after.json",
+      "docs/audit/frontend-jobs-ime-round7-baseline-attempt-18886-static-only-timeout.json",
+      "docs/audit/frontend-jobs-ime-round7-baseline.json",
+      "docs/audit/frontend-jobs-inp-round7-after.json",
+      "docs/audit/frontend-jobs-inp-round7-baseline.json",
+      "docs/audit/frontend-jobs-inp-round7-traces/",
+      "docs/audit/frontend-jobs-presentation-round7-traces/",
+      "docs/audit/frontend-jobs-presentation-round7.json",
+      "docs/audit/frontend-jobs-round7-notes.md",
+      "docs/audit/frontend-jobs-virtual-round7-final.json",
+      "docs/audit/frontend-pagination-round7-final.json",
+      "docs/audit/frontend-perf-round7-traces/",
+      "docs/audit/frontend-real-cursor-round7-traces/",
+      "docs/audit/frontend-real-cursor-round7.json",
+      "docs/audit/frontend-review-round7-final.json",
+      "docs/audit/frontend-review-screenshots-round7-final/",
+      "docs/audit/frontend-runs-inp-round7-after-clean-search.json",
+      "docs/audit/frontend-runs-inp-round7-after.json",
+      "docs/audit/frontend-runs-inp-round7-baseline.json",
+      "docs/audit/frontend-runs-pipeline-round7-after.json",
+      "docs/audit/frontend-runs-pipeline-round7-baseline.json"
+    ],
+    "note": "warning counts came from npm run check/eslint at time captured; see source logs"
+  },
+  "method": {
+    "web_check_command": "cd web && npm run check (vue-tsc --noEmit && eslint .)",
+    "web_check_log": "docs/audit/web-check-round7-final.log",
+    "web_check_log_sha256": "a897ec95e56e10d86267c34f6f7e0ae38168cc23341b33b5e3e93ce03889ef43",
+    "eslint_json_source": "data/_testtmp/round7-eslint-final.json",
+    "eslint_json_sha256": "3647fbd0caabe570cfd8d48247b34c7a7ecfb8ee646697bdd02a0fb779d0f5d0",
+    "history_logs": {
+      "round4": "docs/audit/web-check-round4-final.log",
+      "round5": "docs/audit/web-check-round5-final.log",
+      "round6": "docs/audit/web-check-round6-final.log"
+    },
+    "audit_source": "docs/audit/frontend-audit-round7-final.json",
+    "audit_source_sha256": "90369293de9ea94bf8f37f25f06c894a2e04dd0def94aeaacfa8166f175286b9",
+    "note": "仅分类与计划；未删除 warning、未新增 eslint-disable、未改 eslint 规则、未改检查阈值/allowlist。"
+  },
+  "web_check": {
+    "command": "cd web && npm run check",
+    "exit_code": 0,
+    "typecheck_errors": 0,
+    "typecheck_pass": true,
+    "eslint_errors": 0,
+    "total_warnings": 202,
+    "eslint_json_warning_count": 202,
+    "by_rule": {
+      "@typescript-eslint/no-explicit-any": 200,
+      "vue/require-default-prop": 2
+    },
+    "by_owner": {
+      "perf-jank": {
+        "count": 62,
+        "files": 8,
+        "by_rule": {
+          "@typescript-eslint/no-explicit-any": 62
+        }
+      },
+      "lead": {
+        "count": 27,
+        "files": 2,
+        "by_rule": {
+          "@typescript-eslint/no-explicit-any": 27
+        }
+      },
+      "large-split": {
+        "count": 105,
+        "files": 12,
+        "by_rule": {
+          "@typescript-eslint/no-explicit-any": 105
+        }
+      },
+      "pagination-web": {
+        "count": 8,
+        "files": 4,
+        "by_rule": {
+          "@typescript-eslint/no-explicit-any": 6,
+          "vue/require-default-prop": 2
+        }
+      }
+    },
+    "history_totals": {
+      "round4": 170,
+      "round5": 189,
+      "round6": 203,
+      "round7_baseline": 203,
+      "round7_final": 202
+    },
+    "round6_to_round7_baseline_delta": 0,
+    "round6_to_round7_final_delta": -1,
+    "categories": {
+      "historical_pre_round6": 188,
+      "introduced_round6": 14,
+      "introduced_round7": 0,
+      "note": "基于 Round4/5/6 日志逐文件对比：R5 相对 R4 +19，R6 相对 R5 +14（RunsHistoryVirtualListR6.test.ts +11 新文件，useRunsHistory.test.ts 3 条新增）；R7 baseline（203）与 R6 逐文件/逐规则完全相同；R7 清理 1 条 stale unused directive，R7 新增 0。"
+    },
+    "by_disposition": {
+      "fixable_now": 0,
+      "fixable_scheduled": 202,
+      "accepted_exception": 0,
+      "resolved_in_round7": 1
+    },
+    "fixable_now_files": [],
+    "resolved_in_round7": [
+      {
+        "file": "src/lib/__tests__/jobsVirtualList.test.ts",
+        "count": 1,
+        "rules": {
+          "unused-eslint-disable-directive": 1
+        },
+        "disposition": "resolved_in_round7",
+        "owner": "pagination-web",
+        "resolved_at": "2026-12-17",
+        "action": "由 audit-infra 经 lead 批准删除 456 行失效的 eslint-disable-next-line no-console 注释（零行为改动）；-1 warning"
+      }
+    ],
+    "rules": [
+      {
+        "rule_id": "@typescript-eslint/no-explicit-any",
+        "count": 200,
+        "production_count": 147,
+        "test_count": 53,
+        "category_breakdown": {
+          "historical_pre_round6": 186,
+          "introduced_round6": 14,
+          "introduced_round7": 0
+        },
+        "first_round": "round4 (170 all no-explicit-any)",
+        "history": {
+          "round4": 170,
+          "round5": 186,
+          "round6": 200,
+          "round7_baseline": 200
+        },
+        "disposition": "fixable_scheduled",
+        "fixable": true,
+        "exception": false,
+        "owner": "multi: large-split 105 / perf-jank 62 / lead 27 / pagination-web 6",
+        "deadline": "R8-01 → R8-04 phased (per-file deadlines in web_warning_files; earliest R8-01 2026-12-31, latest R8-04 2027-02-28)",
+        "action": "分模块类型化：tests（R8-01/02）→ api/core（R8-03）→ 大视图（R8-04）；每批以 vue-tsc + Vitest 验证；禁止 any→unknown 机械替换。",
+        "suppression": "none（eslint.config.js 从早期轮次起将 no-explicit-any 设为 warn，保留可见；本轮不新增 disable/不再降级）",
+        "rationale": "历史技术债；no-explicit-any 是 eslint.config.js 的既有 warn 规则（非 off），所有 warning 仍出现在 npm run check；R7 baseline 无新增（与 Round6 203 逐文件一致）。"
+      },
+      {
+        "rule_id": "vue/require-default-prop",
+        "count": 2,
+        "production_count": 2,
+        "test_count": 0,
+        "category_breakdown": {
+          "historical_pre_round6": 2,
+          "introduced_round6": 0,
+          "introduced_round7": 0
+        },
+        "first_round": "round5",
+        "history": {
+          "round4": 0,
+          "round5": 2,
+          "round6": 2,
+          "round7_baseline": 2
+        },
+        "disposition": "fixable_scheduled",
+        "fixable": true,
+        "exception": false,
+        "owner": "pagination-web",
+        "deadline": "R8-01 (2026-12-31)",
+        "action": "为 `diagnostics` / `matchedTasks`（JobsVirtualList.vue:29,34）补显式默认值或声明 optional；验证 Jobs 行为后跑 Vitest；不加 disable。",
+        "suppression": "none",
+        "rationale": "R5 Jobs 虚拟列表新增 props 的 lint 警告；可修但涉及组件 props 语义，需 owner 验证，不在本轮静默 disable。"
+      },
+      {
+        "rule_id": "unused-eslint-disable-directive",
+        "count": 0,
+        "production_count": 0,
+        "test_count": 0,
+        "category_breakdown": {
+          "historical_pre_round6": 1,
+          "introduced_round6": 0,
+          "introduced_round7": 0
+        },
+        "first_round": "round5",
+        "history": {
+          "round4": 0,
+          "round5": 1,
+          "round6": 1,
+          "round7_baseline": 1
+        },
+        "disposition": "resolved_in_round7",
+        "fixable": true,
+        "exception": false,
+        "owner": "pagination-web (fix by audit-infra, approved by lead)",
+        "deadline": "resolved 2026-12-17 (before Round7 build)",
+        "action": "已由 audit-infra 经 lead 批准删除 `web/src/lib/__tests__/jobsVirtualList.test.ts:456` 失效的 eslint-disable-next-line no-console 注释（零行为改动；203→202 warnings，0 errors）。",
+        "suppression": "none",
+        "rationale": "stale suppression 注释本身是 warning；移除它是「减少无用抑制」而非掩盖 warning，已获 lead 批准并由 audit-infra 执行。"
+      }
+    ],
+    "files": [
+      {
+        "file": "src/components/runs/__tests__/RunsHistoryVirtualList.test.ts",
+        "count": 30,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 30
+        },
+        "domain": "tests",
+        "baseline_counts": {
+          "round4": 20,
+          "round5": 30,
+          "round6": 30,
+          "round7_baseline": 30,
+          "round7_final": 30
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "perf-jank",
+        "deadline": "R8-02 (2027-01-15)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/api.ts",
+        "count": 24,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 24
+        },
+        "domain": "lib/api",
+        "baseline_counts": {
+          "round4": 24,
+          "round5": 24,
+          "round6": 24,
+          "round7_baseline": 24,
+          "round7_final": 24
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "lead",
+        "deadline": "R8-03 (2027-01-31)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/Settings.vue",
+        "count": 20,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 20
+        },
+        "domain": "view",
+        "baseline_counts": {
+          "round4": 20,
+          "round5": 20,
+          "round6": 20,
+          "round7_baseline": 20,
+          "round7_final": 20
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "large-split",
+        "deadline": "R8-04 (2027-02-28)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/Catalog.vue",
+        "count": 19,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 19
+        },
+        "domain": "view",
+        "baseline_counts": {
+          "round4": 19,
+          "round5": 19,
+          "round6": 19,
+          "round7_baseline": 19,
+          "round7_final": 19
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "large-split",
+        "deadline": "R8-04 (2027-02-28)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/DataApi.vue",
+        "count": 16,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 16
+        },
+        "domain": "view",
+        "baseline_counts": {
+          "round4": 16,
+          "round5": 16,
+          "round6": 16,
+          "round7_baseline": 16,
+          "round7_final": 16
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "large-split",
+        "deadline": "R8-04 (2027-02-28)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/Quality.vue",
+        "count": 12,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 12
+        },
+        "domain": "view",
+        "baseline_counts": {
+          "round4": 12,
+          "round5": 12,
+          "round6": 12,
+          "round7_baseline": 12,
+          "round7_final": 12
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "large-split",
+        "deadline": "R8-04 (2027-02-28)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/components/runs/__tests__/RunsHistoryVirtualListR6.test.ts",
+        "count": 11,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 11
+        },
+        "domain": "tests",
+        "baseline_counts": {
+          "round4": 0,
+          "round5": 0,
+          "round6": 11,
+          "round7_baseline": 11,
+          "round7_final": 11
+        },
+        "introduced_round6": 11,
+        "introduced_round7": 0,
+        "category": "introduced_round6",
+        "disposition": "fixable_scheduled",
+        "owner": "perf-jank",
+        "deadline": "R8-01 (2026-12-31)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/Modeling.vue",
+        "count": 11,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 11
+        },
+        "domain": "view",
+        "baseline_counts": {
+          "round4": 11,
+          "round5": 11,
+          "round6": 11,
+          "round7_baseline": 11,
+          "round7_final": 11
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "large-split",
+        "deadline": "R8-04 (2027-02-28)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/Notify.vue",
+        "count": 9,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 9
+        },
+        "domain": "view",
+        "baseline_counts": {
+          "round4": 9,
+          "round5": 9,
+          "round6": 9,
+          "round7_baseline": 9,
+          "round7_final": 9
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "large-split",
+        "deadline": "R8-04 (2027-02-28)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/components/runs/__tests__/RunsSearchInput.test.ts",
+        "count": 6,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 6
+        },
+        "domain": "tests",
+        "baseline_counts": {
+          "round4": 0,
+          "round5": 6,
+          "round6": 6,
+          "round7_baseline": 6,
+          "round7_final": 6
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round5",
+        "disposition": "fixable_scheduled",
+        "owner": "perf-jank",
+        "deadline": "R8-02 (2027-01-15)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/components/HistoryDetail.vue",
+        "count": 5,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 5
+        },
+        "domain": "component",
+        "baseline_counts": {
+          "round4": 5,
+          "round5": 5,
+          "round6": 5,
+          "round7_baseline": 5,
+          "round7_final": 5
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "perf-jank",
+        "deadline": "R8-03 (2027-01-31)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/__tests__/useRunsHistory.test.ts",
+        "count": 5,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 5
+        },
+        "domain": "tests",
+        "baseline_counts": {
+          "round4": 2,
+          "round5": 2,
+          "round6": 5,
+          "round7_baseline": 5,
+          "round7_final": 5
+        },
+        "introduced_round6": 3,
+        "introduced_round7": 0,
+        "category": "historical_plus_introduced_round6",
+        "disposition": "fixable_scheduled",
+        "owner": "perf-jank",
+        "deadline": "R8-01 (2026-12-31)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/Connections.vue",
+        "count": 5,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 5
+        },
+        "domain": "view",
+        "baseline_counts": {
+          "round4": 5,
+          "round5": 5,
+          "round6": 5,
+          "round7_baseline": 5,
+          "round7_final": 5
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "large-split",
+        "deadline": "R8-04 (2027-02-28)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/Metrics.vue",
+        "count": 5,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 5
+        },
+        "domain": "view",
+        "baseline_counts": {
+          "round4": 5,
+          "round5": 5,
+          "round6": 5,
+          "round7_baseline": 5,
+          "round7_final": 5
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "large-split",
+        "deadline": "R8-04 (2027-02-28)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/Mv.vue",
+        "count": 4,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 4
+        },
+        "domain": "view",
+        "baseline_counts": {
+          "round4": 4,
+          "round5": 4,
+          "round6": 4,
+          "round7_baseline": 4,
+          "round7_final": 4
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "large-split",
+        "deadline": "R8-04 (2027-02-28)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/lib/auth.ts",
+        "count": 3,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 3
+        },
+        "domain": "lib/api",
+        "baseline_counts": {
+          "round4": 3,
+          "round5": 3,
+          "round6": 3,
+          "round7_baseline": 3,
+          "round7_final": 3
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "lead",
+        "deadline": "R8-03 (2027-01-31)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/lib/jobs.ts",
+        "count": 3,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 3
+        },
+        "domain": "lib/api",
+        "baseline_counts": {
+          "round4": 3,
+          "round5": 3,
+          "round6": 3,
+          "round7_baseline": 3,
+          "round7_final": 3
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "pagination-web",
+        "deadline": "R8-03 (2027-01-31)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/Runs.vue",
+        "count": 3,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 3
+        },
+        "domain": "view",
+        "baseline_counts": {
+          "round4": 3,
+          "round5": 3,
+          "round6": 3,
+          "round7_baseline": 3,
+          "round7_final": 3
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "perf-jank",
+        "deadline": "R8-04 (2027-02-28)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/components/jobs/JobsVirtualList.vue",
+        "count": 2,
+        "rule_counts": {
+          "vue/require-default-prop": 2
+        },
+        "domain": "component",
+        "baseline_counts": {
+          "round4": 0,
+          "round5": 2,
+          "round6": 2,
+          "round7_baseline": 2,
+          "round7_final": 2
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round5",
+        "disposition": "fixable_scheduled",
+        "owner": "pagination-web",
+        "deadline": "R8-01 (2026-12-31)",
+        "action": "由 Jobs owner 为 diagnostics / matchedTasks 加显式默认值（或声明 optional + default）并跑 JobsVirtualList 单测；不改运行语义，不加 disable。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/components/jobs/SourceBrowser.vue",
+        "count": 2,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 2
+        },
+        "domain": "component",
+        "baseline_counts": {
+          "round4": 2,
+          "round5": 2,
+          "round6": 2,
+          "round7_baseline": 2,
+          "round7_final": 2
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "pagination-web",
+        "deadline": "R8-03 (2027-01-31)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/Dashboard.vue",
+        "count": 2,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 2
+        },
+        "domain": "view",
+        "baseline_counts": {
+          "round4": 2,
+          "round5": 2,
+          "round6": 2,
+          "round7_baseline": 2,
+          "round7_final": 2
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "large-split",
+        "deadline": "R8-04 (2027-02-28)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/components/CompareSheet.vue",
+        "count": 1,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 1
+        },
+        "domain": "component",
+        "baseline_counts": {
+          "round4": 1,
+          "round5": 1,
+          "round6": 1,
+          "round7_baseline": 1,
+          "round7_final": 1
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "perf-jank",
+        "deadline": "R8-03 (2027-01-31)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/lib/__tests__/runsHistoryView.test.ts",
+        "count": 1,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 1
+        },
+        "domain": "tests",
+        "baseline_counts": {
+          "round4": 1,
+          "round5": 1,
+          "round6": 1,
+          "round7_baseline": 1,
+          "round7_final": 1
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "perf-jank",
+        "deadline": "R8-02 (2027-01-15)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/lib/jobsApi.ts",
+        "count": 1,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 1
+        },
+        "domain": "lib/api",
+        "baseline_counts": {
+          "round4": 1,
+          "round5": 1,
+          "round6": 1,
+          "round7_baseline": 1,
+          "round7_final": 1
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "pagination-web",
+        "deadline": "R8-03 (2027-01-31)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/Lineage.vue",
+        "count": 1,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 1
+        },
+        "domain": "view",
+        "baseline_counts": {
+          "round4": 1,
+          "round5": 1,
+          "round6": 1,
+          "round7_baseline": 1,
+          "round7_final": 1
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "large-split",
+        "deadline": "R8-04 (2027-02-28)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      },
+      {
+        "file": "src/views/Login.vue",
+        "count": 1,
+        "rule_counts": {
+          "@typescript-eslint/no-explicit-any": 1
+        },
+        "domain": "view",
+        "baseline_counts": {
+          "round4": 1,
+          "round5": 1,
+          "round6": 1,
+          "round7_baseline": 1,
+          "round7_final": 1
+        },
+        "introduced_round6": 0,
+        "introduced_round7": 0,
+        "category": "historical_round4",
+        "disposition": "fixable_scheduled",
+        "owner": "large-split",
+        "deadline": "R8-04 (2027-02-28)",
+        "action": "按模块分批把 any 类型化为具体接口/unknown + 类型收窄；每批补/跑对应 Vitest 与 vue-tsc；不批量 any→unknown、不加 eslint-disable、不降级规则。",
+        "suppression": "none"
+      }
+    ]
+  },
+  "audit": {
+    "source": "docs/audit/frontend-audit-round7-final.json",
+    "source_sha256": "90369293de9ea94bf8f37f25f06c894a2e04dd0def94aeaacfa8166f175286b9",
+    "generated_for_phase": "round7-final",
+    "total_warnings": 77,
+    "round6_final_total": 76,
+    "round7_final_total": 77,
+    "round6_to_round7_delta": 1,
+    "delta_explanation": "Round7 final 77 = 70 tiny-fonts + 5 ellipsis-accessible + 2 diag-abort；较 Round6 76 多 1 条 diag-abort（expected pagehide abort 采样多 1 次），tiny/ellipsis 不变；无新增 warning 类别。",
+    "by_class": {
+      "tiny-fonts": 70,
+      "ellipsis-accessible": 5,
+      "diag-abort-unattributed": 2
+    },
+    "classes": [
+      {
+        "class_id": "tiny-fonts",
+        "rule_id": "audit:tiny-fonts",
+        "warning_count": 70,
+        "occurrences": 257,
+        "history_counts": {
+          "round6_final": 70,
+          "round7_final": 70
+        },
+        "occurrence_definition": "实际 11px 元信息元素数（跨 14 路由 × 5 视口；每条 warning 消息只列该路由前 5 个元素）",
+        "categories": {
+          "all_11px": 257
+        },
+        "class_breakdown": {
+          "pill idle": 70,
+          "pill idle version-pill": 70,
+          "pill ok rail-status": 28,
+          "pill ok": 16,
+          "(none)": 15,
+          "pill idle mono": 5,
+          "tag": 5,
+          "stat": 5,
+          "stat err": 5,
+          "mono jr-id": 5,
+          "pill": 5,
+          "pill mono": 5,
+          "field-label": 5,
+          "mono": 4,
+          "muted": 4,
+          "verb get": 4,
+          "btn btn-sm btn-primary jr-run": 2,
+          "btn btn-sm btn-ghost": 2,
+          "msize": 1,
+          "more-txt": 1
+        },
+        "category": "historical",
+        "disposition": "accepted_exception",
+        "exception": true,
+        "fixable": "design_choice_no_blind_change",
+        "owner": "large-split (views) + lead (design token / layout)",
+        "deadline": "R8-02 (2027-01-15) design review；R8-04 若改 token 则随大视图批次",
+        "action": "保留 warning（advisory，非失败）；不删 warning、不改 11px→12px 的批量样式。R8 由 owner 评估 `--fs-xs` 元信息 pill/version/rail-status 是否统一升 12px；先做 visual metrics 对比度/布局回归。",
+        "suppression": "none",
+        "rationale": "11px 为设计 token `--fs-xs` 的 pill/元信息（status/version/rail-status/tag/code/field-label）；视觉对比度检查独立通过；仅报告级提醒，不影响可读性门禁。"
+      },
+      {
+        "class_id": "ellipsis-accessible",
+        "rule_id": "audit:ellipsis-with-full-value",
+        "warning_count": 5,
+        "occurrences": 10,
+        "history_counts": {
+          "round6_final": 5,
+          "round7_final": 5
+        },
+        "category": "historical",
+        "disposition": "accepted_exception",
+        "exception": true,
+        "fixable": "optional_copy/title retention",
+        "owner": "perf-jank (Runs 页面文案/列表)",
+        "deadline": "R8-02 (2027-01-15)",
+        "action": "保留 warning/不删：`.small.muted.ell` 被省略但带 `title` 完整值（可访问），属 pass 记录；R8 可评估缩短 Doris 失败提示文案/改用可读摘要，不改 ellipsis+title 可访问性。",
+        "suppression": "none",
+        "rationale": "省略号截断但可访问完整值（title），audit 明确归为 ellipsisWithFullValue（pass，仅 warning 记录），不是无完整值裁切。"
+      },
+      {
+        "class_id": "diag-abort-unattributed",
+        "rule_id": "audit:diag-abort-navigation-abort",
+        "warning_count": 2,
+        "occurrences": 2,
+        "history_counts": {
+          "round6_final": 1,
+          "round7_final": 2
+        },
+        "note": "Round6 final 1 条 → Round7 final 2 条：多一个 pagehide/diag beacon 在导航/登录页切换时被浏览器 abort（1280x720 nav-interactions /settings 与 auth-flow /login），均属同一类预期取消；不是新增 warning 类别，也不计失败。",
+        "category": "historical",
+        "disposition": "accepted_exception",
+        "exception": true,
+        "fixable": "audit_attribution_improvement_R8",
+        "owner": "audit-infra",
+        "deadline": "R8-01 (2026-12-31)",
+        "action": "保留 warning；已在 http.requestfailed.canceled 记为取消（不计失败）；R8 可在 audit 的 HTTP 分类器中把 page=/settings、route=nav-interactions 的 `/api/diag/jank` pagehide abort 确定性归为 navigation_unload（不改变失败语义）。",
+        "suppression": "none",
+        "rationale": "导航离开 /settings 时页面 pagehide/visibilitychange 的 POST /api/diag/jank 被浏览器 abort → net::ERR_ABORTED；是预期导航卸载取消，不是产品错误，不计失败。"
+      }
+    ],
+    "note": "warnings 原样保留在 audit JSON；本 disposition 只分类，不删除/不静默；Round7 final audit 后按实际 warnings 刷新本 section。"
+  },
+  "owners": {
+    "lead": "跨模块 API 客户端/认证 api.ts、lib/auth.ts；R8 类型化批次 R8-03",
+    "large-split": "大视图 Settings/Catalog/DataApi/Quality/Modeling/Notify 等及设计 token 字号评估",
+    "perf-jank": "Runs 视图/历史列表/搜索/useRunsHistory 测试与文案",
+    "pagination-web": "Jobs 组件/库、JobsVirtualList props、jobsVirtualList.test",
+    "gates-dev": "eslint 门禁政策/no-new-any ratchet 的 R8 设计评审（不拥有历史 any 文件）",
+    "audit-infra": "audit warnings 分类与 audit 规则改进"
+  },
+  "deadlines": {
+    "Round7 final freeze": "2026-12-18",
+    "R8-01": "2026-12-31",
+    "R8-02": "2027-01-15",
+    "R8-03": "2027-01-31",
+    "R8-04": "2027-02-28"
+  },
+  "no_silent_suppression": {
+    "warnings_removed": 0,
+    "eslint_disables_added": 0,
+    "eslint_rules_disabled_or_downgraded": 0,
+    "eslint_ignores_added": 0,
+    "audit_warnings_removed": 0,
+    "thresholds_or_allowlists_changed": false,
+    "statement": "所有 warning 均保留在 npm run check / audit warnings 中；未批量删除、未新增 disable、未关闭规则、未通过 allowlist/阈值掩盖。disposition 仅分类、指派 owner/期限/动作；例外项均写明理由并保留原始 warning。"
+  },
+  "notes": [
+    "phase=round7-final；final check 在 Round7 代码（pre-build/freeze）上运行；R7 baseline（e0afd83 clean）为 203 warnings。",
+    "历史基线：R4 170 → R5 189 → R6 203 → R7 baseline 203（0 errors）→ R7 final检查 202 warnings（0 errors）。",
+    "Web final 202 = 200 @typescript-eslint/no-explicit-any + 2 vue/require-default-prop；R7 新增 warnings = 0；R7 清理 = 1（stale unused directive）。",
+    "R7 baseline 工作树在 npm run check 时为 e0afd83 clean；final check 在 R7 代码变更后运行（见 web-check-round7-final.log）；owner 修复了 2 个 unused ord errors 与 3 个新增 any 后达到 0 errors / 202 warnings。",
+    "Audit warnings 段来源：docs/audit/frontend-audit-round7-final.json（77 warnings = 70 tiny-fonts + 5 ellipsis-accessible + 2 diag-abort-unattributed）；Round6 final 76 → Round7 final 77（delta 1；多 1 条 diag-abort，tiny/ellipsis 不变，无新类别）。"
+  ]
+}

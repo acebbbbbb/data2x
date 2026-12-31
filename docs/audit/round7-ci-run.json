@@ -1,0 +1,212 @@
+{
+  "audit_schema": "data2x.round7-ci-run/v1",
+  "round": 7,
+  "task": "R7-08 / task-26",
+  "generated_at": "2026-12-17T15:52:13.819Z",
+  "status": "blocked",
+  "conclusion": "blocked",
+  "blocked_reason": "workflow_scope_missing",
+  "ci_passed": false,
+  "runner_tested": false,
+  "runner_quota_tested": false,
+  "baseline_head": "e0afd83db2980688ce4e7a524e732b10e809a9d0",
+  "round7_code_head": "197e9bfbe02e089e33b3834373063e7da1e5751a",
+  "remote_main_at_record": "197e9bfbe02e089e33b3834373063e7da1e5751a",
+  "workflow": {
+    "pending_path": "docs/audit/round7-ci-workflow-pending.yml",
+    "intended_path": ".github/workflows/ci.yml",
+    "name": "CI",
+    "size_bytes": 5330,
+    "sha256": "A2FBE422A894559A8D16C3AB76E4BDF3854465F0251061CA6C21C651BB458E03",
+    "git_blob_sha1": "a4107059d8a00a130db620447cc3e38c5cec1e79",
+    "content_unchanged_from_authored_ci_yml": true,
+    "present_in_worktree_github_dir": false,
+    "github_dir_present_after_rollback": false,
+    "run_history_empty": true,
+    "workflows_registered": [],
+    "runs_observed": [],
+    "job_ids": ["web", "rust", "scripts-selftest"],
+    "jobs": [
+      {
+        "id": "web",
+        "name": "Web check, unit tests, build",
+        "runs_on": "ubuntu-latest",
+        "timeout_minutes": 30,
+        "node": "22",
+        "steps": [
+          "actions/checkout@v4 (persist-credentials:false)",
+          "actions/setup-node@v4 (node 22, npm cache, web/package-lock.json)",
+          "npm ci --no-audit --no-fund (working-directory: web)",
+          "npm run check",
+          "npm test",
+          "npm run build",
+          "test -s dist/index.html"
+        ]
+      },
+      {
+        "id": "rust",
+        "name": "Rust fmt, clippy, lib tests",
+        "runs_on": "ubuntu-latest",
+        "timeout_minutes": 60,
+        "toolchain": "stable + rustfmt + clippy (dtolnay/rust-toolchain@stable, Swatinem/rust-cache@v2)",
+        "steps": [
+          "actions/checkout@v4 (persist-credentials:false)",
+          "dtolnay/rust-toolchain@stable (toolchain: stable, components: rustfmt, clippy)",
+          "Swatinem/rust-cache@v2 (shared-key: rust-stable)",
+          "cargo fmt --all -- --check",
+          "cargo clippy --workspace --locked -- -D warnings",
+          "cargo test --workspace --locked --lib --no-fail-fast"
+        ]
+      },
+      {
+        "id": "scripts-selftest",
+        "name": "Scripts selftests (evidence + local fixtures)",
+        "runs_on": "ubuntu-latest",
+        "timeout_minutes": 45,
+        "steps": [
+          "actions/checkout@v4 (fetch-depth: 0 for report-claims commit ancestry; persist-credentials:false)",
+          "actions/setup-node@v4 (node 22, npm cache)",
+          "npm ci --no-audit --no-fund (working-directory: web)",
+          "mkdir -p data/_testtmp/ci",
+          "bash loop: scripts/__tests__/round6-*selftest*.mjs + scripts/__tests__/round7-*selftest*.mjs",
+          "npx playwright install --with-deps chromium (working-directory: web)",
+          "node scripts/frontend_capture_selftest.mjs --json=data/_testtmp/ci/frontend-capture-selftest.json",
+          "node scripts/frontend_visual_metrics_selftest.mjs --json=data/_testtmp/ci/frontend-visual-metrics-selftest.json",
+          "node scripts/frontend_audit_selftest.mjs --json=data/_testtmp/ci/frontend-audit-selftest.json"
+        ]
+      }
+    ],
+    "triggers": ["push branches:[main] (paths-ignore docs/**, **/*.md)", "pull_request branches:[main]", "workflow_dispatch"],
+    "permissions": {"contents": "read"},
+    "secrets_required": [],
+    "qa_or_doris_required": false,
+    "browser_e2e_against_qa_in_ci": false,
+    "local_fixture_browser_selftests_in_ci": true,
+    "yaml_validation": {
+      "tool": "PyYAML (local, installed to ignored data/_testtmp/pyyaml for validation only)",
+      "ok": true,
+      "jobs": ["web", "rust", "scripts-selftest"],
+      "on": ["push", "pull_request", "workflow_dispatch"],
+      "steps_count": {"web": 7, "rust": 6, "scripts-selftest": 9},
+      "actionlint_available": false,
+      "note": "No workflow lint beyond YAML structural parse; workflow has never been accepted/run by GitHub Actions because push was rejected (see push_attempt)."
+    }
+  },
+  "preflight": {
+    "repository": "acebbbbbb/data2x",
+    "url": "https://github.com/acebbbbbb/data2x",
+    "private": false,
+    "default_branch": "main",
+    "github_dir_existed_at_baseline": false,
+    "branch_protection": {
+      "protected": false,
+      "http_status": 404,
+      "message": "Branch not protected",
+      "checked_with": "gh api repos/acebbbbbb/data2x/branches/main/protection"
+    },
+    "actions_permissions": {
+      "enabled": true,
+      "allowed_actions": "all",
+      "sha_pinning_required": false,
+      "checked_with": "gh api repos/acebbbbbb/data2x/actions/permissions"
+    },
+    "auth": {
+      "account": "acebbbbbb",
+      "protocol": "https",
+      "token_kind": "gho_ OAuth (keyring)",
+      "scopes": ["gist", "read:org", "repo"],
+      "has_workflow_scope": false,
+      "checked_with": "gh auth status"
+    },
+    "historical_workflows": [],
+    "historical_runs": [],
+    "checked_with": ["gh workflow list", "gh run list -L 5"],
+    "legacy_local_branch_note": "Local branch ci-workflow-pending exists (not on origin; not main): old Round3 workflows; not used for Round7 CI and not merged."
+  },
+  "push_attempt": {
+    "reported_by": "lead",
+    "command": "git push origin main",
+    "result": "rejected by GitHub",
+    "error": "refusing to allow an OAuth App to create or update workflow '.github/workflows/ci.yml' without 'workflow' scope",
+    "code": "workflow_scope_missing",
+    "workflow_commit": {
+      "sha": "b1dca836210a56107ee74dc51d8070e7acf104af",
+      "subject": "ci(round7): add GitHub Actions workflow (web, rust, scripts selftests)",
+      "parent": "197e9bfbe02e089e33b3834373063e7da1e5751a",
+      "reflog_evidence": [
+        "197e9bf HEAD@{0}: reset: moving to HEAD~1",
+        "b1dca83 HEAD@{1}: commit: ci(round7): add GitHub Actions workflow (web, rust, scripts selftests)",
+        "197e9bf HEAD@{2}: commit: feat(round7): Fenwick dynamic offsets, Runs memory/session composition, Jobs IME and software-render tier fallback, R7 adapter/evidence tooling"
+      ],
+      "status": "withdrawn (reset to HEAD~1; never accepted by GitHub)"
+    },
+    "remediation_taken": "lead reset workflow commit; .github removed from worktree; workflow content preserved at docs/audit/round7-ci-workflow-pending.yml (5330 bytes, sha256 A2FBE422...); Round7 code commit 197e9bf... pushed successfully; remote main = 197e9bf...",
+    "attempted_auth_resolution": "gh auth refresh -h github.com -s workflow initiated device flow at https://github.com/login/device; default Chrome showed GitHub sign-in (no logged-in session); no user GitHub credentials available; authorization not completed; token scopes remain gist/read:org/repo.",
+    "after_attempt_observations": {
+      "head": "197e9bfbe02e089e33b3834373063e7da1e5751a",
+      "remote_main": "197e9bfbe02e089e33b3834373063e7da1e5751a",
+      "github_dir_exists": false,
+      "gh_workflow_list": [],
+      "gh_run_list": [],
+      "recorded_at": "2026-12-17T15:52:13.819Z"
+    }
+  },
+  "run": null,
+  "run_id": null,
+  "run_url": null,
+  "jobs_observed": [],
+  "conclusion_observed": null,
+  "logs_excerpt": [],
+  "checks_summary": {
+    "web": "not_run (blocked before GitHub accepted workflow)",
+    "rust": "not_run (blocked before GitHub accepted workflow)",
+    "scripts-selftest": "not_run (blocked before GitHub accepted workflow)"
+  },
+  "local_prevalidation": {
+    "note": "Local checks are NOT CI results; recorded only to show the workflow commands are meaningful/prevalidated where possible.",
+    "pure_node_selftests_at_final_head_197e9bf": [
+      {"script": "scripts/__tests__/round6-report-claims-selftest.mjs", "exit_code": 0, "passed": 11, "failed": 0},
+      {"script": "scripts/__tests__/round6-audit-records-selftest.mjs", "exit_code": 0, "passed": 21, "failed": 0},
+      {"script": "scripts/__tests__/round6-mock-composition-selftest.mjs", "exit_code": 0, "passed": 15, "failed": 0},
+      {"script": "scripts/__tests__/round6-revision-context-selftest.mjs", "exit_code": 0, "passed": 16, "failed": 0}
+    ],
+    "browser_fixture_selftests_round6_reference": {
+      "scripts/frontend_capture_selftest.mjs": "9/9 PASS exit 0 on clean Round6 head (local fixtures only; no QA)",
+      "scripts/frontend_visual_metrics_selftest.mjs": "5/5 scenarios, 21/21 checks, exit 0 (local fixtures only)",
+      "scripts/frontend_audit_selftest.mjs": "default 26/27 scenarios, 127/127 checks, exit 0 (local fixtures only; no audit-json)",
+      "not_rerun_in_this_blocked_ci_record": true
+    },
+    "workflow_files": "PyYAML structural parse ok (see workflow.yaml_validation); actionlint not installed."
+  },
+  "blocked": [
+    {
+      "item": "GitHub Actions workflow execution",
+      "code": "workflow_scope_missing",
+      "reason": "OAuth token scopes are gist/read:org/repo; GitHub rejects pushes containing .github/workflows/* without workflow scope. Device-flow refresh could not be completed because the browser had no GitHub login. Actions permissions themselves are enabled, no runner/quota error was observed (runner/quota not tested because no workflow was accepted).",
+      "impact": "CI has never run: no run id/URL, no job/step logs, no CI pass. Round7 report must keep CI=blocked (not passed)."
+    }
+  ],
+  "recovery_steps": [
+    "Obtain a credential with GitHub OAuth workflow scope (user: gh auth refresh -h github.com -s workflow and complete browser/device authorization), or a PAT/GitHub App credential with workflow permission.",
+    "Verify with: gh auth status (scopes must include workflow).",
+    "Restore workflow: copy docs/audit/round7-ci-workflow-pending.yml to .github/workflows/ci.yml (sha256 must equal A2FBE422A894559A8D16C3AB76E4BDF3854465F0251061CA6C21C651BB458E03).",
+    "Commit only the workflow on top of current main (or re-apply the withdrawn commit), push to main; push triggers CI automatically; alternatively Actions -> CI -> Run workflow (workflow_dispatch).",
+    "Observe with: gh run list --workflow=ci.yml; gh run watch <run-id>; gh run view <run-id> --json status,conclusion,jobs,url; gh run view <run-id> --log-failed.",
+    "Record real run id/URL/status/conclusion/jobs/steps/log excerpts in this file; if a job truly fails, inspect logs and fix the actual issue (do not mark pass, do not delete assertions)."
+  ],
+  "related_round7_documents": {
+    "pending_workflow": "docs/audit/round7-ci-workflow-pending.yml",
+    "staging_backend_assessment": "docs/audit/round7-staging-backend-assessment.md",
+    "env_verification_plan": "docs/audit/round7-env-verification-plan.md",
+    "warnings_disposition": "docs/audit/round7-warnings-disposition.md",
+    "real_backend_cursor_interim": "data/_testtmp/r7-http-only.json",
+    "real_backend_cursor_final": "docs/audit/frontend-real-cursor-round7.json"
+  },
+  "limitations": [
+    "CI is blocked by missing workflow scope; no GitHub Actions run id/URL/checks exist. Do not describe Round7 CI as passed.",
+    "Runner availability and quota were not exercised (workflow push rejected before queue); Actions API reports enabled/allowed_actions=all.",
+    "The workflow was validated only structurally with local PyYAML; actionlint was unavailable. First real run may surface action/step issues that must be fixed from real logs.",
+    "Local pure-Node selftests at final head are recorded as prevalidation only; browser fixture selftests were previously verified in Round6 but not rerun in this blocked CI record.",
+    "No QA/Doris/HANA browser E2E is in CI; real backend staging is documented separately and remains partial (see round7-staging-backend-assessment.md)."
+  ]
+}

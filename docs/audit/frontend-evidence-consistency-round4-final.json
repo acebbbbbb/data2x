@@ -1,0 +1,2359 @@
+{
+  "consistency_schema": "data2x.frontend-evidence-consistency/v2",
+  "generatedAt": "2026-12-17T04:56:34.531Z",
+  "startedAt": "2026-12-17T04:56:22.230Z",
+  "strict": true,
+  "ok": true,
+  "manifest": {
+    "path": "docs/audit/frontend-remediation-round4-final.json",
+    "sha256": "76542e802cfc58150827d334476d203a55a1fe65a9e4b31e583970f0ee986547",
+    "bytes": 144651,
+    "schema": "data2x.frontend-evidence-manifest/v2",
+    "round": "round4",
+    "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+    "evidence_head": "117e8bbf0142d58c80d75c10e2c84d5803c66017",
+    "evidence_head_status": "declared",
+    "branch": "main",
+    "worktree_clean": true,
+    "source_stable": true,
+    "source_fingerprint_sha256": "9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f",
+    "manifest_path": "docs/audit/frontend-remediation-round4-final.json",
+    "manifest_sha256": "76542e802cfc58150827d334476d203a55a1fe65a9e4b31e583970f0ee986547"
+  },
+  "source_meta": {
+    "collected_at": "2026-12-17T04:56:34.094Z",
+    "git_head": "b4d0db4655a89dc521fee4b328c2ea75f56c5b5e",
+    "branch": "main",
+    "worktree_clean": true,
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "53a5045846322317aa750fc7bf6482ab68aa9406ba3a669154db9f735acd738d",
+    "excluded_from_source_hash": [
+      "data/_testtmp",
+      "data/_testtmp/round4-evidence-spec.json",
+      "docs/audit",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md",
+      "docs/audit/DORIS_ROUND4_VERIFICATION.md",
+      "docs/audit/doris-round4-evidence.json",
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-round4-final.json",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-audit-selftest-round4-final.json",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-behavior-round4-final.json",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-capture-round4-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-draft-concurrency-round4-final.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-draft-recovery-round4-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round4-final.json",
+      "docs/audit/frontend-evidence-runlog-round4.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-job-safety-round4-final.json",
+      "docs/audit/frontend-jobform-perf-round4-after.json",
+      "docs/audit/frontend-jobform-perf-round4-baseline.json",
+      "docs/audit/frontend-jobs-cursor-round4-final.json",
+      "docs/audit/frontend-jobs-perf-round4-after.json",
+      "docs/audit/frontend-jobs-perf-round4-baseline.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-pagination-round4-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-round4-comparison-all.json",
+      "docs/audit/frontend-perf-round4-comparison.json",
+      "docs/audit/frontend-perf-round4-comparison.md",
+      "docs/audit/frontend-perf-round4-traces",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-remediation-round3-final.json",
+      "docs/audit/frontend-remediation-round4-final.json",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-review-round4-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/frontend-review-screenshots-round4-final",
+      "docs/audit/frontend-round4-report-claims.json",
+      "docs/audit/frontend-runs-virtual-round4-after.json",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-screenshots-round4-final",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-round4-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round4-final.json",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-visual-review.md",
+      "docs/audit/legacy-audit-round4-known-false-positive.log",
+      "docs/audit/round4",
+      "docs/audit/round4/frontend-runs-virtual-round4-baseline-fix.json",
+      "docs/audit/round4/frontend-runs-virtual-round4-baseline.json",
+      "docs/audit/round4/frontend-runs-virtual-round4-checks.json",
+      "docs/audit/round4/frontend-runs-virtual-round4-notes.md",
+      "docs/audit/round4/frontend_runs_virtual_compare_round4.mjs",
+      "docs/audit/rust-round4-final-result.json",
+      "docs/audit/web-build-round4-final.log",
+      "docs/audit/web-check-round4-final.log",
+      "docs/audit/web-vitest-round4-final.log"
+    ],
+    "matches_manifest_source": false
+  },
+  "stale": false,
+  "stale_details": {
+    "stale": false,
+    "reasons": [],
+    "non_evidence_changed": [],
+    "worktree_non_evidence_changed": [],
+    "current_head": "b4d0db4655a89dc521fee4b328c2ea75f56c5b5e",
+    "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+    "evidence_head": "117e8bbf0142d58c80d75c10e2c84d5803c66017"
+  },
+  "evidence_all_exit_zero": true,
+  "evidence_exit_summary": {
+    "applicable": 15,
+    "exit_zero": 15,
+    "nonzero": 0,
+    "missing_exit": 0,
+    "blocked": 0,
+    "skipped": 0
+  },
+  "status_counts": {
+    "passed": 15,
+    "failed": 0,
+    "blocked": 0,
+    "skipped": 0
+  },
+  "summary": {
+    "total_checks": 357,
+    "passed_checks": 346,
+    "failed": 0,
+    "warnings": 7,
+    "info": 4,
+    "evidence_count": 15,
+    "evidence_status": {
+      "passed": 15,
+      "failed": 0,
+      "blocked": 0,
+      "skipped": 0
+    },
+    "evidence_all_exit_zero": true,
+    "stale": false
+  },
+  "checks": [
+    {
+      "id": "manifest:schema",
+      "group": "manifest",
+      "status": "pass",
+      "message": "manifest_schema=data2x.frontend-evidence-manifest/v2；strict round4 模式"
+    },
+    {
+      "id": "manifest:loaded",
+      "group": "manifest",
+      "status": "info",
+      "message": "manifest=docs/audit/frontend-remediation-round4-final.json sha256=76542e802cfc58150827d334476d203a55a1fe65a9e4b31e583970f0ee986547"
+    },
+    {
+      "id": "manifest:code-head",
+      "group": "manifest",
+      "status": "pass",
+      "message": "code_head=9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0（仓库中存在）"
+    },
+    {
+      "id": "manifest:branch",
+      "group": "manifest",
+      "status": "pass",
+      "message": "branch=main"
+    },
+    {
+      "id": "manifest:source-fingerprint",
+      "group": "manifest",
+      "status": "pass",
+      "message": "source_fingerprint_sha256=9576965d9b82c4ba48d7f89cbff1e87dd15533742af709d514751d7fd3dc989f"
+    },
+    {
+      "id": "evidence-head:relation",
+      "group": "evidence-head",
+      "status": "pass",
+      "message": "code_head 是 evidence_head 的祖先（9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0 → 117e8bbf0142d58c80d75c10e2c84d5803c66017）"
+    },
+    {
+      "id": "source:worktree-clean",
+      "group": "source",
+      "status": "pass",
+      "message": "worktree_clean=true"
+    },
+    {
+      "id": "source:source-stable",
+      "group": "source",
+      "status": "pass",
+      "message": "source_stable=true"
+    },
+    {
+      "id": "source:fingerprint-formula",
+      "group": "source",
+      "status": "pass",
+      "message": "source_fingerprint = sha256(git_head + diff + untracked) 重算一致"
+    },
+    {
+      "id": "runlog:hash",
+      "group": "runlog",
+      "status": "pass",
+      "message": "runlog docs/audit/frontend-evidence-runlog-round4.json sha256/bytes 与 manifest 一致"
+    },
+    {
+      "id": "runlog:schema",
+      "group": "runlog",
+      "status": "pass",
+      "message": "runlog_schema=data2x.round4-runlog/v1"
+    },
+    {
+      "id": "runlog:loaded",
+      "group": "runlog",
+      "status": "pass",
+      "message": "runlog 可读：15 条执行记录，code_head=9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0"
+    },
+    {
+      "id": "evidence:audit_selftest:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-audit-selftest-round4-final.json sha256/bytes 一致 (76716 bytes)"
+    },
+    {
+      "id": "status:audit_selftest:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence audit_selftest status=passed"
+    },
+    {
+      "id": "timestamps:audit_selftest:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "audit_selftest started/finished 合法 (2026-12-17T04:47:46.127Z → 2026-12-17T04:47:48.113Z)"
+    },
+    {
+      "id": "command:audit_selftest:present",
+      "group": "command",
+      "status": "pass",
+      "message": "audit_selftest command 已记录（[\"node\",\"data/_testtmp/validate-round4-e2e.mjs\",\"--kind=audit_selftest\",\"--file=docs/audit/frontend-audit-selftest-round4-final.json\"]）"
+    },
+    {
+      "id": "exit-code:audit_selftest:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "audit_selftest passed: exit_code=0"
+    },
+    {
+      "id": "data-source:audit_selftest:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mock"
+    },
+    {
+      "id": "data-source:audit_selftest:no-mock-signal",
+      "group": "data-source",
+      "status": "warn",
+      "message": "data_source=mock 但 evidence 未发现可记录的 mock 信号（保守声明，需人工确认并写 note）"
+    },
+    {
+      "id": "environment:audit_selftest:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-c040104a7915（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:audit_selftest:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence audit_selftest summary 与明细重算一致（derived: total, passed, failed, scenario_total, scenario_passed, scenario_failed, failures, warnings, ok）"
+    },
+    {
+      "id": "summary:audit_selftest:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[audit_selftest].summary 与重新派生值一致（比较 9 字段）"
+    },
+    {
+      "id": "declared-only:audit_selftest:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（无 declared_only 字段；全部可派生）"
+    },
+    {
+      "id": "binding:audit_selftest:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:audit_selftest:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:audit_selftest:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:behavior_regression:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-behavior-round4-final.json sha256/bytes 一致 (536693 bytes)"
+    },
+    {
+      "id": "status:behavior_regression:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence behavior_regression status=passed"
+    },
+    {
+      "id": "timestamps:behavior_regression:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "behavior_regression started/finished 合法 (2026-12-17T04:47:48.258Z → 2026-12-17T04:47:50.248Z)"
+    },
+    {
+      "id": "command:behavior_regression:present",
+      "group": "command",
+      "status": "pass",
+      "message": "behavior_regression command 已记录（[\"node\",\"data/_testtmp/validate-round4-e2e.mjs\",\"--kind=behavior\",\"--file=docs/audit/frontend-behavior-round4-final.json\"]）"
+    },
+    {
+      "id": "exit-code:behavior_regression:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "behavior_regression passed: exit_code=0"
+    },
+    {
+      "id": "data-source:behavior_regression:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "environment:behavior_regression:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-c040104a7915（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:behavior_regression:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence behavior_regression summary 与明细重算一致（derived: total, passed, failed, legacy_total, legacy_passed, audit_checks_total, audit_checks_passed, failures, warnings, ok）"
+    },
+    {
+      "id": "summary:behavior_regression:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[behavior_regression].summary 与重新派生值一致（比较 10 字段）"
+    },
+    {
+      "id": "declared-only:behavior_regression:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（legacy_total, legacy_passed, audit_checks_total, audit_checks_passed, source_stable, served_stable, http, allowlist_hits）"
+    },
+    {
+      "id": "binding:behavior_regression:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:behavior_regression:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:behavior_regression:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:capture:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-capture-round4-final.json sha256/bytes 一致 (31806 bytes)"
+    },
+    {
+      "id": "status:capture:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence capture status=passed"
+    },
+    {
+      "id": "timestamps:capture:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "capture started/finished 合法 (2026-12-17T04:47:50.255Z → 2026-12-17T04:47:51.543Z)"
+    },
+    {
+      "id": "command:capture:present",
+      "group": "command",
+      "status": "pass",
+      "message": "capture command 已记录（[\"node\",\"data/_testtmp/validate-round4-e2e.mjs\",\"--kind=capture\",\"--file=docs/audit/frontend-capture-round4-final.json\"]）"
+    },
+    {
+      "id": "exit-code:capture:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "capture passed: exit_code=0"
+    },
+    {
+      "id": "data-source:capture:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real"
+    },
+    {
+      "id": "data-source:capture:real-consistent",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real 且 evidence 未发现 mock 信号"
+    },
+    {
+      "id": "environment:capture:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-c040104a7915（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:capture:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence capture summary 与明细重算一致（derived: total_results, total, passed, failed, screenshots, requested_overlays, viewports, failures, warnings, ok）"
+    },
+    {
+      "id": "summary:capture:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[capture].summary 与重新派生值一致（比较 10 字段）"
+    },
+    {
+      "id": "declared-only:capture:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（cleanup_errors, page_errors, console_errors）"
+    },
+    {
+      "id": "binding:capture:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:capture:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:capture:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:doris:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/doris-round4-evidence.json sha256/bytes 一致 (978315 bytes)"
+    },
+    {
+      "id": "status:doris:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence doris status=passed"
+    },
+    {
+      "id": "timestamps:doris:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "doris started/finished 合法 (2026-12-17T04:47:51.633Z → 2026-12-17T04:47:52.569Z)"
+    },
+    {
+      "id": "command:doris:present",
+      "group": "command",
+      "status": "pass",
+      "message": "doris command 已记录（[\"node\",\"data/_testtmp/validate-round4-doris.mjs\",\"--file=docs/audit/doris-round4-evidence.json\"]）"
+    },
+    {
+      "id": "exit-code:doris:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "doris passed: exit_code=0"
+    },
+    {
+      "id": "data-source:doris:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real"
+    },
+    {
+      "id": "data-source:doris:real-consistent",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real 且 evidence 未发现 mock 信号"
+    },
+    {
+      "id": "environment:doris:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-d8571a064063（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:doris:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence doris summary 与明细重算一致（derived: total, passed, failed, blocked, skipped, warnings）"
+    },
+    {
+      "id": "summary:doris:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[doris].summary 与重新派生值一致（比较 6 字段）"
+    },
+    {
+      "id": "declared-only:doris:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（total_cases, failed_case_ids, blocked_case_ids, exit_code）"
+    },
+    {
+      "id": "binding:doris:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:doris:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:doris:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:draft_concurrency:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-draft-concurrency-round4-final.json sha256/bytes 一致 (14441 bytes)"
+    },
+    {
+      "id": "status:draft_concurrency:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence draft_concurrency status=passed"
+    },
+    {
+      "id": "timestamps:draft_concurrency:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "draft_concurrency started/finished 合法 (2026-12-17T04:47:52.581Z → 2026-12-17T04:47:53.599Z)"
+    },
+    {
+      "id": "command:draft_concurrency:present",
+      "group": "command",
+      "status": "pass",
+      "message": "draft_concurrency command 已记录（[\"node\",\"data/_testtmp/validate-round4-e2e.mjs\",\"--kind=draft_concurrency\",\"--file=docs/audit/frontend-draft-concurrency-round4-final.json\"]）"
+    },
+    {
+      "id": "exit-code:draft_concurrency:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "draft_concurrency passed: exit_code=0"
+    },
+    {
+      "id": "data-source:draft_concurrency:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "data-source:draft_concurrency:no-mock-signal",
+      "group": "data-source",
+      "status": "warn",
+      "message": "data_source=mixed 但 evidence 未发现可记录的 mock 信号（保守声明，需人工确认并写 note）"
+    },
+    {
+      "id": "environment:draft_concurrency:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-f73bff572aae（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:draft_concurrency:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence draft_concurrency summary 与明细重算一致（derived: total, passed, failed, warnings）"
+    },
+    {
+      "id": "summary:draft_concurrency:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[draft_concurrency].summary 与重新派生值一致（比较 4 字段）"
+    },
+    {
+      "id": "declared-only:draft_concurrency:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（无 declared_only 字段；全部可派生）"
+    },
+    {
+      "id": "binding:draft_concurrency:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:draft_concurrency:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:draft_concurrency:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:draft_recovery:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-draft-recovery-round4-final.json sha256/bytes 一致 (15238 bytes)"
+    },
+    {
+      "id": "status:draft_recovery:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence draft_recovery status=passed"
+    },
+    {
+      "id": "timestamps:draft_recovery:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "draft_recovery started/finished 合法 (2026-12-17T04:47:53.600Z → 2026-12-17T04:47:54.454Z)"
+    },
+    {
+      "id": "command:draft_recovery:present",
+      "group": "command",
+      "status": "pass",
+      "message": "draft_recovery command 已记录（[\"node\",\"data/_testtmp/validate-round4-e2e.mjs\",\"--kind=draft_recovery\",\"--file=docs/audit/frontend-draft-recovery-round4-final.json\"]）"
+    },
+    {
+      "id": "exit-code:draft_recovery:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "draft_recovery passed: exit_code=0"
+    },
+    {
+      "id": "data-source:draft_recovery:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real"
+    },
+    {
+      "id": "data-source:draft_recovery:real-consistent",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real 且 evidence 未发现 mock 信号"
+    },
+    {
+      "id": "environment:draft_recovery:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-f73bff572aae（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:draft_recovery:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence draft_recovery summary 与明细重算一致（derived: total, passed, failed, warnings）"
+    },
+    {
+      "id": "summary:draft_recovery:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[draft_recovery].summary 与重新派生值一致（比较 4 字段）"
+    },
+    {
+      "id": "declared-only:draft_recovery:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（无 declared_only 字段；全部可派生）"
+    },
+    {
+      "id": "binding:draft_recovery:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:draft_recovery:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:draft_recovery:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:job_safety:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-job-safety-round4-final.json sha256/bytes 一致 (15308 bytes)"
+    },
+    {
+      "id": "status:job_safety:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence job_safety status=passed"
+    },
+    {
+      "id": "timestamps:job_safety:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "job_safety started/finished 合法 (2026-12-17T04:47:54.457Z → 2026-12-17T04:47:55.720Z)"
+    },
+    {
+      "id": "command:job_safety:present",
+      "group": "command",
+      "status": "pass",
+      "message": "job_safety command 已记录（[\"node\",\"data/_testtmp/validate-round4-e2e.mjs\",\"--kind=job_safety\",\"--file=docs/audit/frontend-job-safety-round4-final.json\"]）"
+    },
+    {
+      "id": "exit-code:job_safety:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "job_safety passed: exit_code=0"
+    },
+    {
+      "id": "data-source:job_safety:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real"
+    },
+    {
+      "id": "data-source:job_safety:real-consistent",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real 且 evidence 未发现 mock 信号"
+    },
+    {
+      "id": "environment:job_safety:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-f73bff572aae（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:job_safety:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence job_safety summary 与明细重算一致（derived: total, passed, failed, warnings）"
+    },
+    {
+      "id": "summary:job_safety:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[job_safety].summary 与重新派生值一致（比较 4 字段）"
+    },
+    {
+      "id": "declared-only:job_safety:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（无 declared_only 字段；全部可派生）"
+    },
+    {
+      "id": "binding:job_safety:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:job_safety:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:job_safety:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:jobform_perf_after:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-jobform-perf-round4-after.json sha256/bytes 一致 (1341825 bytes)"
+    },
+    {
+      "id": "status:jobform_perf_after:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence jobform_perf_after status=passed"
+    },
+    {
+      "id": "timestamps:jobform_perf_after:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "jobform_perf_after started/finished 合法 (2026-12-17T04:47:55.722Z → 2026-12-17T04:47:57.299Z)"
+    },
+    {
+      "id": "command:jobform_perf_after:present",
+      "group": "command",
+      "status": "pass",
+      "message": "jobform_perf_after command 已记录（[\"node\",\"data/_testtmp/validate-round4-after.mjs\",\"--kind=jobform_perf\",\"--file=docs/audit/frontend-jobform-perf-round4-after.json\"]）"
+    },
+    {
+      "id": "exit-code:jobform_perf_after:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "jobform_perf_after passed: exit_code=0"
+    },
+    {
+      "id": "data-source:jobform_perf_after:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "environment:jobform_perf_after:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-046ff2ce34e4（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:jobform_perf_after:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence jobform_perf_after summary 与明细重算一致（derived: total, failed, passed, expected_scenarios, failures, warnings）"
+    },
+    {
+      "id": "summary:jobform_perf_after:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[jobform_perf_after].summary 与重新派生值一致（比较 6 字段）"
+    },
+    {
+      "id": "declared-only:jobform_perf_after:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（expected_scenarios, phase, scenarios, warmup_runs, measured_runs, valid_measured_samples, anomalies, rows, trace_files）"
+    },
+    {
+      "id": "binding:jobform_perf_after:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:jobform_perf_after:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:jobform_perf_after:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:jobs_cursor:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-jobs-cursor-round4-final.json sha256/bytes 一致 (41740 bytes)"
+    },
+    {
+      "id": "status:jobs_cursor:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence jobs_cursor status=passed"
+    },
+    {
+      "id": "timestamps:jobs_cursor:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "jobs_cursor started/finished 合法 (2026-12-17T04:47:57.316Z → 2026-12-17T04:47:58.054Z)"
+    },
+    {
+      "id": "command:jobs_cursor:present",
+      "group": "command",
+      "status": "pass",
+      "message": "jobs_cursor command 已记录（[\"node\",\"data/_testtmp/validate-round4-e2e.mjs\",\"--kind=jobs_cursor\",\"--file=docs/audit/frontend-jobs-cursor-round4-final.json\"]）"
+    },
+    {
+      "id": "exit-code:jobs_cursor:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "jobs_cursor passed: exit_code=0"
+    },
+    {
+      "id": "data-source:jobs_cursor:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "data-source:jobs_cursor:no-mock-signal",
+      "group": "data-source",
+      "status": "warn",
+      "message": "data_source=mixed 但 evidence 未发现可记录的 mock 信号（保守声明，需人工确认并写 note）"
+    },
+    {
+      "id": "environment:jobs_cursor:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-c040104a7915（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:jobs_cursor:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence jobs_cursor summary 与明细重算一致（derived: total, passed, failed, failures, warnings, ok）"
+    },
+    {
+      "id": "summary:jobs_cursor:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[jobs_cursor].summary 与重新派生值一致（比较 6 字段）"
+    },
+    {
+      "id": "declared-only:jobs_cursor:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（status, data_source, mode, source_stable, served_stable, mock_checks, real_qa_checks, mock_data_source, real_qa_data_source）"
+    },
+    {
+      "id": "binding:jobs_cursor:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:jobs_cursor:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:jobs_cursor:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:jobs_perf_after:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-jobs-perf-round4-after.json sha256/bytes 一致 (2173319 bytes)"
+    },
+    {
+      "id": "status:jobs_perf_after:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence jobs_perf_after status=passed"
+    },
+    {
+      "id": "timestamps:jobs_perf_after:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "jobs_perf_after started/finished 合法 (2026-12-17T04:47:58.056Z → 2026-12-17T04:47:59.254Z)"
+    },
+    {
+      "id": "command:jobs_perf_after:present",
+      "group": "command",
+      "status": "pass",
+      "message": "jobs_perf_after command 已记录（[\"node\",\"data/_testtmp/validate-round4-after.mjs\",\"--kind=jobs_perf\",\"--file=docs/audit/frontend-jobs-perf-round4-after.json\"]）"
+    },
+    {
+      "id": "exit-code:jobs_perf_after:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "jobs_perf_after passed: exit_code=0"
+    },
+    {
+      "id": "data-source:jobs_perf_after:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "environment:jobs_perf_after:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-046ff2ce34e4（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:jobs_perf_after:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence jobs_perf_after summary 与明细重算一致（derived: total, failed, passed, expected_scenarios, failures, warnings）"
+    },
+    {
+      "id": "summary:jobs_perf_after:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[jobs_perf_after].summary 与重新派生值一致（比较 6 字段）"
+    },
+    {
+      "id": "declared-only:jobs_perf_after:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（expected_scenarios, phase, scenarios, warmup_runs, measured_runs, valid_measured_samples, anomalies, rows, trace_files）"
+    },
+    {
+      "id": "binding:jobs_perf_after:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:jobs_perf_after:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:jobs_perf_after:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:pagination_regression:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-pagination-round4-final.json sha256/bytes 一致 (37343 bytes)"
+    },
+    {
+      "id": "status:pagination_regression:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence pagination_regression status=passed"
+    },
+    {
+      "id": "timestamps:pagination_regression:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "pagination_regression started/finished 合法 (2026-12-17T04:47:59.461Z → 2026-12-17T04:48:00.322Z)"
+    },
+    {
+      "id": "command:pagination_regression:present",
+      "group": "command",
+      "status": "pass",
+      "message": "pagination_regression command 已记录（[\"node\",\"data/_testtmp/validate-round4-e2e.mjs\",\"--kind=pagination\",\"--file=docs/audit/frontend-pagination-round4-final.json\"]）"
+    },
+    {
+      "id": "exit-code:pagination_regression:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "pagination_regression passed: exit_code=0"
+    },
+    {
+      "id": "data-source:pagination_regression:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "data-source:pagination_regression:no-mock-signal",
+      "group": "data-source",
+      "status": "warn",
+      "message": "data_source=mixed 但 evidence 未发现可记录的 mock 信号（保守声明，需人工确认并写 note）"
+    },
+    {
+      "id": "environment:pagination_regression:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-c040104a7915（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:pagination_regression:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence pagination_regression summary 与明细重算一致（derived: total, passed, failed, failures, warnings, ok）"
+    },
+    {
+      "id": "summary:pagination_regression:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[pagination_regression].summary 与重新派生值一致（比较 6 字段）"
+    },
+    {
+      "id": "declared-only:pagination_regression:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（mode, source_stable, served_stable, mocked_history_checks, real_legacy_checks, real_cursor_checks, real_cursor_all_503_expected_qa, jobs_parallel_check）"
+    },
+    {
+      "id": "binding:pagination_regression:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:pagination_regression:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:pagination_regression:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:review_checks:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-review-round4-final.json sha256/bytes 一致 (52642 bytes)"
+    },
+    {
+      "id": "status:review_checks:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence review_checks status=passed"
+    },
+    {
+      "id": "timestamps:review_checks:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "review_checks started/finished 合法 (2026-12-17T04:48:00.324Z → 2026-12-17T04:48:01.080Z)"
+    },
+    {
+      "id": "command:review_checks:present",
+      "group": "command",
+      "status": "pass",
+      "message": "review_checks command 已记录（[\"node\",\"data/_testtmp/validate-round4-e2e.mjs\",\"--kind=review\",\"--file=docs/audit/frontend-review-round4-final.json\"]）"
+    },
+    {
+      "id": "exit-code:review_checks:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "review_checks passed: exit_code=0"
+    },
+    {
+      "id": "data-source:review_checks:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real"
+    },
+    {
+      "id": "data-source:review_checks:real-consistent",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real 且 evidence 未发现 mock 信号"
+    },
+    {
+      "id": "environment:review_checks:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-f73bff572aae（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:review_checks:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence review_checks summary 与明细重算一致（derived: total, passed, failed, failures, warnings）"
+    },
+    {
+      "id": "summary:review_checks:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[review_checks].summary 与重新派生值一致（比较 5 字段）"
+    },
+    {
+      "id": "declared-only:review_checks:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（无 declared_only 字段；全部可派生）"
+    },
+    {
+      "id": "binding:review_checks:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:review_checks:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:review_checks:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:runs_virtual_after:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-runs-virtual-round4-after.json sha256/bytes 一致 (3572082 bytes)"
+    },
+    {
+      "id": "status:runs_virtual_after:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence runs_virtual_after status=passed"
+    },
+    {
+      "id": "timestamps:runs_virtual_after:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "runs_virtual_after started/finished 合法 (2026-12-17T04:48:01.082Z → 2026-12-17T04:48:02.276Z)"
+    },
+    {
+      "id": "command:runs_virtual_after:present",
+      "group": "command",
+      "status": "pass",
+      "message": "runs_virtual_after command 已记录（[\"node\",\"data/_testtmp/validate-round4-after.mjs\",\"--kind=runs_virtual\",\"--file=docs/audit/frontend-runs-virtual-round4-after.json\"]）"
+    },
+    {
+      "id": "exit-code:runs_virtual_after:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "runs_virtual_after passed: exit_code=0"
+    },
+    {
+      "id": "data-source:runs_virtual_after:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mixed"
+    },
+    {
+      "id": "environment:runs_virtual_after:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-296a4aeba92a（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:runs_virtual_after:runs_virtual:exit-code-missing",
+      "group": "summary",
+      "status": "warn",
+      "message": "evidence 无 exit_code，无法核对退出码"
+    },
+    {
+      "id": "summary:runs_virtual_after:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence runs_virtual_after summary 与明细重算一致（derived: scenario_count, total, passed, failed, checks_total, checks_passed, checks_failed, failures, warnings）"
+    },
+    {
+      "id": "summary:runs_virtual_after:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[runs_virtual_after].summary 与重新派生值一致（比较 9 字段）"
+    },
+    {
+      "id": "declared-only:runs_virtual_after:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（measured_samples_total, measured_ok_total, source_stable, served_assets_stable）"
+    },
+    {
+      "id": "binding:runs_virtual_after:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:runs_virtual_after:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "binding:runs_virtual_after:json-fingerprint-missing",
+      "group": "binding",
+      "status": "warn",
+      "message": "evidence runs_virtual_after 的 JSON 未记录 source_fingerprint_sha256（绑定以 runlog 的 source fingerprint 为准）"
+    },
+    {
+      "id": "runlog:runs_virtual_after:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:visual_metrics:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-visual-metrics-round4-final.json sha256/bytes 一致 (97608 bytes)"
+    },
+    {
+      "id": "status:visual_metrics:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence visual_metrics status=passed"
+    },
+    {
+      "id": "timestamps:visual_metrics:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "visual_metrics started/finished 合法 (2026-12-17T04:48:02.407Z → 2026-12-17T04:48:03.053Z)"
+    },
+    {
+      "id": "command:visual_metrics:present",
+      "group": "command",
+      "status": "pass",
+      "message": "visual_metrics command 已记录（[\"node\",\"data/_testtmp/validate-round4-e2e.mjs\",\"--kind=visual_metrics\",\"--file=docs/audit/frontend-visual-metrics-round4-final.json\"]）"
+    },
+    {
+      "id": "exit-code:visual_metrics:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "visual_metrics passed: exit_code=0"
+    },
+    {
+      "id": "data-source:visual_metrics:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real"
+    },
+    {
+      "id": "data-source:visual_metrics:real-consistent",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=real 且 evidence 未发现 mock 信号"
+    },
+    {
+      "id": "environment:visual_metrics:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-f73bff572aae（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:visual_metrics:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence visual_metrics summary 与明细重算一致（derived: route_checks, total, failed, passed, route_checks_expected, failures, warnings, summary_verified）"
+    },
+    {
+      "id": "summary:visual_metrics:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[visual_metrics].summary 与重新派生值一致（比较 7 字段）"
+    },
+    {
+      "id": "declared-only:visual_metrics:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（route_checks_expected, routeChecks, contrastBadTotal, touchBadTotal, desktopCompactControls, h1Missing, h1Duplicate, alignMismatch, overflow, touchBadMobile, contrastTop）"
+    },
+    {
+      "id": "binding:visual_metrics:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:visual_metrics:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:visual_metrics:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "evidence:visual_metrics_selftest:hash",
+      "group": "evidence",
+      "status": "pass",
+      "message": "docs/audit/frontend-visual-metrics-selftest-round4-final.json sha256/bytes 一致 (15740 bytes)"
+    },
+    {
+      "id": "status:visual_metrics_selftest:passed",
+      "group": "status",
+      "status": "pass",
+      "message": "evidence visual_metrics_selftest status=passed"
+    },
+    {
+      "id": "timestamps:visual_metrics_selftest:ok",
+      "group": "timestamps",
+      "status": "pass",
+      "message": "visual_metrics_selftest started/finished 合法 (2026-12-17T04:48:03.056Z → 2026-12-17T04:48:04.185Z)"
+    },
+    {
+      "id": "command:visual_metrics_selftest:present",
+      "group": "command",
+      "status": "pass",
+      "message": "visual_metrics_selftest command 已记录（[\"node\",\"data/_testtmp/validate-round4-e2e.mjs\",\"--kind=visual_metrics_selftest\",\"--file=docs/audit/frontend-visual-metrics-selftest-round4-final.json\"]）"
+    },
+    {
+      "id": "exit-code:visual_metrics_selftest:zero",
+      "group": "exit-code",
+      "status": "pass",
+      "message": "visual_metrics_selftest passed: exit_code=0"
+    },
+    {
+      "id": "data-source:visual_metrics_selftest:declared",
+      "group": "data-source",
+      "status": "pass",
+      "message": "data_source=mock"
+    },
+    {
+      "id": "data-source:visual_metrics_selftest:no-mock-signal",
+      "group": "data-source",
+      "status": "warn",
+      "message": "data_source=mock 但 evidence 未发现可记录的 mock 信号（保守声明，需人工确认并写 note）"
+    },
+    {
+      "id": "environment:visual_metrics_selftest:id",
+      "group": "environment",
+      "status": "pass",
+      "message": "environment_id=env-d7db101b4a1a（来源 evidence，重算一致）"
+    },
+    {
+      "id": "summary:visual_metrics_selftest:derived",
+      "group": "summary",
+      "status": "pass",
+      "message": "evidence visual_metrics_selftest summary 与明细重算一致（derived: total, passed, failed, scenario_total, scenario_passed, scenario_failed, warnings）"
+    },
+    {
+      "id": "summary:visual_metrics_selftest:matches-manifest",
+      "group": "summary",
+      "status": "pass",
+      "message": "manifest.evidence[visual_metrics_selftest].summary 与重新派生值一致（比较 7 字段）"
+    },
+    {
+      "id": "declared-only:visual_metrics_selftest:coverage",
+      "group": "declared-only",
+      "status": "pass",
+      "message": "declared_only 覆盖完整（无 declared_only 字段；全部可派生）"
+    },
+    {
+      "id": "binding:visual_metrics_selftest:code-head",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence code_head=manifest code_head"
+    },
+    {
+      "id": "binding:visual_metrics_selftest:fingerprint",
+      "group": "binding",
+      "status": "pass",
+      "message": "evidence source_fingerprint=manifest"
+    },
+    {
+      "id": "runlog:visual_metrics_selftest:matches",
+      "group": "runlog",
+      "status": "pass",
+      "message": "manifest status/exit_code/时间/command 与 runlog 一致"
+    },
+    {
+      "id": "exit-summary:all-exit-zero",
+      "group": "exit-summary",
+      "status": "pass",
+      "message": "evidence_all_exit_zero=true（适用 15 项全部 exit_code=0；blocked=0 skipped=0 不参与）"
+    },
+    {
+      "id": "exit-summary:no-self-claim",
+      "group": "exit-summary",
+      "status": "pass",
+      "message": "manifest 未自证 evidence_all_exit_zero（由 checker 计算）"
+    },
+    {
+      "id": "screenshots:review_selects:match",
+      "group": "screenshots",
+      "status": "pass",
+      "message": "docs/audit/frontend-review-screenshots-round4-final：6 文件（6 图片, 1890598 bytes）与 manifest 一致"
+    },
+    {
+      "id": "screenshots:route_and_overlays:match",
+      "group": "screenshots",
+      "status": "pass",
+      "message": "docs/audit/frontend-screenshots-round4-final：93 文件（93 图片, 36113413 bytes）与 manifest 一致"
+    },
+    {
+      "id": "line-counts:docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md: total_lines=742, non_empty_lines=669, bytes=97458（live）"
+    },
+    {
+      "id": "line-counts:scripts/build_frontend_evidence_manifest.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/build_frontend_evidence_manifest.mjs: total_lines=648, non_empty_lines=610, bytes=32374（live）"
+    },
+    {
+      "id": "line-counts:scripts/build_round4_report.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/build_round4_report.mjs: total_lines=586, non_empty_lines=551, bytes=34982（live）"
+    },
+    {
+      "id": "line-counts:scripts/doris_round4_integration.py:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/doris_round4_integration.py: total_lines=2321, non_empty_lines=2110, bytes=106713（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_evidence_consistency.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_evidence_consistency.mjs: total_lines=1004, non_empty_lines=960, bytes=67570（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_jobform_perf_round4.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_jobform_perf_round4.mjs: total_lines=882, non_empty_lines=859, bytes=48175（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_jobs_cursor_round4.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_jobs_cursor_round4.mjs: total_lines=1157, non_empty_lines=1119, bytes=63270（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_jobs_perf_round4.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_jobs_perf_round4.mjs: total_lines=862, non_empty_lines=834, bytes=48689（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_perf_round4_lib.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_perf_round4_lib.mjs: total_lines=402, non_empty_lines=397, bytes=18176（live）"
+    },
+    {
+      "id": "line-counts:scripts/frontend_runs_virtual_round4.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/frontend_runs_virtual_round4.mjs: total_lines=1324, non_empty_lines=1283, bytes=81371（live）"
+    },
+    {
+      "id": "line-counts:scripts/lib/evidence-common.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/lib/evidence-common.mjs: total_lines=1056, non_empty_lines=1005, bytes=63010（live）"
+    },
+    {
+      "id": "line-counts:scripts/round4_check_impl.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/round4_check_impl.mjs: total_lines=878, non_empty_lines=842, bytes=70643（live）"
+    },
+    {
+      "id": "line-counts:scripts/round4_lib.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/round4_lib.mjs: total_lines=261, non_empty_lines=242, bytes=12126（live）"
+    },
+    {
+      "id": "line-counts:scripts/round4_manifest_impl.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/round4_manifest_impl.mjs: total_lines=622, non_empty_lines=598, bytes=36510（live）"
+    },
+    {
+      "id": "line-counts:scripts/round4_run_evidence.mjs:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "scripts/round4_run_evidence.mjs: total_lines=552, non_empty_lines=528, bytes=25793（live）"
+    },
+    {
+      "id": "line-counts:web/src/components/jobs/JobForm.vue:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/components/jobs/JobForm.vue: total_lines=1533, non_empty_lines=1457, bytes=65266（live）"
+    },
+    {
+      "id": "line-counts:web/src/lib/jobsCursor.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/lib/jobsCursor.ts: total_lines=103, non_empty_lines=96, bytes=4565（live）"
+    },
+    {
+      "id": "line-counts:web/src/lib/jobsList.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/lib/jobsList.ts: total_lines=309, non_empty_lines=278, bytes=12574（live）"
+    },
+    {
+      "id": "line-counts:web/src/views/Jobs.vue:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/views/Jobs.vue: total_lines=1900, non_empty_lines=1848, bytes=58660（live）"
+    },
+    {
+      "id": "line-counts:web/src/views/Runs.vue:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/views/Runs.vue: total_lines=1533, non_empty_lines=1462, bytes=79163（live）"
+    },
+    {
+      "id": "line-counts:web/src/views/useJobsListModel.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/views/useJobsListModel.ts: total_lines=519, non_empty_lines=475, bytes=19593（live）"
+    },
+    {
+      "id": "line-counts:web/src/views/useRunsHistory.ts:match",
+      "group": "line-counts",
+      "status": "pass",
+      "message": "web/src/views/useRunsHistory.ts: total_lines=738, non_empty_lines=683, bytes=27148（live）"
+    },
+    {
+      "id": "line-baseline:docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md:absent",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md 在 baseline 不存在（新增文件）"
+    },
+    {
+      "id": "line-baseline:scripts/build_frontend_evidence_manifest.mjs:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/build_frontend_evidence_manifest.mjs @baseline total_lines=639"
+    },
+    {
+      "id": "line-baseline:scripts/build_round4_report.mjs:absent",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/build_round4_report.mjs 在 baseline 不存在（新增文件）"
+    },
+    {
+      "id": "line-baseline:scripts/doris_round4_integration.py:absent",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/doris_round4_integration.py 在 baseline 不存在（新增文件）"
+    },
+    {
+      "id": "line-baseline:scripts/frontend_evidence_consistency.mjs:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/frontend_evidence_consistency.mjs @baseline total_lines=973"
+    },
+    {
+      "id": "line-baseline:scripts/frontend_jobform_perf_round4.mjs:absent",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/frontend_jobform_perf_round4.mjs 在 baseline 不存在（新增文件）"
+    },
+    {
+      "id": "line-baseline:scripts/frontend_jobs_cursor_round4.mjs:absent",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/frontend_jobs_cursor_round4.mjs 在 baseline 不存在（新增文件）"
+    },
+    {
+      "id": "line-baseline:scripts/frontend_jobs_perf_round4.mjs:absent",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/frontend_jobs_perf_round4.mjs 在 baseline 不存在（新增文件）"
+    },
+    {
+      "id": "line-baseline:scripts/frontend_perf_round4_lib.mjs:absent",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/frontend_perf_round4_lib.mjs 在 baseline 不存在（新增文件）"
+    },
+    {
+      "id": "line-baseline:scripts/frontend_runs_virtual_round4.mjs:absent",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/frontend_runs_virtual_round4.mjs 在 baseline 不存在（新增文件）"
+    },
+    {
+      "id": "line-baseline:scripts/lib/evidence-common.mjs:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/lib/evidence-common.mjs @baseline total_lines=924"
+    },
+    {
+      "id": "line-baseline:scripts/round4_check_impl.mjs:absent",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/round4_check_impl.mjs 在 baseline 不存在（新增文件）"
+    },
+    {
+      "id": "line-baseline:scripts/round4_lib.mjs:absent",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/round4_lib.mjs 在 baseline 不存在（新增文件）"
+    },
+    {
+      "id": "line-baseline:scripts/round4_manifest_impl.mjs:absent",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/round4_manifest_impl.mjs 在 baseline 不存在（新增文件）"
+    },
+    {
+      "id": "line-baseline:scripts/round4_run_evidence.mjs:absent",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "scripts/round4_run_evidence.mjs 在 baseline 不存在（新增文件）"
+    },
+    {
+      "id": "line-baseline:web/src/components/jobs/JobForm.vue:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/components/jobs/JobForm.vue @baseline total_lines=3149"
+    },
+    {
+      "id": "line-baseline:web/src/lib/jobsCursor.ts:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/lib/jobsCursor.ts @baseline total_lines=103"
+    },
+    {
+      "id": "line-baseline:web/src/lib/jobsList.ts:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/lib/jobsList.ts @baseline total_lines=273"
+    },
+    {
+      "id": "line-baseline:web/src/views/Jobs.vue:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/views/Jobs.vue @baseline total_lines=1772"
+    },
+    {
+      "id": "line-baseline:web/src/views/Runs.vue:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/views/Runs.vue @baseline total_lines=1380"
+    },
+    {
+      "id": "line-baseline:web/src/views/useJobsListModel.ts:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/views/useJobsListModel.ts @baseline total_lines=228"
+    },
+    {
+      "id": "line-baseline:web/src/views/useRunsHistory.ts:match",
+      "group": "line-baseline",
+      "status": "pass",
+      "message": "web/src/views/useRunsHistory.ts @baseline total_lines=672"
+    },
+    {
+      "id": "test-files:scripts/__tests__/round4-evidence-selftest.mjs:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "scripts/__tests__/round4-evidence-selftest.mjs sha256=485e9f87dd28… bytes=30947"
+    },
+    {
+      "id": "test-files:web/src/components/jobs/__tests__/JobForm.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/components/jobs/__tests__/JobForm.test.ts sha256=800cdbc685f2… bytes=40950"
+    },
+    {
+      "id": "test-files:web/src/components/jobs/__tests__/stubs/JobDraftBannerStub.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/components/jobs/__tests__/stubs/JobDraftBannerStub.ts sha256=a66a3db6011e… bytes=1118"
+    },
+    {
+      "id": "test-files:web/src/components/jobs/__tests__/stubs/SourceBrowserStub.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/components/jobs/__tests__/stubs/SourceBrowserStub.ts sha256=3322a2980671… bytes=627"
+    },
+    {
+      "id": "test-files:web/src/components/jobs/__tests__/useJobDependencies.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/components/jobs/__tests__/useJobDependencies.test.ts sha256=d220619fa932… bytes=11164"
+    },
+    {
+      "id": "test-files:web/src/components/jobs/__tests__/useJobLeaveGuard.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/components/jobs/__tests__/useJobLeaveGuard.test.ts sha256=1527d2dee183… bytes=9616"
+    },
+    {
+      "id": "test-files:web/src/components/runs/__tests__/RunsHistoryVirtualList.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/components/runs/__tests__/RunsHistoryVirtualList.test.ts sha256=ee51d82da362… bytes=11341"
+    },
+    {
+      "id": "test-files:web/src/lib/__tests__/jobsGroupsPagination.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/lib/__tests__/jobsGroupsPagination.test.ts sha256=146a094bafc5… bytes=13567"
+    },
+    {
+      "id": "test-files:web/src/lib/__tests__/jobsPagination.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/lib/__tests__/jobsPagination.test.ts sha256=6b6854602b54… bytes=7356"
+    },
+    {
+      "id": "test-files:web/src/lib/__tests__/runsHistoryView.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/lib/__tests__/runsHistoryView.test.ts sha256=edcf16827e95… bytes=5468"
+    },
+    {
+      "id": "test-files:web/src/lib/__tests__/virtualList.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/lib/__tests__/virtualList.test.ts sha256=b4b4d1998e1d… bytes=7411"
+    },
+    {
+      "id": "test-files:web/src/views/__tests__/JobDesigner.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/views/__tests__/JobDesigner.test.ts sha256=30e080f5ff79… bytes=6601"
+    },
+    {
+      "id": "test-files:web/src/views/__tests__/useJobsListModel.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/views/__tests__/useJobsListModel.test.ts sha256=918665eaec82… bytes=33357"
+    },
+    {
+      "id": "test-files:web/src/views/__tests__/useRunsHistory.test.ts:match",
+      "group": "test-files",
+      "status": "pass",
+      "message": "web/src/views/__tests__/useRunsHistory.test.ts sha256=c0c71923c560… bytes=28631"
+    },
+    {
+      "id": "report:hash",
+      "group": "report",
+      "status": "pass",
+      "message": "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md sha256/bytes 与 manifest 一致 (97458 bytes)"
+    },
+    {
+      "id": "report:contains-code-head",
+      "group": "report",
+      "status": "pass",
+      "message": "报告包含完整 code_head SHA"
+    },
+    {
+      "id": "report:contains-evidence-head",
+      "group": "report",
+      "status": "pass",
+      "message": "报告包含完整 evidence_head SHA"
+    },
+    {
+      "id": "report:contains-evidence-keys",
+      "group": "report",
+      "status": "pass",
+      "message": "报告包含全部 15 个 evidence key"
+    },
+    {
+      "id": "report-claims:line-01:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-01: value=648 == total_lines"
+    },
+    {
+      "id": "report-claims:line-01:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-01: 报告包含文本 \"`scripts/build_frontend_evidence_manifest.mjs` | 648\""
+    },
+    {
+      "id": "report-claims:line-02:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-02: value=586 == total_lines"
+    },
+    {
+      "id": "report-claims:line-02:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-02: 报告包含文本 \"`scripts/build_round4_report.mjs` | 586\""
+    },
+    {
+      "id": "report-claims:line-03:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-03: value=2321 == total_lines"
+    },
+    {
+      "id": "report-claims:line-03:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-03: 报告包含文本 \"`scripts/doris_round4_integration.py` | 2321\""
+    },
+    {
+      "id": "report-claims:line-04:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-04: value=1004 == total_lines"
+    },
+    {
+      "id": "report-claims:line-04:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-04: 报告包含文本 \"`scripts/frontend_evidence_consistency.mjs` | 1004\""
+    },
+    {
+      "id": "report-claims:line-05:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-05: value=882 == total_lines"
+    },
+    {
+      "id": "report-claims:line-05:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-05: 报告包含文本 \"`scripts/frontend_jobform_perf_round4.mjs` | 882\""
+    },
+    {
+      "id": "report-claims:line-06:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-06: value=1157 == total_lines"
+    },
+    {
+      "id": "report-claims:line-06:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-06: 报告包含文本 \"`scripts/frontend_jobs_cursor_round4.mjs` | 1157\""
+    },
+    {
+      "id": "report-claims:line-07:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-07: value=862 == total_lines"
+    },
+    {
+      "id": "report-claims:line-07:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-07: 报告包含文本 \"`scripts/frontend_jobs_perf_round4.mjs` | 862\""
+    },
+    {
+      "id": "report-claims:line-08:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-08: value=402 == total_lines"
+    },
+    {
+      "id": "report-claims:line-08:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-08: 报告包含文本 \"`scripts/frontend_perf_round4_lib.mjs` | 402\""
+    },
+    {
+      "id": "report-claims:line-09:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-09: value=1324 == total_lines"
+    },
+    {
+      "id": "report-claims:line-09:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-09: 报告包含文本 \"`scripts/frontend_runs_virtual_round4.mjs` | 1324\""
+    },
+    {
+      "id": "report-claims:line-10:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-10: value=1056 == total_lines"
+    },
+    {
+      "id": "report-claims:line-10:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-10: 报告包含文本 \"`scripts/lib/evidence-common.mjs` | 1056\""
+    },
+    {
+      "id": "report-claims:line-11:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-11: value=878 == total_lines"
+    },
+    {
+      "id": "report-claims:line-11:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-11: 报告包含文本 \"`scripts/round4_check_impl.mjs` | 878\""
+    },
+    {
+      "id": "report-claims:line-12:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-12: value=261 == total_lines"
+    },
+    {
+      "id": "report-claims:line-12:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-12: 报告包含文本 \"`scripts/round4_lib.mjs` | 261\""
+    },
+    {
+      "id": "report-claims:line-13:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-13: value=622 == total_lines"
+    },
+    {
+      "id": "report-claims:line-13:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-13: 报告包含文本 \"`scripts/round4_manifest_impl.mjs` | 622\""
+    },
+    {
+      "id": "report-claims:line-14:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-14: value=552 == total_lines"
+    },
+    {
+      "id": "report-claims:line-14:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-14: 报告包含文本 \"`scripts/round4_run_evidence.mjs` | 552\""
+    },
+    {
+      "id": "report-claims:line-15:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-15: value=1533 == total_lines"
+    },
+    {
+      "id": "report-claims:line-15:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-15: 报告包含文本 \"`web/src/components/jobs/JobForm.vue` | 1533\""
+    },
+    {
+      "id": "report-claims:line-16:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-16: value=103 == total_lines"
+    },
+    {
+      "id": "report-claims:line-16:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-16: 报告包含文本 \"`web/src/lib/jobsCursor.ts` | 103\""
+    },
+    {
+      "id": "report-claims:line-17:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-17: value=309 == total_lines"
+    },
+    {
+      "id": "report-claims:line-17:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-17: 报告包含文本 \"`web/src/lib/jobsList.ts` | 309\""
+    },
+    {
+      "id": "report-claims:line-18:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-18: value=1900 == total_lines"
+    },
+    {
+      "id": "report-claims:line-18:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-18: 报告包含文本 \"`web/src/views/Jobs.vue` | 1900\""
+    },
+    {
+      "id": "report-claims:line-19:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-19: value=1533 == total_lines"
+    },
+    {
+      "id": "report-claims:line-19:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-19: 报告包含文本 \"`web/src/views/Runs.vue` | 1533\""
+    },
+    {
+      "id": "report-claims:line-20:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-20: value=519 == total_lines"
+    },
+    {
+      "id": "report-claims:line-20:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-20: 报告包含文本 \"`web/src/views/useJobsListModel.ts` | 519\""
+    },
+    {
+      "id": "report-claims:line-21:value",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-21: value=738 == total_lines"
+    },
+    {
+      "id": "report-claims:line-21:text",
+      "group": "report-claims",
+      "status": "pass",
+      "message": "claim line-21: 报告包含文本 \"`web/src/views/useRunsHistory.ts` | 738\""
+    },
+    {
+      "id": "artifact:audit_failed_legacy:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-audit-round4-final.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:doris_verification_md:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/DORIS_ROUND4_VERIFICATION.md sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:jobform_perf_baseline:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-jobform-perf-round4-baseline.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:jobs_perf_baseline:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-jobs-perf-round4-baseline.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:legacy_audit_known_false_positive_log:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/legacy-audit-round4-known-false-positive.log sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:perf_comparison_all:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-perf-round4-comparison-all.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:perf_comparison_json:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-perf-round4-comparison.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:perf_comparison_md:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/frontend-perf-round4-comparison.md sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:runs_baseline_fix:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round4/frontend-runs-virtual-round4-baseline-fix.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:runs_compare_script:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round4/frontend_runs_virtual_compare_round4.mjs sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:runs_notes:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round4/frontend-runs-virtual-round4-notes.md sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:runs_virtual_baseline:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round4/frontend-runs-virtual-round4-baseline.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:runs_virtual_checks:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/round4/frontend-runs-virtual-round4-checks.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:rust_final_result:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/rust-round4-final-result.json sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:web_build_final_log:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/web-build-round4-final.log sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:web_check_final_log:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/web-check-round4-final.log sha256/bytes 一致"
+    },
+    {
+      "id": "artifact:web_vitest_final_log:hash",
+      "group": "artifact",
+      "status": "pass",
+      "message": "docs/audit/web-vitest-round4-final.log sha256/bytes 一致"
+    },
+    {
+      "id": "ci:status",
+      "group": "ci",
+      "status": "pass",
+      "message": "ci.status=external_blocked；workflow_in_main=false actions_run=null"
+    },
+    {
+      "id": "ci:not-run",
+      "group": "ci",
+      "status": "pass",
+      "message": "actions_run=null：未声称 Actions 已运行"
+    },
+    {
+      "id": "ci:pending-file-not-run",
+      "group": "ci",
+      "status": "info",
+      "message": "pending workflow 文件存在（docs/audit/frontend-quality-ci-pending.yml）≠ 已进 main/已运行"
+    },
+    {
+      "id": "open-items:ci-mentioned",
+      "group": "open-items",
+      "status": "pass",
+      "message": "open_items 记录了 CI 阻塞/未运行状态"
+    },
+    {
+      "id": "open-items:real-env-mentioned",
+      "group": "open-items",
+      "status": "pass",
+      "message": "open_items/not_verified 提及了未验证真实环境"
+    },
+    {
+      "id": "evidence-head:report-later",
+      "group": "evidence-head",
+      "status": "info",
+      "message": "报告不在 evidence_head 中（在后续交付 commit 中；其 hash 已在 live 校验）: docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND4_FINAL_REPORT.md"
+    },
+    {
+      "id": "evidence-head:content",
+      "group": "evidence-head",
+      "status": "pass",
+      "message": "evidence_head=117e8bbf0142d58c80d75c10e2c84d5803c66017 包含所列 evidence/runlog/artifacts（33 个文件 sha 一致）与 99 个截图路径"
+    },
+    {
+      "id": "stale:clean",
+      "group": "stale",
+      "status": "pass",
+      "message": "非 stale：code_head=9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0 之后无非证据源码变更；evidence_head=117e8bbf0142d58c80d75c10e2c84d5803c66017 在当前 HEAD 历史内；工作树干净（docs/audit 已排除）"
+    },
+    {
+      "id": "stale:evidence-head-descends-code",
+      "group": "stale",
+      "status": "pass",
+      "message": "code_head 是 evidence_head 的祖先"
+    },
+    {
+      "id": "stale:head-descends-evidence",
+      "group": "stale",
+      "status": "pass",
+      "message": "evidence_head 是当前 HEAD 的祖先（或相同）"
+    },
+    {
+      "id": "stale:no-non-evidence-changes",
+      "group": "stale",
+      "status": "pass",
+      "message": "code_head..HEAD 的变更全部是证据/报告/交付输出（285 个文件）"
+    },
+    {
+      "id": "source:head-at-generation",
+      "group": "source",
+      "status": "info",
+      "message": "head_at_generation=6442d8817dd597699dc13d517743fe5c20d06357，当前 HEAD=b4d0db4655a89dc521fee4b328c2ea75f56c5b5e（允许：manifest 在证据 execute 后生成/重建）"
+    }
+  ],
+  "failures": [],
+  "warnings": [
+    {
+      "id": "data-source:audit_selftest:no-mock-signal",
+      "message": "data_source=mock 但 evidence 未发现可记录的 mock 信号（保守声明，需人工确认并写 note）"
+    },
+    {
+      "id": "data-source:draft_concurrency:no-mock-signal",
+      "message": "data_source=mixed 但 evidence 未发现可记录的 mock 信号（保守声明，需人工确认并写 note）"
+    },
+    {
+      "id": "data-source:jobs_cursor:no-mock-signal",
+      "message": "data_source=mixed 但 evidence 未发现可记录的 mock 信号（保守声明，需人工确认并写 note）"
+    },
+    {
+      "id": "data-source:pagination_regression:no-mock-signal",
+      "message": "data_source=mixed 但 evidence 未发现可记录的 mock 信号（保守声明，需人工确认并写 note）"
+    },
+    {
+      "id": "summary:runs_virtual_after:runs_virtual:exit-code-missing",
+      "message": "evidence 无 exit_code，无法核对退出码"
+    },
+    {
+      "id": "binding:runs_virtual_after:json-fingerprint-missing",
+      "message": "evidence runs_virtual_after 的 JSON 未记录 source_fingerprint_sha256（绑定以 runlog 的 source fingerprint 为准）"
+    },
+    {
+      "id": "data-source:visual_metrics_selftest:no-mock-signal",
+      "message": "data_source=mock 但 evidence 未发现可记录的 mock 信号（保守声明，需人工确认并写 note）"
+    }
+  ]
+}

@@ -1,0 +1,2535 @@
+{
+  "audit_schema": "data2x.frontend-jobs-virtual-round5/v1",
+  "generatedAt": "2026-12-17T09:32:58.334Z",
+  "started_at": "2026-12-17T09:25:05.276Z",
+  "finished_at": "2026-12-17T09:32:58.334Z",
+  "completed_at": "2026-12-17T09:32:58.334Z",
+  "status": "passed",
+  "exit_code": 0,
+  "duration_ms": 473058,
+  "code_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+  "data_source": "mixed",
+  "base": "http://127.0.0.1:18877",
+  "mode": "mock+real_qa",
+  "browser": {
+    "name": "chromium",
+    "version": "159.0.4402.55",
+    "executable": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+    "headless": true
+  },
+  "context": {
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "locale": "zh-CN",
+    "color_scheme": "light",
+    "device_scale_factor": 1,
+    "reduced_motion": "no-preference",
+    "headless": true
+  },
+  "total": 25,
+  "passed": 25,
+  "failed": 0,
+  "failures": [],
+  "warnings": [],
+  "results": [
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V01",
+      "name": "首屏只请求 1 页 groups（limit=50,sort=default，无 cursor）→ 50 个 flat loose 行；无全量 /api/jobs；role/ARIA/spacer 正确",
+      "ok": true,
+      "detail": "loaded=50；rendered=13（visible 0..8，range 0..13）；viewport=612 totalH=3672 docNodes=685",
+      "ms": 12
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V02",
+      "name": "连续 50 页 loadMore（先验证 1..25 页）：每页 cursor 单调无回退、entryKeys/rowKeys 无重/漏/乱序、acc.itemsProcessed=50/existingScanned=0/mapWrites 恒定",
+      "ok": true,
+      "detail": "50 页共 2500 条；第 25 页 loaded=1250/rows=1250；cursor 请求=50 单调无重复；每页 itemsProcessed=50/existingScanned=0",
+      "ms": 101780
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V03",
+      "name": "DOM 不随已加载总量线性增长：50/100/500/1000/2500 已加载同视口 docNodes 与 renderedEntries 差异 ≤15%",
+      "ok": true,
+      "detail": "loaded 50/100/500/1000/2500：docNodes=685/685/685/685/684（差异 0.1%）；rendered=13/13/13/13/13（差异 0.0%）；均≤15%",
+      "ms": 0
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V04",
+      "name": "加载更多锚点保持：滚到中间（scrollTop>0）点加载更多，scrollTop/visibleStart/顶部锚点行不变、无空白重叠",
+      "ok": true,
+      "detail": "scrollTop 900→900 保持；visibleStart=10 锚点 j:2490 不变；loaded 100→150",
+      "ms": 14204
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V05",
+      "name": "20 轮真实 mouse.wheel 往返滚动：每轮无空白/重叠/错位/重复，DOM 行数恒定（视口决定），scrollTop 实际变化",
+      "ok": true,
+      "detail": "20 轮 wheel 完成：scrollTop 900→3600；rendered 16..19 恒定；全部无空白/重叠/错位",
+      "ms": 196824
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V06",
+      "name": "搜索 ACDOCA（240ms 防抖，仅 1 次 keyword 请求无 cursor）：回顶、page=1、结果 100 条/首屏 50 条、无旧行残留",
+      "ok": true,
+      "detail": "1 次 keyword 请求；total=100；loaded=50；rendered=13；scrollTop=0",
+      "ms": 2580
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V07",
+      "name": "reload/reset 回默认：URL 清空、loaded=50、回顶、rowKeys=j:2500..2451；旧搜索行/游标不残留",
+      "ok": true,
+      "detail": "URL 清空；loaded=50；scrollTop=0；无旧搜索残留",
+      "ms": 1802
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V08",
+      "name": "数据源 source_id=2 / 同步模式 mode=slice / 状态 status=failed 筛选：各自无 cursor 回第 1 页、回顶、loaded=50，entryKeys 与服务端筛选全集精确一致",
+      "ok": true,
+      "detail": "source=2 total=834 / mode=slice total=500 / status=failed total=227；三者均无 cursor、回顶、entryKeys 与服务端筛选精确一致",
+      "ms": 9425
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V09",
+      "name": "排序 name：sort=name 无 cursor 回第 1 页，首屏 entryKeys 与 NOCASE 排序期望一致（ACDOCA 25..1250）；size=100 重置加载；size 回 50 恢复",
+      "ok": true,
+      "detail": "sort=name 首屏 j:25..j:1250；size=100 loaded=100（j:2500..j:2401）；回 50 恢复",
+      "ms": 6772
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V10",
+      "name": "归组 picker 候选懒加载：打开前 0 次 /api/jobs → 打开 1 次（2500 候选）→ 取消重开仍 1 次 → 刷新后失效再打开 2 次",
+      "ok": true,
+      "detail": "picker：0→1 次（2500 候选）→重开仍 1→刷新后打开 2 次",
+      "ms": 21421
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V11",
+      "name": "加载更多失败：保留已加载 50 条/虚拟行/scrollTop，显示内联错误；重试复用同 cursor 成功加载到 100 条，锚点/无重正常",
+      "ok": true,
+      "detail": "失败保留 50 条/游标/scrollTop；同 cursor 重试成功 → 100 条 page=2",
+      "ms": 4502
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V12",
+      "name": "键盘 ArrowDown/ArrowDown/End/Home 按行移动焦点；ARIA posinset/setsize/level 正确；End 到末行后滚入视口",
+      "ok": true,
+      "detail": "ArrowDown ×2 → j:2499→j:2498；End → j:2401（posinset=100, setsize=100, level=1）；Home → j:2500, scrollTop=0",
+      "ms": 4839
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V13",
+      "name": "焦点 pin：聚焦行滚出窗口仍保留 DOM 与焦点（pinnedKey、renderedEntries=window+1）；焦点移出滚动容器后失焦回收、行从 DOM 移除",
+      "ok": true,
+      "detail": "滚到 1902：pinned j:2500 保留 DOM/焦点，rendered=window+1；焦点移出后 pinnedKey=null、行回收",
+      "ms": 2884
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V14",
+      "name": "滚动后编辑目标正确：点击 j:2499 的「编辑」→ JobDialog 打开且名称输入值=该行任务名；关闭后列表/滚动不变",
+      "ok": true,
+      "detail": "JobDialog 标题/名称=订单同步 2499；无写请求；列表保持 100 行",
+      "ms": 3305
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V15",
+      "name": "滚动到末尾行后键盘 Enter 触发「启停」目标正确（j:2401）→ 重载第 1 页回顶；聚焦行被替换 → 焦点 fallback 到滚动容器（不落 body）",
+      "ok": true,
+      "detail": "Enter on j:2401 toggle → PUT /api/jobs/2401/enabled enabled=false；reload page1 loaded=50 scrollTop=0；焦点 fallback 到滚动容器（DIV）",
+      "ms": 2454
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V16",
+      "name": "滚动后删除目标正确：j:2498 删除（确认弹层文案含该任务名）→ DELETE id=2498 → 重载后该行消失、无重复、仍虚拟化",
+      "ok": true,
+      "detail": "确认弹层含订单同步 2498 → DELETE id=2498 → loaded=50（j:2500..j:2450）、total=2499、无重复",
+      "ms": 3449
+    },
+    {
+      "group": "MOCK loose 2500：50 页 cursor append / 虚拟窗口 / 滚动 / 交互",
+      "id": "MOCK-V17",
+      "name": "滚动后「运行」目标正确：点 j:2500 运行 → POST /api/jobs/2500/run（非其他行）→ 跳转 /runs",
+      "ok": true,
+      "detail": "POST /api/jobs/2500/run；URL=/runs",
+      "ms": 844
+    },
+    {
+      "group": "MOCK bigGroup：500 子任务大组按行虚拟化",
+      "id": "MOCK-B01",
+      "name": "500 子任务大组：loadedEntries=41（1 组+40 loose）但 flattened rows=541（1 header+500 child+40 loose）；DOM 只渲染可视行（远小于 500 个子任务），不整组渲染",
+      "ok": true,
+      "detail": "loadedEntries=41 / loadedRows=541；DOM 仅渲染 16 行（child=15，非 500）；500 kid keys 全在 rowKeys",
+      "ms": 249
+    },
+    {
+      "group": "MOCK bigGroup：500 子任务大组按行虚拟化",
+      "id": "MOCK-B02",
+      "name": "wheel 滚动到 500 子任务大组末尾：最后 kid k:900001:800001 进入 DOM/renderedKeys（aria-posinset=501,setsize=541），全程 child DOM 仍 <60；无空白/重叠",
+      "ok": true,
+      "detail": "wheel 至末尾：最后 kid k:900001:800001 渲染（index=500/posinset=501/setsize=541/level=2）；继续到底 j:1；child DOM 数峰值受视口限制",
+      "ms": 47025
+    },
+    {
+      "group": "MOCK bigGroup：500 子任务大组按行虚拟化",
+      "id": "MOCK-B03",
+      "name": "大组末尾指针操作目标正确：点击可视子任务行的「暂停/启用」→ PUT 目标 id=该行 data-job-id（不是组父 id/其他 kid）→ 重载回顶，组 541 行仍完整",
+      "ok": true,
+      "detail": "点击 child k:900001:800012 → PUT /api/jobs/800012/enabled enabled=true；重载 loadedEntries=41/rows=541/回顶",
+      "ms": 5940
+    },
+    {
+      "group": "REAL QA 只读：真实 /api/jobs/groups + 虚拟列表",
+      "id": "REAL-V01",
+      "name": "真实 QA 首屏：仅 1 个 groups 请求（limit=50,sort=default，无 cursor），无全量 /api/jobs；真实 rows 虚拟化（DOM 行数 < loadedEntries），entryKeys/rowKeys/ARIA 一致",
+      "ok": true,
+      "detail": "真实首屏 loaded=50/rows=73/rendered=16；cards=16；page=1",
+      "ms": 28
+    },
+    {
+      "group": "REAL QA 只读：真实 /api/jobs/groups + 虚拟列表",
+      "id": "REAL-V02",
+      "name": "真实 QA 键盘 End：聚焦滚动容器按 End → 最后一行滚入视口并进入 renderedKeys/DOM；aria-posinset=loadedRows、setsize=loadedRows；无空白/重叠",
+      "ok": true,
+      "detail": "End → 最后一行 j:244（posinset=73/setsize=73）可见并聚焦；无空白/重叠",
+      "ms": 1594
+    },
+    {
+      "group": "REAL QA 只读：真实 /api/jobs/groups + 虚拟列表",
+      "id": "REAL-V03",
+      "name": "真实 QA 加载更多（若 has_more）：保留 scrollTop/锚点、page=2、loadedEntries 增加、rowKeys 无重无漏且仍虚拟化；未调用全量 /api/jobs",
+      "ok": true,
+      "detail": "真实加载更多：loaded 50→100，rows 73→123，page=2；rowKeys 无重；existingScanned=0",
+      "ms": 4992
+    },
+    {
+      "group": "REAL QA 只读：真实 /api/jobs/groups + 虚拟列表",
+      "id": "REAL-V04",
+      "name": "真实 QA 全程未调用全量 /api/jobs（只读，无 picker/写操作）",
+      "ok": true,
+      "detail": "真实 /api/jobs/groups 请求 2 次；/api/jobs 全量 0 次",
+      "ms": 0
+    },
+    {
+      "group": "REAL QA 只读：真实 /api/jobs/groups + 虚拟列表",
+      "id": "GLOBAL-1",
+      "name": "mock 全程无未捕获页面 JS 异常；结束后 window.__D2X_JOBS_VIRTUAL__ 已卸载清理",
+      "ok": true,
+      "detail": "pageerror=0；所有页面关闭后 hook 已清理",
+      "ms": 0
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [
+    "loose: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "loose: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "loose: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "bigGroup: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "real: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ],
+  "mock": {
+    "data_source": "mock",
+    "datasets": {
+      "loose": {
+        "jobs": 2500,
+        "pages": 50,
+        "page_size": 50,
+        "note": "2,500 loose jobs；50 页 cursor 链"
+      },
+      "bigGroup": {
+        "groups": 1,
+        "kids": 500,
+        "loose": 40,
+        "entries": 41,
+        "rows": 541,
+        "note": "500 子任务大组按行虚拟化"
+      }
+    },
+    "first_screen": {
+      "loadedEntries": 50,
+      "loadedRows": 50,
+      "renderedEntries": 13,
+      "visibleStart": 0,
+      "visibleEnd": 8,
+      "viewportHeight": 612,
+      "totalHeight": 3672,
+      "domNodes": 404,
+      "documentNodes": 685,
+      "domCards": 13
+    },
+    "append_measurements": {
+      "checkpoints": {
+        "50": {
+          "page": 1,
+          "loadedEntries": 50,
+          "loadedRows": 50,
+          "appendHistoryLength": 1,
+          "itemsProcessedTotal": 50,
+          "lastAppend": {
+            "seq": 1,
+            "itemsProcessed": 50,
+            "addedEntries": 50,
+            "updatedEntries": 0,
+            "skippedEntries": 0,
+            "conflicts": 0,
+            "droppedKids": 0,
+            "addedRows": 50,
+            "updatedRows": 0,
+            "structuralChanges": 0,
+            "existingScanned": 0,
+            "mapWrites": 250,
+            "durationMs": 0.5
+          },
+          "avgDurationMs": 0.5,
+          "maxDurationMs": 0.5,
+          "sumDurationMs": 0.5,
+          "mapWritesConstant": true,
+          "mapWritesPerPage": 250,
+          "existingScannedAllZero": true,
+          "itemsProcessedAllFifty": true,
+          "heap": 7206446,
+          "domNodes": 685,
+          "renderedEntries": 13
+        },
+        "100": {
+          "page": 2,
+          "loadedEntries": 100,
+          "loadedRows": 100,
+          "appendHistoryLength": 2,
+          "itemsProcessedTotal": 100,
+          "lastAppend": {
+            "seq": 2,
+            "itemsProcessed": 50,
+            "addedEntries": 50,
+            "updatedEntries": 0,
+            "skippedEntries": 0,
+            "conflicts": 0,
+            "droppedKids": 0,
+            "addedRows": 50,
+            "updatedRows": 0,
+            "structuralChanges": 0,
+            "existingScanned": 0,
+            "mapWrites": 250,
+            "durationMs": 0.19999980926513672
+          },
+          "avgDurationMs": 0.35,
+          "maxDurationMs": 0.5,
+          "sumDurationMs": 0.7,
+          "mapWritesConstant": true,
+          "mapWritesPerPage": 250,
+          "existingScannedAllZero": true,
+          "itemsProcessedAllFifty": true,
+          "heap": 7140917,
+          "domNodes": 685,
+          "renderedEntries": 13
+        },
+        "500": {
+          "page": 10,
+          "loadedEntries": 500,
+          "loadedRows": 500,
+          "appendHistoryLength": 10,
+          "itemsProcessedTotal": 500,
+          "lastAppend": {
+            "seq": 10,
+            "itemsProcessed": 50,
+            "addedEntries": 50,
+            "updatedEntries": 0,
+            "skippedEntries": 0,
+            "conflicts": 0,
+            "droppedKids": 0,
+            "addedRows": 50,
+            "updatedRows": 0,
+            "structuralChanges": 0,
+            "existingScanned": 0,
+            "mapWrites": 250,
+            "durationMs": 0.09999990463256836
+          },
+          "avgDurationMs": 0.32,
+          "maxDurationMs": 0.9,
+          "sumDurationMs": 3.2,
+          "mapWritesConstant": true,
+          "mapWritesPerPage": 250,
+          "existingScannedAllZero": true,
+          "itemsProcessedAllFifty": true,
+          "heap": 8580532,
+          "domNodes": 685,
+          "renderedEntries": 13
+        },
+        "1000": {
+          "page": 20,
+          "loadedEntries": 1000,
+          "loadedRows": 1000,
+          "appendHistoryLength": 20,
+          "itemsProcessedTotal": 1000,
+          "lastAppend": {
+            "seq": 20,
+            "itemsProcessed": 50,
+            "addedEntries": 50,
+            "updatedEntries": 0,
+            "skippedEntries": 0,
+            "conflicts": 0,
+            "droppedKids": 0,
+            "addedRows": 50,
+            "updatedRows": 0,
+            "structuralChanges": 0,
+            "existingScanned": 0,
+            "mapWrites": 250,
+            "durationMs": 0.19999980926513672
+          },
+          "avgDurationMs": 0.255,
+          "maxDurationMs": 0.9,
+          "sumDurationMs": 5.1,
+          "mapWritesConstant": true,
+          "mapWritesPerPage": 250,
+          "existingScannedAllZero": true,
+          "itemsProcessedAllFifty": true,
+          "heap": 10445385,
+          "domNodes": 685,
+          "renderedEntries": 13
+        },
+        "1250": {
+          "page": 25,
+          "loadedEntries": 1250,
+          "loadedRows": 1250,
+          "appendHistoryLength": 25,
+          "itemsProcessedTotal": 1250,
+          "lastAppend": {
+            "seq": 25,
+            "itemsProcessed": 50,
+            "addedEntries": 50,
+            "updatedEntries": 0,
+            "skippedEntries": 0,
+            "conflicts": 0,
+            "droppedKids": 0,
+            "addedRows": 50,
+            "updatedRows": 0,
+            "structuralChanges": 0,
+            "existingScanned": 0,
+            "mapWrites": 250,
+            "durationMs": 0.2999997138977051
+          },
+          "avgDurationMs": 0.256,
+          "maxDurationMs": 0.9,
+          "sumDurationMs": 6.4,
+          "mapWritesConstant": true,
+          "mapWritesPerPage": 250,
+          "existingScannedAllZero": true,
+          "itemsProcessedAllFifty": true,
+          "heap": 7194637,
+          "domNodes": 685,
+          "renderedEntries": 13
+        },
+        "2500": {
+          "page": 50,
+          "loadedEntries": 2500,
+          "loadedRows": 2500,
+          "appendHistoryLength": 50,
+          "itemsProcessedTotal": 2500,
+          "lastAppend": {
+            "seq": 50,
+            "itemsProcessed": 50,
+            "addedEntries": 50,
+            "updatedEntries": 0,
+            "skippedEntries": 0,
+            "conflicts": 0,
+            "droppedKids": 0,
+            "addedRows": 50,
+            "updatedRows": 0,
+            "structuralChanges": 0,
+            "existingScanned": 0,
+            "mapWrites": 250,
+            "durationMs": 0.20000028610229492
+          },
+          "avgDurationMs": 0.216,
+          "maxDurationMs": 0.9,
+          "sumDurationMs": 10.8,
+          "mapWritesConstant": true,
+          "mapWritesPerPage": 250,
+          "existingScannedAllZero": true,
+          "itemsProcessedAllFifty": true,
+          "heap": 8492831,
+          "domNodes": 684,
+          "renderedEntries": 13
+        }
+      },
+      "page_stats": [
+        {
+          "page": 1,
+          "seq": 1,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.5
+        },
+        {
+          "page": 2,
+          "seq": 2,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 3,
+          "seq": 3,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.3000001907348633
+        },
+        {
+          "page": 4,
+          "seq": 4,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.09999990463256836
+        },
+        {
+          "page": 5,
+          "seq": 5,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 6,
+          "seq": 6,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.2999997138977051
+        },
+        {
+          "page": 7,
+          "seq": 7,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.9000000953674316
+        },
+        {
+          "page": 8,
+          "seq": 8,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.3000001907348633
+        },
+        {
+          "page": 9,
+          "seq": 9,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.3000001907348633
+        },
+        {
+          "page": 10,
+          "seq": 10,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.09999990463256836
+        },
+        {
+          "page": 11,
+          "seq": 11,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.3000001907348633
+        },
+        {
+          "page": 12,
+          "seq": 12,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.09999990463256836
+        },
+        {
+          "page": 13,
+          "seq": 13,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.10000038146972656
+        },
+        {
+          "page": 14,
+          "seq": 14,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.20000028610229492
+        },
+        {
+          "page": 15,
+          "seq": 15,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 16,
+          "seq": 16,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.20000028610229492
+        },
+        {
+          "page": 17,
+          "seq": 17,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 18,
+          "seq": 18,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 19,
+          "seq": 19,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 20,
+          "seq": 20,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 21,
+          "seq": 21,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.3000001907348633
+        },
+        {
+          "page": 22,
+          "seq": 22,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 23,
+          "seq": 23,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 24,
+          "seq": 24,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.2999997138977051
+        },
+        {
+          "page": 25,
+          "seq": 25,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.2999997138977051
+        },
+        {
+          "page": 26,
+          "seq": 26,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.20000028610229492
+        },
+        {
+          "page": 27,
+          "seq": 27,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 28,
+          "seq": 28,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.20000028610229492
+        },
+        {
+          "page": 29,
+          "seq": 29,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.20000028610229492
+        },
+        {
+          "page": 30,
+          "seq": 30,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.09999990463256836
+        },
+        {
+          "page": 31,
+          "seq": 31,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 32,
+          "seq": 32,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 33,
+          "seq": 33,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.20000028610229492
+        },
+        {
+          "page": 34,
+          "seq": 34,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.09999990463256836
+        },
+        {
+          "page": 35,
+          "seq": 35,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 36,
+          "seq": 36,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.20000028610229492
+        },
+        {
+          "page": 37,
+          "seq": 37,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.3000001907348633
+        },
+        {
+          "page": 38,
+          "seq": 38,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.09999990463256836
+        },
+        {
+          "page": 39,
+          "seq": 39,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.20000028610229492
+        },
+        {
+          "page": 40,
+          "seq": 40,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 41,
+          "seq": 41,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.39999961853027344
+        },
+        {
+          "page": 42,
+          "seq": 42,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.09999990463256836
+        },
+        {
+          "page": 43,
+          "seq": 43,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.3000001907348633
+        },
+        {
+          "page": 44,
+          "seq": 44,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 45,
+          "seq": 45,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.09999990463256836
+        },
+        {
+          "page": 46,
+          "seq": 46,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0
+        },
+        {
+          "page": 47,
+          "seq": 47,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0
+        },
+        {
+          "page": 48,
+          "seq": 48,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.19999980926513672
+        },
+        {
+          "page": 49,
+          "seq": 49,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.09999990463256836
+        },
+        {
+          "page": 50,
+          "seq": 50,
+          "itemsProcessed": 50,
+          "addedEntries": 50,
+          "updatedEntries": 0,
+          "skippedEntries": 0,
+          "conflicts": 0,
+          "droppedKids": 0,
+          "addedRows": 50,
+          "updatedRows": 0,
+          "structuralChanges": 0,
+          "existingScanned": 0,
+          "mapWrites": 250,
+          "durationMs": 0.20000028610229492
+        }
+      ]
+    },
+    "page25": {
+      "loadedEntries": 1250,
+      "loadedRows": 1250,
+      "rowKeysLength": 1250,
+      "uniqueRowKeys": 1250,
+      "firstKey": "j:2500",
+      "lastKey": "j:1251",
+      "appendHistoryLength": 25,
+      "allExistingScannedZero": true,
+      "allItemsProcessedFifty": true,
+      "cursorRequests": 25,
+      "scrollTop": 0
+    },
+    "dom_by_loaded": {
+      "50": {
+        "loadedEntries": 50,
+        "renderedEntries": 13,
+        "domNodes": 685,
+        "domNodesInScroller": 404,
+        "domCards": 13,
+        "visibleStart": 0,
+        "visibleEnd": 8,
+        "rangeStart": 0,
+        "rangeEnd": 13,
+        "totalHeight": 3672,
+        "measuredCount": 16,
+        "scrollTop": 0,
+        "heap": 7206446
+      },
+      "100": {
+        "loadedEntries": 100,
+        "renderedEntries": 13,
+        "domNodes": 685,
+        "domNodesInScroller": 404,
+        "domCards": 13,
+        "visibleStart": 0,
+        "visibleEnd": 8,
+        "rangeStart": 0,
+        "rangeEnd": 13,
+        "totalHeight": 7072,
+        "measuredCount": 16,
+        "scrollTop": 0,
+        "heap": 7140917
+      },
+      "500": {
+        "loadedEntries": 500,
+        "renderedEntries": 13,
+        "domNodes": 685,
+        "domNodesInScroller": 404,
+        "domCards": 13,
+        "visibleStart": 0,
+        "visibleEnd": 8,
+        "rangeStart": 0,
+        "rangeEnd": 13,
+        "totalHeight": 34272,
+        "measuredCount": 16,
+        "scrollTop": 0,
+        "heap": 8580532
+      },
+      "1000": {
+        "loadedEntries": 1000,
+        "renderedEntries": 13,
+        "domNodes": 685,
+        "domNodesInScroller": 404,
+        "domCards": 13,
+        "visibleStart": 0,
+        "visibleEnd": 8,
+        "rangeStart": 0,
+        "rangeEnd": 13,
+        "totalHeight": 68272,
+        "measuredCount": 16,
+        "scrollTop": 0,
+        "heap": 10445385
+      },
+      "1250": {
+        "loadedEntries": 1250,
+        "renderedEntries": 13,
+        "domNodes": 685,
+        "domNodesInScroller": 404,
+        "domCards": 13,
+        "visibleStart": 0,
+        "visibleEnd": 8,
+        "rangeStart": 0,
+        "rangeEnd": 13,
+        "totalHeight": 85272,
+        "measuredCount": 16,
+        "scrollTop": 0,
+        "heap": 7194637
+      },
+      "2500": {
+        "loadedEntries": 2500,
+        "renderedEntries": 13,
+        "domNodes": 684,
+        "domNodesInScroller": 404,
+        "domCards": 13,
+        "visibleStart": 0,
+        "visibleEnd": 8,
+        "rangeStart": 0,
+        "rangeEnd": 13,
+        "totalHeight": 170272,
+        "measuredCount": 16,
+        "scrollTop": 0,
+        "heap": 8492831
+      }
+    },
+    "anchor": {
+      "before": {
+        "scrollTop": 900,
+        "visibleStart": 10,
+        "visibleEnd": 18,
+        "topKey": "j:2490",
+        "rangeStart": 5,
+        "rangeEnd": 23,
+        "renderedEntries": 18
+      },
+      "after": {
+        "scrollTop": 900,
+        "visibleStart": 10,
+        "visibleEnd": 18,
+        "topKey": "j:2490",
+        "renderedEntries": 18,
+        "loadedEntries": 150
+      }
+    },
+    "scroll_rounds": [
+      {
+        "round": 1,
+        "delta": 900,
+        "scrollTop": 900,
+        "visibleStart": 10,
+        "visibleEnd": 18,
+        "renderedEntries": 18,
+        "rangeStart": 5,
+        "rangeEnd": 23,
+        "measuredCount": 25
+      },
+      {
+        "round": 2,
+        "delta": -600,
+        "scrollTop": 300,
+        "visibleStart": 3,
+        "visibleEnd": 11,
+        "renderedEntries": 16,
+        "rangeStart": 0,
+        "rangeEnd": 16,
+        "measuredCount": 25
+      },
+      {
+        "round": 3,
+        "delta": 1200,
+        "scrollTop": 1500,
+        "visibleStart": 17,
+        "visibleEnd": 25,
+        "renderedEntries": 18,
+        "rangeStart": 12,
+        "rangeEnd": 30,
+        "measuredCount": 31
+      },
+      {
+        "round": 4,
+        "delta": -800,
+        "scrollTop": 700,
+        "visibleStart": 8,
+        "visibleEnd": 16,
+        "renderedEntries": 18,
+        "rangeStart": 3,
+        "rangeEnd": 21,
+        "measuredCount": 31
+      },
+      {
+        "round": 5,
+        "delta": 1000,
+        "scrollTop": 1700,
+        "visibleStart": 20,
+        "visibleEnd": 28,
+        "renderedEntries": 18,
+        "rangeStart": 15,
+        "rangeEnd": 33,
+        "measuredCount": 33
+      },
+      {
+        "round": 6,
+        "delta": -500,
+        "scrollTop": 1200,
+        "visibleStart": 14,
+        "visibleEnd": 22,
+        "renderedEntries": 18,
+        "rangeStart": 9,
+        "rangeEnd": 27,
+        "measuredCount": 33
+      },
+      {
+        "round": 7,
+        "delta": 1500,
+        "scrollTop": 2700,
+        "visibleStart": 31,
+        "visibleEnd": 39,
+        "renderedEntries": 18,
+        "rangeStart": 26,
+        "rangeEnd": 44,
+        "measuredCount": 47
+      },
+      {
+        "round": 8,
+        "delta": -1000,
+        "scrollTop": 1700,
+        "visibleStart": 20,
+        "visibleEnd": 28,
+        "renderedEntries": 18,
+        "rangeStart": 15,
+        "rangeEnd": 33,
+        "measuredCount": 47
+      },
+      {
+        "round": 9,
+        "delta": 700,
+        "scrollTop": 2400,
+        "visibleStart": 28,
+        "visibleEnd": 36,
+        "renderedEntries": 18,
+        "rangeStart": 23,
+        "rangeEnd": 41,
+        "measuredCount": 47
+      },
+      {
+        "round": 10,
+        "delta": -600,
+        "scrollTop": 1800,
+        "visibleStart": 21,
+        "visibleEnd": 29,
+        "renderedEntries": 18,
+        "rangeStart": 16,
+        "rangeEnd": 34,
+        "measuredCount": 47
+      },
+      {
+        "round": 11,
+        "delta": 1300,
+        "scrollTop": 3100,
+        "visibleStart": 36,
+        "visibleEnd": 44,
+        "renderedEntries": 18,
+        "rangeStart": 31,
+        "rangeEnd": 49,
+        "measuredCount": 50
+      },
+      {
+        "round": 12,
+        "delta": -900,
+        "scrollTop": 2200,
+        "visibleStart": 25,
+        "visibleEnd": 34,
+        "renderedEntries": 19,
+        "rangeStart": 20,
+        "rangeEnd": 39,
+        "measuredCount": 50
+      },
+      {
+        "round": 13,
+        "delta": 900,
+        "scrollTop": 3100,
+        "visibleStart": 36,
+        "visibleEnd": 44,
+        "renderedEntries": 18,
+        "rangeStart": 31,
+        "rangeEnd": 49,
+        "measuredCount": 50
+      },
+      {
+        "round": 14,
+        "delta": -700,
+        "scrollTop": 2400,
+        "visibleStart": 28,
+        "visibleEnd": 36,
+        "renderedEntries": 18,
+        "rangeStart": 23,
+        "rangeEnd": 41,
+        "measuredCount": 50
+      },
+      {
+        "round": 15,
+        "delta": 1600,
+        "scrollTop": 4000,
+        "visibleStart": 47,
+        "visibleEnd": 55,
+        "renderedEntries": 18,
+        "rangeStart": 42,
+        "rangeEnd": 60,
+        "measuredCount": 62
+      },
+      {
+        "round": 16,
+        "delta": -1100,
+        "scrollTop": 2900,
+        "visibleStart": 34,
+        "visibleEnd": 42,
+        "renderedEntries": 18,
+        "rangeStart": 29,
+        "rangeEnd": 47,
+        "measuredCount": 62
+      },
+      {
+        "round": 17,
+        "delta": 800,
+        "scrollTop": 3700,
+        "visibleStart": 43,
+        "visibleEnd": 51,
+        "renderedEntries": 18,
+        "rangeStart": 38,
+        "rangeEnd": 56,
+        "measuredCount": 62
+      },
+      {
+        "round": 18,
+        "delta": -500,
+        "scrollTop": 3200,
+        "visibleStart": 37,
+        "visibleEnd": 45,
+        "renderedEntries": 18,
+        "rangeStart": 32,
+        "rangeEnd": 50,
+        "measuredCount": 62
+      },
+      {
+        "round": 19,
+        "delta": 1200,
+        "scrollTop": 4400,
+        "visibleStart": 51,
+        "visibleEnd": 59,
+        "renderedEntries": 18,
+        "rangeStart": 46,
+        "rangeEnd": 64,
+        "measuredCount": 65
+      },
+      {
+        "round": 20,
+        "delta": -800,
+        "scrollTop": 3600,
+        "visibleStart": 42,
+        "visibleEnd": 50,
+        "renderedEntries": 18,
+        "rangeStart": 37,
+        "rangeEnd": 55,
+        "measuredCount": 65
+      }
+    ],
+    "scroll_rounds_summary": {
+      "count": 20,
+      "minRendered": 16,
+      "maxRendered": 19,
+      "minScrollTop": 300,
+      "maxScrollTop": 4400
+    },
+    "big_group": {
+      "loadedEntries": 41,
+      "loadedRows": 541,
+      "allKinds": {
+        "groupHeader": 1,
+        "groupChild": 500,
+        "looseJob": 40
+      },
+      "renderedEntries": 16,
+      "renderedKinds": {
+        "groupHeader": 1,
+        "groupChild": 15,
+        "looseJob": 0
+      },
+      "domNodes": 665,
+      "renderedChildDOM": 15
+    },
+    "real_qa_first": {
+      "loadedEntries": 50,
+      "loadedRows": 73,
+      "renderedEntries": 16,
+      "allKinds": {
+        "groupHeader": 4,
+        "groupChild": 23,
+        "looseJob": 46
+      },
+      "domNodes": 717,
+      "viewportHeight": 612
+    },
+    "final_mock_state": {
+      "groupsRequests": 2,
+      "jobsListRequests": 0,
+      "mutations": 1
+    },
+    "note": "MOCK 部分为确定性 page.route 数据集，非真实后端/Doris；不得作为真实性能/RUM 结论。"
+  },
+  "real_qa": {
+    "data_source": "real_qa_sqlite_jobs_groups_readonly",
+    "note": "真实 QA 18877 只读 /api/jobs/groups（SQLite）；未修改数据、未调用全量 /api/jobs；规模按当前 QA 数据。",
+    "groups_request_count": 2,
+    "jobs_list_full_requests": 0,
+    "requests": [
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "sort": "default"
+        }
+      },
+      {
+        "params": {
+          "pagination": "cursor",
+          "limit": "50",
+          "cursor": "eyJ2IjoxLCJlbmRwb2ludCI6ImpvYnMtZ3JvdXBzIiwic29ydCI6ImRlZmF1bHQiLCJvcmRlciI6ImRlc2MiLCJmcCI6IjI5ZWY1YTBmNWZhNTI2MGQiLCJrZXkiOlsxLDI0NF19",
+          "sort": "default"
+        }
+      }
+    ]
+  },
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": {
+      "version": "1.60.0-alpha-1774999321000",
+      "module": "C:\\Users\\Administrator\\AppData\\Roaming\\npm\\node_modules\\@playwright\\mcp\\node_modules\\playwright"
+    },
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x"
+  },
+  "command": [
+    "C:\\Program Files\\nodejs\\node.exe",
+    "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_jobs_virtual_round5.mjs",
+    "--base=http://127.0.0.1:18877",
+    "--json=docs/audit/frontend-jobs-virtual-round5-final.json"
+  ],
+  "served_frontend": {
+    "base": "http://127.0.0.1:18877",
+    "checked_at": "2026-12-17T09:25:04.814Z",
+    "health": {
+      "db": "ok",
+      "name": "data2x",
+      "ok": true,
+      "role": "all",
+      "version": "0.12.9"
+    },
+    "health_status": 200,
+    "index_status": 200,
+    "index_sha256": "f140feea5dd04dcd020f85758685dc3e76d5840cd7582938bfcf6df3c117bc97",
+    "index_bytes": 880,
+    "assets": [
+      {
+        "url": "http://127.0.0.1:18877/assets/Catalog-CHA1SAVF.css",
+        "path": "/assets/Catalog-CHA1SAVF.css",
+        "status": 200,
+        "bytes": 4608,
+        "sha256": "76bba4241d74a47db42e7a7e75df2f71c912cd769282fcd7193742def8cf6492"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Catalog-CpyYkWo6.js",
+        "path": "/assets/Catalog-CpyYkWo6.js",
+        "status": 200,
+        "bytes": 13341,
+        "sha256": "3624a48a64a5c585db659f0dd489df435720c20cf60a4323fa9b2e6360aa76ca"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/CompareSheet.vue_vue_type_script_setup_true_lang-y5Zu_hXS.js",
+        "path": "/assets/CompareSheet.vue_vue_type_script_setup_true_lang-y5Zu_hXS.js",
+        "status": 200,
+        "bytes": 5271,
+        "sha256": "307cf36b5746852667ab79c7e23a82abcd16c7f7cc92253de3499213b651d022"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Connections-B166e7_Y.css",
+        "path": "/assets/Connections-B166e7_Y.css",
+        "status": 200,
+        "bytes": 381,
+        "sha256": "553fc923986907c703ab01e4a2138b49b43e4aaa76146cf3470b9513ae88192b"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Connections-BNok6tYc.js",
+        "path": "/assets/Connections-BNok6tYc.js",
+        "status": 200,
+        "bytes": 14848,
+        "sha256": "4a69ceab7af5136ef6ae9f23a9aad9f00533c9b53f99df5879026d9e645f937b"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Dashboard-D7X2nQcS.css",
+        "path": "/assets/Dashboard-D7X2nQcS.css",
+        "status": 200,
+        "bytes": 1723,
+        "sha256": "edb1bc9825bb85992eac7c83c51f08dc01537c2770565124448824555ea7cbe3"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Dashboard-DQ6jo_0x.js",
+        "path": "/assets/Dashboard-DQ6jo_0x.js",
+        "status": 200,
+        "bytes": 11641,
+        "sha256": "aa98f6ed9427a4db795cfc4f8aba71c7d39b4a8c6ef56131028850a84670f367"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/DataApi-Cnfess64.css",
+        "path": "/assets/DataApi-Cnfess64.css",
+        "status": 200,
+        "bytes": 22177,
+        "sha256": "51cfefa8ecfadbacfe99f338015452df9f19f0133a4848220b083b1c048dc240"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/DataApi-qKLSHc6q.js",
+        "path": "/assets/DataApi-qKLSHc6q.js",
+        "status": 200,
+        "bytes": 67219,
+        "sha256": "ec795c8e191a72c790417b894ec41e8c49f3618da754a7450f9d58a8ed3a572a"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/DataHealth-DPDXfC5v.js",
+        "path": "/assets/DataHealth-DPDXfC5v.js",
+        "status": 200,
+        "bytes": 64326,
+        "sha256": "e5cb16cb83c940ae7402f12cd6673e8253497ea6d30831a9d93bd88ec6628535"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/DataHealth-IeYo5hDt.css",
+        "path": "/assets/DataHealth-IeYo5hDt.css",
+        "status": 200,
+        "bytes": 20689,
+        "sha256": "b9b8507cd9fc180f665a1626c19db6c0c98a948f6a3169bfcede643e6e049bfb"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/JobDesigner-BCQFdZVr.css",
+        "path": "/assets/JobDesigner-BCQFdZVr.css",
+        "status": 200,
+        "bytes": 1115,
+        "sha256": "cb5d26ef1ed95cc07535d967289ca0bc53df8d37c4b1bc97491f03f4b5bc8a3e"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/JobDesigner-CalRyJcU.js",
+        "path": "/assets/JobDesigner-CalRyJcU.js",
+        "status": 200,
+        "bytes": 2244,
+        "sha256": "303d4301a3a3f3336c8d34816463bd20f434b9938f2b413bbfb04c3e259c1108"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/JobForm-BTdchXTs.css",
+        "path": "/assets/JobForm-BTdchXTs.css",
+        "status": 200,
+        "bytes": 42224,
+        "sha256": "88d536949e87fd1b51bfdfb184090e4ce1f63a4b12d6be08920c0fcd0f2fc705"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/JobForm-BvlZuMWQ.js",
+        "path": "/assets/JobForm-BvlZuMWQ.js",
+        "status": 200,
+        "bytes": 177404,
+        "sha256": "240bba1028d967481dc192348aad2d8fe1a0618c4fb946efbe6eeb9a8355a023"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Jobs-BLHpORha.css",
+        "path": "/assets/Jobs-BLHpORha.css",
+        "status": 200,
+        "bytes": 20251,
+        "sha256": "143b2ca790fac67cbae485b139d977831857b4bfc57e7feb244fb616b144f7d3"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Jobs-D9NVAyjg.js",
+        "path": "/assets/Jobs-D9NVAyjg.js",
+        "status": 200,
+        "bytes": 67586,
+        "sha256": "b6b5ac1c525512605b7bca969dea0a025fa0f6f6820d89bb9a4bfac06d6a996a"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Lineage-BqLfcUhc.js",
+        "path": "/assets/Lineage-BqLfcUhc.js",
+        "status": 200,
+        "bytes": 6366,
+        "sha256": "f20e06c9b1825fee4bee06dd9842d8ac37c6db7f681041a7afea214e94ab86f1"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Lineage-etgqi63w.css",
+        "path": "/assets/Lineage-etgqi63w.css",
+        "status": 200,
+        "bytes": 2035,
+        "sha256": "36ff658361af0cfcf109d3d5285b066d26426aa390b9b5960214bd43cfc96017"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Login-BMCUy3gS.css",
+        "path": "/assets/Login-BMCUy3gS.css",
+        "status": 200,
+        "bytes": 625,
+        "sha256": "c6bd302082cfc0e3262ec1ae4b96027d2596ba7163506fec676d6f8893a17ac6"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Login-D66ZIZmG.js",
+        "path": "/assets/Login-D66ZIZmG.js",
+        "status": 200,
+        "bytes": 2041,
+        "sha256": "d096938820dcfe4d9351f0d56c46d6d6664253279188a6aac7201ff5bafcfcb8"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Metrics-IL8WbKXY.js",
+        "path": "/assets/Metrics-IL8WbKXY.js",
+        "status": 200,
+        "bytes": 12845,
+        "sha256": "46e11c9ff6b7951f7ca5c25dc7cbdd5d81f2b6d93a6c91fd28b315d422feb1d7"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Metrics-cYFFKi42.css",
+        "path": "/assets/Metrics-cYFFKi42.css",
+        "status": 200,
+        "bytes": 2727,
+        "sha256": "c215645cc26b965bd814110dc7c5d775975bfa8a698f32647a5b1b5bd5b8f771"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Modeling-CL1_LZ4c.css",
+        "path": "/assets/Modeling-CL1_LZ4c.css",
+        "status": 200,
+        "bytes": 18373,
+        "sha256": "684c2d3d8eb3e61ddc8fda44a11edef1150235c464f2c4bcd337ffc3aa7db834"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Modeling-D3n0TFTg.js",
+        "path": "/assets/Modeling-D3n0TFTg.js",
+        "status": 200,
+        "bytes": 44600,
+        "sha256": "df689e6888f11ec493749e7246f3e7a932d1752b870b1b1aafefc9835fdbf55b"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Mv-Ba1zGFNZ.css",
+        "path": "/assets/Mv-Ba1zGFNZ.css",
+        "status": 200,
+        "bytes": 1236,
+        "sha256": "95b6d92cfb39e840ce1a9c80b52e20a06c4a8bb61f4e8e1d29cddf1cccdea3f9"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Mv-CFqPSpDL.js",
+        "path": "/assets/Mv-CFqPSpDL.js",
+        "status": 200,
+        "bytes": 10277,
+        "sha256": "de532db3804e7680000986555523607ca60eb808381fb09936d1e763b6a44b04"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Notify-CrKxgs8H.js",
+        "path": "/assets/Notify-CrKxgs8H.js",
+        "status": 200,
+        "bytes": 14889,
+        "sha256": "e77eca8eb105349a6c33330bca1ae0c09466197cd79be43fdd205bed516637d8"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Notify-DwoktW0U.css",
+        "path": "/assets/Notify-DwoktW0U.css",
+        "status": 200,
+        "bytes": 3825,
+        "sha256": "4dee22ac6fb2753d1697349b13712dc582cae7b8376208360cb7977dd3184f31"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Quality-CA3SmjPY.css",
+        "path": "/assets/Quality-CA3SmjPY.css",
+        "status": 200,
+        "bytes": 1011,
+        "sha256": "c52aec1fc8d97708a1b8e0dd9cdde18b82597eb799c11c53ee89912dce744993"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Quality-CJE2eqAC.js",
+        "path": "/assets/Quality-CJE2eqAC.js",
+        "status": 200,
+        "bytes": 16542,
+        "sha256": "cabcfe108dec8da80e3d257a0c62ce94c85c0f6728d77473717e0a623e853649"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Runs-BrX-xR2n.js",
+        "path": "/assets/Runs-BrX-xR2n.js",
+        "status": 200,
+        "bytes": 80692,
+        "sha256": "5af579ddf715aedbd775738199936214bc24342552161b9830558106b5bafcd5"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Runs-CMeNN8dC.css",
+        "path": "/assets/Runs-CMeNN8dC.css",
+        "status": 200,
+        "bytes": 27503,
+        "sha256": "74736659c5e849382888123b8220d38e86d36b15fde7b24bc12c4c37fe5200b0"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Settings-Cot8zbhO.css",
+        "path": "/assets/Settings-Cot8zbhO.css",
+        "status": 200,
+        "bytes": 8160,
+        "sha256": "1f1f5cb7420861a795e894a108eb0c8c92fc242b5ff4322930242fe2d49dfe60"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/Settings-DWsVq5p9.js",
+        "path": "/assets/Settings-DWsVq5p9.js",
+        "status": 200,
+        "bytes": 33404,
+        "sha256": "6e18255c4bc789b5293f75bb5778b404651070844bc549a40a367017cd82fccb"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/SqlEditor-BMhij6Gt.js",
+        "path": "/assets/SqlEditor-BMhij6Gt.js",
+        "status": 200,
+        "bytes": 2511,
+        "sha256": "db7cd9c1dd241b5b30f991e38ed1d597ea2604f81010fb2f6c45e3c2aa7fd169"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/SqlEditor-DBEi4_fI.css",
+        "path": "/assets/SqlEditor-DBEi4_fI.css",
+        "status": 200,
+        "bytes": 2434,
+        "sha256": "c22b1ed7569b003e1c3671e47cb5cff4f4115f3e9c3fc873f9c35564b7e73089"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/api-DOUYWr2D.js",
+        "path": "/assets/api-DOUYWr2D.js",
+        "status": 200,
+        "bytes": 32627,
+        "sha256": "84bcdb2a620e9223c0e18c0932c281913104ae478fdd01a51a2df84be6d6030c"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/clipboard-D0595wmM.js",
+        "path": "/assets/clipboard-D0595wmM.js",
+        "status": 200,
+        "bytes": 428,
+        "sha256": "b11690949f3a70d6aef7b826595857af2ff920400458f9ce39f06b8c9b60143c"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/index-BbGDZZI6.css",
+        "path": "/assets/index-BbGDZZI6.css",
+        "status": 200,
+        "bytes": 31103,
+        "sha256": "13394887a001c8b52ec76ce3810660e915bd93c7a04a74690dec90f294935654"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/index-DCm04X3e.js",
+        "path": "/assets/index-DCm04X3e.js",
+        "status": 200,
+        "bytes": 195052,
+        "sha256": "8715c4f360a7de68a9ffd316d6dbb040916f0bcb211a1b26961e2f7c481a26d8"
+      },
+      {
+        "url": "http://127.0.0.1:18877/assets/runs-4ngGbNQX.js",
+        "path": "/assets/runs-4ngGbNQX.js",
+        "status": 200,
+        "bytes": 5382,
+        "sha256": "d985e2fcd30a6de716b29f9a2bf158cfe40f3e92e154c171567c8bc208366e78"
+      }
+    ],
+    "assets_manifest_sha256": "3e7426c723127281e0fa4bc5dea9e5970e3b389e6d1390465c71ef11cbba0fe6",
+    "asset_paths_source": "index-html + local-web-dist",
+    "errors": []
+  },
+  "local_web_dist": {
+    "dir": "web/dist",
+    "exists": true,
+    "index_sha256": "f140feea5dd04dcd020f85758685dc3e76d5840cd7582938bfcf6df3c117bc97",
+    "assets": [
+      {
+        "path": "/assets/Catalog-CHA1SAVF.css",
+        "bytes": 4608,
+        "sha256": "76bba4241d74a47db42e7a7e75df2f71c912cd769282fcd7193742def8cf6492"
+      },
+      {
+        "path": "/assets/Catalog-CpyYkWo6.js",
+        "bytes": 13341,
+        "sha256": "3624a48a64a5c585db659f0dd489df435720c20cf60a4323fa9b2e6360aa76ca"
+      },
+      {
+        "path": "/assets/CompareSheet.vue_vue_type_script_setup_true_lang-y5Zu_hXS.js",
+        "bytes": 5271,
+        "sha256": "307cf36b5746852667ab79c7e23a82abcd16c7f7cc92253de3499213b651d022"
+      },
+      {
+        "path": "/assets/Connections-B166e7_Y.css",
+        "bytes": 381,
+        "sha256": "553fc923986907c703ab01e4a2138b49b43e4aaa76146cf3470b9513ae88192b"
+      },
+      {
+        "path": "/assets/Connections-BNok6tYc.js",
+        "bytes": 14848,
+        "sha256": "4a69ceab7af5136ef6ae9f23a9aad9f00533c9b53f99df5879026d9e645f937b"
+      },
+      {
+        "path": "/assets/Dashboard-D7X2nQcS.css",
+        "bytes": 1723,
+        "sha256": "edb1bc9825bb85992eac7c83c51f08dc01537c2770565124448824555ea7cbe3"
+      },
+      {
+        "path": "/assets/Dashboard-DQ6jo_0x.js",
+        "bytes": 11641,
+        "sha256": "aa98f6ed9427a4db795cfc4f8aba71c7d39b4a8c6ef56131028850a84670f367"
+      },
+      {
+        "path": "/assets/DataApi-Cnfess64.css",
+        "bytes": 22177,
+        "sha256": "51cfefa8ecfadbacfe99f338015452df9f19f0133a4848220b083b1c048dc240"
+      },
+      {
+        "path": "/assets/DataApi-qKLSHc6q.js",
+        "bytes": 67219,
+        "sha256": "ec795c8e191a72c790417b894ec41e8c49f3618da754a7450f9d58a8ed3a572a"
+      },
+      {
+        "path": "/assets/DataHealth-DPDXfC5v.js",
+        "bytes": 64326,
+        "sha256": "e5cb16cb83c940ae7402f12cd6673e8253497ea6d30831a9d93bd88ec6628535"
+      },
+      {
+        "path": "/assets/DataHealth-IeYo5hDt.css",
+        "bytes": 20689,
+        "sha256": "b9b8507cd9fc180f665a1626c19db6c0c98a948f6a3169bfcede643e6e049bfb"
+      },
+      {
+        "path": "/assets/JobDesigner-BCQFdZVr.css",
+        "bytes": 1115,
+        "sha256": "cb5d26ef1ed95cc07535d967289ca0bc53df8d37c4b1bc97491f03f4b5bc8a3e"
+      },
+      {
+        "path": "/assets/JobDesigner-CalRyJcU.js",
+        "bytes": 2244,
+        "sha256": "303d4301a3a3f3336c8d34816463bd20f434b9938f2b413bbfb04c3e259c1108"
+      },
+      {
+        "path": "/assets/JobForm-BTdchXTs.css",
+        "bytes": 42224,
+        "sha256": "88d536949e87fd1b51bfdfb184090e4ce1f63a4b12d6be08920c0fcd0f2fc705"
+      },
+      {
+        "path": "/assets/JobForm-BvlZuMWQ.js",
+        "bytes": 177404,
+        "sha256": "240bba1028d967481dc192348aad2d8fe1a0618c4fb946efbe6eeb9a8355a023"
+      },
+      {
+        "path": "/assets/Jobs-BLHpORha.css",
+        "bytes": 20251,
+        "sha256": "143b2ca790fac67cbae485b139d977831857b4bfc57e7feb244fb616b144f7d3"
+      },
+      {
+        "path": "/assets/Jobs-D9NVAyjg.js",
+        "bytes": 67586,
+        "sha256": "b6b5ac1c525512605b7bca969dea0a025fa0f6f6820d89bb9a4bfac06d6a996a"
+      },
+      {
+        "path": "/assets/Lineage-BqLfcUhc.js",
+        "bytes": 6366,
+        "sha256": "f20e06c9b1825fee4bee06dd9842d8ac37c6db7f681041a7afea214e94ab86f1"
+      },
+      {
+        "path": "/assets/Lineage-etgqi63w.css",
+        "bytes": 2035,
+        "sha256": "36ff658361af0cfcf109d3d5285b066d26426aa390b9b5960214bd43cfc96017"
+      },
+      {
+        "path": "/assets/Login-BMCUy3gS.css",
+        "bytes": 625,
+        "sha256": "c6bd302082cfc0e3262ec1ae4b96027d2596ba7163506fec676d6f8893a17ac6"
+      },
+      {
+        "path": "/assets/Login-D66ZIZmG.js",
+        "bytes": 2041,
+        "sha256": "d096938820dcfe4d9351f0d56c46d6d6664253279188a6aac7201ff5bafcfcb8"
+      },
+      {
+        "path": "/assets/Metrics-IL8WbKXY.js",
+        "bytes": 12845,
+        "sha256": "46e11c9ff6b7951f7ca5c25dc7cbdd5d81f2b6d93a6c91fd28b315d422feb1d7"
+      },
+      {
+        "path": "/assets/Metrics-cYFFKi42.css",
+        "bytes": 2727,
+        "sha256": "c215645cc26b965bd814110dc7c5d775975bfa8a698f32647a5b1b5bd5b8f771"
+      },
+      {
+        "path": "/assets/Modeling-CL1_LZ4c.css",
+        "bytes": 18373,
+        "sha256": "684c2d3d8eb3e61ddc8fda44a11edef1150235c464f2c4bcd337ffc3aa7db834"
+      },
+      {
+        "path": "/assets/Modeling-D3n0TFTg.js",
+        "bytes": 44600,
+        "sha256": "df689e6888f11ec493749e7246f3e7a932d1752b870b1b1aafefc9835fdbf55b"
+      },
+      {
+        "path": "/assets/Mv-Ba1zGFNZ.css",
+        "bytes": 1236,
+        "sha256": "95b6d92cfb39e840ce1a9c80b52e20a06c4a8bb61f4e8e1d29cddf1cccdea3f9"
+      },
+      {
+        "path": "/assets/Mv-CFqPSpDL.js",
+        "bytes": 10277,
+        "sha256": "de532db3804e7680000986555523607ca60eb808381fb09936d1e763b6a44b04"
+      },
+      {
+        "path": "/assets/Notify-CrKxgs8H.js",
+        "bytes": 14889,
+        "sha256": "e77eca8eb105349a6c33330bca1ae0c09466197cd79be43fdd205bed516637d8"
+      },
+      {
+        "path": "/assets/Notify-DwoktW0U.css",
+        "bytes": 3825,
+        "sha256": "4dee22ac6fb2753d1697349b13712dc582cae7b8376208360cb7977dd3184f31"
+      },
+      {
+        "path": "/assets/Quality-CA3SmjPY.css",
+        "bytes": 1011,
+        "sha256": "c52aec1fc8d97708a1b8e0dd9cdde18b82597eb799c11c53ee89912dce744993"
+      },
+      {
+        "path": "/assets/Quality-CJE2eqAC.js",
+        "bytes": 16542,
+        "sha256": "cabcfe108dec8da80e3d257a0c62ce94c85c0f6728d77473717e0a623e853649"
+      },
+      {
+        "path": "/assets/Runs-BrX-xR2n.js",
+        "bytes": 80692,
+        "sha256": "5af579ddf715aedbd775738199936214bc24342552161b9830558106b5bafcd5"
+      },
+      {
+        "path": "/assets/Runs-CMeNN8dC.css",
+        "bytes": 27503,
+        "sha256": "74736659c5e849382888123b8220d38e86d36b15fde7b24bc12c4c37fe5200b0"
+      },
+      {
+        "path": "/assets/Settings-Cot8zbhO.css",
+        "bytes": 8160,
+        "sha256": "1f1f5cb7420861a795e894a108eb0c8c92fc242b5ff4322930242fe2d49dfe60"
+      },
+      {
+        "path": "/assets/Settings-DWsVq5p9.js",
+        "bytes": 33404,
+        "sha256": "6e18255c4bc789b5293f75bb5778b404651070844bc549a40a367017cd82fccb"
+      },
+      {
+        "path": "/assets/SqlEditor-BMhij6Gt.js",
+        "bytes": 2511,
+        "sha256": "db7cd9c1dd241b5b30f991e38ed1d597ea2604f81010fb2f6c45e3c2aa7fd169"
+      },
+      {
+        "path": "/assets/SqlEditor-DBEi4_fI.css",
+        "bytes": 2434,
+        "sha256": "c22b1ed7569b003e1c3671e47cb5cff4f4115f3e9c3fc873f9c35564b7e73089"
+      },
+      {
+        "path": "/assets/api-DOUYWr2D.js",
+        "bytes": 32627,
+        "sha256": "84bcdb2a620e9223c0e18c0932c281913104ae478fdd01a51a2df84be6d6030c"
+      },
+      {
+        "path": "/assets/clipboard-D0595wmM.js",
+        "bytes": 428,
+        "sha256": "b11690949f3a70d6aef7b826595857af2ff920400458f9ce39f06b8c9b60143c"
+      },
+      {
+        "path": "/assets/index-BbGDZZI6.css",
+        "bytes": 31103,
+        "sha256": "13394887a001c8b52ec76ce3810660e915bd93c7a04a74690dec90f294935654"
+      },
+      {
+        "path": "/assets/index-DCm04X3e.js",
+        "bytes": 195052,
+        "sha256": "8715c4f360a7de68a9ffd316d6dbb040916f0bcb211a1b26961e2f7c481a26d8"
+      },
+      {
+        "path": "/assets/runs-4ngGbNQX.js",
+        "bytes": 5382,
+        "sha256": "d985e2fcd30a6de716b29f9a2bf158cfe40f3e92e154c171567c8bc208366e78"
+      }
+    ],
+    "manifest_sha256": "3e7426c723127281e0fa4bc5dea9e5970e3b389e6d1390465c71ef11cbba0fe6",
+    "mtime": "2026-12-17T08:45:36.495Z"
+  },
+  "served_matches_local": {
+    "comparable": true,
+    "index_matches": true,
+    "assets_manifest_matches": true,
+    "only_served": [],
+    "only_local": [],
+    "changed_assets": []
+  },
+  "served_stable": true,
+  "local_web_dist_stable": true,
+  "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+  "git_branch": "main",
+  "worktree_clean": true,
+  "source_state": "clean",
+  "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_bytes": 0,
+  "tracked_changed_files": [],
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_files": [],
+  "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
+  "source_stable": true,
+  "source": {
+    "collected_at": "2026-12-17T09:25:04.398Z",
+    "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_bytes": 0,
+    "tracked_changed_files": [],
+    "untracked_files_count": 0,
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-review.md",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-round3-final.json",
+      "docs/audit",
+      "data/_testtmp",
+      "docs/audit/frontend-jobs-virtual-round5-final.json"
+    ],
+    "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec"
+  },
+  "source_end": {
+    "collected_at": "2026-12-17T09:32:57.728Z",
+    "git_head": "06d2cee78a2141832fa5028ef75a3fa773f8b1a6",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "5c11adc0706a048ab4e8a35b5e4d4770c66ebae7d533ab00169d061037db8eec",
+    "untracked_files_count": 0
+  },
+  "summary": {
+    "total": 25,
+    "passed": 25,
+    "failed": 0,
+    "warnings": 0,
+    "ok": true,
+    "status": "passed",
+    "data_source": "mixed",
+    "mode": "mock+real_qa",
+    "source_stable": true,
+    "served_stable": true,
+    "mock_checks": 20,
+    "real_checks": 4,
+    "append_pages": [
+      1,
+      10,
+      25,
+      50
+    ],
+    "virtualized_rows_max": 24,
+    "big_group_kids": 500
+  },
+  "environment_id": "env-38ebfb8dfb7f",
+  "mock_signals": {
+    "data_source": "mixed",
+    "categories": [
+      {
+        "category": "page_route",
+        "detail": "data_source.mock=MOCK-V*/MOCK-B*：page.route 确定性数据集（loose 2,500 = 50 页×50；bigGroup 1 组 500 kids + 40 loose），仅验证前端虚拟化/交",
+        "evidence": "auto"
+      },
+      {
+        "category": "page_route",
+        "detail": "字符串含 page.route/mock route: MOCK-V*/MOCK-B*：page.route 确定性数据集（loose 2,500 = 50 页×50；bigGroup 1 组 500 kids + 40 loose），仅验证前端虚拟化/交互，不代表真实后端/Doris/生产数据",
+        "evidence": "auto"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "mock 对象（data_source,datasets,first_screen,append_measurements,page25,dom_by_loaded）",
+        "evidence": "auto"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "mock.data_source=mock",
+        "evidence": "auto"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "mock.final_mock_state 对象（groupsRequests,jobsListRequests,mutations）",
+        "evidence": "auto"
+      },
+      {
+        "category": "page_route",
+        "detail": "字符串含 page.route/mock route: MOCK 部分为确定性 page.route 数据集，非真实后端/Doris；不得作为真实性能/RUM 结论。",
+        "evidence": "auto"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "summary.mock_checks=20",
+        "evidence": "auto"
+      },
+      {
+        "category": "page_route",
+        "detail": "MOCK-V*/MOCK-B*：page.route 注入确定性 jobs/groups 数据集（50 页 loose 2,500；500 子任务大组）",
+        "evidence": "spec"
+      },
+      {
+        "category": "mocked_data",
+        "detail": "确定性 mock 任务数据集（非真实后端/Doris）",
+        "evidence": "spec"
+      }
+    ],
+    "real_components": [
+      {
+        "component": "真实 QA 18877 页面/build + /api/jobs/groups（SQLite 只读）",
+        "detail": "REAL-V* 真实 QA 首屏/键盘 End/加载更多",
+        "evidence": "spec"
+      },
+      {
+        "component": "REAL-V*：真实 QA /api/jobs/groups（SQLite；只读首屏/键盘 End/加载更多），不代表生产/Doris",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "同一脚本混合 mock 与真实 QA；逐项 id 前缀与 mock/real_qa 区分",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "mock+real_qa",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "REAL QA 只读：真实 /api/jobs/groups + 虚拟列表",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "REAL-V01",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "真实 QA 首屏：仅 1 个 groups 请求（limit=50,sort=default，无 cursor），无全量 /api/jobs；真实 rows 虚拟化（DOM 行数 < loadedEntries），entryKeys/row",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "REAL-V02",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "真实 QA 键盘 End：聚焦滚动容器按 End → 最后一行滚入视口并进入 renderedKeys/DOM；aria-posinset=loadedRows、setsize=loadedRows；无空白/重叠",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "REAL-V03",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "真实 QA 加载更多（若 has_more）：保留 scrollTop/锚点、page=2、loadedEntries 增加、rowKeys 无重无漏且仍虚拟化；未调用全量 /api/jobs",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "REAL-V04",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "真实 QA 全程未调用全量 /api/jobs（只读，无 picker/写操作）",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "real: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "real_qa.data_source=real_qa_sqlite_jobs_groups_readonly",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "real_qa_sqlite_jobs_groups_readonly",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      },
+      {
+        "component": "真实 QA 18877 只读 /api/jobs/groups（SQLite）；未修改数据、未调用全量 /api/jobs；规模按当前 QA 数据。",
+        "detail": "raw evidence 标记",
+        "evidence": "auto"
+      }
+    ],
+    "composition_note": "mixed：同一脚本 mock 与真实 QA 分开（逐项 id 前缀区分）；不代表生产/Doris",
+    "auto_detected_categories": [
+      "page_route",
+      "page_route",
+      "mocked_data",
+      "mocked_data",
+      "mocked_data",
+      "page_route",
+      "mocked_data"
+    ],
+    "source": "round5 producer wrapper（raw evidence 自动扫描 + spec.mock_composition 声明）"
+  },
+  "evidence_schema": "data2x.round5-evidence/v1"
+}

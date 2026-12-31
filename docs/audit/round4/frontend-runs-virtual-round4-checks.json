@@ -1,0 +1,834 @@
+{
+  "schema": "data2x.frontend-runs-virtual-round4/v1",
+  "phase": "checks",
+  "generatedAt": "2026-12-17T03:49:12.542Z",
+  "started_at": "2026-12-17T03:47:52.263Z",
+  "finished_at": "2026-12-17T03:49:12.542Z",
+  "base": "http://127.0.0.1:18877",
+  "command": {
+    "script": "scripts/frontend_runs_virtual_round4.mjs",
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_runs_virtual_round4.mjs",
+      "--phase=checks",
+      "--base=http://127.0.0.1:18877",
+      "--out=docs/audit/round4/frontend-runs-virtual-round4-checks.json",
+      "--traces=docs/audit/round4/traces"
+    ],
+    "argv_masked": true,
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x"
+  },
+  "git_head": "973f62af65d48f2de958cab7008fb17bbdf7ffd2",
+  "worktree_clean": false,
+  "source_state": "dirty",
+  "source_stable": true,
+  "source": {
+    "collected_at": "2026-12-17T03:47:45.359Z",
+    "git_head": "973f62af65d48f2de958cab7008fb17bbdf7ffd2",
+    "git_branch": "main",
+    "worktree_clean": false,
+    "source_state": "dirty",
+    "git_diff_binary_sha256": "daa0ac513632d442fb9e5d58ded2e38f470845e3bd25d76493a615bd761bf8fb",
+    "git_diff_sha256": "daa0ac513632d442fb9e5d58ded2e38f470845e3bd25d76493a615bd761bf8fb",
+    "git_diff_bytes": 337735,
+    "tracked_changed_files": [
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/jobs.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/mod.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/pagination.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/pagination_tests.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/policy.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/api/runs.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "crates/data2x-server/src/db.rs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "scripts/build_frontend_evidence_manifest.mjs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "scripts/frontend_behavior.mjs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "scripts/frontend_evidence_consistency.mjs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "scripts/frontend_pagination_round3.mjs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "scripts/lib/audit-meta.mjs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "scripts/lib/evidence-common.mjs",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/api.ts",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/components/jobs/JobForm.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/lib/__tests__/jobsPagination.test.ts",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/lib/jobsList.ts",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Jobs.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/Runs.vue",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/__tests__/useJobsListModel.test.ts",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/__tests__/useRunsHistory.test.ts",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/useJobsListModel.ts",
+        "orig": null
+      },
+      {
+        "status": "M",
+        "path": "web/src/views/useRunsHistory.ts",
+        "orig": null
+      }
+    ],
+    "untracked_files_count": 36,
+    "untracked_files": [
+      {
+        "path": "crates/data2x-server/src/api/jobs_groups.rs",
+        "bytes": 23524,
+        "sha256": "f0c130f64b627d466b78f4d7b7ddf45bdadd3503db353c92bc31b9e29d97ea1e"
+      },
+      {
+        "path": "scripts/__tests__/round4-evidence-selftest.mjs",
+        "bytes": 30947,
+        "sha256": "485e9f87dd28030c4e9ffac18ca56171c4bec14a9114ae282bcc98faf6b214dc"
+      },
+      {
+        "path": "scripts/build_round4_report.mjs",
+        "bytes": 34982,
+        "sha256": "356faff31499011b0da784178985868d528bef1624c067730aed87efabafb526"
+      },
+      {
+        "path": "scripts/doris_round4_integration.py",
+        "bytes": 106713,
+        "sha256": "757aec5c7461e4af6a3d8c00d2d402634691885da288bd43a4c9bf11259321e7"
+      },
+      {
+        "path": "scripts/frontend_jobform_perf_round4.mjs",
+        "bytes": 47293,
+        "sha256": "3ed244825f6a462490dbe844c9c42f4151273a962adf6f3d2060995bb99458fb"
+      },
+      {
+        "path": "scripts/frontend_jobs_cursor_round4.mjs",
+        "bytes": 63270,
+        "sha256": "fb78654f0e219eec95661ed145c97d2035a63b2f1cf926bb020ce0e3f8a5b6f2"
+      },
+      {
+        "path": "scripts/frontend_jobs_perf_round4.mjs",
+        "bytes": 47827,
+        "sha256": "d2cf4197cd8ea0f9515a6a0f9d6e4eac13ecda540107ff23380b8b9aa9a5eeae"
+      },
+      {
+        "path": "scripts/frontend_perf_round4_lib.mjs",
+        "bytes": 18176,
+        "sha256": "012bd5e8c09400564232e389b2487fdc406e0d1614ef038e25c796e9c525d152"
+      },
+      {
+        "path": "scripts/frontend_runs_virtual_round4.mjs",
+        "bytes": 81371,
+        "sha256": "817e92020f125a7ed32b07b9431de8279e54befa69b036c7499389f3cfca650d"
+      },
+      {
+        "path": "scripts/lib/perf-round4-jobsform.mjs",
+        "bytes": 35543,
+        "sha256": "cebed18f05bcedb600a5326ee8dd42e398b6e1575c5ef9be143879a8833cf97f"
+      },
+      {
+        "path": "scripts/round4_check_impl.mjs",
+        "bytes": 69765,
+        "sha256": "c3191a334ad6203c34ce4ab79d5c1f186a0ea9ca68a3d36effde0efc795aaad0"
+      },
+      {
+        "path": "scripts/round4_lib.mjs",
+        "bytes": 12126,
+        "sha256": "59335e4078d9e57c3df0a43af678d5808a8a5ee0d62a8841401a446d135ccef7"
+      },
+      {
+        "path": "scripts/round4_manifest_impl.mjs",
+        "bytes": 35888,
+        "sha256": "1dfa263d2cc453b0416168671981cfc8814cf8c4aa716fc792e95536570ae4cd"
+      },
+      {
+        "path": "scripts/round4_run_evidence.mjs",
+        "bytes": 25793,
+        "sha256": "8ea24445bac39bbb2bbf90c5b24e58eceb14deae8fab421b7c0d23d304482383"
+      },
+      {
+        "path": "web/src/components/jobs/__tests__/JobForm.test.ts",
+        "bytes": 40950,
+        "sha256": "800cdbc685f28327a788959befb43afa2511524f2827afde93b568adb50252ab"
+      },
+      {
+        "path": "web/src/components/jobs/__tests__/stubs/JobDraftBannerStub.ts",
+        "bytes": 1118,
+        "sha256": "a66a3db6011ec699330aea90fb8d0e6e5a8f382297bd6fc827f838e3902aa8d7"
+      },
+      {
+        "path": "web/src/components/jobs/__tests__/stubs/SourceBrowserStub.ts",
+        "bytes": 627,
+        "sha256": "3322a29806715ecfa1c4e04501d3fac6e25c0d1cb12b2ababa73904efcc05598"
+      },
+      {
+        "path": "web/src/components/jobs/__tests__/useJobDependencies.test.ts",
+        "bytes": 11164,
+        "sha256": "d220619fa9326b2f67dcf7e0cae90afdc8ada00e2b5ccd49402ae6782552e0ed"
+      },
+      {
+        "path": "web/src/components/jobs/__tests__/useJobLeaveGuard.test.ts",
+        "bytes": 9616,
+        "sha256": "1527d2dee1830fc373df1529dbbe430adb4cc1229e74a26bf229d7c1cb6c6fdc"
+      },
+      {
+        "path": "web/src/components/jobs/jobForm.css",
+        "bytes": 16901,
+        "sha256": "c607a1bc0ce2cb79cd0f43ec3c164ac36be928f9f1c40f4761f98619ce57472f"
+      },
+      {
+        "path": "web/src/components/jobs/jobFormUtils.ts",
+        "bytes": 1141,
+        "sha256": "afec26bc2dc8762d19e2c296acd712a5b236b660c83c60cfd96334a0c9b82f00"
+      },
+      {
+        "path": "web/src/components/jobs/useJobDependencies.ts",
+        "bytes": 17043,
+        "sha256": "e8d87bc32178f49fac64b255ab367bd435697b21679748c27eaf899c18146a3a"
+      },
+      {
+        "path": "web/src/components/jobs/useJobFormDraft.ts",
+        "bytes": 11896,
+        "sha256": "fcd503cd28de226ed4a95201d41b793ee79c8e63157a54de0b96d9caa56bbb8c"
+      },
+      {
+        "path": "web/src/components/jobs/useJobLeaveGuard.ts",
+        "bytes": 7502,
+        "sha256": "ceab6d236032fc34239a60a2f0eeb1c8a9ecf90276ec094453b146ac2cd3390d"
+      },
+      {
+        "path": "web/src/components/jobs/useJobPreview.ts",
+        "bytes": 3230,
+        "sha256": "025e615ed6d091dad5b39fe6f37f1ea8fd5bb5bccabfbb32a6cd180ea7c92db7"
+      },
+      {
+        "path": "web/src/components/jobs/useJobSave.ts",
+        "bytes": 10624,
+        "sha256": "152615219971494b6ce9f47afa09e59494ff5c76b1557a448949eb3ca75a80b4"
+      },
+      {
+        "path": "web/src/components/jobs/useJobValidation.ts",
+        "bytes": 3038,
+        "sha256": "26d42a85429dcbd74b0d809f7110b01dcbc847444ac1894b47db10361f3a4d55"
+      },
+      {
+        "path": "web/src/components/runs/RunsHistoryVirtualList.vue",
+        "bytes": 16305,
+        "sha256": "15eaed6d49eff882439fbc23c26da9edd9ab1c68ff7073928c6a11c86cfa861a"
+      },
+      {
+        "path": "web/src/components/runs/__tests__/RunsHistoryVirtualList.test.ts",
+        "bytes": 11341,
+        "sha256": "ee51d82da3623d6c28ffde0bbc2cd4f0e19efefc8e673b91b38101a500325b4e"
+      },
+      {
+        "path": "web/src/lib/__tests__/jobsGroupsPagination.test.ts",
+        "bytes": 13567,
+        "sha256": "146a094bafc54bac2e573233c8170800792c3375234c85e3fd3a22421019ea36"
+      },
+      {
+        "path": "web/src/lib/__tests__/runsHistoryView.test.ts",
+        "bytes": 5468,
+        "sha256": "edcf16827e95df3df0c5fea39c00347519fd9d609d5c80850b9d3e1b89275429"
+      },
+      {
+        "path": "web/src/lib/__tests__/virtualList.test.ts",
+        "bytes": 7411,
+        "sha256": "b4b4d1998e1d0bc8556c4e9d1552141b565356d6b1a19b89b1cfaee93cbe71bc"
+      },
+      {
+        "path": "web/src/lib/jobsGroupsCursor.ts",
+        "bytes": 14149,
+        "sha256": "1919ca066756dc48468adc66818be71948d6abc9ecdf97341dce7947ed497a7e"
+      },
+      {
+        "path": "web/src/lib/runsHistoryView.ts",
+        "bytes": 6497,
+        "sha256": "a335e0b06bd36f3fdc4951911660feee86854d603c7296599cd8f13a873e212a"
+      },
+      {
+        "path": "web/src/lib/virtualList.ts",
+        "bytes": 8154,
+        "sha256": "82ab88c91300fcc1bad12fee35ea16753e5e086b0561c7b4b02b009c23a69743"
+      },
+      {
+        "path": "web/src/views/__tests__/JobDesigner.test.ts",
+        "bytes": 6601,
+        "sha256": "30e080f5ff79889df5b2001f2a3ab7ac874b2fff34afc1b978ec65fcecb6ab84"
+      }
+    ],
+    "untracked_manifest_sha256": "23263fb54a86eb4595e9fca27d3dc8ff25d00dd205dc23d656e46962147fabaa",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit",
+      "data/_testtmp",
+      "docs/audit/round4",
+      "docs/audit/frontend-audit-final.json",
+      "docs/audit/frontend-behavior-final.json",
+      "docs/audit/frontend-job-safety-final.json",
+      "docs/audit/frontend-audit-selftest.json",
+      "docs/audit/frontend-visual-metrics-final.json",
+      "docs/audit/frontend-visual-review.md",
+      "docs/audit/frontend-screenshots-final",
+      "docs/audit/frontend-capture-final.json",
+      "docs/audit/frontend-captures-final",
+      "docs/audit/DATA2X_FRONTEND_FINAL_REMEDIATION_REPORT.md",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-final.json",
+      "docs/audit/frontend-performance-final.json",
+      "docs/audit/frontend-performance-review.md",
+      "docs/audit/frontend-review-final.json",
+      "docs/audit/frontend-review-screenshots-final",
+      "docs/audit/frontend-visual-metrics-selftest-final.json",
+      "docs/audit/frontend-audit-selftest-ci.json",
+      "docs/audit/frontend-visual-metrics-selftest-ci.json",
+      "docs/audit/frontend-behavior-ci.json",
+      "docs/audit/frontend-job-safety-ci.json",
+      "docs/audit/frontend-draft-recovery-ci.json",
+      "docs/audit/frontend-performance-ci.json",
+      "docs/audit/frontend-visual-metrics-ci.json",
+      "docs/audit/frontend-audit-remediation-final.json",
+      "docs/audit/frontend-behavior-remediation-final.json",
+      "docs/audit/frontend-job-safety-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-remediation-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-remediation-final.json",
+      "docs/audit/frontend-audit-selftest-remediation-final.json",
+      "docs/audit/frontend-capture-remediation-final.json",
+      "docs/audit/frontend-draft-recovery-remediation-final.json",
+      "docs/audit/frontend-performance-remediation-final.json",
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-screenshots-remediation-final",
+      "docs/audit/frontend-review-screenshots-remediation-final",
+      "docs/audit/frontend-visual-review-remediation-final.md",
+      "docs/audit/frontend-audit-round3-final.json",
+      "docs/audit/frontend-audit-selftest-round3-final.json",
+      "docs/audit/frontend-behavior-round3-final.json",
+      "docs/audit/frontend-job-safety-round3-final.json",
+      "docs/audit/frontend-draft-recovery-round3-final.json",
+      "docs/audit/frontend-draft-concurrency-round3-final.json",
+      "docs/audit/frontend-performance-round3-final.json",
+      "docs/audit/frontend-perf-baseline-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-final.json",
+      "docs/audit/frontend-perf-after-round3-preliminary.json",
+      "docs/audit/frontend-perf-trace-round3-final.json",
+      "docs/audit/frontend-perf-traces-round3",
+      "docs/audit/frontend-perf-round3-comparison.json",
+      "docs/audit/frontend-perf-round3-comparison.md",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.json",
+      "docs/audit/frontend-perf-round3-comparison-preliminary.md",
+      "docs/audit/frontend-visual-metrics-round3-final.json",
+      "docs/audit/frontend-visual-metrics-selftest-round3-final.json",
+      "docs/audit/frontend-capture-round3-final.json",
+      "docs/audit/frontend-review-round3-final.json",
+      "docs/audit/frontend-pagination-round3-final.json",
+      "docs/audit/frontend-evidence-consistency-round3-final.json",
+      "docs/audit/frontend-screenshots-round3-final",
+      "docs/audit/frontend-review-screenshots-round3-final",
+      "docs/audit/DATA2X_FRONTEND_REMEDIATION_ROUND3_FINAL_REPORT.md",
+      "docs/audit/frontend-remediation-round3-final.json"
+    ],
+    "source_fingerprint_sha256": "c18fbc46cfb9020ce9c606ec48412aa4336b007155ce12026a3c0edd4263ef22"
+  },
+  "source_end": {
+    "collected_at": "2026-12-17T03:49:12.350Z",
+    "git_head": "973f62af65d48f2de958cab7008fb17bbdf7ffd2",
+    "git_branch": "main",
+    "worktree_clean": false,
+    "source_state": "dirty",
+    "git_diff_binary_sha256": "daa0ac513632d442fb9e5d58ded2e38f470845e3bd25d76493a615bd761bf8fb",
+    "untracked_manifest_sha256": "23263fb54a86eb4595e9fca27d3dc8ff25d00dd205dc23d656e46962147fabaa",
+    "source_fingerprint_sha256": "c18fbc46cfb9020ce9c606ec48412aa4336b007155ce12026a3c0edd4263ef22",
+    "untracked_files_count": 36
+  },
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": {
+      "version": null
+    },
+    "os": {
+      "platform": "Win32"
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+    "browser": {
+      "name": "Microsoft Edge (Playwright Chromium, headless)",
+      "executable": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+      "version": "159.0.4402.55",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+    },
+    "launch_args": [
+      "--disable-gpu",
+      "--force-device-scale-factor=1",
+      "--disable-background-timer-throttling",
+      "--disable-renderer-backgrounding",
+      "--disable-backgrounding-occluded-windows"
+    ],
+    "webgl_renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "webgl_vendor": "Google Inc. (Google)",
+    "rendering": "software",
+    "gpu_verified": false,
+    "gpu_note": "headless + --disable-gpu：WebGL 为软件渲染；不是真实 GPU，不代表真实移动设备/生产用户 P75。",
+    "hardware_concurrency": 16,
+    "device_memory_gb": 32,
+    "dpr": 1
+  },
+  "served_frontend": {
+    "index_name": "/assets/index-CL5yjbTK.js",
+    "index_sha256": "00650f7742c3c7d2a6a5a5177db5e4b497bce8c025fa3d94e3972a2f541639bc",
+    "served_start": {
+      "index_sha256": "00650f7742c3c7d2a6a5a5177db5e4b497bce8c025fa3d94e3972a2f541639bc",
+      "assets_manifest_sha256": "3f56ade08dee72c5dbf6e3effbf672a29664faf54c35d41388a0f90b6c3d78d2",
+      "assets": [
+        {
+          "path": "/assets/index-BbGDZZI6.css",
+          "sha256": "13394887a001c8b52ec76ce3810660e915bd93c7a04a74690dec90f294935654",
+          "bytes": 31103
+        },
+        {
+          "path": "/assets/index-CL5yjbTK.js",
+          "sha256": "133c117d6e96920613a2629d203be914b06e763e82544623107e693e2af803f1",
+          "bytes": 195043
+        }
+      ]
+    },
+    "served_end": {
+      "index_sha256": "00650f7742c3c7d2a6a5a5177db5e4b497bce8c025fa3d94e3972a2f541639bc",
+      "assets_manifest_sha256": "3f56ade08dee72c5dbf6e3effbf672a29664faf54c35d41388a0f90b6c3d78d2"
+    },
+    "served_assets_stable": true,
+    "local_web_dist": {
+      "index_sha256": "00650f7742c3c7d2a6a5a5177db5e4b497bce8c025fa3d94e3972a2f541639bc",
+      "manifest_sha256": "096cdb0e9fcd4b8dcaa20d07364597020c0573a76573cc3f93440538b342f614",
+      "mtime": "2026-12-17T03:44:03.964Z"
+    },
+    "served_vs_local": {
+      "comparable": true,
+      "index_matches": true,
+      "assets_manifest_matches": false,
+      "only_served": [],
+      "only_local": [
+        "/assets/Catalog-BLvb6FBr.js",
+        "/assets/Catalog-CHA1SAVF.css",
+        "/assets/CompareSheet.vue_vue_type_script_setup_true_lang-DuqLHU6c.js",
+        "/assets/Connections-B166e7_Y.css",
+        "/assets/Connections-BBGXYysY.js",
+        "/assets/Dashboard-CiCZB5HO.js",
+        "/assets/Dashboard-D7X2nQcS.css",
+        "/assets/DataApi-B40Qp5hS.js",
+        "/assets/DataApi-Cnfess64.css",
+        "/assets/DataHealth-F0Or2YzB.js",
+        "/assets/DataHealth-IeYo5hDt.css",
+        "/assets/JobDesigner-BCQFdZVr.css",
+        "/assets/JobDesigner-DjA5SkNm.js",
+        "/assets/JobForm-AJODDZEN.js",
+        "/assets/JobForm-BTdchXTs.css",
+        "/assets/Jobs-6V-3KGy5.js",
+        "/assets/Jobs-D28GbPz8.css",
+        "/assets/Lineage-BOmNsWRS.js",
+        "/assets/Lineage-etgqi63w.css",
+        "/assets/Login-BMCUy3gS.css",
+        "/assets/Login-WC_oaFcz.js",
+        "/assets/Metrics-BWTQCgeI.js",
+        "/assets/Metrics-cYFFKi42.css",
+        "/assets/Modeling-BJNoVzsr.js",
+        "/assets/Modeling-CL1_LZ4c.css",
+        "/assets/Mv-Ba1zGFNZ.css",
+        "/assets/Mv-CQ0rkkS5.js",
+        "/assets/Notify-CrKFR4Uy.js",
+        "/assets/Notify-DwoktW0U.css",
+        "/assets/Quality-CA3SmjPY.css",
+        "/assets/Quality-DiZ0l21Z.js",
+        "/assets/Runs-BAyg7sv4.js",
+        "/assets/Runs-uZs9qwuy.css",
+        "/assets/Settings-CmRAg-KT.js",
+        "/assets/Settings-Cot8zbhO.css",
+        "/assets/SqlEditor-DBEi4_fI.css",
+        "/assets/SqlEditor-jkaliQKh.js",
+        "/assets/api-DRdJTxnb.js",
+        "/assets/clipboard-D0595wmM.js",
+        "/assets/runs-GxEf0QKk.js"
+      ],
+      "changed_assets": []
+    }
+  },
+  "method": {
+    "warmup_runs": 1,
+    "measured_runs": 5,
+    "fresh_context_per_sample": true,
+    "mock": {
+      "enabled": true,
+      "note": "除 runs-real-desktop 外均为 Playwright route mock：/api/runs/all?pagination=cursor 返回确定性数据；固定 25ms 服务端延迟；/api/runs?limit=100 返回 []。mock 场景不代表真实 Doris/HANA 或真实历史记录延迟。",
+      "datasets": {
+        "runs-100": {
+          "dataset": 100,
+          "data_source": {
+            "kind": "mock",
+            "mocked": [
+              "/api/runs/all?pagination=cursor → 100 条确定性 mock（混合 table/view/chain）",
+              "/api/runs?limit=100 → []"
+            ],
+            "real": [
+              "页面/构建、/api/overview 等其余接口"
+            ],
+            "note": "服务端固定 25ms 延迟；mock 数据不代表真实 Doris/历史记录分布"
+          }
+        },
+        "runs-1000-loadmore": {
+          "dataset": 1000,
+          "data_source": {
+            "kind": "mock",
+            "mocked": [
+              "/api/runs/all?pagination=cursor → 1000 条 mock，100/批，next_cursor/has_more",
+              "/api/runs?limit=100 → []"
+            ],
+            "real": [
+              "页面/构建、其余接口"
+            ],
+            "note": "mock；固定 25ms/请求；真实契约（limit=100≤200）；验证加载更多与虚拟列表联动、DOM 不随已加载数线性增长"
+          }
+        },
+        "runs-5000": {
+          "dataset": 5000,
+          "data_source": {
+            "kind": "mock",
+            "mocked": [
+              "/api/runs/all?pagination=cursor 首次 → 5000 条单页（mock 夹具；不符合 limit≤200 契约，只用于已加载 5000 状态压力，不作加载/契约性能结论）",
+              "status=fail → 全部匹配（mock 加速筛选压力，约 1/7 数据 ≈714 条）；keyword/kind → 100/页",
+              "/api/runs?limit=100 → []"
+            ],
+            "real": [
+              "页面/构建、其余接口"
+            ],
+            "note": "mock；5000 已加载状态用于 DOM/滚动/搜索/筛选前后对比；真实加载更多/分页对比用 runs-1000-loadmore；不代表真实 Doris 延迟"
+          }
+        },
+        "runs-mobile-500": {
+          "dataset": 500,
+          "data_source": {
+            "kind": "mock",
+            "mocked": [
+              "/api/runs/all?pagination=cursor → 500 条 mock，limit=100/批",
+              "/api/runs?limit=100 → []"
+            ],
+            "real": [
+              "页面/构建、其余接口"
+            ],
+            "note": "390×844 仅视口模拟，非真实移动设备；mock；移动端验证已加载 500 条时虚拟 DOM/滚动/搜索/无横向溢出（5000 条桌面已加载状态另测）"
+          }
+        },
+        "runs-real-desktop": {
+          "dataset": 0,
+          "data_source": {
+            "kind": "real",
+            "mocked": [],
+            "real": [
+              "真实 QA /api/runs/all?pagination=cursor&kind=all",
+              "/api/runs?limit=100",
+              "/api/runs/stats 等真实接口"
+            ],
+            "note": "真实 QA 数据（只读）；kind=all 在 Doris 不可用时按契约 503 fail-closed，若如此记录 error_state 不视为性能回归"
+          }
+        }
+      }
+    },
+    "metrics": {
+      "phases": "墙钟 phase（Node Date.now）：load=导航到已加载；scroll=逐帧快速滚动采样；expand=展开行；search=点搜索框→键入→防抖/API/渲染完成；status-filter/kind-filter 同；load-more-N=点击更多→第 N+1 批；search-clear=清空并恢复。",
+      "search_inp": "Event Timing 真实交互（interactionId!=0）在 search phase perf 窗口内的 max duration（INP 代理 = inputDelay+processing+presentation）；e2e wall 另列（含 Playwright 键入/240ms 防抖/25ms mock API/渲染）。",
+      "trace": "CDP Trace 每场景第 1 个 measured 样本（devtools.timeline,toplevel,ipc,v8.execute,blink.user_timing,loading,disabled-by-default-v8.compile）+ V8 CPU Profile 1ms；trace 原始 gz 在 traces 目录；analyzeTrace 以 r4: marks 分相。"
+    }
+  },
+  "limitations": [
+    "headless 软件渲染 gpu_verified=false；不是真实 GPU、不代表生产用户 P75。",
+    "mock 场景（100/1000/5000）为确定性数据与固定 25ms mock 延迟，不是真实 Doris/HANA 延迟；用于对比虚拟化前后主线程/DOM/交互；runs-real-desktop 使用真实 QA 数据。",
+    "5000 条“单页”为 mock 压力场景（首次无 cursor 请求返回全部 5000 条），不代表真实 cursor 每批 100 的返回量；真实 cursor 场景见 runs-1000-loadmore 与 runs-real-desktop。",
+    "390×844 仅视口模拟，不是真实触屏/移动 CPU。",
+    "n=5（默认）+ warmup 1；共享机器上其它 agent 构建/基准会带来噪声，每场景保留全部原始样本与 trace；异常样本不删除。",
+    "baseline 使用旧 dist 快照（仓外 18880 静态+反代）对应 round3 旧 Runs 实现；after 使用 build 后 QA 18877；源状态/构建指纹见各自 JSON。"
+  ],
+  "failures": [],
+  "checks": [
+    {
+      "id": "diag-hook-initial-100",
+      "pass": true,
+      "detail": "{\"loaded\":100,\"keys\":100,\"rendered\":16}"
+    },
+    {
+      "id": "loadmore-to-5000-reached",
+      "pass": true,
+      "detail": "loaded=5000 batches=49 total=13760ms medianBatch=260ms"
+    },
+    {
+      "id": "diag-hook-shape",
+      "pass": true,
+      "detail": "virtualized,version,loadedCount,rowKeys,renderedRows,renderedKeys,renderedStart,renderedEnd,visibleStart,visibleEnd,expandedKeys,rowHeights,measuredKeyCount,scrollTop,viewportHeight,totalHeight,overscanPx,hasMore,mode"
+    },
+    {
+      "id": "diag-rowkeys-all-loaded-unique",
+      "pass": true,
+      "detail": "loaded=5000 keys=5000 unique=5000"
+    },
+    {
+      "id": "diag-rendered-rows-match-dom-bounded",
+      "pass": true,
+      "detail": "domRows=16 diagRendered=16 renderedKeys=17 nonRow=1"
+    },
+    {
+      "id": "diag-visible-range",
+      "pass": true,
+      "detail": "visible=0..8"
+    },
+    {
+      "id": "virtual-5000-row-dom-bounded",
+      "pass": true,
+      "detail": "5000 loaded, rendered .hrow=16, .v-item=17, nodes=725"
+    },
+    {
+      "id": "virtual-5000-no-full-dom",
+      "pass": true,
+      "detail": "DOM nodes=725 (baseline all-5000 ≈117k)"
+    },
+    {
+      "id": "virtual-5000-loaded-meta",
+      "pass": true,
+      "detail": "已加载 5000 条 · 最早到 2026-12-03 · 第 50 批 · 服务端总数 5000 条"
+    },
+    {
+      "id": "virtual-desktop-no-hscroll",
+      "pass": true,
+      "detail": "docSW=1440 docCW=1440"
+    },
+    {
+      "id": "scroll-precondition-5000",
+      "pass": true,
+      "detail": "loaded=5000"
+    },
+    {
+      "id": "scroll-no-blank-frames",
+      "pass": true,
+      "detail": "frames=20 blank=0 minVisible=9 maxVisible=11"
+    },
+    {
+      "id": "scroll-no-duplicate-rows",
+      "pass": true,
+      "detail": "duplicateFrames=0"
+    },
+    {
+      "id": "scroll-no-overlap",
+      "pass": true,
+      "detail": "overlapFrames=0"
+    },
+    {
+      "id": "scroll-dom-bounded",
+      "pass": true,
+      "detail": "max DOM nodes=963, maxVisibleRows=11"
+    },
+    {
+      "id": "scroll-bottom-has-rows",
+      "pass": true,
+      "detail": "bottom rendered=17, lastBottom=1050, scrollerBottom=1050"
+    },
+    {
+      "id": "scroll-bottom-diag-at-end",
+      "pass": true,
+      "detail": "visibleEnd=4999 scrollTop=299853"
+    },
+    {
+      "id": "expand-supported",
+      "pass": true,
+      "detail": "{\"supported\":true,\"virtual\":true}"
+    },
+    {
+      "id": "expand-dynamic-height-no-overlap",
+      "pass": true,
+      "detail": "panel=175 item=185 nextGap=8"
+    },
+    {
+      "id": "expand-persists-after-scroll",
+      "pass": true,
+      "detail": "away=true backVisible=true"
+    },
+    {
+      "id": "expand-collapses",
+      "pass": true,
+      "detail": "collapsed=true"
+    },
+    {
+      "id": "expand-aria",
+      "pass": true,
+      "detail": "{\"label\":\"查看详情：任务 000 · ACDOCA 同步 00000，表同步，失败，12-16 23:59（第 1/100 条）\",\"expand\":\"false\",\"controls\":\"hexp-table-100000-1r2cf79\",\"btn\":\"BUTTON\"}"
+    },
+    {
+      "id": "expand-diag-dynamic-height",
+      "pass": true,
+      "detail": "expandedKeys=[\"table|100000|2026-12-16T23:59:00.000Z|任务 000 · ACDOCA 同步 00000\"] xHeight=184.97 measured=18"
+    },
+    {
+      "id": "search-race-latest-wins",
+      "pass": true,
+      "detail": "rows=16 sample=任务 001 · VBAK 同步 00001 scope=已加载 100 条，筛选后 100 条 · 最早到 2026-12-16 · 第 1 批 · 服务端总数 150 条"
+    },
+    {
+      "id": "search-race-no-stale-overwrite",
+      "pass": true,
+      "detail": "hwait=false scope=已加载 100 条，筛选后 100 条 · 最早到 2026-12-16 · 第 1 批 · 服务端总数 150 条"
+    },
+    {
+      "id": "search-light-loading-no-full-flash",
+      "pass": true,
+      "detail": "{\"pending\":true,\"hwait\":false,\"rows\":16,\"hmeta\":true}"
+    },
+    {
+      "id": "search-light-loading-clears",
+      "pass": true,
+      "detail": "{\"rows\":16,\"pending\":false}"
+    },
+    {
+      "id": "search-keeps-old-rows-during-pending",
+      "pass": true,
+      "detail": "before=16 mid=16"
+    },
+    {
+      "id": "keyboard-arrowdown-moves-focus",
+      "pass": true,
+      "detail": "key0=table|100000|2026-12-16T23:59:00.000Z|任务 -> key1=table|100001|2026-12-16T23:58:00.000Z|任务"
+    },
+    {
+      "id": "keyboard-end-focuses-last-visible",
+      "pass": true,
+      "detail": "key=chain|100499|2026-12-15T21:40:00.000Z|SO 变更队列 inView=true"
+    },
+    {
+      "id": "keyboard-home-focuses-first-visible",
+      "pass": true,
+      "detail": "scrollTop=0 inView=true"
+    },
+    {
+      "id": "keyboard-enter-opens-details",
+      "pass": true,
+      "detail": "detail sheet opened"
+    },
+    {
+      "id": "keyboard-escape-returns-focus-to-row",
+      "pass": true,
+      "detail": "{\"activeRow\":true,\"label\":\"查看详情：任务 000 · ACDOCA 同步 00000，表同步，失败，12-16 23:59（第 1/500 条）\",\"sheetOpen\":false}"
+    },
+    {
+      "id": "api-error-distinct",
+      "pass": true,
+      "detail": "{\"err\":\"general\",\"rows\":0}"
+    },
+    {
+      "id": "api-error-retry-recovers",
+      "pass": true,
+      "detail": "{\"rows\":16,\"scope\":\"已加载 100 条 · 最早到 2026-12-16 · 第 1 批 · 服务端总数 200 条\"}"
+    },
+    {
+      "id": "mobile-390-no-horizontal-overflow",
+      "pass": true,
+      "detail": "{\"rows\":14,\"docSW\":390,\"docCW\":390,\"sw\":314,\"cw\":314}"
+    },
+    {
+      "id": "mobile-virtual-rows-bounded",
+      "pass": true,
+      "detail": "rows=14"
+    },
+    {
+      "id": "mobile-status-filter-correct",
+      "pass": true,
+      "detail": "rows=12 pills=失败"
+    },
+    {
+      "id": "mobile-kind-filter-correct",
+      "pass": true,
+      "detail": "rows=12 kinds=表"
+    }
+  ],
+  "scenarios": [],
+  "summary": {
+    "scenario_count": 0,
+    "measured_samples_total": 0,
+    "measured_ok_total": 0,
+    "source_stable": true,
+    "served_assets_stable": true,
+    "checks_total": 39,
+    "checks_passed": 39,
+    "checks_failed": 0
+  }
+}

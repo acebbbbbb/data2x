@@ -1,0 +1,1380 @@
+{
+  "audit_schema": "data2x.frontend-review/v1",
+  "generatedAt": "2026-12-16T12:20:43.698Z",
+  "started_at": "2026-12-16T12:20:43.698Z",
+  "base": "http://127.0.0.1:18877",
+  "titleChecks": [
+    {
+      "viewport": "1440x900",
+      "route": "dashboard",
+      "url": "/",
+      "topText": "概览",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "1440x900",
+      "route": "connections",
+      "url": "/connections",
+      "topText": "连接管理",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "1440x900",
+      "route": "catalog",
+      "url": "/catalog",
+      "topText": "资产目录",
+      "headings": [
+        {
+          "tag": "h2",
+          "cls": "page-title",
+          "text": "表资产与治理"
+        }
+      ],
+      "hasFunctional": true
+    },
+    {
+      "viewport": "1440x900",
+      "route": "health",
+      "url": "/health",
+      "topText": "数据健康",
+      "headings": [
+        {
+          "tag": "h2",
+          "cls": "dh-title",
+          "text": "巡检总览与数据契约"
+        },
+        {
+          "tag": "h2",
+          "cls": "dh-panel-title",
+          "text": "巡检对象"
+        }
+      ],
+      "hasFunctional": true
+    },
+    {
+      "viewport": "1440x900",
+      "route": "jobs",
+      "url": "/jobs",
+      "topText": "同步任务",
+      "headings": [
+        {
+          "tag": "h2",
+          "cls": "hero-title",
+          "text": "任务编排与调度"
+        }
+      ],
+      "hasFunctional": true
+    },
+    {
+      "viewport": "1440x900",
+      "route": "runs",
+      "url": "/runs",
+      "topText": "运行监控",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "1440x900",
+      "route": "mv",
+      "url": "/mv",
+      "topText": "物化视图",
+      "headings": [
+        {
+          "tag": "h2",
+          "cls": "page-title",
+          "text": "Doris 物化视图作业"
+        }
+      ],
+      "hasFunctional": true
+    },
+    {
+      "viewport": "1440x900",
+      "route": "lineage",
+      "url": "/lineage",
+      "topText": "血缘",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "1440x900",
+      "route": "modeling",
+      "url": "/modeling",
+      "topText": "建模台",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "1440x900",
+      "route": "dataapi",
+      "url": "/dataapi",
+      "topText": "数据接口",
+      "headings": [
+        {
+          "tag": "h2",
+          "cls": "dapi-title",
+          "text": "对外数据服务"
+        },
+        {
+          "tag": "h2",
+          "cls": "card-title",
+          "text": "已发布接口"
+        }
+      ],
+      "hasFunctional": true
+    },
+    {
+      "viewport": "1440x900",
+      "route": "metrics",
+      "url": "/metric-definitions",
+      "topText": "指标（语义层）",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "1440x900",
+      "route": "quality",
+      "url": "/quality",
+      "topText": "数据质量",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "1440x900",
+      "route": "notify",
+      "url": "/notify",
+      "topText": "推送设置",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "1440x900",
+      "route": "settings",
+      "url": "/settings",
+      "topText": "设置",
+      "headings": [
+        {
+          "tag": "h2",
+          "cls": "sect-title",
+          "text": "告警规则"
+        }
+      ],
+      "hasFunctional": true
+    },
+    {
+      "viewport": "390x844",
+      "route": "dashboard",
+      "url": "/",
+      "topText": "概览",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "390x844",
+      "route": "connections",
+      "url": "/connections",
+      "topText": "连接管理",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "390x844",
+      "route": "catalog",
+      "url": "/catalog",
+      "topText": "资产目录",
+      "headings": [
+        {
+          "tag": "h2",
+          "cls": "page-title",
+          "text": "表资产与治理"
+        }
+      ],
+      "hasFunctional": true
+    },
+    {
+      "viewport": "390x844",
+      "route": "health",
+      "url": "/health",
+      "topText": "数据健康",
+      "headings": [
+        {
+          "tag": "h2",
+          "cls": "dh-title",
+          "text": "巡检总览与数据契约"
+        },
+        {
+          "tag": "h2",
+          "cls": "dh-panel-title",
+          "text": "巡检对象"
+        }
+      ],
+      "hasFunctional": true
+    },
+    {
+      "viewport": "390x844",
+      "route": "jobs",
+      "url": "/jobs",
+      "topText": "同步任务",
+      "headings": [
+        {
+          "tag": "h2",
+          "cls": "hero-title",
+          "text": "任务编排与调度"
+        }
+      ],
+      "hasFunctional": true
+    },
+    {
+      "viewport": "390x844",
+      "route": "runs",
+      "url": "/runs",
+      "topText": "运行监控",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "390x844",
+      "route": "mv",
+      "url": "/mv",
+      "topText": "物化视图",
+      "headings": [
+        {
+          "tag": "h2",
+          "cls": "page-title",
+          "text": "Doris 物化视图作业"
+        }
+      ],
+      "hasFunctional": true
+    },
+    {
+      "viewport": "390x844",
+      "route": "lineage",
+      "url": "/lineage",
+      "topText": "血缘",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "390x844",
+      "route": "modeling",
+      "url": "/modeling",
+      "topText": "建模台",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "390x844",
+      "route": "dataapi",
+      "url": "/dataapi",
+      "topText": "数据接口",
+      "headings": [
+        {
+          "tag": "h2",
+          "cls": "dapi-title",
+          "text": "对外数据服务"
+        },
+        {
+          "tag": "h2",
+          "cls": "card-title",
+          "text": "已发布接口"
+        }
+      ],
+      "hasFunctional": true
+    },
+    {
+      "viewport": "390x844",
+      "route": "metrics",
+      "url": "/metric-definitions",
+      "topText": "指标（语义层）",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "390x844",
+      "route": "quality",
+      "url": "/quality",
+      "topText": "数据质量",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "390x844",
+      "route": "notify",
+      "url": "/notify",
+      "topText": "推送设置",
+      "headings": [],
+      "hasFunctional": false
+    },
+    {
+      "viewport": "390x844",
+      "route": "settings",
+      "url": "/settings",
+      "topText": "设置",
+      "headings": [
+        {
+          "tag": "h2",
+          "cls": "sect-title",
+          "text": "告警规则"
+        }
+      ],
+      "hasFunctional": true
+    }
+  ],
+  "selectChecks": [
+    {
+      "viewport": "1440x900",
+      "reference": {
+        "default": {
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderTopColor": "rgba(255, 255, 255, 0.9)",
+          "borderTopWidth": "1px",
+          "borderRadius": "11px",
+          "height": "34px",
+          "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "fontSize": "14px",
+          "paddingLeft": "11px",
+          "boxShadow": "rgba(17, 24, 39, 0.06) 0px 0px 0px 1px, rgba(30, 50, 90, 0.06) 0px 1px 2px 0px inset, rgba(255, 255, 255, 0.7) 0px -1px 0px 0px inset",
+          "color": "rgb(15, 23, 42)",
+          "opacity": "1",
+          "cursor": "default"
+        },
+        "focus": {
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderTopColor": "rgba(255, 255, 255, 0.9)",
+          "borderTopWidth": "1px",
+          "borderRadius": "11px",
+          "height": "34px",
+          "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "fontSize": "14px",
+          "paddingLeft": "11px",
+          "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+          "color": "rgb(15, 23, 42)",
+          "opacity": "1",
+          "cursor": "default"
+        },
+        "disabled": {
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderTopColor": "rgba(255, 255, 255, 0.9)",
+          "borderTopWidth": "1px",
+          "borderRadius": "11px",
+          "height": "34px",
+          "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "fontSize": "14px",
+          "paddingLeft": "11px",
+          "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+          "color": "rgb(15, 23, 42)",
+          "opacity": "0.7",
+          "cursor": "default"
+        }
+      },
+      "filters": [
+        {
+          "label": "按状态筛选",
+          "cls": "select ff-inp",
+          "default": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "34px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(17, 24, 39, 0.06) 0px 0px 0px 1px, rgba(30, 50, 90, 0.06) 0px 1px 2px 0px inset, rgba(255, 255, 255, 0.7) 0px -1px 0px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "focus": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "34px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "disabled": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "34px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "0.7",
+            "cursor": "default"
+          }
+        },
+        {
+          "label": "按数据源筛选",
+          "cls": "select ff-inp",
+          "default": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "34px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(17, 24, 39, 0.06) 0px 0px 0px 1px, rgba(30, 50, 90, 0.06) 0px 1px 2px 0px inset, rgba(255, 255, 255, 0.7) 0px -1px 0px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "focus": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "34px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "disabled": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "34px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "0.7",
+            "cursor": "default"
+          }
+        },
+        {
+          "label": "按同步模式筛选",
+          "cls": "select ff-inp",
+          "default": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "34px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(17, 24, 39, 0.06) 0px 0px 0px 1px, rgba(30, 50, 90, 0.06) 0px 1px 2px 0px inset, rgba(255, 255, 255, 0.7) 0px -1px 0px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "focus": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "34px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "disabled": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "34px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "0.7",
+            "cursor": "default"
+          }
+        },
+        {
+          "label": "排序方式",
+          "cls": "select ff-inp",
+          "default": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "34px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(17, 24, 39, 0.06) 0px 0px 0px 1px, rgba(30, 50, 90, 0.06) 0px 1px 2px 0px inset, rgba(255, 255, 255, 0.7) 0px -1px 0px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "focus": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "34px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "disabled": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "34px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "0.7",
+            "cursor": "default"
+          }
+        }
+      ],
+      "screenshots": [
+        "E:\\SW Upload\\DATA2X Project\\data2x\\docs\\audit\\frontend-review-screenshots-remediation-final\\review-jobs-filter-1440x900-default.png",
+        "E:\\SW Upload\\DATA2X Project\\data2x\\docs\\audit\\frontend-review-screenshots-remediation-final\\review-jobs-filter-1440x900-focus.png",
+        "E:\\SW Upload\\DATA2X Project\\data2x\\docs\\audit\\frontend-review-screenshots-remediation-final\\review-jobs-filter-1440x900-disabled.png"
+      ]
+    },
+    {
+      "viewport": "390x844",
+      "reference": {
+        "default": {
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderTopColor": "rgba(255, 255, 255, 0.9)",
+          "borderTopWidth": "1px",
+          "borderRadius": "11px",
+          "height": "40px",
+          "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "fontSize": "14px",
+          "paddingLeft": "11px",
+          "boxShadow": "rgba(17, 24, 39, 0.06) 0px 0px 0px 1px, rgba(30, 50, 90, 0.06) 0px 1px 2px 0px inset, rgba(255, 255, 255, 0.7) 0px -1px 0px 0px inset",
+          "color": "rgb(15, 23, 42)",
+          "opacity": "1",
+          "cursor": "default"
+        },
+        "focus": {
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderTopColor": "rgba(255, 255, 255, 0.9)",
+          "borderTopWidth": "1px",
+          "borderRadius": "11px",
+          "height": "40px",
+          "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "fontSize": "14px",
+          "paddingLeft": "11px",
+          "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+          "color": "rgb(15, 23, 42)",
+          "opacity": "1",
+          "cursor": "default"
+        },
+        "disabled": {
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderTopColor": "rgba(255, 255, 255, 0.9)",
+          "borderTopWidth": "1px",
+          "borderRadius": "11px",
+          "height": "40px",
+          "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+          "fontSize": "14px",
+          "paddingLeft": "11px",
+          "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+          "color": "rgb(15, 23, 42)",
+          "opacity": "0.7",
+          "cursor": "default"
+        }
+      },
+      "filters": [
+        {
+          "label": "按状态筛选",
+          "cls": "select ff-inp",
+          "default": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "40px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(17, 24, 39, 0.06) 0px 0px 0px 1px, rgba(30, 50, 90, 0.06) 0px 1px 2px 0px inset, rgba(255, 255, 255, 0.7) 0px -1px 0px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "focus": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "40px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "disabled": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "40px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "0.7",
+            "cursor": "default"
+          }
+        },
+        {
+          "label": "按数据源筛选",
+          "cls": "select ff-inp",
+          "default": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "40px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(17, 24, 39, 0.06) 0px 0px 0px 1px, rgba(30, 50, 90, 0.06) 0px 1px 2px 0px inset, rgba(255, 255, 255, 0.7) 0px -1px 0px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "focus": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "40px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "disabled": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "40px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "0.7",
+            "cursor": "default"
+          }
+        },
+        {
+          "label": "按同步模式筛选",
+          "cls": "select ff-inp",
+          "default": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "40px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(17, 24, 39, 0.06) 0px 0px 0px 1px, rgba(30, 50, 90, 0.06) 0px 1px 2px 0px inset, rgba(255, 255, 255, 0.7) 0px -1px 0px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "focus": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "40px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "disabled": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "40px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "0.7",
+            "cursor": "default"
+          }
+        },
+        {
+          "label": "排序方式",
+          "cls": "select ff-inp",
+          "default": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "40px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(17, 24, 39, 0.06) 0px 0px 0px 1px, rgba(30, 50, 90, 0.06) 0px 1px 2px 0px inset, rgba(255, 255, 255, 0.7) 0px -1px 0px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "focus": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "40px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "1",
+            "cursor": "default"
+          },
+          "disabled": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderTopColor": "rgba(255, 255, 255, 0.9)",
+            "borderTopWidth": "1px",
+            "borderRadius": "11px",
+            "height": "40px",
+            "fontFamily": "\"Noto Sans SC\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+            "fontSize": "14px",
+            "paddingLeft": "11px",
+            "boxShadow": "rgba(47, 107, 255, 0.5) 0px 0px 0px 1px, rgba(47, 107, 255, 0.14) 0px 0px 0px 4px, rgba(30, 50, 90, 0.04) 0px 1px 2px 0px inset",
+            "color": "rgb(15, 23, 42)",
+            "opacity": "0.7",
+            "cursor": "default"
+          }
+        }
+      ],
+      "screenshots": [
+        "E:\\SW Upload\\DATA2X Project\\data2x\\docs\\audit\\frontend-review-screenshots-remediation-final\\review-jobs-filter-390x844-default.png",
+        "E:\\SW Upload\\DATA2X Project\\data2x\\docs\\audit\\frontend-review-screenshots-remediation-final\\review-jobs-filter-390x844-focus.png",
+        "E:\\SW Upload\\DATA2X Project\\data2x\\docs\\audit\\frontend-review-screenshots-remediation-final\\review-jobs-filter-390x844-disabled.png"
+      ]
+    }
+  ],
+  "completed_at": "2026-12-16T12:21:26.973Z",
+  "command": {
+    "script": "scripts/frontend_review_checks.mjs",
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "E:\\SW Upload\\DATA2X Project\\data2x\\scripts\\frontend_review_checks.mjs",
+      "--base=http://127.0.0.1:18877",
+      "--json=docs/audit/frontend-review-remediation-final.json",
+      "--shots=docs/audit/frontend-review-screenshots-remediation-final"
+    ],
+    "argv_masked": true,
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x"
+  },
+  "environment": {
+    "node": "v26.12.1",
+    "npm": "11.21.0",
+    "playwright": {
+      "version": "1.60.0-alpha-1774999321000",
+      "module": "playwright"
+    },
+    "os": {
+      "platform": "win32",
+      "type": "Windows_NT",
+      "release": "10.0.26100",
+      "version": "Windows Server 2025 Datacenter",
+      "arch": "x64",
+      "cpus": 16,
+      "total_memory_mb": 49152
+    },
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "cwd": "E:\\SW Upload\\DATA2X Project\\data2x",
+    "browser": {
+      "name": "Microsoft Edge (Playwright Chromium)",
+      "executable": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+      "version": "159.0.4402.55"
+    },
+    "context": {
+      "locale": "zh-CN",
+      "colorScheme": "light",
+      "viewports": [
+        "1440x900",
+        "390x844"
+      ],
+      "headless": true,
+      "gpu": "disabled (--disable-gpu; 不用于 GPU 性能结论)"
+    }
+  },
+  "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+  "git_branch": "main",
+  "worktree_clean": true,
+  "source_state": "clean",
+  "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "git_diff_bytes": 0,
+  "tracked_changed_files": [],
+  "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "untracked_files": [],
+  "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d",
+  "source_stable": true,
+  "source": {
+    "collected_at": "2026-12-16T12:20:43.696Z",
+    "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git_diff_bytes": 0,
+    "tracked_changed_files": [],
+    "untracked_files_count": 0,
+    "untracked_files": [],
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_definition": "sha256( 按 path 排序的 `${sha256}  ${path}\\n` 拼接 )",
+    "excluded_from_source_hash": [
+      "docs/audit/frontend-review-remediation-final.json",
+      "docs/audit/frontend-review-screenshots-remediation-final"
+    ],
+    "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d"
+  },
+  "source_end": {
+    "collected_at": "2026-12-16T12:21:28.750Z",
+    "git_head": "514ad58ebfd3188b6503a8cf59727faab0da1478",
+    "git_branch": "main",
+    "worktree_clean": true,
+    "source_state": "clean",
+    "git_diff_binary_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_fingerprint_sha256": "b01b7285a33a5a95b0dc6cc09dd4d716a36f6ec33fae55c359faa27598d6b22d",
+    "untracked_files_count": 0
+  },
+  "total": 80,
+  "passed": 80,
+  "failed": 0,
+  "exit_code": 0,
+  "checks": [
+    {
+      "id": "P2-02-REF-1440x900",
+      "name": "/jobs/new 存在可用于对比的全局 .select",
+      "ok": true,
+      "detail": "height=34px radius=11px"
+    },
+    {
+      "id": "P2-02-CLASS-1440x900-按状态筛选",
+      "name": "筛选「按状态筛选」使用全局 .select 类",
+      "ok": true,
+      "detail": "class=\"select ff-inp\""
+    },
+    {
+      "id": "P2-02-DEFAULT-1440x900-按状态筛选",
+      "name": "默认态材质与 /jobs/new .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-FOCUS-1440x900-按状态筛选",
+      "name": "focus 态 ring 与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-DISABLED-1440x900-按状态筛选",
+      "name": "disabled 态与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-HEIGHT-1440x900-按状态筛选",
+      "name": "触控/桌面高度满足（>=32px）",
+      "ok": true,
+      "detail": "height=34px"
+    },
+    {
+      "id": "P2-02-CLASS-1440x900-按数据源筛选",
+      "name": "筛选「按数据源筛选」使用全局 .select 类",
+      "ok": true,
+      "detail": "class=\"select ff-inp\""
+    },
+    {
+      "id": "P2-02-DEFAULT-1440x900-按数据源筛选",
+      "name": "默认态材质与 /jobs/new .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-FOCUS-1440x900-按数据源筛选",
+      "name": "focus 态 ring 与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-DISABLED-1440x900-按数据源筛选",
+      "name": "disabled 态与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-HEIGHT-1440x900-按数据源筛选",
+      "name": "触控/桌面高度满足（>=32px）",
+      "ok": true,
+      "detail": "height=34px"
+    },
+    {
+      "id": "P2-02-CLASS-1440x900-按同步模式筛选",
+      "name": "筛选「按同步模式筛选」使用全局 .select 类",
+      "ok": true,
+      "detail": "class=\"select ff-inp\""
+    },
+    {
+      "id": "P2-02-DEFAULT-1440x900-按同步模式筛选",
+      "name": "默认态材质与 /jobs/new .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-FOCUS-1440x900-按同步模式筛选",
+      "name": "focus 态 ring 与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-DISABLED-1440x900-按同步模式筛选",
+      "name": "disabled 态与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-HEIGHT-1440x900-按同步模式筛选",
+      "name": "触控/桌面高度满足（>=32px）",
+      "ok": true,
+      "detail": "height=34px"
+    },
+    {
+      "id": "P2-02-CLASS-1440x900-排序方式",
+      "name": "筛选「排序方式」使用全局 .select 类",
+      "ok": true,
+      "detail": "class=\"select ff-inp\""
+    },
+    {
+      "id": "P2-02-DEFAULT-1440x900-排序方式",
+      "name": "默认态材质与 /jobs/new .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-FOCUS-1440x900-排序方式",
+      "name": "focus 态 ring 与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-DISABLED-1440x900-排序方式",
+      "name": "disabled 态与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-HEIGHT-1440x900-排序方式",
+      "name": "触控/桌面高度满足（>=32px）",
+      "ok": true,
+      "detail": "height=34px"
+    },
+    {
+      "id": "P2-02-NO-PAGEERR-1440x900",
+      "name": "Jobs 页面无 pageerror",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "P3-01-DUP-1440x900-dashboard",
+      "name": "页面内标题不与顶栏 h1「概览」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-1440x900-connections",
+      "name": "页面内标题不与顶栏 h1「连接管理」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-1440x900-catalog",
+      "name": "页面内标题不与顶栏 h1「资产目录」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-FUNCTIONAL-1440x900-catalog",
+      "name": "保留功能性页内标题（与顶栏不同文案）",
+      "ok": true,
+      "detail": "\"表资产与治理\""
+    },
+    {
+      "id": "P3-01-DUP-1440x900-health",
+      "name": "页面内标题不与顶栏 h1「数据健康」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-FUNCTIONAL-1440x900-health",
+      "name": "保留功能性页内标题（与顶栏不同文案）",
+      "ok": true,
+      "detail": "\"巡检总览与数据契约\" | \"巡检对象\""
+    },
+    {
+      "id": "P3-01-DUP-1440x900-jobs",
+      "name": "页面内标题不与顶栏 h1「同步任务」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-FUNCTIONAL-1440x900-jobs",
+      "name": "保留功能性页内标题（与顶栏不同文案）",
+      "ok": true,
+      "detail": "\"任务编排与调度\""
+    },
+    {
+      "id": "P3-01-DUP-1440x900-runs",
+      "name": "页面内标题不与顶栏 h1「运行监控」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-1440x900-mv",
+      "name": "页面内标题不与顶栏 h1「物化视图」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-FUNCTIONAL-1440x900-mv",
+      "name": "保留功能性页内标题（与顶栏不同文案）",
+      "ok": true,
+      "detail": "\"Doris 物化视图作业\""
+    },
+    {
+      "id": "P3-01-DUP-1440x900-lineage",
+      "name": "页面内标题不与顶栏 h1「血缘」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-1440x900-modeling",
+      "name": "页面内标题不与顶栏 h1「建模台」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-1440x900-dataapi",
+      "name": "页面内标题不与顶栏 h1「数据接口」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-1440x900-metrics",
+      "name": "页面内标题不与顶栏 h1「指标（语义层）」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-1440x900-quality",
+      "name": "页面内标题不与顶栏 h1「数据质量」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-1440x900-notify",
+      "name": "页面内标题不与顶栏 h1「推送设置」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-1440x900-settings",
+      "name": "页面内标题不与顶栏 h1「设置」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P2-02-REF-390x844",
+      "name": "/jobs/new 存在可用于对比的全局 .select",
+      "ok": true,
+      "detail": "height=40px radius=11px"
+    },
+    {
+      "id": "P2-02-CLASS-390x844-按状态筛选",
+      "name": "筛选「按状态筛选」使用全局 .select 类",
+      "ok": true,
+      "detail": "class=\"select ff-inp\""
+    },
+    {
+      "id": "P2-02-DEFAULT-390x844-按状态筛选",
+      "name": "默认态材质与 /jobs/new .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-FOCUS-390x844-按状态筛选",
+      "name": "focus 态 ring 与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-DISABLED-390x844-按状态筛选",
+      "name": "disabled 态与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-HEIGHT-390x844-按状态筛选",
+      "name": "触控/桌面高度满足（>=40px）",
+      "ok": true,
+      "detail": "height=40px"
+    },
+    {
+      "id": "P2-02-CLASS-390x844-按数据源筛选",
+      "name": "筛选「按数据源筛选」使用全局 .select 类",
+      "ok": true,
+      "detail": "class=\"select ff-inp\""
+    },
+    {
+      "id": "P2-02-DEFAULT-390x844-按数据源筛选",
+      "name": "默认态材质与 /jobs/new .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-FOCUS-390x844-按数据源筛选",
+      "name": "focus 态 ring 与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-DISABLED-390x844-按数据源筛选",
+      "name": "disabled 态与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-HEIGHT-390x844-按数据源筛选",
+      "name": "触控/桌面高度满足（>=40px）",
+      "ok": true,
+      "detail": "height=40px"
+    },
+    {
+      "id": "P2-02-CLASS-390x844-按同步模式筛选",
+      "name": "筛选「按同步模式筛选」使用全局 .select 类",
+      "ok": true,
+      "detail": "class=\"select ff-inp\""
+    },
+    {
+      "id": "P2-02-DEFAULT-390x844-按同步模式筛选",
+      "name": "默认态材质与 /jobs/new .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-FOCUS-390x844-按同步模式筛选",
+      "name": "focus 态 ring 与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-DISABLED-390x844-按同步模式筛选",
+      "name": "disabled 态与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-HEIGHT-390x844-按同步模式筛选",
+      "name": "触控/桌面高度满足（>=40px）",
+      "ok": true,
+      "detail": "height=40px"
+    },
+    {
+      "id": "P2-02-CLASS-390x844-排序方式",
+      "name": "筛选「排序方式」使用全局 .select 类",
+      "ok": true,
+      "detail": "class=\"select ff-inp\""
+    },
+    {
+      "id": "P2-02-DEFAULT-390x844-排序方式",
+      "name": "默认态材质与 /jobs/new .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-FOCUS-390x844-排序方式",
+      "name": "focus 态 ring 与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-DISABLED-390x844-排序方式",
+      "name": "disabled 态与 .select 一致",
+      "ok": true,
+      "detail": "all equal"
+    },
+    {
+      "id": "P2-02-HEIGHT-390x844-排序方式",
+      "name": "触控/桌面高度满足（>=40px）",
+      "ok": true,
+      "detail": "height=40px"
+    },
+    {
+      "id": "P2-02-NO-PAGEERR-390x844",
+      "name": "Jobs 页面无 pageerror",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "P3-01-DUP-390x844-dashboard",
+      "name": "页面内标题不与顶栏 h1「概览」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-390x844-connections",
+      "name": "页面内标题不与顶栏 h1「连接管理」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-390x844-catalog",
+      "name": "页面内标题不与顶栏 h1「资产目录」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-FUNCTIONAL-390x844-catalog",
+      "name": "保留功能性页内标题（与顶栏不同文案）",
+      "ok": true,
+      "detail": "\"表资产与治理\""
+    },
+    {
+      "id": "P3-01-DUP-390x844-health",
+      "name": "页面内标题不与顶栏 h1「数据健康」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-FUNCTIONAL-390x844-health",
+      "name": "保留功能性页内标题（与顶栏不同文案）",
+      "ok": true,
+      "detail": "\"巡检总览与数据契约\" | \"巡检对象\""
+    },
+    {
+      "id": "P3-01-DUP-390x844-jobs",
+      "name": "页面内标题不与顶栏 h1「同步任务」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-FUNCTIONAL-390x844-jobs",
+      "name": "保留功能性页内标题（与顶栏不同文案）",
+      "ok": true,
+      "detail": "\"任务编排与调度\""
+    },
+    {
+      "id": "P3-01-DUP-390x844-runs",
+      "name": "页面内标题不与顶栏 h1「运行监控」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-390x844-mv",
+      "name": "页面内标题不与顶栏 h1「物化视图」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-FUNCTIONAL-390x844-mv",
+      "name": "保留功能性页内标题（与顶栏不同文案）",
+      "ok": true,
+      "detail": "\"Doris 物化视图作业\""
+    },
+    {
+      "id": "P3-01-DUP-390x844-lineage",
+      "name": "页面内标题不与顶栏 h1「血缘」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-390x844-modeling",
+      "name": "页面内标题不与顶栏 h1「建模台」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-390x844-dataapi",
+      "name": "页面内标题不与顶栏 h1「数据接口」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-390x844-metrics",
+      "name": "页面内标题不与顶栏 h1「指标（语义层）」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-390x844-quality",
+      "name": "页面内标题不与顶栏 h1「数据质量」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-390x844-notify",
+      "name": "页面内标题不与顶栏 h1「推送设置」重复",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3-01-DUP-390x844-settings",
+      "name": "页面内标题不与顶栏 h1「设置」重复",
+      "ok": true,
+      "detail": "ok"
+    }
+  ],
+  "failures": []
+}

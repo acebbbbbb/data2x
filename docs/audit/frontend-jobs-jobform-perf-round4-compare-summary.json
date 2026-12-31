@@ -1,0 +1,29 @@
+{
+  "compare_schema": "data2x.frontend-jobs-jobform-perf-round4-compare-summary/v1",
+  "generated_at": "2026-12-17T04:19:37.341Z",
+  "code_head": "9465bf6750d4d7fbf9527ac773ac8a9f84ea6aa0",
+  "files": [
+    "docs/audit/frontend-jobs-perf-round4-compare.json",
+    "docs/audit/frontend-jobs-perf-round4-compare.md",
+    "docs/audit/frontend-jobform-perf-round4-compare.json",
+    "docs/audit/frontend-jobform-perf-round4-compare.md"
+  ],
+  "after_evidence": [
+    "docs/audit/frontend-jobs-perf-round4-after.json",
+    "docs/audit/frontend-jobform-perf-round4-after.json"
+  ],
+  "baseline_evidence": [
+    "docs/audit/frontend-jobs-perf-round4-baseline.json",
+    "docs/audit/frontend-jobform-perf-round4-baseline.json"
+  ],
+  "traces": {
+    "jobs": "docs/audit/frontend-perf-round4-traces/jobs/",
+    "jobform": "docs/audit/frontend-perf-round4-traces/jobform/",
+    "counts": {
+      "jobs_baseline": 40,
+      "jobs_after": 40,
+      "jobform_baseline": 25,
+      "jobform_after": 25
+    }
+  }
+}
