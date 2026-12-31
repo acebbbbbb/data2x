@@ -189,6 +189,31 @@ async fn stop(
     State(st): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<serde_json::Value>, crate::error::ApiError> {
+    // 还在队列里（PENDING）的运行：直接标 STOPPED，派发器就不会再启动它。
+    // 先处理 PENDING 再处理 RUNNING，避免和派发器的 PENDING→RUNNING 抢占交错。
+    let pending_job: Option<i64> =
+        sqlx::query_scalar("SELECT job_id FROM run WHERE id = ? AND status = 'PENDING'")
+            .bind(id)
+            .fetch_optional(&st.db)
+            .await
+            .api_err()?;
+    if let Some(job_id) = pending_job {
+        let n = sqlx::query(
+            "UPDATE run SET status='STOPPED', finished_at=? WHERE id=? AND status='PENDING'",
+        )
+        .bind(crate::db::now())
+        .bind(id)
+        .execute(&st.db)
+        .await
+        .api_err()?
+        .rows_affected();
+        if n == 1 {
+            st.running.lock().await.remove(&job_id);
+            return Ok(Json(
+                serde_json::json!({ "ok": true, "stopped_jobs": 0 }),
+            ));
+        }
+    }
     // 先标记，运行中会把 SeaTunnel 作业一起停掉
     sqlx::query("UPDATE run SET status='STOPPED', finished_at=? WHERE id=? AND status='RUNNING'")
         .bind(crate::db::now())

@@ -214,6 +214,11 @@ pub async fn init(role: &str, spawn_scheduler: bool) -> anyhow::Result<AppState>
     };
     // P1-01：执行角色（all/executor）启动周期性过期租约回收；其他角色为空操作。
     crate::engine::lease::spawn_reaper(state.db.clone(), &state.cfg.role);
+    // 持久化资源队列派发器：只有真正执行运行的角色需要（单体 all / 执行器 executor）。
+    #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
+    if matches!(state.cfg.role.as_str(), "all" | "executor") {
+        crate::engine::runner::spawn_dispatcher(state.clone());
+    }
     // 建模台自举：只属于 modeling（以及启用全部 feature 的单体 all）；
     // control 也会编译 modeling 的 base_dir 供血缘/备份使用，但无需在这里初始化 dbt。
     #[cfg(feature = "svc_modeling")]

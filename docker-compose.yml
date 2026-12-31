@@ -57,6 +57,9 @@ services:
       # on = 仅 all/control 接受（非 control 即使 on 也拒绝并记 cron disabled role=...）；
       # off = 彻底关闭容器内调度器（手工触发运行不受影响）。
       DATA2X_ENABLE_CRON: "${DATA2X_ENABLE_CRON:-auto}"
+      # 每天保留给 04:00 对账/全量补数的维护窗口（本地时间，逗号分隔；off 关闭）。
+      # 窗口内只放行补数/刷新任务，每小时定时任务留在持久化队列 PENDING，窗口结束再按顺序跑。
+      DATA2X_CRON_QUIET: "${DATA2X_CRON_QUIET:-04:00-05:00}"
       # P2-11 种子导入（见上）；不在仓库/镜像里放任何真实种子。
       DATA2X_SEED_MANIFEST: "${DATA2X_SEED_MANIFEST:-}"
       DATA2X_SEED_REQUIRE_MANIFEST: "${DATA2X_SEED_REQUIRE_MANIFEST:-0}"

@@ -11,7 +11,8 @@
 #   DATA2X_DORIS_HOST / DATA2X_DORIS_PORT(默认 9030) / DATA2X_DORIS_USER /
 #   DATA2X_DORIS_PASSWORD / DATA2X_DORIS_DB(默认 SAPDATA)
 # 未配置时脚本会在 04:00 以明确配置错误退出，并由 cron_notify 告警（fail-closed）。
-# 可选：DATA2X_VERIFY_JOBS 覆盖对账任务列表；DATA2X_VERIFY_MAX_TABLE_ROWS 覆盖行数上限。
+# 可选：DATA2X_VERIFY_JOBS 覆盖对账任务列表（默认 all=所有启用且带表配置的任务）；
+#       DATA2X_VERIFY_MAX_TABLE_ROWS 覆盖自动补数行数上限（超过只报不补）。
 SHELL=/bin/bash
 PATH=/usr/local/bin:/usr/bin:/bin:/app/venv/bin
 TZ=Asia/Shanghai
@@ -19,7 +20,9 @@ PYTHONUTF8=1
 PYTHONIOENCODING=utf-8
 
 # 每天 04:00 对账（只读校验，不写库；--sync 只同步确实不一致的表）
-0 4 * * * /usr/local/bin/data2x-cron-run verify -- /app/venv/bin/python /app/tools-runtime/cron_notify.py --job verify --name 对账 --log /data/verify-$(date +%Y%m%d).log -- /app/venv/bin/python /app/tools-runtime/verify_sync.py --jobs "${DATA2X_VERIFY_JOBS:-179,180,181,182,183,184,185,186,187,188,189,190,193,201,382,383,384,392}" --sync --max-table-rows "${DATA2X_VERIFY_MAX_TABLE_ROWS:-2000000}"
+# 04:00-05:00 是服务端维护窗口（DATA2X_CRON_QUIET 默认值）：每小时同步只入队不执行，
+# 补数/刷新任务（refresh_table 传 priority=100）优先放行；请勿把窗口关掉或改到与对账冲突。
+0 4 * * * /usr/local/bin/data2x-cron-run verify -- /app/venv/bin/python /app/tools-runtime/cron_notify.py --job verify --name 对账 --log /data/verify-$(date +%Y%m%d).log -- /app/venv/bin/python /app/tools-runtime/verify_sync.py --jobs "${DATA2X_VERIFY_JOBS:-all}" --sync --max-table-rows "${DATA2X_VERIFY_MAX_TABLE_ROWS:-2000000}"
 
 # 每 10 分钟刷新两张快照表（Doris，仍然只在 control/all 的 cron 里跑）
 */10 * * * * /usr/local/bin/data2x-cron-run snaps -- /app/venv/bin/python /app/tools-runtime/cron_notify.py --job snaps --name 刷快照 --log /data/refresh_snaps-$(date +%Y%m%d).log -- /app/venv/bin/python /app/tools-runtime/refresh_snaps.py

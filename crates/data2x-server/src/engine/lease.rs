@@ -293,6 +293,113 @@ pub enum AcquireOutcome {
     Busy { key: ResKey, holder: LeaseHolder },
 }
 
+/// 队列派发用：抢资源租约并把 PENDING 运行置为 RUNNING 的结果。
+#[derive(Debug)]
+pub enum StartOutcome {
+    Started,
+    Busy { key: ResKey, holder: LeaseHolder },
+    /// 运行已不在 PENDING（被停止/被别处启动），本次不启动。
+    NotPending,
+}
+
+/// 在同一个 `BEGIN IMMEDIATE` 事务里：回收过期租约 → 检查资源是否空闲 →
+/// 把 run 从 PENDING 改成 RUNNING → 写入全部资源租约。
+///
+/// 为什么不能先 `acquire_resources` 再把 run 改成 RUNNING：两者分属两个事务时，
+/// 中间那一瞬间 run 还是 PENDING 却已经持有 resource_lease，reaper 的
+/// 「run_id 不在 RUNNING 集合里就是孤儿租约」会把它删掉，运行就裸奔了。
+pub async fn acquire_and_start(
+    pool: &SqlitePool,
+    keys: &[ResKey],
+    run_id: i64,
+    owner: &str,
+    lease_ms: i64,
+) -> Result<StartOutcome> {
+    if keys.is_empty() {
+        bail!("资源键为空，拒绝启动（P1-07 fail-closed）");
+    }
+    let now = now_ms();
+    let lease_until = now.saturating_add(lease_ms.max(1));
+    let mut conn = pool.acquire().await.context("获取资源租约连接失败")?;
+    sqlx::query("BEGIN IMMEDIATE")
+        .execute(&mut *conn)
+        .await
+        .context("开始资源租约事务失败")?;
+    let result: Result<StartOutcome> = async {
+        let _ = reconcile_tx(&mut conn, now).await?;
+        for key in keys {
+            let holder = sqlx::query(
+                "SELECT run_id, owner, lease_until FROM resource_lease WHERE res_key = ? AND lease_until > ?",
+            )
+            .bind(key.storage_key())
+            .bind(now)
+            .fetch_optional(&mut *conn)
+            .await
+            .with_context(|| format!("检查资源租约失败（{key}）"))?;
+            if let Some(h) = holder {
+                let holder = LeaseHolder {
+                    run_id: h.get("run_id"),
+                    owner: h.get("owner"),
+                    lease_until: h.get("lease_until"),
+                };
+                if holder.run_id == run_id && holder.owner == owner {
+                    continue;
+                }
+                return Ok(StartOutcome::Busy {
+                    key: key.clone(),
+                    holder,
+                });
+            }
+        }
+        let n = sqlx::query(
+            "UPDATE run SET status='RUNNING', owner=?, heartbeat_at=?, lease_until=? \
+             WHERE id=? AND status='PENDING'",
+        )
+        .bind(owner)
+        .bind(now)
+        .bind(lease_until)
+        .bind(run_id)
+        .execute(&mut *conn)
+        .await
+        .context("把队列中的运行置为 RUNNING 失败")?
+        .rows_affected();
+        if n != 1 {
+            return Ok(StartOutcome::NotPending);
+        }
+        for key in keys {
+            sqlx::query(
+                "INSERT INTO resource_lease (res_key, run_id, owner, lease_until, acquired_at) \
+                 VALUES (?,?,?,?,?) \
+                 ON CONFLICT(res_key) DO UPDATE SET run_id=excluded.run_id, owner=excluded.owner, \
+                 lease_until=excluded.lease_until, acquired_at=excluded.acquired_at",
+            )
+            .bind(key.storage_key())
+            .bind(run_id)
+            .bind(owner)
+            .bind(lease_until)
+            .bind(now)
+            .execute(&mut *conn)
+            .await
+            .with_context(|| format!("写入资源租约失败（{key}）"))?;
+        }
+        Ok(StartOutcome::Started)
+    }
+    .await;
+    match result {
+        Ok(outcome) => {
+            sqlx::query("COMMIT")
+                .execute(&mut *conn)
+                .await
+                .context("提交资源租约事务失败")?;
+            Ok(outcome)
+        }
+        Err(e) => {
+            let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+            Err(e)
+        }
+    }
+}
+
 /// 在 `BEGIN IMMEDIATE` 事务里为 `run_id` 一次抢占 `keys` 全部资源租约。
 ///
 /// 先回收过期租约（与 reaper 同一套逻辑），再检查是否有未过期的他人持有者；
@@ -697,6 +804,52 @@ mod tests {
             .expect("赢家应持有未过期租约");
         assert!(holder.owner == "exec-a" || holder.owner == "exec-b");
         let _ = std::fs::remove_file(path);
+    }
+
+    /// 资源队列：抢租约与 PENDING→RUNNING 必须在同一事务里完成；
+    /// 资源被占时保持 PENDING，已不是 PENDING 的运行返回 NotPending。
+    #[tokio::test]
+    async fn acquire_and_start_promotes_only_pending_runs() {
+        let p = mem().await;
+        insert_run(&p, 1, "", "PENDING", None).await;
+        insert_run(&p, 2, "", "PENDING", None).await;
+        let keys = [key()];
+
+        let out = acquire_and_start(&p, &keys, 1, "exec-a", 60_000)
+            .await
+            .unwrap();
+        assert!(matches!(out, StartOutcome::Started));
+        let st: String = sqlx::query_scalar("SELECT status FROM run WHERE id=1")
+            .fetch_one(&p)
+            .await
+            .unwrap();
+        let owner: String = sqlx::query_scalar("SELECT owner FROM run WHERE id=1")
+            .fetch_one(&p)
+            .await
+            .unwrap();
+        assert_eq!((st.as_str(), owner.as_str()), ("RUNNING", "exec-a"));
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM resource_lease")
+            .fetch_one(&p)
+            .await
+            .unwrap();
+        assert_eq!(n, 1);
+
+        // 资源被 #1 占着：#2 必须留在队列里
+        let out = acquire_and_start(&p, &keys, 2, "exec-b", 60_000)
+            .await
+            .unwrap();
+        assert!(matches!(out, StartOutcome::Busy { .. }));
+        let st2: String = sqlx::query_scalar("SELECT status FROM run WHERE id=2")
+            .fetch_one(&p)
+            .await
+            .unwrap();
+        assert_eq!(st2, "PENDING");
+
+        // 已经 RUNNING 的 #1 不能被再次置成 RUNNING
+        let out = acquire_and_start(&p, &keys, 1, "exec-a", 60_000)
+            .await
+            .unwrap();
+        assert!(matches!(out, StartOutcome::NotPending));
     }
 
     /// P1-07：同进程内拿不到不代表永远拿不到——owner 完成后释放，其他 executor 可立即接管；

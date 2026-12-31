@@ -73,12 +73,12 @@ def hana_count(conn, table, where):
     return int(rows[0][0]) if rows and rows[0] else 0
 
 
-def doris_count(table, where=""):
+def doris_count(table, where="", db="SAPDATA"):
     """Doris 行数：连接参数只来自环境变量（见 _d2x_doris.py）。"""
     cn = _d2x_doris.connect(timeout=30)
     try:
         cur = cn.cursor()
-        q = "select count(*) from `%s`" % table
+        q = "select count(*) from `%s`.`%s`" % (db or "SAPDATA", table)
         if where:
             q += " where " + _d2x_params.to_doris(_d2x_params.render(where))
         cur.execute(q)
@@ -87,22 +87,64 @@ def doris_count(table, where=""):
         cn.close()
 
 
-def collect(job_ids, only):
+def all_enabled_jobs():
+    """所有启用且带表配置的任务。对账范围 = 平台当前真正会同步的全部表口径。"""
+    js = api("/api/jobs")
+    if not isinstance(js, list):
+        raise RuntimeError("读取任务列表返回的不是数组：%s" % str(js)[:200])
+    return sorted(int(j["id"]) for j in js
+                  if j.get("enabled") and (j.get("tables") or []))
+
+
+def source_count(row):
+    """按源连接类型生成 count(*) SQL；HANA 用 SAPHANADB 双引号，MySQL 用反引号库表。"""
+    kind = (row.get("kind") or "hana").lower()
+    cond = (row.get("where") or "").strip()
+    schema = row.get("schema") or ""
+    if kind == "hana":
+        sql = 'select count(*) from "%s"."%s"' % (schema or "SAPHANADB", row["src"])
+        if cond:
+            sql += " where " + _d2x_params.render(cond)
+    elif kind in ("mysql", "doris", "starrocks", "mariadb"):
+        tbl = ("`%s`.`%s`" % (schema, row["src"])) if schema else ("`%s`" % row["src"])
+        sql = "select count(*) from " + tbl
+        if cond:
+            sql += " where " + _d2x_params.render(cond)
+    else:
+        raise RuntimeError("不支持的源连接类型：%s（conn #%s）" % (kind, row.get("conn")))
+    qs = urllib.parse.urlencode({"conn": row["conn"], "sql": sql, "limit": 1})
+    with _d2x_auth.urlopen(BASE + "/api/probe/rows?" + qs, timeout=900) as r:
+        rows = json.loads(r.read().decode()).get("rows") or []
+    return int(rows[0][0]) if rows and rows[0] else 0
+
+
+def collect(job_ids, only, kinds=None):
     out = []
+    seen = set()
+    kinds = kinds or {}
     for jid in job_ids:
         job = api("/api/jobs/%d" % jid)
         conn = job.get("source_conn_id")
         for t in job.get("tables") or []:
             src = t.get("source_table")
+            dst = t.get("target_table") or src
             if only and src.upper() not in only:
                 continue
-            if any(o["dst"] == (t.get("target_table") or src) for o in out):
-                continue  # 同一张表出现在多个任务里（例如 113 的单号增量），只按第一个算
+            # 同一张表可能被多个任务按不同口径维护（如 BSEG 的昨日/月度/年度、
+            # ACDOCA 的本月/上月/年度）：每个任务的口径都要分别对账，不能只留第一个。
+            key = (jid, dst)
+            if key in seen:
+                continue
+            seen.add(key)
             out.append({
                 "job": jid,
                 "conn": conn,
+                "kind": (kinds.get(conn) or "hana").lower(),
+                "schema": t.get("source_schema") or "",
                 "src": src,
-                "dst": t.get("target_table") or src,
+                "dst": dst,
+                "target_db": job.get("target_db") or "",
+                "cron": job.get("cron") or "",
                 "where": t.get("where_condition") or "",
             })
     return out
@@ -130,14 +172,34 @@ def unresolved_after_sync(bad, fixed):
     之前的退出码只看补数前的 bad：--sync 成功补完 JCDS 后仍 return 2，
     导致 cron_notify 在「已经自动修好」的情况下继续累计失败并告警。
     """
-    fixed_ok = {f.get("table") for f in fixed if f.get("ok")}
-    return [r for r in bad if r.get("verdict") == "ERROR" or r.get("dst") not in fixed_ok]
+    fixed_ok = {(f.get("job"), f.get("table")) for f in fixed if f.get("ok")}
+    return [r for r in bad
+            if r.get("verdict") == "ERROR" or (r.get("job"), r.get("dst")) not in fixed_ok]
+
+
+def tolerance(h, cron):
+    """按任务触发频率给容差：源端是活库，低频任务到下次触发前漂移会累积。
+
+    每小时/日内多次 0.2%、每天固定时刻 0.5%、周/月任务 1%；下限 1000 行。
+    这只影响「是否算 SHORT/OVER」，不改变按任务 WHERE 口径对账的事实。
+    """
+    parts = (cron or "").split()
+    if len(parts) != 5:
+        return max(1000, h // 500)
+    _minute, hour, dom, _month, dow = parts
+    if dow != "*" or dom != "*":
+        denom = 100  # 周/月任务
+    elif hour == "*" or any(ch in hour for ch in "*/,-"):
+        denom = 500  # 每小时/日内多次
+    else:
+        denom = 200  # 每天固定时刻
+    return max(1000, h // denom)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--jobs", default="179,180,181,182,183,184,185,186,187,188,189,190,193,201,382,383,384,392",
-                    help="对账这些任务的表（默认=当前 18 个底表任务）")
+    ap.add_argument("--jobs", default="all",
+                    help="对账这些任务；all（默认）=所有启用且带表的任务，也可逗号分隔任务号")
     ap.add_argument("--only", default="")
     ap.add_argument("--sync", action="store_true", help="对不齐的表逐张重灌")
     ap.add_argument("--parallel", type=int, default=1)
@@ -145,7 +207,7 @@ def main():
                     help="只自动补行数小于这个值的表（0=不限制）")
     a = ap.parse_args()
 
-    # 配置缺失时尽早给出单条清晰错误（不要把 18 张表都刷成 ERROR）
+    # 配置缺失时尽早给出单条清晰错误（不要把整轮表都刷成 ERROR）
     try:
         _d2x_doris.settings()
     except _d2x_doris.DorisConfigError as e:
@@ -161,23 +223,43 @@ def main():
         print("读运行列表失败（不影响对账）：%s" % e, flush=True)
 
     only = {s.strip().upper() for s in a.only.split(",") if s.strip()}
-    jobs = [int(s) for s in a.jobs.split(",") if s.strip()]
-    rows = collect(jobs, only)
-    print("待对账 %d 张表（job %s）" % (len(rows), a.jobs), flush=True)
+    try:
+        kinds = {int(c["id"]): (c.get("kind") or "hana").lower()
+                 for c in api("/api/connections") if isinstance(c, dict) and c.get("id") is not None}
+    except Exception as e:
+        print("读连接列表失败（按 HANA 处理）：%s" % e, flush=True)
+        kinds = {}
+    if a.jobs.strip().lower() in ("all", "*"):
+        try:
+            jobs = all_enabled_jobs()
+        except Exception as e:
+            print("[verify_sync] 读取任务列表失败：%s" % e, file=sys.stderr, flush=True)
+            return 2
+        job_label = "all(%d)" % len(jobs)
+    else:
+        jobs = sorted({int(s) for s in a.jobs.split(",") if s.strip()})
+        job_label = a.jobs
+    rows = collect(jobs, only, kinds)
+    # 同一张目标表可能被多个任务按不同口径维护；日志/报告里加 #job 区分
+    counts = {}
+    for r in rows:
+        counts[r["dst"]] = counts.get(r["dst"], 0) + 1
+    for r in rows:
+        r["label"] = r["dst"] if counts.get(r["dst"], 0) <= 1 else "%s#%s" % (r["dst"], r["job"])
+    print("待对账 %d 个任务口径（job %s）" % (len(rows), job_label), flush=True)
 
     t0 = time.time()
     res = []
     for i, r in enumerate(rows, 1):
         try:
-            h = hana_count(r["conn"], r["src"], r["where"])
-            d = doris_count(r["dst"], r["where"])
+            h = source_count(r)
+            d = doris_count(r["dst"], r["where"], r.get("target_db"))
         except Exception as e:  # 单张表失败不该中断整轮
             res.append(dict(r, hana=None, doris=None, diff=None, verdict="ERROR", note=str(e)[:200]))
-            print("[%d/%d] %-14s ERROR %s" % (i, len(rows), r["dst"], str(e)[:80]), flush=True)
+            print("[%d/%d] %-14s ERROR %s" % (i, len(rows), r["label"], str(e)[:80]), flush=True)
             continue
-        # 容差按 0.2% 算（下限 1000 行）：源端是活库，两次对账之间一直在新增。
-        # 用 0.1%（h//1000）会漏掉真缺口，用 0.001% 又会天天把「几小时的增量」当缺口全量重灌。
-        tol = max(1000, h // 500)  # 下限 1000、上限 0.2%：整点全量重灌的表在「两次计数之间」会有窗口边界漂移
+        # 容差按任务频率算（下限 1000 行）：小时/日内多次 0.2%、每天 0.5%、周/月 1%。
+        tol = tolerance(h, r.get("cron"))
         diff = d - h
         if abs(diff) <= tol:
             v = "OK"
@@ -187,32 +269,34 @@ def main():
             v = "OVER"
         res.append(dict(r, hana=h, doris=d, diff=diff, tol=tol, verdict=v))
         print("[%d/%d] %-14s HANA %12s  Doris %12s  差 %+9d  %s"
-              % (i, len(rows), r["dst"], format(h, ","), format(d, ","), diff, v), flush=True)
+              % (i, len(rows), r["label"], format(h, ","), format(d, ","), diff, v), flush=True)
 
     bad = [r for r in res if r["verdict"] in ("SHORT", "OVER", "ERROR")]
-    print("\n对账完成：%d 张，%d 张不一致，耗时 %.0f 秒" % (len(res), len(bad), time.time() - t0), flush=True)
+    print("\n对账完成：%d 个口径，%d 个不一致，耗时 %.0f 秒" % (len(res), len(bad), time.time() - t0), flush=True)
 
     fixed = []
     if a.sync and bad:
         print("\n开始补数（探针表 + 原子换表）：", flush=True)
         for i, r in enumerate(bad, 1):
             if r["verdict"] == "ERROR":
-                print("[%d/%d] %s 跳过（对账本身失败）" % (i, len(bad), r["dst"]), flush=True)
+                print("[%d/%d] %s 跳过（对账本身失败）" % (i, len(bad), r["label"]), flush=True)
                 continue
             if ("刷新·%s" % r["dst"]) in busy:
-                print("[%d/%d] %s 跳过（正在刷新的任务里）" % (i, len(bad), r["dst"]), flush=True)
+                print("[%d/%d] %s 跳过（正在刷新的任务里）" % (i, len(bad), r["label"]), flush=True)
                 continue
             if a.max_table_rows and (r.get("hana") or 0) > a.max_table_rows:
-                print("[%d/%d] %s 跳过（%s 行 > 上限）" % (i, len(bad), r["dst"], format(r["hana"], ",")), flush=True)
+                print("[%d/%d] %s 跳过（%s 行 > 上限）" % (i, len(bad), r["label"], format(r["hana"], ",")), flush=True)
                 continue
-            print("[%d/%d] 重灌 %s（缺 %+d 行）…" % (i, len(bad), r["dst"], r["diff"]), flush=True)
+            direction = "多" if r["diff"] > 0 else "少"
+            print("[%d/%d] 重灌 %s（Doris 比 HANA %s %d 行）…"
+                  % (i, len(bad), r["label"], direction, abs(r["diff"])), flush=True)
             ok, note = sync_one(r)
-            fixed.append(dict(table=r["dst"], ok=ok, note=note))
+            fixed.append(dict(table=r["dst"], job=r["job"], label=r["label"], ok=ok, note=note))
             print("      → %s %s" % ("成功" if ok else "失败", note), flush=True)
 
     unresolved = unresolved_after_sync(bad, fixed) if bad else []
     if bad:
-        print("补数后未解决：%d 张" % len(unresolved), flush=True)
+        print("补数后未解决：%d 个" % len(unresolved), flush=True)
 
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     payload = {"at": datetime.now().isoformat(timespec="seconds"), "elapsed_s": round(time.time() - t0),
@@ -228,16 +312,16 @@ def main():
              "| 表 | HANA | Doris | 差 | 判定 |", "|---|---|---|---|---|"]
     for r in res:
         if r["verdict"] == "ERROR":
-            lines.append("| `%s` | — | — | — | ERROR |" % r["dst"])
+            lines.append("| `%s` | — | — | — | ERROR |" % r["label"])
             continue
         lines.append("| `%s` | %s | %s | %+d | %s |"
-                     % (r["dst"], format(r["hana"], ","), format(r["doris"], ","), r["diff"], r["verdict"]))
+                     % (r["label"], format(r["hana"], ","), format(r["doris"], ","), r["diff"], r["verdict"]))
     if fixed:
         lines += ["", "## 补数结果", "", "| 表 | 结果 | 备注 |", "|---|---|---|"]
         for f in fixed:
-            lines.append("| `%s` | %s | %s |" % (f["table"], "成功" if f["ok"] else "失败", f["note"]))
+            lines.append("| `%s` | %s | %s |" % (f.get("label", f["table"]), "成功" if f["ok"] else "失败", f["note"]))
     if bad:
-        lines += ["", "补数后未解决：**%d 张**" % len(unresolved)]
+        lines += ["", "补数后未解决：**%d 个**" % len(unresolved)]
     try:
         with open(os.path.join(DATA, "_verify_sync.md"), "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")

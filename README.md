@@ -2388,11 +2388,15 @@ errCode = 2, detailMessage = String Type should not be used in key column[KEY1]
 ## 对账：每天 04:00 比一遍行数，缺的自动补
 
 `tools/verify_sync.py` 现在由**容器内 cron** 驱动（`/etc/cron.d/data2x`，源文件 `docker/crontab`），
-每天 04:00 对 18 个底表任务逐张比 `count(*)`：
+每天 04:00 对**所有启用且带表配置的任务**逐口径比 `count(*)`（当前 96 个任务口径；`--jobs all` 默认，
+`DATA2X_VERIFY_JOBS` 可覆盖成指定任务号）：
 
-- 作业号：`179,180,181,182,183,184,185,186,187,188,189,190,193,201,382,383,384,392`
-  （12 张底表 VBAK/VBAP/VBKD/VBPA/VBRK/VBRP/EKKO/EKPO/EKET/KNVV/MVKE/ZTSD_BP_EXT，加 KNVP/MATDOC/JCDS/BKPF/AUSP/MARA）。
-  ACDOCA/BSEG 这类上亿行追加表不在这轮：计数慢，而且它们各自的窗口任务每小时都在成功。
+- 每个任务按**它自己的 `where_condition`** 比（`MANDT='800'`、2025/2026、近 3 月窗口等既定过滤都在里面），
+  不再拿全表行数当口径，也不再把 BSEG/ACDOCA 这类大表排除在计数之外；
+- 同一张目标表被多个任务按不同口径维护时（如 BSEG 昨日/月度/年度、ACDOCA 本月/上月/年度），
+  每个任务口径分别对账，日志/报告里用 `表名#job号` 区分；
+- 源连接不只 HANA：MySQL 源（SRM 表）按反引号库表计数；目标库按任务的 `target_db`
+  （`SAPDATA` / `SRMDATA`）限定；
 - HANA 侧带**该表自己的 `where_condition`**（窗口任务只比窗口），Doris 侧用**同一个 WHERE**：
   `_d2x_params.to_doris()` 负责把 `"SAPHANADB".` 前缀去掉、把 `TO_TIMESTAMP(x,'YYYYMMDDHH24MISS')` 换成 `STR_TO_DATE`。
 - 登录态：走 `_d2x_auth.py`，服务账号 `cron_verify`（凭据 `/data/.verify_creds.json`，600）。
@@ -2400,11 +2404,43 @@ errCode = 2, detailMessage = String Type should not be used in key column[KEY1]
 - 占位符：`:months3_begin`、`:yesterday` 这类由 `_d2x_params.render()` 本地渲染（复刻服务端 `engine/params.rs`），
   不会再原样发给 HANA 报 400。
 
-判据：容差 `max(1000, HANA 行数 / 500)`，即下限 1000 行、上限 0.2%。整点全量重灌的表在
-「两次计数之间」会有窗口边界漂移（实测 AUSP +3950/8.2M、JCDS +1836/1.36M，都在 0.2% 以内）。
+判据：容差按任务触发频率给（下限 1000 行）：小时/日内多次 0.2%、每天固定时刻 0.5%、
+周/月任务 1%。源端是活库，低频任务到下次触发前会累积漂移；容差只决定是否判 SHORT/OVER，
+不改变按任务 WHERE 口径计数。
 
 `--max-table-rows 2000000`：超过 200 万行的表只报不补（探针表整表重建太贵），人工处理。
 `--sync` 才会真补，不加就是只对账。
+
+实测（2026-12-31）：BSEG 1.01 亿行 HANA `count(*)` 服务端 11.9 ms、ACDOCA 1.85 亿行 9.3 ms、
+PRCD_ELEMENTS 7515 万行 8.3 ms（都带各自 WHERE 计数也都在 ~1.6 s 内）；96 个任务口径全量只读对账
+主流程约 10–16 秒，大表计数不是瓶颈。Doris 侧 `||` 是逻辑 OR，HANA 的字符串拼接
+`GJAHR || POPER` 由 `_d2x_params.to_doris()` 改写成 `CONCAT(...)`；当前线上只剩
+全量首轮发现 ZTMM31、LIPS#385、PRCD_ELEMENTS#431 三个小表差异（均低于 200 万行），
+已由窗口内原位替换自动修好，96 个口径复核 0 个不一致（2026-12-31）。
+
+### 0.13.0：04:00 维护窗口 + 持久化资源队列
+
+所有触发（手动 / 定时 / 变更队列 / 补数 / 失败单表重跑）不再在资源被占时直接
+`400 排队中…本次跳过`，而是先落一条 `run(status='PENDING')` 进持久化队列（`run`
+新增 `priority`、`tables`，schema v5），由 `runner::dispatch_pending` 按
+`priority DESC, id ASC` 在资源空闲时原子抢锁并启动。同一任务已有 RUNNING/PENDING
+时本次触发跳过，不重复入队；重启不丢队列。
+
+- 每天 **04:00–05:00** 为维护窗口（`DATA2X_CRON_QUIET`，默认 `04:00-05:00`，
+  `off` 关闭）：窗口内只放行补数/刷新类运行（`priority=100`，或任务名 `刷新·*`），
+  每小时/每 15 分钟的普通定时任务及变更队列留在队列里，窗口结束再按先后顺序执行。
+- `refresh_table.py` 触发运行会带 `priority=100`；若目标表的任务带 `where_condition`
+  / `link_table` / 非 `full` 模式，**不再做整表 REPLACE**（否则会把窗口外历史行删掉）：
+  - 原任务开了安全的 `delete_before` / 关联主表 / `truncate_before` 时，用原任务
+    `{"tables":[该表id]}` 只原位重灌这一张表；
+  - 没开删除语义（或子查询 WHERE 会被 runner 的 DELETE 保护拒绝）时，改用「探针表
+    只灌窗口（`CREATE TABLE LIKE` 保证同结构）→ 校验 → `DELETE FROM T WHERE 同一
+    WHERE` 删窗口旧行 → `INSERT INTO T SELECT * FROM 探针` → 复核行数」，窗口外历史行
+    一行不动。该类任务不再因缺 `delete_before` 而拒绝自动补数。
+- `verify_sync.py` 日志文案改为「Doris 比 HANA 多/少 N 行」；`--sync` 触发遇到
+  「正在运行/排队中」会等待重试（`DATA2X_QUEUE_WAIT_SECS` 默认 1800 秒），不再立即失败。
+- 手动在页面点运行遇到资源忙时，现在返回 PENDING 的 run_id（页面显示排队中），
+  可以用停止按钮取消 PENDING 的运行。
 
 日志 `data/verify-YYYYMMDD.log`，报告 `data/_verify_sync.md`。
 2026-12-13 22:35 用新脚本实跑 18 张：1 分钟、0 张不一致（这张清单就是当时的输出）。
@@ -2594,6 +2630,10 @@ Doris 里 `ACDOCA` 3,115.9 万行，HANA（`RCLNT='800'`）1.191 亿行。查下
 ```
 POST /api/jobs/188/run → {"error":"排队中：源库#6 → warehouses 正被 run #1687（12:26:06 起）占用，本次跳过"}
 ```
+
+> 0.13.0 起这一行为已改为真正的队列：同样的 `POST /api/jobs/188/run` 会返回
+> `{"ok":true,"run_id":N}`，运行先以 `PENDING` 留在队列里，等资源释放后由派发器
+> 启动（04:00–05:00 维护窗口内普通任务要等窗口结束）；页面「同步记录」里显示「排队中」。
 
 ## 失败原因要看得见：那个只显示 `HTTP 400` 的弹窗（2026-11-24）
 

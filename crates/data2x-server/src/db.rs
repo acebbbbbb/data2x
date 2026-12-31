@@ -67,14 +67,16 @@ CREATE TABLE IF NOT EXISTS run (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     job_id      INTEGER NOT NULL REFERENCES job(id) ON DELETE CASCADE,
     trigger     TEXT    NOT NULL,            -- manual | cron | chain | retry
-    status      TEXT    NOT NULL,            -- RUNNING SUCCEEDED FAILED STOPPED SKIPPED
+    status      TEXT    NOT NULL,            -- PENDING RUNNING SUCCEEDED FAILED STOPPED SKIPPED
     total_tables INTEGER NOT NULL DEFAULT 0,
     ok_tables   INTEGER NOT NULL DEFAULT 0,
     failed_tables INTEGER NOT NULL DEFAULT 0,
     params      TEXT,                        -- 本次运行的参数（json），WHERE 里的 :docs 用它渲染
     started_at  TEXT    NOT NULL,
     finished_at TEXT,
-    message     TEXT
+    message     TEXT,
+    priority    INTEGER NOT NULL DEFAULT 0,  -- 队列优先级：0 普通，100 维护/补数
+    tables      TEXT                         -- 本次只跑哪几张 job_table（json 数组，NULL=全部）
 );
 
 CREATE TABLE IF NOT EXISTS run_table (
@@ -576,7 +578,7 @@ CREATE INDEX IF NOT EXISTS idx_reconcile_job ON reconcile_log(job_id, ts);
 
 /// 当前程序认识的 schema 版本。历史版本按 `schema_migration` 逐级升级；
 /// 只允许前进，不允许静默跳过或降级。
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 
 /// 补列失败必须带表名/列名向上报错（SQLite 没有 ADD COLUMN IF NOT EXISTS）。
 /// 用宏而不是 `async fn(&mut SqliteConnection)` 辅助函数：后者会让父 future 被 sqlx 的
@@ -839,6 +841,33 @@ async fn run_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
             .await;
             v4.map_err(|e| anyhow::anyhow!("schema 迁移版本 4（任务组父级索引）失败: {e:#}"))?;
         }
+
+        // ---- v5：持久化资源队列（PENDING + 优先级 + 本次表清单）----
+        // 以前源库被占时手动/补数触发会直接 400「排队中…本次跳过」，定时任务靠
+        // 调度器内存里的 pending 重试。现在所有触发先落 PENDING，由 runner 的派发器
+        // 按 priority DESC, id ASC 在资源空闲时原子抢锁后执行；重启不丢队列。
+        if current < 5 {
+            let v5: anyhow::Result<()> = async {
+                add_col!(conn, "run", "priority", "INTEGER NOT NULL DEFAULT 0");
+                add_col!(conn, "run", "tables", "TEXT");
+                sqlx::raw_sql(
+                    "CREATE INDEX IF NOT EXISTS idx_run_queue ON run(status, priority DESC, id);",
+                )
+                .execute(&mut *conn)
+                .await
+                .map_err(|e| anyhow::anyhow!("创建运行队列索引（v5）失败: {e}"))?;
+                sqlx::query(
+                    "INSERT INTO schema_migration(version, name, applied_at) VALUES (5, 'run-resource-queue', ?)",
+                )
+                .bind(now())
+                .execute(&mut *conn)
+                .await
+                .map_err(|e| anyhow::anyhow!("记录 schema 版本 5 失败: {e}"))?;
+                Ok(())
+            }
+            .await;
+            v5.map_err(|e| anyhow::anyhow!("schema 迁移版本 5（资源队列）失败: {e:#}"))?;
+        }
         Ok(())
     }
     .await;
@@ -969,7 +998,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(ver, SCHEMA_VERSION);
-        for col in ["owner", "heartbeat_at", "lease_until"] {
+        for col in ["owner", "heartbeat_at", "lease_until", "priority", "tables"] {
             let n: i64 = sqlx::query_scalar(&format!(
                 "SELECT COUNT(*) FROM pragma_table_info('run') WHERE name = '{col}'"
             ))
@@ -1048,7 +1077,7 @@ mod tests {
         .unwrap();
         pool.close().await;
         let pool = open(&path).await.unwrap();
-        for col in ["params", "owner", "heartbeat_at", "lease_until"] {
+        for col in ["params", "owner", "heartbeat_at", "lease_until", "priority", "tables"] {
             let n: i64 = sqlx::query_scalar(&format!(
                 "SELECT COUNT(*) FROM pragma_table_info('run') WHERE name = '{col}'"
             ))

@@ -69,11 +69,25 @@ def render(sql, now=None):
     return "'".join(out)
 
 
+_CONCAT_QUOTED = re.compile(r'"([A-Za-z_][A-Za-z0-9_]*)"\s*\|\|\s*"([A-Za-z_][A-Za-z0-9_]*)"')
+_CONCAT_BARE = re.compile(r'\b([A-Za-z_][A-Za-z0-9_]*)\s*\|\|\s*([A-Za-z_][A-Za-z0-9_]*)\b')
+
+
 def to_doris(sql):
-    """把 HANA 侧 WHERE 翻成 Doris 能吃的写法（标识符去双引号、TO_TIMESTAMP→STR_TO_DATE）。"""
+    """把 HANA 侧 WHERE 翻成 Doris 能吃的写法（标识符去双引号、TO_TIMESTAMP→STR_TO_DATE、
+    HANA 字符串拼接 || → CONCAT——Doris/MySQL 的 || 是逻辑 OR）。"""
     if not sql:
         return sql
     out = re.sub(r'"?SAPHANADB"?\s*\.', '', sql, flags=re.I)  # 子查询里的 HANA 库名去掉
+    # 只在单引号字符串之外改写 ||，避免动到字面量
+    parts = out.split("'")
+    for i in range(0, len(parts), 2):
+        p = _CONCAT_QUOTED.sub(
+            lambda m: 'CONCAT("%s","%s")' % (m.group(1), m.group(2)), parts[i])
+        p = _CONCAT_BARE.sub(
+            lambda m: "CONCAT(%s,%s)" % (m.group(1), m.group(2)), p)
+        parts[i] = p
+    out = "'".join(parts)
     out = out.replace('"', '')
     out = re.sub(r"TO_TIMESTAMP\(\s*'([^']*)'\s*,\s*'YYYYMMDDHH24MISS'\s*\)",
                  lambda m: "STR_TO_DATE('%s','%%Y%%m%%d%%H%%i%%s')" % m.group(1), out, flags=re.I)

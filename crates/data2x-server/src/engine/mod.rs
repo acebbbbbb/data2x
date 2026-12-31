@@ -31,6 +31,8 @@ pub mod params;
 pub mod precheck;
 #[cfg(any(feature = "svc_control", feature = "svc_executor"))]
 pub mod quality;
+#[cfg(any(feature = "svc_control", feature = "svc_executor"))]
+pub mod queue;
 #[cfg(any(feature = "svc_control", feature = "svc_dataapi"))]
 pub mod ratelimit;
 #[cfg(feature = "svc_control")]

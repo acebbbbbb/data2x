@@ -18,9 +18,36 @@ pub async fn start_sync(
     tables: Option<Vec<i64>>,
     params: Option<crate::engine::params::Params>,
 ) -> anyhow::Result<i64> {
+    start_sync_priority(
+        state,
+        job_id,
+        trigger,
+        tables,
+        params,
+        crate::engine::queue::PRIO_NORMAL,
+    )
+    .await
+}
+
+/// 带优先级的启动：`priority >= PRIO_HIGH` 为补数/刷新，维护窗口内也放行。
+pub async fn start_sync_priority(
+    state: &AppState,
+    job_id: i64,
+    trigger: &str,
+    tables: Option<Vec<i64>>,
+    params: Option<crate::engine::params::Params>,
+    priority: i64,
+) -> anyhow::Result<i64> {
     let Some(base) = state.cfg.executor_url.clone() else {
-        return crate::engine::runner::start_with(state.clone(), job_id, trigger, tables, params)
-            .await;
+        return crate::engine::runner::start_with_priority(
+            state.clone(),
+            job_id,
+            trigger,
+            tables,
+            params,
+            priority,
+        )
+        .await;
     };
 
     let params_json: Option<Value> = params
@@ -31,6 +58,7 @@ pub async fn start_sync(
         "trigger": trigger,
         "tables": tables,
         "params": params_json,
+        "priority": priority,
     });
     let v = post(state, &base, "/internal/sync/start", body).await?;
     v.get("run_id")

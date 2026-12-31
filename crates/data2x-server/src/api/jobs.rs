@@ -1585,6 +1585,12 @@ pub struct RunBody {
     /// WHERE 里 :name 的取值：{"docs": ["A","B"]} 或 {"docs": "A"}
     #[serde(default)]
     pub params: Option<serde_json::Value>,
+    /// 只跑这几张表（job_table.id）；补数脚本按单表重跑窗口任务时用
+    #[serde(default)]
+    pub tables: Option<Vec<i64>>,
+    /// 资源队列优先级：0 普通，100 维护/补数（维护窗口内也放行）
+    #[serde(default)]
+    pub priority: Option<i64>,
 }
 
 /// 立刻跑一次。带 params 时用它渲染 WHERE 里的 :name（变更队列就是这么触发的）。
@@ -1619,19 +1625,44 @@ pub(crate) async fn run_now(
             ))
         })?)
     };
-    let params = rb
-        .and_then(|b| b.params)
-        .map(|v| crate::engine::params::from_json(&v))
-        .filter(|p| !p.is_empty());
+    let (params, tables, priority) = match rb {
+        Some(b) => (
+            b.params
+                .map(|v| crate::engine::params::from_json(&v))
+                .filter(|p| !p.is_empty()),
+            b.tables,
+            b.priority.unwrap_or(0).clamp(0, 1000),
+        ),
+        None => (None, None, 0),
+    };
     let retry_params = params.clone();
-    match crate::engine::remote::start_sync(&st, id, "manual", None, params).await {
+    let retry_tables = tables.clone();
+    match crate::engine::remote::start_sync_priority(
+        &st,
+        id,
+        "manual",
+        tables,
+        params,
+        priority,
+    )
+    .await
+    {
         Ok(run_id) => Ok(Json(serde_json::json!({ "ok": true, "run_id": run_id }))),
         // 上一次刚跑完的那一瞬间还会有个尾巴：状态已经 SUCCEEDED，
         // 内存里的「在跑」标记晚一步才清。这里等它清干净再重试一次，
         // 免得界面 / 脚本 / 变更队列在同一秒里再点一次就被拒。
         Err(e) if format!("{e:#}").contains("正在运行中") => {
             crate::engine::runner::wait_idle(&st, 0, id).await;
-            match crate::engine::remote::start_sync(&st, id, "manual", None, retry_params).await {
+            match crate::engine::remote::start_sync_priority(
+                &st,
+                id,
+                "manual",
+                retry_tables,
+                retry_params,
+                priority,
+            )
+            .await
+            {
                 Ok(run_id) => Ok(Json(serde_json::json!({ "ok": true, "run_id": run_id }))),
                 Err(e2) => Err(ApiError::bad_request(format!("{e2:#}"))),
             }

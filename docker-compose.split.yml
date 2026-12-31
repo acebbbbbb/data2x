@@ -48,6 +48,8 @@ x-common: &common
     DATA2X_COOKIE_SECURE: "${DATA2X_COOKIE_SECURE:-on}"
     # P1-02：默认 auto；只有 control 会真正启动容器内调度器，其它角色 disabled。
     DATA2X_ENABLE_CRON: "${DATA2X_ENABLE_CRON:-auto}"
+    # 每天 04:00-05:00 留给对账/全量补数的维护窗口；窗口内普通定时任务进队列等待。
+    DATA2X_CRON_QUIET: "${DATA2X_CRON_QUIET:-04:00-05:00}"
   logging:
     driver: json-file
     options:

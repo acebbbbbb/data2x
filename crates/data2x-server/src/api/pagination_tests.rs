@@ -2380,14 +2380,14 @@ async fn schema_v3_indexes_upgrade_idempotent_and_failure_blocks_startup() {
     remove_db_files(&path);
     let path_s = path.to_str().unwrap().to_string();
 
-    // 新建库 → 版本 4（v3 列表分页索引 + v4 任务组父级索引）就位。
+    // 新建库 → 最新版本（v3 列表分页索引 + v4 任务组父级索引 + v5 资源队列列/索引）就位。
     let pool = crate::db::open(&path_s).await.expect("新库 open");
     let ver: i64 = sqlx::query_scalar("SELECT MAX(version) FROM schema_migration")
         .fetch_one(&pool)
         .await
         .unwrap();
     assert_eq!(ver, crate::db::SCHEMA_VERSION);
-    assert_eq!(ver, 4);
+    assert_eq!(ver, 5);
     for idx in [
         "idx_job_updated_id",
         "idx_job_created_id",
@@ -2437,13 +2437,13 @@ async fn schema_v3_indexes_upgrade_idempotent_and_failure_blocks_startup() {
     .unwrap();
     pool.close().await;
 
-    let pool = crate::db::open(&path_s).await.expect("v2 → v4 升级 open");
+    let pool = crate::db::open(&path_s).await.expect("v2 → 最新版本升级 open");
     let ver: i64 = sqlx::query_scalar("SELECT MAX(version) FROM schema_migration")
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(ver, 4);
-    for v in [3i64, 4] {
+    assert_eq!(ver, 5);
+    for v in [3i64, 4, 5] {
         let rows: i64 =
             sqlx::query_scalar("SELECT COUNT(*) FROM schema_migration WHERE version = ?")
                 .bind(v)
@@ -2479,7 +2479,7 @@ async fn schema_v3_indexes_upgrade_idempotent_and_failure_blocks_startup() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(rows, 4, "重复启动不能产生重复版本行");
+    assert_eq!(rows, crate::db::SCHEMA_VERSION, "重复启动不能产生重复版本行");
     pool.close().await;
 
     // 迁移失败阻塞启动：v2 旧库 + 同名对象挡住 v3 的 CREATE INDEX。

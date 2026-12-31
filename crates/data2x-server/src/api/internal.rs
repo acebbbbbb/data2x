@@ -56,6 +56,9 @@ pub struct SyncStartIn {
     /// WHERE 占位符取值，形如 {"docs": ["001", "002"]}
     #[serde(default)]
     pub params: Option<Value>,
+    /// 资源队列优先级：0 普通，100 维护/补数（维护窗口内也放行）
+    #[serde(default)]
+    pub priority: Option<i64>,
 }
 
 async fn sync_start(
@@ -67,9 +70,16 @@ async fn sync_start(
     guard!(st, h);
     let params = b.params.as_ref().map(crate::engine::params::from_json);
     let trigger = b.trigger.unwrap_or_else(|| "remote".into());
-    let run_id = crate::engine::runner::start_with(st, b.job_id, &trigger, b.tables, params)
-        .await
-        .map_err(|e| crate::error::ApiError::bad_request(format!("{e:#}")))?;
+    let run_id = crate::engine::runner::start_with_priority(
+        st,
+        b.job_id,
+        &trigger,
+        b.tables,
+        params,
+        b.priority.unwrap_or(0),
+    )
+    .await
+    .map_err(|e| crate::error::ApiError::bad_request(format!("{e:#}")))?;
     Ok(Json(json!({"ok": true, "run_id": run_id})))
 }
 

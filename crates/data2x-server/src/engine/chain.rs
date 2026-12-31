@@ -336,7 +336,9 @@ async fn wait_run(state: &AppState, run_id: i64, max_secs: u64) -> String {
             .fetch_optional(&state.db)
             .await
         {
-            if st != "RUNNING" {
+            // 现在触发后先落 PENDING 队列，等派发器启动；PENDING 也要继续等，
+            // 不能把它当成终态（以前会立刻返回 PENDING，水位不前进还记成异常状态）。
+            if !matches!(st.as_str(), "RUNNING" | "PENDING" | "WAITING") {
                 return st;
             }
         }

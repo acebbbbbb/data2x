@@ -63,9 +63,8 @@ struct Pending {
     last_log: DateTime<Local>,
 }
 
-/// 到点没启动的原因。前三种都算「一会儿再试」，只有 Fatal 才真的放弃。
+/// 到点没启动的原因。Queue/Dep 算「一会儿再试」，Fatal 直接放弃本轮。
 enum Skip {
-    Busy(String),
     Queue(String),
     Dep(String),
     Fatal,
@@ -81,30 +80,35 @@ fn grace_minutes() -> i64 {
 
 /// 启动一次。成功返回 Ok，没启动返回原因。
 async fn start_job(state: &AppState, id: i64, name: &str) -> Result<(), Skip> {
-    // 同一个表被拆成「增量 / 兜底 / 年扫」多个子任务后，它们的触发时刻会撞上：
-    // 兜底窗口本来就盖住增量窗口，两个一起跑等于把同一批行读两遍，还互相抢源端链路。
-    match busy(state, id).await {
-        Ok(Some(why)) => return Err(Skip::Busy(why)),
-        Ok(None) => {}
-        // P1-07 fail-closed：并发/资源锁状态查询失败时绝不「照常触发」——
-        // runner 也会再查一次并拒绝启动；这里提前挡住，避免白白 create 一个跳过的 run。
-        Err(e) => {
-            tracing::warn!("任务 {name} 检查并发/资源锁状态失败，本次不触发（fail-closed）: {e:#}");
-            return Err(Skip::Queue(format!(
-                "并发/资源锁状态查询失败，本次跳过（不启动）：{e:#}"
-            )));
-        }
+    // 同一个任务已有未结束的运行（RUNNING 或队列里的 PENDING）→ 本周期直接跳过。
+    // 队列里那条运行已经覆盖了这次触发；不能再进 scheduler 的 pending 重试，
+    // 否则等它跑完后重试会为同一个 due 再起一条重复运行。
+    let active: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM run WHERE job_id = ? AND status IN ('RUNNING','PENDING') ORDER BY id LIMIT 1",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|e| {
+        tracing::warn!("任务 {name} 检查运行状态失败，本次不触发（fail-closed）: {e:#}");
+        Skip::Queue(format!("检查运行状态失败，本次跳过（不启动）：{e:#}"))
+    })?;
+    if let Some(rid) = active {
+        tracing::info!("任务 {name} 已有运行 #{rid} 在运行/排队，本周期跳过");
+        return Err(Skip::Fatal);
     }
     // 任务依赖：上游在窗口内没成功过就不触发。上游慢是常态，不是故障。
     if let Some(why) = crate::engine::dag::blocked(state, id).await {
         return Err(Skip::Dep(why));
     }
+    // 资源被占不再在这里拒绝：runner 会把它落成 PENDING 进持久化队列，
+    // 由派发器在资源空闲时按优先级启动（维护窗口内普通任务等窗口结束）。
     match runner::start(state.clone(), id, "cron").await {
         Ok(run_id) => {
             tracing::info!("任务 {name} 定时触发 → run #{run_id}");
             Ok(())
         }
-        // 「排队中」不是故障：源端还有同资源的同步在跑，一会儿会重试。
+        // 兼容执行器旧版本可能返回的「排队中」：留在本进程 pending 里稍后重试。
         Err(e) => {
             let m = format!("{e:#}");
             if m.contains("排队中") {
@@ -171,7 +175,7 @@ async fn tick(
             Skip::Fatal => {
                 pending.remove(&id);
             }
-            Skip::Busy(m) | Skip::Queue(m) | Skip::Dep(m) => {
+            Skip::Queue(m) | Skip::Dep(m) => {
                 if log_it {
                     tracing::info!("任务 {name} 还在排队等源库：{m}");
                 }
@@ -230,7 +234,7 @@ async fn tick(
         if let Err(skip) = start_job(state, id, &name).await {
             match skip {
                 Skip::Fatal => {}
-                Skip::Busy(m) | Skip::Queue(m) | Skip::Dep(m) => {
+                Skip::Queue(m) | Skip::Dep(m) => {
                     let grace = grace_minutes();
                     if grace > 0 {
                         tracing::info!("任务 {name} 到点没跑成，接下来 {grace} 分钟内重试：{m}");
@@ -562,6 +566,11 @@ fn in_flight() -> &'static tokio::sync::Mutex<std::collections::HashSet<i64>> {
 
 /// 变更队列：到间隔就跑一轮。上一轮还没结束就跳过，不叠加。
 async fn tick_chains(state: &AppState) -> anyhow::Result<()> {
+    // 维护窗口（默认 04:00-05:00）：变更队列也先停，避免它每 15 分钟往队列里塞
+    // 一条要等一小时的正常优先级运行；窗口结束后下一轮会带着 overlap 回看补上。
+    if crate::engine::queue::reserved_window_active() {
+        return Ok(());
+    }
     let rows =
         sqlx::query("SELECT id, name, interval_secs, last_run_at FROM chain WHERE enabled = 1")
             .fetch_all(&state.db)
@@ -611,59 +620,6 @@ async fn tick_chains(state: &AppState) -> anyhow::Result<()> {
         });
     }
     Ok(())
-}
-
-/// 同组串行：返回 Some(原因) 表示这一次不该起跑。
-async fn busy(state: &AppState, job_id: i64) -> anyhow::Result<Option<String>> {
-    let own: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM run WHERE job_id = ? AND status IN ('RUNNING','PENDING','WAITING')",
-    )
-    .bind(job_id)
-    .fetch_one(&state.db)
-    .await?;
-    if own > 0 {
-        return Ok(Some("上一次还没跑完".to_string()));
-    }
-    let parent: Option<i64> = sqlx::query_scalar("SELECT parent_id FROM job WHERE id = ?")
-        .bind(job_id)
-        .fetch_optional(&state.db)
-        .await?
-        .flatten();
-    let Some(p) = parent else { return Ok(None) };
-    let n: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM run r JOIN job j ON j.id = r.job_id \
-         WHERE j.parent_id = ? AND r.job_id <> ? AND r.status IN ('RUNNING','PENDING','WAITING')",
-    )
-    .bind(p)
-    .bind(job_id)
-    .fetch_one(&state.db)
-    .await?;
-    if n > 0 {
-        return Ok(Some("同一总任务下的其它子任务正在跑".to_string()));
-    }
-    // 资源闸门（P1-07）：跨任务、跨进程都可能撞上同一个真实源/目标。
-    // 与旧实现不同：keys_of / 租约查询出错时**向上返回 Err（fail-closed）**，
-    // 不再 `if let Ok` 吞掉；调用方 start_job 会把它当 Queue 跳过本次。
-    let keys = crate::engine::resource::keys_of(&state.db, job_id).await?;
-    let now_ms = crate::engine::lease::now_ms();
-    for k in &keys {
-        if let Some((who, since)) = state.gate.holder(k) {
-            return Ok(Some(format!(
-                "{} 正被 run #{who}（{} 起）占用",
-                crate::engine::resource::describe(std::slice::from_ref(k)),
-                since.format("%H:%M:%S")
-            )));
-        }
-        if let Some(h) = crate::engine::lease::active_holder(&state.db, k, now_ms).await? {
-            return Ok(Some(format!(
-                "{} 正被 run #{}（实例 {}）租约占用",
-                crate::engine::resource::describe(std::slice::from_ref(k)),
-                h.run_id,
-                h.owner
-            )));
-        }
-    }
-    Ok(None)
 }
 
 /// P1-02 cron 门禁判定（纯函数，便于单测）。返回 `(是否真正启用, 原因, 归一化模式)`。

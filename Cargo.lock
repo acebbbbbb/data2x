@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "data2x-control"
-version = "0.12.9"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "data2x-server",
@@ -528,7 +528,7 @@ dependencies = [
 
 [[package]]
 name = "data2x-dataapi"
-version = "0.12.9"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "data2x-server",
@@ -537,7 +537,7 @@ dependencies = [
 
 [[package]]
 name = "data2x-executor"
-version = "0.12.9"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "data2x-server",
@@ -546,7 +546,7 @@ dependencies = [
 
 [[package]]
 name = "data2x-modeling"
-version = "0.12.9"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "data2x-server",
@@ -555,7 +555,7 @@ dependencies = [
 
 [[package]]
 name = "data2x-notify"
-version = "0.12.9"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "data2x-server",
@@ -564,7 +564,7 @@ dependencies = [
 
 [[package]]
 name = "data2x-server"
-version = "0.12.9"
+version = "0.13.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
